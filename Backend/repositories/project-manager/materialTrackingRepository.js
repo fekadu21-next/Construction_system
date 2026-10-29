@@ -126,7 +126,7 @@ export const pmMaterialTrackingRepository = {
         ...(search ? { name: { contains: search, mode: "insensitive" } } : {}),
       },
       include: {
-        material_categories: { select: { id: true, name: true } },
+        category: { select: { id: true, name: true } },
       },
       orderBy: { name: "asc" },
       take: 50,
@@ -150,7 +150,7 @@ export const pmMaterialTrackingRepository = {
         id: m.id,
         code: m.code,
         name: m.name,
-        category: m.material_categories?.name || "General Materials",
+        category: (m.category || m.material_categories)?.name || "General Materials",
         unit: m.unit,
         currentStock: current,
         reorderLevel: reorder,

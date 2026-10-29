@@ -255,18 +255,23 @@ export const pmDashboardRepository = {
     });
 
     const pendingMaterialRequests = requestsDb.map((req) => {
-      const quantityDetails = req.items.map((it) => ({
-        id: it.id,
-        item: it.materialName,
-        materialName: it.materialName,
-        quantity: it.quantity.toString(),
-        unit: it.unit,
-        costPerUnit: Number(it.quantity) > 0 ? Math.round(Number(it.estimatedCost || 0) / Number(it.quantity)) : 0,
-        estimatedCost: Number(it.estimatedCost || 0),
-      }));
+      const quantityDetails = req.items.map((it) => {
+        const name = it.itemName || it.materialName || "Material Item";
+        const cost = Number(it.estimatedCost || 0);
+        const qty = Number(it.quantity || 1);
+        return {
+          id: it.id,
+          item: name,
+          materialName: name,
+          quantity: qty.toString(),
+          unit: it.unit || "PCS",
+          costPerUnit: qty > 0 ? Math.round(cost / qty) : 0,
+          estimatedCost: cost,
+        };
+      });
 
-      const totalEstimatedCost = quantityDetails.reduce((s, it) => s + (it.estimatedCost || 0), 0);
-      const requestedMaterials = req.items.map((it) => `${it.quantity} ${it.unit} ${it.materialName}`).join(" & ");
+      const totalEstimatedCost = req.totalEstimatedCost ? Number(req.totalEstimatedCost) : quantityDetails.reduce((s, it) => s + (it.estimatedCost || 0), 0);
+      const requestedMaterials = req.requestedMaterials || (req.items.length > 0 ? req.items.map((it) => `${it.quantity} ${it.unit} ${it.itemName || it.materialName || "Item"}`).join(" & ") : "Materials Required");
 
       let urgencyFormatted = "Medium";
       if (req.urgency === "CRITICAL") urgencyFormatted = "Critical";

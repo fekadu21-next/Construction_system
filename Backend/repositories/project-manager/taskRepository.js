@@ -92,9 +92,10 @@ export const pmTaskRepository = {
     // Get site engineers & project users
     const users = await prisma.user.findMany({
       where: {
-        role: { in: ["SITE_ENGINEER", "PROJECT_MANAGER"] },
+        role: { name: { in: ["SITE_ENGINEER", "PROJECT_MANAGER"] } },
+        isActive: true,
       },
-      select: { id: true, fullName: true, email: true, role: true },
+      select: { id: true, fullName: true, email: true, role: { select: { name: true } } },
       orderBy: { fullName: "asc" },
     });
 

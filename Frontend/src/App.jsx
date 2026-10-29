@@ -9,10 +9,7 @@ import ResetPasswordPage from "./pages/ResetPasswordPage.jsx";
 import VerifyEmailPage from "./pages/VerifyEmailPage.jsx";
 
 // Dashboards
-import ProjectManagerDashboard from "./pages/ProjectManagerDashboard.jsx";
-import SiteEngineerDashboard from "./pages/SiteEngineerDashboard.jsx";
 import ProcurementDashboard from "./pages/ProcurementDashboard.jsx";
-import AccountantDashboard from "./pages/AccountantDashboard.jsx";
 
 // General Manager
 import GeneralManagerLayout from "./layouts/GeneralManagerLayout.jsx";
@@ -88,9 +85,6 @@ import SEMaterialRequestsPage from "./pages/site-engineer/MaterialRequestsPage.j
 import SENotificationsPage from "./pages/site-engineer/NotificationsPage.jsx";
 import SEProfilePage from "./pages/site-engineer/ProfilePage.jsx";
 
-import { ProtectedRoute, RoleProtectedRoute } from "./components/ProtectedRoute.jsx";
-import { useAuth } from "./contexts/AuthContext.jsx";
-import { USER_ROLES, getDashboardRoute } from "./constants/roles.js";
 
 function AppRoutes() {
   const { user, loading } = useAuth();
@@ -188,11 +182,15 @@ function AppRoutes() {
         <Route path="profile" element={<AccountantProfilePage />} />
       </Route>
 
-      {/* Other Role Dashboards */}
-      <Route path="/project-manager/dashboard" element={<ProjectManagerDashboard />} />
-      <Route path="/site-engineer/dashboard" element={<SiteEngineerDashboard />} />
       {/* Project Manager Routes */}
-      <Route path="/project-manager" element={<ProjectManagerLayout />}>
+      <Route
+        path="/project-manager"
+        element={
+          <RoleProtectedRoute allowedRoles={[USER_ROLES.PROJECT_MANAGER, USER_ROLES.GENERAL_MANAGER]}>
+            <ProjectManagerLayout />
+          </RoleProtectedRoute>
+        }
+      >
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<PMDashboardPage />} />
         <Route path="notifications" element={<PMNotificationsPage />} />
@@ -203,7 +201,7 @@ function AppRoutes() {
         <Route path="ai-insights" element={<PMAiInsightsPage />} />
         <Route path="material-tracking" element={<PMMaterialTrackingPage />} />
         <Route path="schedule" element={<PMScheduleMilestonesPage />} />
-        <Route path="progress-reports" element={<PMProgressReportsPage />} />
+        <Route path="progress-reports" element={<Navigate to="/project-manager/reports?tab=progress" replace />} />
         <Route path="material-requests" element={<PMMaterialRequestsPage />} />
         <Route path="budget-expenses" element={<PMBudgetExpensesPage />} />
         <Route path="reports" element={<PMReportsAnalyticsPage />} />
@@ -211,8 +209,6 @@ function AppRoutes() {
         <Route path="settings" element={<PMSettingsPage />} />
       </Route>
 
-      {/* Other Role Dashboards */}
-      <Route path="/hr/dashboard" element={<HRManagerDashboard />} />
       {/* Site Engineer Routes */}
       <Route
         path="/site-engineer"

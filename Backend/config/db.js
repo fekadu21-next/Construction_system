@@ -41,9 +41,63 @@ async function ensureSupervisorTables(client) {
         WHEN duplicate_object THEN null;
       END $$;
 
+      DO $$ BEGIN
+        CREATE TYPE "MilestoneStatus" AS ENUM ('UPCOMING', 'IN_PROGRESS', 'BEHIND_SCHEDULE', 'COMPLETED');
+      EXCEPTION
+        WHEN duplicate_object THEN null;
+      END $$;
+
+      DO $$ BEGIN
+        CREATE TYPE "ReportReviewStatus" AS ENUM ('PENDING_REVIEW', 'REVIEWED', 'FLAGGED');
+      EXCEPTION
+        WHEN duplicate_object THEN null;
+      END $$;
+
+      CREATE TABLE IF NOT EXISTS "milestones" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "milestoneName" TEXT NOT NULL,
+        "description" TEXT,
+        "dueDate" TIMESTAMP(3) NOT NULL,
+        "status" "MilestoneStatus" NOT NULL DEFAULT 'UPCOMING',
+        "progressPercent" INTEGER NOT NULL DEFAULT 0,
+        "assignedEngineerId" TEXT REFERENCES "users"("id"),
+        "createdById" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "milestones_projectId_idx" ON "milestones"("projectId");
+      CREATE INDEX IF NOT EXISTS "milestones_dueDate_idx" ON "milestones"("dueDate");
+      CREATE INDEX IF NOT EXISTS "milestones_status_idx" ON "milestones"("status");
+
+      CREATE TABLE IF NOT EXISTS "progress_reports" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "siteEngineerId" TEXT NOT NULL REFERENCES "users"("id"),
+        "reportTitle" TEXT NOT NULL,
+        "workCompleted" TEXT NOT NULL,
+        "reportedProgress" TEXT NOT NULL,
+        "issuesOrDelays" TEXT,
+        "weatherConditions" TEXT,
+        "laborCount" INTEGER,
+        "equipmentActive" TEXT,
+        "photosAttached" INTEGER NOT NULL DEFAULT 0,
+        "reviewStatus" "ReportReviewStatus" NOT NULL DEFAULT 'PENDING_REVIEW',
+        "reviewedById" TEXT REFERENCES "users"("id"),
+        "reviewedAt" TIMESTAMP(3),
+        "reviewerNotes" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "progress_reports_projectId_idx" ON "progress_reports"("projectId");
+      CREATE INDEX IF NOT EXISTS "progress_reports_siteEngineerId_idx" ON "progress_reports"("siteEngineerId");
+      CREATE INDEX IF NOT EXISTS "progress_reports_reviewStatus_idx" ON "progress_reports"("reviewStatus");
+
       CREATE TABLE IF NOT EXISTS "tasks" (
         "id" TEXT NOT NULL PRIMARY KEY,
         "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "milestoneId" TEXT REFERENCES "milestones"("id") ON DELETE SET NULL,
+        "assignedToId" TEXT REFERENCES "users"("id"),
         "taskName" TEXT NOT NULL,
         "description" TEXT,
         "priority" TEXT NOT NULL DEFAULT 'MEDIUM',
@@ -54,11 +108,18 @@ async function ensureSupervisorTables(client) {
         "completedAt" TIMESTAMP(3),
         "completionNotes" TEXT,
         "issues" TEXT,
+        "createdById" TEXT,
         "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
       CREATE INDEX IF NOT EXISTS "tasks_projectId_idx" ON "tasks"("projectId");
+      CREATE INDEX IF NOT EXISTS "tasks_milestoneId_idx" ON "tasks"("milestoneId");
+      CREATE INDEX IF NOT EXISTS "tasks_assignedToId_idx" ON "tasks"("assignedToId");
       CREATE INDEX IF NOT EXISTS "tasks_status_idx" ON "tasks"("status");
+
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "milestoneId" TEXT REFERENCES "milestones"("id") ON DELETE SET NULL;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "assignedToId" TEXT REFERENCES "users"("id");
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "createdById" TEXT;
 
       CREATE TABLE IF NOT EXISTS "material_categories" (
         "id" TEXT NOT NULL PRIMARY KEY,
@@ -94,12 +155,19 @@ async function ensureSupervisorTables(client) {
         "status" "MaterialRequestStatus" NOT NULL DEFAULT 'PENDING',
         "justification" TEXT,
         "deliveryLocation" TEXT,
+        "reviewedById" TEXT REFERENCES "users"("id"),
+        "reviewedAt" TIMESTAMP(3),
+        "reviewNotes" TEXT,
         "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
       CREATE INDEX IF NOT EXISTS "material_requests_projectId_idx" ON "material_requests"("projectId");
       CREATE INDEX IF NOT EXISTS "material_requests_requestedById_idx" ON "material_requests"("requestedById");
       CREATE INDEX IF NOT EXISTS "material_requests_status_idx" ON "material_requests"("status");
+
+      ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "reviewedById" TEXT REFERENCES "users"("id");
+      ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "reviewedAt" TIMESTAMP(3);
+      ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "reviewNotes" TEXT;
 
       CREATE TABLE IF NOT EXISTS "material_request_items" (
         "id" TEXT NOT NULL PRIMARY KEY,
@@ -114,7 +182,8 @@ async function ensureSupervisorTables(client) {
       CREATE TABLE IF NOT EXISTS "daily_site_activities" (
         "id" TEXT NOT NULL PRIMARY KEY,
         "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
-        "siteEngineerId" TEXT,
+        "siteEngineerId" TEXT REFERENCES "users"("id"),
+        "taskId" TEXT REFERENCES "tasks"("id") ON DELETE SET NULL,
         "activityDate" DATE NOT NULL,
         "activityDescription" TEXT NOT NULL,
         "workCompleted" TEXT NOT NULL,
@@ -129,6 +198,18 @@ async function ensureSupervisorTables(client) {
       );
       CREATE INDEX IF NOT EXISTS "daily_site_activities_projectId_idx" ON "daily_site_activities"("projectId");
       CREATE INDEX IF NOT EXISTS "daily_site_activities_activityDate_idx" ON "daily_site_activities"("activityDate");
+      CREATE INDEX IF NOT EXISTS "daily_site_activities_taskId_idx" ON "daily_site_activities"("taskId");
+      CREATE INDEX IF NOT EXISTS "daily_site_activities_siteEngineerId_idx" ON "daily_site_activities"("siteEngineerId");
+
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "taskId" TEXT REFERENCES "tasks"("id") ON DELETE SET NULL;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "siteEngineerId" TEXT REFERENCES "users"("id");
+
+      ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "siteEngineerId" TEXT REFERENCES "users"("id");
+      CREATE INDEX IF NOT EXISTS "projects_siteEngineerId_idx" ON "projects"("siteEngineerId");
+
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "vendor" TEXT;
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "invoiceNumber" TEXT;
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "status" TEXT DEFAULT 'PENDING';
     `);
     console.log("Supervisor and site operations tables verified successfully.");
   } catch (err) {

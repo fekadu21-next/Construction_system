@@ -198,6 +198,18 @@ const TIMELINE_MONTHS = [
   { key: "Jun", label: "Jun", start: new Date("2025-06-01"), end: new Date("2025-06-30") },
 ];
 
+// Module-level date formatter helper accessible to all components & modals
+export const formatDateDisplay = (dateStr) => {
+  if (!dateStr) return "—";
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  } catch {
+    return dateStr;
+  }
+};
+
 export default function ScheduleMilestonesPage() {
   const { isDark } = useTheme();
 
@@ -359,18 +371,6 @@ export default function ScheduleMilestonesPage() {
   // Toggle tree row expansion
   const toggleRow = (rowId) => {
     setExpandedRows((prev) => ({ ...prev, [rowId]: !prev[rowId] }));
-  };
-
-  // Date formatter helpers
-  const formatDateDisplay = (dateStr) => {
-    if (!dateStr) return "—";
-    try {
-      const d = new Date(dateStr);
-      if (isNaN(d.getTime())) return dateStr;
-      return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-    } catch {
-      return dateStr;
-    }
   };
 
   // Filtered milestones for the Milestones tab table

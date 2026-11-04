@@ -88,6 +88,7 @@ async function ensureSupervisorTables(client) {
       ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "verifiedAt" TIMESTAMP(3);
       ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "verificationNotes" TEXT;
       ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "rejectionReason" TEXT;
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "completionCriteria" TEXT;
 
       CREATE TABLE IF NOT EXISTS "progress_reports" (
         "id" TEXT NOT NULL PRIMARY KEY,

@@ -75,7 +75,7 @@ export const pmScheduleController = {
   async createActivity(req, res) {
     try {
       const creatorId = req.userId;
-      const { projectId } = req.params;
+      const projectId = req.params.projectId || req.body.projectId;
       const data = await pmScheduleService.createActivity(projectId, req.body, creatorId);
       res.status(201).json({
         success: true,
@@ -243,7 +243,7 @@ export const pmScheduleController = {
   async createMilestone(req, res) {
     try {
       const creatorId = req.userId;
-      const { projectId } = req.params;
+      const projectId = req.params.projectId || req.body.projectId;
       const data = await pmScheduleService.createMilestone(projectId, req.body, creatorId);
       res.status(201).json({
         success: true,

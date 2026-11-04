@@ -287,12 +287,12 @@ export const pmScheduleRepository = {
    * Create construction activity
    */
   async createActivity(projectId, data, creatorId) {
+    await this.verifyProjectAccess(projectId, creatorId);
+
     const {
       taskName,
       description,
       priority = "MEDIUM",
-      status = "PENDING",
-      progressPercent = 0,
       startDate,
       dueDate,
       assignedToId,
@@ -300,38 +300,155 @@ export const pmScheduleRepository = {
       parentTaskId,
       wbsCode,
       sortOrder = 0,
+      dependencies = [],
+      prerequisiteIds = [],
+      dependencyIds = [],
     } = data;
 
-    // Validate dates: dueDate cannot be earlier than startDate
-    if (startDate && dueDate) {
-      if (new Date(dueDate) < new Date(startDate)) {
-        const error = new Error("Activity End Date cannot be earlier than Start Date.");
+    if (!taskName || !taskName.trim()) {
+      const error = new Error("Activity title is required.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    if (!startDate || !dueDate) {
+      const error = new Error("Planned start date and end date are both required.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const start = new Date(startDate);
+    const due = new Date(dueDate);
+    if (isNaN(start.getTime()) || isNaN(due.getTime())) {
+      const error = new Error("Invalid start date or end date format.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    if (due < start) {
+      const error = new Error("Planned end date cannot be earlier than planned start date.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    // Normalize priority: Low, Medium, High, Critical -> LOW, MEDIUM, HIGH, URGENT
+    let normalizedPriority = (priority || "MEDIUM").toUpperCase();
+    if (normalizedPriority === "CRITICAL") {
+      normalizedPriority = "URGENT";
+    }
+    if (!["LOW", "MEDIUM", "HIGH", "URGENT"].includes(normalizedPriority)) {
+      normalizedPriority = "MEDIUM";
+    }
+
+    // Verify assigned Site Engineer authorization if assigned
+    if (assignedToId) {
+      const assignedUser = await prisma.user.findFirst({
+        where: { id: assignedToId, isActive: true },
+        include: { role: true },
+      });
+      if (!assignedUser) {
+        const error = new Error("The selected Site Engineer was not found or is inactive.");
         error.statusCode = 400;
         throw error;
       }
     }
 
-    return prisma.task.create({
-      data: {
-        projectId,
-        taskName,
-        description,
-        priority,
-        status,
-        progressPercent: parseInt(progressPercent, 10) || 0,
-        startDate: startDate ? new Date(startDate) : null,
-        dueDate: dueDate ? new Date(dueDate) : null,
-        assignedToId: assignedToId || null,
-        milestoneId: milestoneId || null,
-        parentTaskId: parentTaskId || null,
-        wbsCode: wbsCode || null,
-        sortOrder: parseInt(sortOrder, 10) || 0,
-        createdById: creatorId || null,
-      },
-      include: {
-        assignedTo: { select: { id: true, fullName: true } },
-        milestone: { select: { id: true, milestoneName: true } },
-      },
+    // Verify related milestone belongs to this project
+    if (milestoneId) {
+      const milestone = await prisma.milestone.findFirst({
+        where: { id: milestoneId, projectId },
+      });
+      if (!milestone) {
+        const error = new Error("Selected milestone does not belong to this project.");
+        error.statusCode = 400;
+        throw error;
+      }
+    }
+
+    // Verify parent activity belongs to this project
+    if (parentTaskId) {
+      const parentTask = await prisma.task.findFirst({
+        where: { id: parentTaskId, projectId },
+      });
+      if (!parentTask) {
+        const error = new Error("Selected parent activity does not belong to this project.");
+        error.statusCode = 400;
+        throw error;
+      }
+    }
+
+    // Collect prerequisite activity IDs
+    const prereqList = [
+      ...new Set([
+        ...prerequisiteIds,
+        ...dependencyIds,
+        ...(Array.isArray(dependencies)
+          ? dependencies.map((d) => (typeof d === "string" ? d : d.predecessorId || d.id)).filter(Boolean)
+          : []),
+      ]),
+    ];
+
+    // Verify each prerequisite activity exists in the same project
+    if (prereqList.length > 0) {
+      const foundPrereqs = await prisma.task.findMany({
+        where: { id: { in: prereqList }, projectId },
+        select: { id: true, taskName: true },
+      });
+      if (foundPrereqs.length !== prereqList.length) {
+        const error = new Error("One or more prerequisite activities do not belong to this project.");
+        error.statusCode = 400;
+        throw error;
+      }
+    }
+
+    return await prisma.$transaction(async (tx) => {
+      const task = await tx.task.create({
+        data: {
+          projectId,
+          taskName: taskName.trim(),
+          description: description ? description.trim() : null,
+          priority: normalizedPriority,
+          status: "PENDING",
+          progressPercent: 0,
+          startDate: start,
+          dueDate: due,
+          assignedToId: assignedToId || null,
+          milestoneId: milestoneId || null,
+          parentTaskId: parentTaskId || null,
+          wbsCode: wbsCode || null,
+          sortOrder: parseInt(sortOrder, 10) || 0,
+          createdById: creatorId || null,
+        },
+        include: {
+          assignedTo: { select: { id: true, fullName: true, email: true } },
+          milestone: { select: { id: true, milestoneName: true } },
+          parentTask: { select: { id: true, taskName: true } },
+        },
+      });
+
+      // Link dependencies with cycle prevention
+      for (const predId of prereqList) {
+        if (predId === task.id) {
+          throw new Error("An activity cannot depend on itself.");
+        }
+        const cycle = await wouldCreateCycle(predId, task.id);
+        if (cycle) {
+          const err = new Error("Circular dependency detected: adding this prerequisite would create a schedule loop.");
+          err.statusCode = 400;
+          throw err;
+        }
+
+        await tx.taskDependency.create({
+          data: {
+            predecessorId: predId,
+            successorId: task.id,
+            dependencyType: "FS",
+            lagDays: 0,
+          },
+        });
+      }
+
+      return task;
     });
   },
 
@@ -596,22 +713,87 @@ export const pmScheduleRepository = {
    * Create milestone
    */
   async createMilestone(projectId, data, creatorId) {
-    const { milestoneName, description, dueDate, assignedEngineerId, status = "UPCOMING", progressPercent = 0 } = data;
+    await this.verifyProjectAccess(projectId, creatorId);
 
-    return prisma.milestone.create({
-      data: {
-        projectId,
-        milestoneName,
-        description,
-        dueDate: new Date(dueDate),
-        assignedEngineerId: assignedEngineerId || null,
-        status,
-        progressPercent: parseInt(progressPercent, 10) || 0,
-        createdById: creatorId || null,
-      },
-      include: {
-        assignedEngineer: { select: { id: true, fullName: true } },
-      },
+    const {
+      milestoneName,
+      description,
+      dueDate,
+      completionCriteria,
+      assignedEngineerId,
+      activityIds = [],
+      relatedActivityIds = [],
+    } = data;
+
+    if (!milestoneName || !milestoneName.trim()) {
+      const error = new Error("Milestone title is required.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    if (!dueDate) {
+      const error = new Error("Target completion date is required.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const targetDate = new Date(dueDate);
+    if (isNaN(targetDate.getTime())) {
+      const error = new Error("Invalid target completion date format.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const relatedIds = [...new Set([...activityIds, ...relatedActivityIds])].filter(Boolean);
+
+    // Verify all related activities belong to this project
+    if (relatedIds.length > 0) {
+      const foundTasks = await prisma.task.findMany({
+        where: { id: { in: relatedIds }, projectId },
+        select: { id: true },
+      });
+      if (foundTasks.length !== relatedIds.length) {
+        const error = new Error("One or more related activities do not belong to this project.");
+        error.statusCode = 400;
+        throw error;
+      }
+    }
+
+    return await prisma.$transaction(async (tx) => {
+      const milestone = await tx.milestone.create({
+        data: {
+          projectId,
+          milestoneName: milestoneName.trim(),
+          description: description ? description.trim() : null,
+          dueDate: targetDate,
+          completionCriteria: completionCriteria ? completionCriteria.trim() : null,
+          assignedEngineerId: assignedEngineerId || null,
+          status: "UPCOMING",
+          progressPercent: 0,
+          verificationStatus: "NONE",
+          createdById: creatorId || null,
+        },
+        include: {
+          assignedEngineer: { select: { id: true, fullName: true, email: true } },
+        },
+      });
+
+      if (relatedIds.length > 0) {
+        await tx.task.updateMany({
+          where: { id: { in: relatedIds }, projectId },
+          data: { milestoneId: milestone.id },
+        });
+      }
+
+      const tasks = await tx.task.findMany({
+        where: { milestoneId: milestone.id },
+        select: { id: true, taskName: true, status: true, progressPercent: true },
+      });
+
+      return {
+        ...milestone,
+        tasks,
+      };
     });
   },
 

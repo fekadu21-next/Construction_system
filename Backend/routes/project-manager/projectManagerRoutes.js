@@ -40,6 +40,7 @@ router.get("/projects/:projectId/milestones", validateProjectIdParam, pmSchedule
 router.get("/projects/:projectId/schedule", validateProjectIdParam, pmScheduleController.getProjectSchedule);
 router.get("/projects/:projectId/activities", validateProjectIdParam, pmScheduleController.getActivities);
 router.post("/projects/:projectId/activities", validateProjectIdParam, pmScheduleController.createActivity);
+router.post("/activities", pmScheduleController.createActivity);
 router.get("/activities/:activityId", pmScheduleController.getActivityById);
 router.put("/activities/:activityId", pmScheduleController.updateActivity);
 router.delete("/activities/:activityId", pmScheduleController.deleteActivity);
@@ -49,6 +50,7 @@ router.post("/activities/:activityId/progress", pmScheduleController.recordProgr
 router.get("/activities/:activityId/progress", pmScheduleController.getProgressHistory);
 
 router.post("/projects/:projectId/milestones", validateProjectIdParam, pmScheduleController.createMilestone);
+router.post("/milestones", pmScheduleController.createMilestone);
 router.put("/milestones/:milestoneId", pmScheduleController.updateMilestone);
 router.delete("/milestones/:milestoneId", pmScheduleController.deleteMilestone);
 router.patch("/milestones/:milestoneId", validateMilestoneUpdate, pmMilestoneController.updateMilestone);

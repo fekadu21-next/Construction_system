@@ -49,6 +49,7 @@ enum MaterialRequestStatus {
   PENDING
   APPROVED
   REJECTED
+  PROCESSING
   FULFILLED
   CANCELLED
 }
@@ -626,6 +627,10 @@ model MaterialRequest {
   status             MaterialRequestStatus @default(PENDING)
   justification      String?
   deliveryLocation   String?
+  requiredDate       DateTime?
+  rejectionReason    String?
+  attachments        Json?                 @default("[]")
+  approvalHistory    Json?                 @default("[]")
   reviewedById       String?
   reviewedAt         DateTime?
   reviewNotes        String?

@@ -86,6 +86,7 @@ router.patch("/progress-reports/:reportId/review", validateProgressReportReview,
 
 // 9. Material Requests & Approvals
 router.get("/material-requests", pmMaterialRequestController.getMaterialRequests);
+router.get("/material-requests/:requestId", pmMaterialRequestController.getMaterialRequestById);
 router.patch("/material-requests/:requestId/approve", validateMaterialRequestDecision, pmMaterialRequestController.approveMaterialRequest);
 router.patch("/material-requests/:requestId/reject", validateMaterialRequestDecision, pmMaterialRequestController.rejectMaterialRequest);
 

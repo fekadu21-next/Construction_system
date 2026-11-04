@@ -42,7 +42,13 @@ async function ensureSupervisorTables(client) {
       END $$;
 
       DO $$ BEGIN
-        CREATE TYPE "MaterialRequestStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED', 'FULFILLED', 'CANCELLED');
+        CREATE TYPE "MaterialRequestStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED', 'PROCESSING', 'FULFILLED', 'CANCELLED');
+      EXCEPTION
+        WHEN duplicate_object THEN null;
+      END $$;
+
+      DO $$ BEGIN
+        ALTER TYPE "MaterialRequestStatus" ADD VALUE IF NOT EXISTS 'PROCESSING';
       EXCEPTION
         WHEN duplicate_object THEN null;
       END $$;
@@ -242,6 +248,10 @@ async function ensureSupervisorTables(client) {
       ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "reviewedById" TEXT REFERENCES "users"("id");
       ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "reviewedAt" TIMESTAMP(3);
       ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "reviewNotes" TEXT;
+      ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "requiredDate" TIMESTAMP(3);
+      ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "rejectionReason" TEXT;
+      ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "attachments" JSONB DEFAULT '[]'::jsonb;
+      ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "approvalHistory" JSONB DEFAULT '[]'::jsonb;
 
       CREATE TABLE IF NOT EXISTS "material_request_items" (
         "id" TEXT NOT NULL PRIMARY KEY,

@@ -111,40 +111,17 @@ export const projectManagerService = {
   async approveMaterialRequest(requestId, notes = "") {
     try {
       const response = await api.patch(`/api/project-manager/material-requests/${requestId}/approve`, {
+        reviewNotes: notes,
         approvalNotes: notes,
       });
 
-      if (response.data && response.data.success) {
-        return {
-          success: true,
-          message: response.data.message || `Material request approved successfully.`,
-          data: response.data.data,
-        };
-      }
+      return response.data;
     } catch (apiError) {
-      console.warn("Backend approval call failed, attempting fallback update:", apiError?.message);
-    }
-
-    // Fallback store update
-    const data = getStoredFallbackData();
-    const index = (data.pendingMaterialRequests || []).findIndex((r) => r.id === requestId);
-    if (index !== -1) {
-      const updated = {
-        ...data.pendingMaterialRequests[index],
-        status: "APPROVED",
-        approvedAt: new Date().toISOString(),
-        reviewNotes: notes,
-      };
-      data.pendingMaterialRequests[index] = updated;
-      saveStoredFallbackData(data);
       return {
-        success: true,
-        message: `Request ${updated.requestNumber || ""} approved successfully (offline mode).`,
-        data: updated,
+        success: false,
+        message: apiError.response?.data?.message || apiError.message || "Failed to approve material request",
       };
     }
-
-    return { success: false, error: "Material request not found." };
   },
 
   /**
@@ -154,40 +131,33 @@ export const projectManagerService = {
   async rejectMaterialRequest(requestId, reason = "") {
     try {
       const response = await api.patch(`/api/project-manager/material-requests/${requestId}/reject`, {
-        rejectionReason: reason || "Budget/priority constraints",
+        reviewNotes: reason,
+        rejectionReason: reason,
       });
 
-      if (response.data && response.data.success) {
-        return {
-          success: true,
-          message: response.data.message || `Material request rejected.`,
-          data: response.data.data,
-        };
-      }
+      return response.data;
     } catch (apiError) {
-      console.warn("Backend rejection call failed, attempting fallback update:", apiError?.message);
-    }
-
-    // Fallback store update
-    const data = getStoredFallbackData();
-    const index = (data.pendingMaterialRequests || []).findIndex((r) => r.id === requestId);
-    if (index !== -1) {
-      const updated = {
-        ...data.pendingMaterialRequests[index],
-        status: "REJECTED",
-        rejectedAt: new Date().toISOString(),
-        rejectionReason: reason || "Budget/priority constraints",
-      };
-      data.pendingMaterialRequests[index] = updated;
-      saveStoredFallbackData(data);
       return {
-        success: true,
-        message: `Request ${updated.requestNumber || ""} rejected (offline mode).`,
-        data: updated,
+        success: false,
+        message: apiError.response?.data?.message || apiError.message || "Failed to reject material request",
       };
     }
+  },
 
-    return { success: false, error: "Material request not found." };
+  /**
+   * Get single material request details
+   * Calls: GET /api/project-manager/material-requests/:id
+   */
+  async getMaterialRequestById(requestId) {
+    try {
+      const response = await api.get(`/api/project-manager/material-requests/${requestId}`);
+      return response.data;
+    } catch (apiError) {
+      return {
+        success: false,
+        message: apiError.response?.data?.message || apiError.message || "Failed to fetch material request details",
+      };
+    }
   },
 
   /**

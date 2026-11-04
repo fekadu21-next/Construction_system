@@ -7,12 +7,15 @@ export const pmMaterialRequestController = {
   async getMaterialRequests(req, res) {
     try {
       const managerId = req.userId;
-      const { projectId, status, urgency, page, limit } = req.query;
+      const { projectId, status, siteEngineerId, search, startDate, endDate, page, limit } = req.query;
 
       const result = await pmMaterialRequestService.getRequests(managerId, {
         projectId,
         status,
-        urgency,
+        siteEngineerId,
+        search,
+        startDate,
+        endDate,
         page,
         limit,
       });
@@ -31,15 +34,42 @@ export const pmMaterialRequestController = {
   },
 
   /**
+   * GET /api/project-manager/material-requests/:requestId
+   */
+  async getMaterialRequestById(req, res) {
+    try {
+      const managerId = req.userId;
+      const { requestId } = req.params;
+
+      const result = await pmMaterialRequestService.getRequestById(requestId, managerId);
+
+      res.json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      console.error("PM getMaterialRequestById error:", error);
+      res.status(error.statusCode || 500).json({
+        success: false,
+        message: error.message || "Failed to fetch material request details",
+      });
+    }
+  },
+
+  /**
    * PATCH /api/project-manager/material-requests/:requestId/approve
    */
   async approveMaterialRequest(req, res) {
     try {
       const managerId = req.userId;
       const { requestId } = req.params;
-      const { reviewNotes } = req.body || {};
+      const { reviewNotes, approvalNotes } = req.body || {};
 
-      const approved = await pmMaterialRequestService.approveRequest(requestId, managerId, reviewNotes);
+      const approved = await pmMaterialRequestService.approveRequest(
+        requestId,
+        managerId,
+        reviewNotes || approvalNotes || ""
+      );
 
       res.json({
         success: true,
@@ -62,9 +92,13 @@ export const pmMaterialRequestController = {
     try {
       const managerId = req.userId;
       const { requestId } = req.params;
-      const { reviewNotes } = req.body || {};
+      const { reviewNotes, rejectionReason, reason: bodyReason } = req.body || {};
 
-      const rejected = await pmMaterialRequestService.rejectRequest(requestId, managerId, reviewNotes);
+      const rejected = await pmMaterialRequestService.rejectRequest(
+        requestId,
+        managerId,
+        reviewNotes || rejectionReason || bodyReason || ""
+      );
 
       res.json({
         success: true,

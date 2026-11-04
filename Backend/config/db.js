@@ -24,7 +24,13 @@ async function ensureSupervisorTables(client) {
   try {
     await client.query(`
       DO $$ BEGIN
-        CREATE TYPE "TaskStatus" AS ENUM ('PENDING', 'IN_PROGRESS', 'COMPLETED', 'BLOCKED', 'CANCELLED');
+        CREATE TYPE "TaskStatus" AS ENUM ('PENDING', 'IN_PROGRESS', 'UNDER_REVIEW', 'COMPLETED', 'BLOCKED', 'CANCELLED');
+      EXCEPTION
+        WHEN duplicate_object THEN null;
+      END $$;
+
+      DO $$ BEGIN
+        ALTER TYPE "TaskStatus" ADD VALUE IF NOT EXISTS 'UNDER_REVIEW';
       EXCEPTION
         WHEN duplicate_object THEN null;
       END $$;
@@ -150,6 +156,15 @@ async function ensureSupervisorTables(client) {
       ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "actualStartDate" TIMESTAMP(3);
       ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "actualEndDate" TIMESTAMP(3);
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "instructions" TEXT;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "estimatedDuration" INTEGER;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "submittedForReviewAt" TIMESTAMP(3);
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "reviewedById" TEXT REFERENCES "users"("id");
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "reviewedAt" TIMESTAMP(3);
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "reviewDecision" TEXT;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "reviewNotes" TEXT;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "attachments" JSONB DEFAULT '[]'::jsonb;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "reassignmentHistory" JSONB DEFAULT '[]'::jsonb;
 
       CREATE TABLE IF NOT EXISTS "task_dependencies" (
         "id" TEXT NOT NULL PRIMARY KEY,

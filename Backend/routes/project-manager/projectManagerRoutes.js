@@ -62,8 +62,13 @@ router.get("/projects/:projectId/schedule-monitoring", validateProjectIdParam, p
 // 4. Tasks & Assignments (Feature 1)
 router.get("/tasks", pmTaskController.getTasks);
 router.get("/tasks/assignees", pmTaskController.getAssignees);
+router.get("/tasks/:taskId", pmTaskController.getTaskById);
 router.post("/tasks", pmTaskController.createTask);
 router.patch("/tasks/:taskId", pmTaskController.updateTask);
+router.patch("/tasks/:taskId/reassign", pmTaskController.reassignTask);
+router.patch("/tasks/:taskId/review", pmTaskController.reviewTask);
+router.patch("/tasks/:taskId/cancel", pmTaskController.cancelTask);
+router.post("/tasks/:taskId/attachments", pmTaskController.addAttachment);
 router.delete("/tasks/:taskId", pmTaskController.deleteTask);
 
 // 5. Workforce Overview (Feature 2)

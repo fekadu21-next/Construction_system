@@ -448,6 +448,86 @@ export const projectManagerService = {
   },
 
   /**
+   * Get single task details
+   * Calls: GET /api/project-manager/tasks/:taskId
+   */
+  async getTaskById(taskId) {
+    try {
+      const response = await api.get(`/api/project-manager/tasks/${taskId}`);
+      return response.data;
+    } catch (err) {
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to fetch task details",
+      };
+    }
+  },
+
+  /**
+   * Reassign task
+   * Calls: PATCH /api/project-manager/tasks/:taskId/reassign
+   */
+  async reassignTask(taskId, data) {
+    try {
+      const response = await api.patch(`/api/project-manager/tasks/${taskId}/reassign`, data);
+      return response.data;
+    } catch (err) {
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to reassign task",
+      };
+    }
+  },
+
+  /**
+   * Review task completion (Approve or Request Revision)
+   * Calls: PATCH /api/project-manager/tasks/:taskId/review
+   */
+  async reviewTask(taskId, data) {
+    try {
+      const response = await api.patch(`/api/project-manager/tasks/${taskId}/review`, data);
+      return response.data;
+    } catch (err) {
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to review task",
+      };
+    }
+  },
+
+  /**
+   * Cancel task
+   * Calls: PATCH /api/project-manager/tasks/:taskId/cancel
+   */
+  async cancelTask(taskId, data = {}) {
+    try {
+      const response = await api.patch(`/api/project-manager/tasks/${taskId}/cancel`, data);
+      return response.data;
+    } catch (err) {
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to cancel task",
+      };
+    }
+  },
+
+  /**
+   * Add attachment to task
+   * Calls: POST /api/project-manager/tasks/:taskId/attachments
+   */
+  async addAttachment(taskId, attachmentData) {
+    try {
+      const response = await api.post(`/api/project-manager/tasks/${taskId}/attachments`, attachmentData);
+      return response.data;
+    } catch (err) {
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to add attachment",
+      };
+    }
+  },
+
+  /**
    * Get workforce overview (Feature 2)
    * Calls: GET /api/project-manager/workforce
    */

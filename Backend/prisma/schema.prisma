@@ -25,6 +25,7 @@ enum ProjectStatus {
 enum TaskStatus {
   PENDING
   IN_PROGRESS
+  UNDER_REVIEW
   COMPLETED
   BLOCKED
   CANCELLED
@@ -120,6 +121,7 @@ model User {
   requestedMaterials         MaterialRequest[]    @relation("RequestedMaterials")
   reviewedMaterials          MaterialRequest[]    @relation("ReviewedMaterials")
   assignedTasks              Task[]               @relation("AssignedTasks")
+  reviewedTasks              Task[]               @relation("TaskReviewsReviewed")
   submittedTaskUpdates       TaskProgressUpdate[] @relation("TaskUpdatesSubmitted")
   siteActivities             DailySiteActivity[]  @relation("EngineerActivities")
   recordedAttendances        Attendance[]         @relation("RecordedAttendances")
@@ -455,12 +457,22 @@ model Task {
   sortOrder       Int           @default(0)
   actualStartDate DateTime?
   actualEndDate   DateTime?
+  instructions    String?
+  estimatedDuration Int?
+  submittedForReviewAt DateTime?
+  reviewedById    String?
+  reviewedAt      DateTime?
+  reviewDecision  String?
+  reviewNotes     String?
+  attachments     Json?         @default("[]")
+  reassignmentHistory Json?     @default("[]")
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
   project         Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
   milestone       Milestone?            @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
   assignedTo      User?                 @relation("AssignedTasks", fields: [assignedToId], references: [id])
+  reviewedBy      User?                 @relation("TaskReviewsReviewed", fields: [reviewedById], references: [id])
   parentTask      Task?                 @relation("TaskHierarchy", fields: [parentTaskId], references: [id], onDelete: Cascade)
   subTasks        Task[]                @relation("TaskHierarchy")
   dependencies    TaskDependency[]      @relation("SuccessorTasks")

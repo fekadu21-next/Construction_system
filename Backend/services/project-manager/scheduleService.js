@@ -34,12 +34,17 @@ export const pmScheduleService = {
       error.statusCode = 400;
       throw error;
     }
-    if (!data.taskName || !data.taskName.trim()) {
+    const name = data.taskName || data.name || data.title;
+    if (!name || !name.trim()) {
       const error = new Error("Activity title/name is required.");
       error.statusCode = 400;
       throw error;
     }
-    return pmScheduleRepository.createActivity(projectId, data, creatorId);
+    return pmScheduleRepository.createActivity(
+      projectId,
+      { ...data, taskName: name.trim() },
+      creatorId
+    );
   },
 
   async updateActivity(activityId, data) {
@@ -116,17 +121,29 @@ export const pmScheduleService = {
       error.statusCode = 400;
       throw error;
     }
-    if (!data.name || !data.name.trim()) {
+    const name = data.milestoneName || data.name || data.title;
+    if (!name || !name.trim()) {
       const error = new Error("Milestone title/name is required.");
       error.statusCode = 400;
       throw error;
     }
-    if (!data.targetDate) {
+    const targetDate = data.dueDate || data.targetDate;
+    if (!targetDate) {
       const error = new Error("Target date is required for milestones.");
       error.statusCode = 400;
       throw error;
     }
-    return pmScheduleRepository.createMilestone(projectId, data, creatorId);
+    return pmScheduleRepository.createMilestone(
+      projectId,
+      {
+        ...data,
+        milestoneName: name.trim(),
+        name: name.trim(),
+        dueDate: targetDate,
+        targetDate: targetDate,
+      },
+      creatorId
+    );
   },
 
   async updateMilestone(milestoneId, data) {

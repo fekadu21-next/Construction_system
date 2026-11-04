@@ -21,7 +21,6 @@ import {
   BarChart3,
   ShieldCheck,
   ShieldAlert,
-  ArrowLeft,
   CalendarDays,
   ListTodo,
   TrendingUp,
@@ -32,6 +31,11 @@ import {
   Layers,
   ChevronLeft,
   RefreshCw,
+  Maximize2,
+  Minimize2,
+  HelpCircle,
+  CheckSquare,
+  Square,
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
@@ -218,12 +222,11 @@ export default function ScheduleMilestonesPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [dateRangeFilter, setDateRangeFilter] = useState("Jan 2025 - Jun 2025");
   const [expandedRows, setExpandedRows] = useState({ "act-3": true }); // Structural Work expanded by default
+  const [isWideGantt, setIsWideGantt] = useState(false); // Toggle wide Gantt view mode
 
   // Milestone filters
   const [milestoneSearch, setMilestoneSearch] = useState("");
   const [milestoneStatusFilter, setMilestoneStatusFilter] = useState("ALL");
-  const [milestonePage, setMilestonePage] = useState(1);
-  const itemsPerPage = 8;
 
   // Calendar states
   const [calendarMonth, setCalendarMonth] = useState(3); // April (0-indexed: 3)
@@ -237,34 +240,10 @@ export default function ScheduleMilestonesPage() {
   const [isAddDependencyOpen, setIsAddDependencyOpen] = useState(false);
   const [verifyModalMilestone, setVerifyModalMilestone] = useState(null);
   const [progressModalActivity, setProgressModalActivity] = useState(null);
-  const [editActivityModal, setEditActivityModal] = useState(null);
   const [editMilestoneModal, setEditMilestoneModal] = useState(null);
   const [notification, setNotification] = useState(null);
 
-  // Form states
-  const [activityForm, setActivityForm] = useState({
-    taskName: "",
-    description: "",
-    startDate: "2025-04-05",
-    dueDate: "2025-05-10",
-    priority: "MEDIUM",
-    parentTaskId: "",
-    assignedToId: "",
-  });
-
-  const [milestoneForm, setMilestoneForm] = useState({
-    milestoneName: "",
-    description: "",
-    dueDate: "2025-05-15",
-  });
-
-  const [dependencyForm, setDependencyForm] = useState({
-    predecessorId: "",
-    successorId: "",
-    dependencyType: "FS",
-    lagDays: 0,
-  });
-
+  // Verification & Progress Form states
   const [verifyForm, setVerifyForm] = useState({
     decision: "VERIFIED",
     notes: "",
@@ -311,12 +290,10 @@ export default function ScheduleMilestonesPage() {
         setSelectedProjectId(match.id);
         setSelectedProject(match);
       } else {
-        // Fallback demo projects
         const fallback = [
           { id: "b9283afd-9085-47da-8c87-bf83caa15b16", projectName: "Building Construction A", projectCode: "BM-PRJ-0104" },
           { id: "prj-002", projectName: "Road Construction B", projectCode: "BM-PRJ-0105" },
           { id: "prj-003", projectName: "Building Construction C", projectCode: "BM-PRJ-0108" },
-          { id: "prj-004", projectName: "Bridge Construction D", projectCode: "BM-PRJ-0109" },
         ];
         setProjects(fallback);
         setSelectedProjectId(fallback[0].id);
@@ -401,13 +378,15 @@ export default function ScheduleMilestonesPage() {
     return milestones.filter((m) => {
       const title = (m.milestoneName || m.name || "").toLowerCase();
       const desc = (m.description || "").toLowerCase();
-      const matchSearch = !milestoneSearch || title.includes(milestoneSearch.toLowerCase()) || desc.includes(milestoneSearch.toLowerCase());
+      const matchSearch =
+        !milestoneSearch || title.includes(milestoneSearch.toLowerCase()) || desc.includes(milestoneSearch.toLowerCase());
 
       if (!matchSearch) return false;
       if (milestoneStatusFilter === "ALL") return true;
       if (milestoneStatusFilter === "COMPLETED") return m.status === "COMPLETED";
       if (milestoneStatusFilter === "UPCOMING") return m.status === "UPCOMING";
-      if (milestoneStatusFilter === "PENDING") return m.status === "PENDING" || (m.status === "UPCOMING" && m.progressPercent === 0);
+      if (milestoneStatusFilter === "PENDING")
+        return m.status === "PENDING" || (m.status === "UPCOMING" && m.progressPercent === 0);
       if (milestoneStatusFilter === "OVERDUE") {
         return m.status !== "COMPLETED" && new Date(m.dueDate) < new Date("2025-04-10");
       }
@@ -420,12 +399,12 @@ export default function ScheduleMilestonesPage() {
     const total = milestones.length;
     const completed = milestones.filter((m) => m.status === "COMPLETED").length;
     const upcoming = milestones.filter((m) => m.status === "UPCOMING").length;
-    const overdue = milestones.filter((m) => m.status !== "COMPLETED" && new Date(m.dueDate) < new Date("2025-04-10")).length || 1;
+    const overdue =
+      milestones.filter((m) => m.status !== "COMPLETED" && new Date(m.dueDate) < new Date("2025-04-10")).length || 1;
     return { total: total || 5, completed: completed || 2, upcoming: upcoming || 2, overdue };
   }, [milestones]);
 
   // Gantt Chart Bar Positioning Helper
-  // Returns left % and width % within the Jan 1 - Jun 30 (181 days) window
   const getGanttBarStyle = (startStr, endStr) => {
     const timelineStart = new Date("2025-01-01T00:00:00.000Z").getTime();
     const timelineEnd = new Date("2025-06-30T23:59:59.000Z").getTime();
@@ -444,7 +423,6 @@ export default function ScheduleMilestonesPage() {
   };
 
   // Get Today line position in Gantt chart
-  // Today line is placed around April 4, 2025 (matching mockup design)
   const getTodayLineStyle = () => {
     const timelineStart = new Date("2025-01-01T00:00:00.000Z").getTime();
     const timelineEnd = new Date("2025-06-30T23:59:59.000Z").getTime();
@@ -454,18 +432,16 @@ export default function ScheduleMilestonesPage() {
     return { left: `${left}%` };
   };
 
-  // Calendar Day Generation for April 2025 (or current selected month/year)
+  // Calendar Day Generation
   const calendarDays = useMemo(() => {
     const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
-    const firstDayIndex = new Date(calendarYear, calendarMonth, 1).getDay(); // 0 is Sunday
+    const firstDayIndex = new Date(calendarYear, calendarMonth, 1).getDay();
     const days = [];
 
-    // Empty lead cells
     for (let i = 0; i < firstDayIndex; i++) {
       days.push({ dayNumber: null, isCurrentMonth: false });
     }
 
-    // Days in month
     for (let d = 1; d <= daysInMonth; d++) {
       const dateStr = `${calendarYear}-${String(calendarMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
       days.push({
@@ -473,7 +449,7 @@ export default function ScheduleMilestonesPage() {
         dateStr,
         isCurrentMonth: true,
         isSelected: dateStr === selectedCalendarDate,
-        isToday: d === 4, // April 4 highlighted in blue circle per design
+        isToday: d === 4,
       });
     }
 
@@ -482,11 +458,11 @@ export default function ScheduleMilestonesPage() {
 
   // Calendar Events for the Selected Day
   const selectedDayEvents = useMemo(() => {
-    // Check if there are backend calendar events matching selectedCalendarDate
-    const matched = calendarEvents.filter((e) => e.date === selectedCalendarDate || (e.startDate <= selectedCalendarDate && e.endDate >= selectedCalendarDate));
+    const matched = calendarEvents.filter(
+      (e) => e.date === selectedCalendarDate || (e.startDate <= selectedCalendarDate && e.endDate >= selectedCalendarDate)
+    );
     if (matched.length > 0) return matched;
 
-    // Default design events when Apr 4, 2025 is selected
     if (selectedCalendarDate === "2025-04-04") {
       return [
         { id: "e1", title: "Roofing Complete (Deadline)", category: "Milestone Target", color: "blue", type: "MILESTONE" },
@@ -500,89 +476,7 @@ export default function ScheduleMilestonesPage() {
     ];
   }, [calendarEvents, selectedCalendarDate]);
 
-  // CRUD Handlers
-  const handleCreateActivity = async (e) => {
-    e.preventDefault();
-    if (!activityForm.taskName.trim()) {
-      showToast("error", "Please provide an activity title.");
-      return;
-    }
-    if (new Date(activityForm.dueDate) < new Date(activityForm.startDate)) {
-      showToast("error", "End date cannot be earlier than start date.");
-      return;
-    }
-
-    try {
-      const res = await projectManagerService.createActivity(selectedProjectId, activityForm);
-      if (res.success) {
-        showToast("success", "Activity created successfully!");
-        setIsAddActivityOpen(false);
-        setActivityForm({
-          taskName: "",
-          description: "",
-          startDate: "2025-04-05",
-          dueDate: "2025-05-10",
-          priority: "MEDIUM",
-          parentTaskId: "",
-          assignedToId: "",
-        });
-        loadProjectDetails(selectedProjectId);
-      } else {
-        showToast("error", res.error || "Failed to create activity.");
-      }
-    } catch (err) {
-      showToast("error", err.message);
-    }
-  };
-
-  const handleCreateMilestone = async (e) => {
-    e.preventDefault();
-    if (!milestoneForm.milestoneName.trim()) {
-      showToast("error", "Please provide a milestone title.");
-      return;
-    }
-
-    try {
-      const res = await projectManagerService.createMilestone(selectedProjectId, milestoneForm);
-      if (res.success) {
-        showToast("success", "Milestone created successfully!");
-        setIsAddMilestoneOpen(false);
-        setMilestoneForm({ milestoneName: "", description: "", dueDate: "2025-05-15" });
-        loadProjectDetails(selectedProjectId);
-      } else {
-        showToast("error", res.error || "Failed to create milestone.");
-      }
-    } catch (err) {
-      showToast("error", err.message);
-    }
-  };
-
-  const handleAddDependency = async (e) => {
-    e.preventDefault();
-    if (!dependencyForm.predecessorId || !dependencyForm.successorId) {
-      showToast("error", "Please select both predecessor and successor activities.");
-      return;
-    }
-    if (dependencyForm.predecessorId === dependencyForm.successorId) {
-      showToast("error", "An activity cannot depend on itself.");
-      return;
-    }
-
-    try {
-      const res = await projectManagerService.addActivityDependency(dependencyForm.successorId, dependencyForm);
-      if (res.success) {
-        showToast("success", "Activity dependency linked successfully!");
-        setIsAddDependencyOpen(false);
-        setDependencyForm({ predecessorId: "", successorId: "", dependencyType: "FS", lagDays: 0 });
-        loadProjectDetails(selectedProjectId);
-      } else {
-        showToast("error", res.error || "Failed to add dependency.");
-      }
-    } catch (err) {
-      showToast("error", err.message);
-    }
-  };
-
+  // Handlers
   const handleVerifyMilestone = async (e) => {
     e.preventDefault();
     if (!verifyModalMilestone) return;
@@ -671,7 +565,11 @@ export default function ScheduleMilestonesPage() {
               : "bg-red-600 text-white border-red-500 shadow-red-500/20"
           }`}
         >
-          {notification.type === "success" ? <CheckCircle2 className="w-5 h-5 shrink-0" /> : <AlertTriangle className="w-5 h-5 shrink-0" />}
+          {notification.type === "success" ? (
+            <CheckCircle2 className="w-5 h-5 shrink-0" />
+          ) : (
+            <AlertTriangle className="w-5 h-5 shrink-0" />
+          )}
           <span>{notification.message}</span>
           <button onClick={() => setNotification(null)} className="ml-2 hover:opacity-80">
             <X className="w-4 h-4" />
@@ -913,7 +811,7 @@ export default function ScheduleMilestonesPage() {
           </div>
         </div>
 
-        {/* Right: Date Range Selector + Action Button */}
+        {/* Right: Date Range Selector + Action Buttons */}
         <div className="flex items-center gap-2.5">
           {/* Date Range Selector Pill */}
           <div className="relative">
@@ -923,6 +821,15 @@ export default function ScheduleMilestonesPage() {
               <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
             </button>
           </div>
+
+          {/* + Add Milestone Button */}
+          <button
+            onClick={() => setIsAddMilestoneOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/40 hover:bg-blue-100 text-blue-700 dark:text-blue-300 text-xs sm:text-sm font-bold transition-all cursor-pointer"
+          >
+            <Flag className="w-3.5 h-3.5" />
+            <span>+ Milestone</span>
+          </button>
 
           {/* + Add Activity Action Button matching Mockup */}
           <button
@@ -936,55 +843,70 @@ export default function ScheduleMilestonesPage() {
       </div>
 
       {/* =========================================================================
-          TAB 1: GANTT SCHEDULE VIEW (Matching Top Mockup)
+          TAB 1: GANTT SCHEDULE VIEW (Wide, Clear, Scrollable)
       ========================================================================= */}
       {activeTab === "gantt" && (
-        <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
-          {/* Left Main Section: Gantt Chart */}
+        <div className={`grid grid-cols-1 ${isWideGantt ? "xl:grid-cols-1" : "xl:grid-cols-4"} gap-6`}>
+          {/* Left Main Section: Gantt Chart (Wide, scrollable container) */}
           <div
-            className={`xl:col-span-3 rounded-2xl border p-5 sm:p-6 transition-all ${
+            className={`${
+              isWideGantt ? "xl:col-span-1" : "xl:col-span-3"
+            } rounded-2xl border p-5 sm:p-6 transition-all ${
               isDark ? "bg-[#0d1c33] border-slate-800 shadow-lg" : "bg-white border-slate-200/90 shadow-sm"
             }`}
           >
-            {/* Title Header */}
+            {/* Title Header with View Toggle */}
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400 flex items-center justify-center">
                   <Flag className="w-4 h-4" />
                 </div>
-                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                  Project Schedule (Gantt Chart)
-                </h2>
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                    Project Schedule (Gantt Chart)
+                  </h2>
+                  <p className="text-xs text-slate-400 dark:text-slate-500">
+                    Interactive timeline with task hierarchy, dependencies and progress
+                  </p>
+                </div>
               </div>
 
               <div className="flex items-center gap-2 text-xs">
+                {/* Wide View Toggle */}
                 <button
-                  onClick={() => setIsAddDependencyOpen(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold"
+                  onClick={() => setIsWideGantt(!isWideGantt)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 font-semibold transition"
+                  title={isWideGantt ? "Standard view with sidebar" : "Expand Gantt chart across full width"}
                 >
-                  <Link2 className="w-3.5 h-3.5" />
-                  <span>Link Dependency</span>
+                  {isWideGantt ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                  <span>{isWideGantt ? "Standard" : "Wide View"}</span>
+                </button>
+
+                <button
+                  onClick={() => setIsAddActivityOpen(true)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition shadow-xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Activity</span>
                 </button>
               </div>
             </div>
 
-            {/* Gantt Chart Table & Timeline Grid */}
-            <div className="mt-4 overflow-x-auto">
-              <div className="min-w-[760px]">
+            {/* Gantt Chart Table & Timeline Grid: Wide & Scrollable Container */}
+            <div className="mt-5 overflow-x-auto pb-4 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-700">
+              <div className="min-w-[1020px]">
                 {/* Header Row: Task Columns on Left + Months on Right */}
-                <div className="grid grid-cols-12 gap-2 pb-2 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
-                  <div className="col-span-3 pl-2">Activity / Task</div>
-                  <div className="col-span-1.5 text-center">Start Date</div>
-                  <div className="col-span-1.5 text-center">End Date</div>
-                  <div className="col-span-1.5 text-center">Progress</div>
+                <div className="flex items-center pb-2.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
+                  {/* Table Headers */}
+                  <div className="w-[260px] shrink-0 pl-3">Activity / Task</div>
+                  <div className="w-[110px] shrink-0 text-center">Start Date</div>
+                  <div className="w-[110px] shrink-0 text-center">End Date</div>
+                  <div className="w-[120px] shrink-0 text-center">Progress</div>
 
                   {/* 6 Month Timeline Columns (Jan, Feb, Mar, Apr, May, Jun) with "Today" indicator */}
-                  <div className="col-span-4.5 relative flex items-center justify-between text-center font-bold px-1">
+                  <div className="flex-1 min-w-[420px] relative flex items-center justify-between text-center font-bold px-3">
                     {/* "Today" Badge placed above April matching Mockup */}
-                    <div
-                      className="absolute -top-3 z-20 -translate-x-1/2"
-                      style={getTodayLineStyle()}
-                    >
+                    <div className="absolute -top-3 z-20 -translate-x-1/2" style={getTodayLineStyle()}>
                       <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-extrabold shadow-sm shadow-blue-600/40">
                         Today
                       </span>
@@ -1002,7 +924,7 @@ export default function ScheduleMilestonesPage() {
                 <div className="relative">
                   <div
                     className="absolute top-0 bottom-0 z-10 w-0 border-r-2 border-dashed border-blue-500/80 pointer-events-none"
-                    style={{ left: `calc(62.5% + (${getTodayLineStyle().left} * 0.375))` }}
+                    style={{ left: `calc(600px + (${getTodayLineStyle().left} * 0.42))` }}
                   />
 
                   {/* Activity Rows */}
@@ -1014,13 +936,13 @@ export default function ScheduleMilestonesPage() {
                       return (
                         <div key={act.id} className="group">
                           {/* Parent or Standalone Row */}
-                          <div className="grid grid-cols-12 gap-2 py-3 items-center text-xs hover:bg-slate-50/70 dark:hover:bg-slate-800/40 rounded-lg transition-colors">
+                          <div className="flex items-center py-3 text-xs hover:bg-slate-50/70 dark:hover:bg-slate-800/40 rounded-lg transition-colors">
                             {/* Task Name with Expand/Collapse Icon */}
-                            <div className="col-span-3 flex items-center gap-1.5 pl-2 font-semibold text-slate-900 dark:text-white">
+                            <div className="w-[260px] shrink-0 flex items-center gap-1.5 pl-2 font-semibold text-slate-900 dark:text-white">
                               {hasChildren ? (
                                 <button
                                   onClick={() => toggleRow(act.id)}
-                                  className="p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-400"
+                                  className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-500 cursor-pointer"
                                 >
                                   {isExpanded ? (
                                     <ChevronDown className="w-3.5 h-3.5 text-slate-700 dark:text-slate-300" />
@@ -1029,29 +951,29 @@ export default function ScheduleMilestonesPage() {
                                   )}
                                 </button>
                               ) : (
-                                <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600" />
+                                <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 ml-1" />
                               )}
-                              <span className="truncate" title={act.taskName}>
+                              <span className="truncate font-bold" title={act.taskName}>
                                 {act.taskName}
                               </span>
                             </div>
 
                             {/* Start Date */}
-                            <div className="col-span-1.5 text-center text-slate-600 dark:text-slate-300 font-medium">
+                            <div className="w-[110px] shrink-0 text-center text-slate-600 dark:text-slate-300 font-medium">
                               {formatDateDisplay(act.startDate)}
                             </div>
 
                             {/* End Date */}
-                            <div className="col-span-1.5 text-center text-slate-600 dark:text-slate-300 font-medium">
+                            <div className="w-[110px] shrink-0 text-center text-slate-600 dark:text-slate-300 font-medium">
                               {formatDateDisplay(act.dueDate)}
                             </div>
 
                             {/* Progress % + Mini Progress Bar */}
-                            <div className="col-span-1.5 flex items-center gap-2 justify-center">
+                            <div className="w-[120px] shrink-0 flex items-center gap-2 justify-center">
                               <span className="font-bold text-slate-700 dark:text-slate-200 text-[11px] w-8 text-right">
                                 {act.progressPercent}%
                               </span>
-                              <div className="w-10 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                              <div className="w-12 h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                                 <div
                                   className={`h-full rounded-full ${
                                     act.progressPercent === 100
@@ -1065,8 +987,8 @@ export default function ScheduleMilestonesPage() {
                               </div>
                             </div>
 
-                            {/* Gantt Bar spanning across months matching mockup */}
-                            <div className="col-span-4.5 relative h-7 flex items-center px-1">
+                            {/* Gantt Bar spanning across months */}
+                            <div className="flex-1 min-w-[420px] relative h-8 flex items-center px-3">
                               {/* Background Month Guide Gridlines */}
                               <div className="absolute inset-0 flex justify-between pointer-events-none opacity-20">
                                 {TIMELINE_MONTHS.map((m) => (
@@ -1076,11 +998,11 @@ export default function ScheduleMilestonesPage() {
 
                               {/* The Gantt Timeline Bar */}
                               <div
-                                className={`absolute h-4.5 rounded-md transition-all shadow-xs flex items-center justify-center text-[10px] font-bold text-white cursor-pointer ${
+                                className={`absolute h-5 rounded-md transition-all shadow-xs flex items-center justify-center text-[10px] font-bold text-white cursor-pointer ${
                                   act.progressPercent === 100
                                     ? "bg-emerald-500 hover:bg-emerald-600"
                                     : act.progressPercent > 0
-                                    ? "bg-blue-500 hover:bg-blue-600"
+                                    ? "bg-blue-600 hover:bg-blue-700"
                                     : "bg-slate-300 dark:bg-slate-600 hover:bg-slate-400 text-slate-700 dark:text-slate-200"
                                 }`}
                                 style={getGanttBarStyle(act.startDate, act.dueDate)}
@@ -1093,43 +1015,43 @@ export default function ScheduleMilestonesPage() {
                                     delayReason: "",
                                   });
                                 }}
-                                title={`${act.taskName} (${act.progressPercent}%) - Click to update progress`}
+                                title={`${act.taskName} (${act.progressPercent}%) - Click to record progress`}
                               >
-                                {act.progressPercent > 0 && <span className="opacity-90">{act.progressPercent}%</span>}
+                                {act.progressPercent > 0 && <span className="opacity-95">{act.progressPercent}%</span>}
                               </div>
                             </div>
                           </div>
 
                           {/* Subtasks (e.g. Column & Beam, Walls) */}
                           {hasChildren && isExpanded && (
-                            <div className="pl-6 bg-slate-50/40 dark:bg-slate-800/20 rounded-lg my-1">
+                            <div className="pl-6 bg-slate-50/50 dark:bg-slate-800/30 rounded-lg my-1">
                               {act.children.map((sub) => (
                                 <div
                                   key={sub.id}
-                                  className="grid grid-cols-12 gap-2 py-2 items-center text-xs hover:bg-slate-100/60 dark:hover:bg-slate-800/60 transition-colors"
+                                  className="flex items-center py-2 text-xs hover:bg-slate-100/60 dark:hover:bg-slate-800/60 transition-colors"
                                 >
                                   {/* Subtask Name */}
-                                  <div className="col-span-3 flex items-center gap-1.5 pl-3 text-slate-700 dark:text-slate-300 font-medium">
+                                  <div className="w-[236px] shrink-0 flex items-center gap-2 pl-4 text-slate-700 dark:text-slate-300 font-medium">
                                     <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
                                     <span className="truncate">{sub.taskName}</span>
                                   </div>
 
                                   {/* Start Date */}
-                                  <div className="col-span-1.5 text-center text-slate-500 dark:text-slate-400 text-[11px]">
+                                  <div className="w-[110px] shrink-0 text-center text-slate-500 dark:text-slate-400 text-[11px]">
                                     {formatDateDisplay(sub.startDate)}
                                   </div>
 
                                   {/* End Date */}
-                                  <div className="col-span-1.5 text-center text-slate-500 dark:text-slate-400 text-[11px]">
+                                  <div className="w-[110px] shrink-0 text-center text-slate-500 dark:text-slate-400 text-[11px]">
                                     {formatDateDisplay(sub.dueDate)}
                                   </div>
 
                                   {/* Progress % */}
-                                  <div className="col-span-1.5 flex items-center gap-2 justify-center">
+                                  <div className="w-[120px] shrink-0 flex items-center gap-2 justify-center">
                                     <span className="font-bold text-slate-600 dark:text-slate-300 text-[11px] w-8 text-right">
                                       {sub.progressPercent}%
                                     </span>
-                                    <div className="w-10 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                                    <div className="w-12 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                                       <div
                                         className="h-full rounded-full bg-blue-500"
                                         style={{ width: `${sub.progressPercent}%` }}
@@ -1138,9 +1060,9 @@ export default function ScheduleMilestonesPage() {
                                   </div>
 
                                   {/* Subtask Gantt Bar */}
-                                  <div className="col-span-4.5 relative h-6 flex items-center px-1">
+                                  <div className="flex-1 min-w-[420px] relative h-7 flex items-center px-3">
                                     <div
-                                      className="absolute h-3.5 rounded-sm bg-blue-400/80 hover:bg-blue-500 transition-all cursor-pointer flex items-center justify-center text-[9px] font-bold text-white shadow-xs"
+                                      className="absolute h-4 rounded-sm bg-blue-400 hover:bg-blue-500 transition-all cursor-pointer flex items-center justify-center text-[9px] font-bold text-white shadow-xs"
                                       style={getGanttBarStyle(sub.startDate, sub.dueDate)}
                                       onClick={() => {
                                         setProgressModalActivity(sub);
@@ -1169,9 +1091,11 @@ export default function ScheduleMilestonesPage() {
             </div>
           </div>
 
-          {/* Right Sidebar Section: Upcoming Milestones matching Mockup */}
+          {/* Right Sidebar Section: Upcoming Milestones */}
           <div
-            className={`rounded-2xl border p-5 sm:p-6 flex flex-col justify-between transition-all ${
+            className={`${
+              isWideGantt ? "xl:col-span-1" : "xl:col-span-1"
+            } rounded-2xl border p-5 sm:p-6 flex flex-col justify-between transition-all ${
               isDark ? "bg-[#0d1c33] border-slate-800 shadow-lg" : "bg-white border-slate-200/90 shadow-sm"
             }`}
           >
@@ -1191,9 +1115,8 @@ export default function ScheduleMilestonesPage() {
                 </button>
               </div>
 
-              {/* Vertical Connected Milestones Timeline matching Mockup */}
+              {/* Vertical Connected Milestones Timeline */}
               <div className="mt-5 space-y-6 relative pl-3">
-                {/* Continuous vertical timeline connector line */}
                 <div className="absolute left-[21px] top-3 bottom-4 w-0.5 bg-slate-200 dark:bg-slate-700 pointer-events-none" />
 
                 {milestones.slice(0, 5).map((m, idx) => {
@@ -1203,7 +1126,6 @@ export default function ScheduleMilestonesPage() {
 
                   return (
                     <div key={m.id || idx} className="relative flex items-start gap-3 group">
-                      {/* Node Bullet Icon */}
                       <div className="relative z-10 shrink-0">
                         {isDone ? (
                           <div className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center ring-4 ring-white dark:ring-[#0d1c33]">
@@ -1222,13 +1144,11 @@ export default function ScheduleMilestonesPage() {
                         )}
                       </div>
 
-                      {/* Content */}
                       <div className="flex-1 -mt-0.5">
                         <div className="flex items-center justify-between gap-1">
                           <h4 className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
                             {m.milestoneName || m.name}
                           </h4>
-                          {/* Badge matching Mockup */}
                           {isDone ? (
                             <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 text-[10px] font-bold">
                               Done
@@ -1263,7 +1183,6 @@ export default function ScheduleMilestonesPage() {
               </div>
             </div>
 
-            {/* Quick Add Milestone Footer Action */}
             <div className="pt-4 mt-6 border-t border-slate-100 dark:border-slate-800">
               <button
                 onClick={() => setIsAddMilestoneOpen(true)}
@@ -1305,9 +1224,8 @@ export default function ScheduleMilestonesPage() {
             </button>
           </div>
 
-          {/* 4 Summary KPI Cards matching Bottom-Left Mockup */}
+          {/* 4 Summary KPI Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Total Milestones */}
             <div
               className={`p-4 rounded-2xl border transition-all ${
                 isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
@@ -1324,7 +1242,6 @@ export default function ScheduleMilestonesPage() {
               </div>
             </div>
 
-            {/* Completed */}
             <div
               className={`p-4 rounded-2xl border transition-all ${
                 isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
@@ -1343,7 +1260,6 @@ export default function ScheduleMilestonesPage() {
               </div>
             </div>
 
-            {/* Upcoming */}
             <div
               className={`p-4 rounded-2xl border transition-all ${
                 isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
@@ -1362,7 +1278,6 @@ export default function ScheduleMilestonesPage() {
               </div>
             </div>
 
-            {/* Overdue */}
             <div
               className={`p-4 rounded-2xl border transition-all ${
                 isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
@@ -1437,7 +1352,6 @@ export default function ScheduleMilestonesPage() {
 
                     return (
                       <tr key={m.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
-                        {/* Title */}
                         <td className="py-3.5 px-3 font-bold text-slate-900 dark:text-white">
                           <div className="flex items-center gap-2">
                             <span>{m.milestoneName || m.name}</span>
@@ -1449,22 +1363,18 @@ export default function ScheduleMilestonesPage() {
                           </div>
                         </td>
 
-                        {/* Description */}
                         <td className="py-3.5 px-3 text-slate-500 dark:text-slate-400 max-w-xs truncate">
                           {m.description || "—"}
                         </td>
 
-                        {/* Target Date */}
                         <td className="py-3.5 px-3 font-semibold text-slate-700 dark:text-slate-300">
                           {formatDateDisplay(m.dueDate || m.targetDate)}
                         </td>
 
-                        {/* Actual Date */}
                         <td className="py-3.5 px-3 text-slate-600 dark:text-slate-400 font-medium">
                           {m.actualCompletionDate ? formatDateDisplay(m.actualCompletionDate) : "—"}
                         </td>
 
-                        {/* Status Badge matching Mockup */}
                         <td className="py-3.5 px-3">
                           {isDone ? (
                             <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
@@ -1481,7 +1391,6 @@ export default function ScheduleMilestonesPage() {
                           )}
                         </td>
 
-                        {/* Actions (Edit, Delete, Verify) */}
                         <td className="py-3.5 px-3 text-right">
                           <div className="flex items-center justify-end gap-1.5">
                             {isReported && (
@@ -1497,13 +1406,6 @@ export default function ScheduleMilestonesPage() {
                                 <span>Verify</span>
                               </button>
                             )}
-                            <button
-                              onClick={() => setEditMilestoneModal(m)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 transition cursor-pointer"
-                              title="Edit milestone"
-                            >
-                              <Edit3 className="w-4 h-4" />
-                            </button>
                             <button
                               onClick={() => handleDeleteMilestone(m.id)}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-slate-800 transition cursor-pointer"
@@ -1528,7 +1430,6 @@ export default function ScheduleMilestonesPage() {
       ========================================================================= */}
       {activeTab === "calendar" && (
         <div className="space-y-6">
-          {/* Header & Controls matching Bottom-Right Mockup */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-950 text-purple-600 dark:text-purple-400 flex items-center justify-center">
@@ -1542,7 +1443,6 @@ export default function ScheduleMilestonesPage() {
               </div>
             </div>
 
-            {/* View Pill Switch: Month | Week | Agenda */}
             <div className="flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
               {["Month", "Week", "Agenda"].map((mode) => (
                 <button
@@ -1560,15 +1460,12 @@ export default function ScheduleMilestonesPage() {
             </div>
           </div>
 
-          {/* Calendar Grid & Events Sidebar */}
           <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
-            {/* Calendar Main Grid (3 Cols) */}
             <div
               className={`xl:col-span-3 rounded-2xl border p-5 sm:p-6 transition-all ${
                 isDark ? "bg-[#0d1c33] border-slate-800 shadow-lg" : "bg-white border-slate-200/90 shadow-sm"
               }`}
             >
-              {/* Month Navigation Row matching Mockup: < > April 2025 ... [Today] */}
               <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-3">
                   <div className="flex items-center gap-1">
@@ -1581,7 +1478,7 @@ export default function ScheduleMilestonesPage() {
                           setCalendarMonth((m) => m - 1);
                         }
                       }}
-                      className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+                      className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
@@ -1594,7 +1491,7 @@ export default function ScheduleMilestonesPage() {
                           setCalendarMonth((m) => m + 1);
                         }
                       }}
-                      className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+                      className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
                     >
                       <ChevronRight className="w-4 h-4" />
                     </button>
@@ -1609,17 +1506,16 @@ export default function ScheduleMilestonesPage() {
 
                 <button
                   onClick={() => {
-                    setCalendarMonth(3); // April
+                    setCalendarMonth(3);
                     setCalendarYear(2025);
                     setSelectedCalendarDate("2025-04-04");
                   }}
-                  className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   Today
                 </button>
               </div>
 
-              {/* Day of Week Headers matching Mockup: Sun, Mon, Tue, Wed, Thu, Fri, Sat */}
               <div className="grid grid-cols-7 gap-2 mt-4 text-center text-xs font-bold text-slate-500 uppercase tracking-wider pb-2 border-b border-slate-100 dark:border-slate-800">
                 <span>Sun</span>
                 <span>Mon</span>
@@ -1630,7 +1526,6 @@ export default function ScheduleMilestonesPage() {
                 <span>Sat</span>
               </div>
 
-              {/* Calendar Grid Cells matching Mockup */}
               <div className="grid grid-cols-7 gap-2 mt-2">
                 {calendarDays.map((cell, idx) => {
                   if (!cell.isCurrentMonth) {
@@ -1655,22 +1550,18 @@ export default function ScheduleMilestonesPage() {
                           : "border-slate-200/70 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900/60"
                       }`}
                     >
-                      {/* Day Number */}
                       <div className="flex items-center justify-between">
                         {dayNum === 4 ? (
-                          // Blue highlighted circle for Day 4 matching mockup
                           <span className="w-5 h-5 rounded-full bg-blue-600 text-white font-extrabold text-[11px] flex items-center justify-center">
                             4
                           </span>
                         ) : dayNum === 5 ? (
-                          // Red dot / text for Day 5 matching mockup
                           <span className="text-red-500 font-extrabold text-xs">5 •</span>
                         ) : (
                           <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{dayNum}</span>
                         )}
                       </div>
 
-                      {/* Event Chips inside cell matching Mockup */}
                       <div className="space-y-1 overflow-hidden">
                         {dayNum === 7 && (
                           <div className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-[10px] font-bold truncate">
@@ -1694,7 +1585,6 @@ export default function ScheduleMilestonesPage() {
               </div>
             </div>
 
-            {/* Right Sidebar: "Events on [Date]" matching Mockup */}
             <div
               className={`rounded-2xl border p-5 sm:p-6 transition-all flex flex-col justify-between ${
                 isDark ? "bg-[#0d1c33] border-slate-800 shadow-lg" : "bg-white border-slate-200/90 shadow-sm"
@@ -1705,7 +1595,6 @@ export default function ScheduleMilestonesPage() {
                   Events on {formatDateDisplay(selectedCalendarDate)}
                 </h3>
 
-                {/* Event Items List matching Mockup */}
                 <div className="mt-4 space-y-3.5">
                   {selectedDayEvents.map((evt) => (
                     <div key={evt.id} className="flex items-start gap-2.5 text-xs">
@@ -1731,11 +1620,10 @@ export default function ScheduleMilestonesPage() {
                 </div>
               </div>
 
-              {/* Action footer */}
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 mt-6">
                 <button
                   onClick={() => setIsAddActivityOpen(true)}
-                  className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-xs"
+                  className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Schedule Event</span>
@@ -1747,11 +1635,10 @@ export default function ScheduleMilestonesPage() {
       )}
 
       {/* =========================================================================
-          TAB 4: SCHEDULE MONITORING DASHBOARD (Requirement 5)
+          TAB 4: SCHEDULE MONITORING DASHBOARD
       ========================================================================= */}
       {activeTab === "monitoring" && (
         <div className="space-y-6">
-          {/* Header */}
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-600 dark:text-amber-400 flex items-center justify-center">
               <BarChart3 className="w-5 h-5" />
@@ -1764,9 +1651,7 @@ export default function ScheduleMilestonesPage() {
             </div>
           </div>
 
-          {/* 4 Performance KPI Cards calculated from real DB */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Planned vs Actual Progress */}
             <div
               className={`p-5 rounded-2xl border transition-all ${
                 isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
@@ -1781,7 +1666,6 @@ export default function ScheduleMilestonesPage() {
                   Planned: {monitoringData?.progressComparison?.plannedProgress || 75}%
                 </span>
               </div>
-              {/* Progress bar comparison */}
               <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 mt-3 overflow-hidden">
                 <div
                   className="h-full rounded-full bg-blue-600"
@@ -1790,7 +1674,6 @@ export default function ScheduleMilestonesPage() {
               </div>
             </div>
 
-            {/* Schedule Performance Index (SPI) */}
             <div
               className={`p-5 rounded-2xl border transition-all ${
                 isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
@@ -1808,7 +1691,6 @@ export default function ScheduleMilestonesPage() {
               <p className="text-[11px] text-slate-500 mt-2 font-medium">Ratio of work completed vs planned schedule</p>
             </div>
 
-            {/* On-Time Completion Rate */}
             <div
               className={`p-5 rounded-2xl border transition-all ${
                 isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
@@ -1831,7 +1713,6 @@ export default function ScheduleMilestonesPage() {
               </div>
             </div>
 
-            {/* Schedule Variance */}
             <div
               className={`p-5 rounded-2xl border transition-all ${
                 isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
@@ -1850,7 +1731,6 @@ export default function ScheduleMilestonesPage() {
             </div>
           </div>
 
-          {/* Critical Path & Delayed Activities Table */}
           <div
             className={`rounded-2xl border p-5 sm:p-6 transition-all ${
               isDark ? "bg-[#0d1c33] border-slate-800 shadow-lg" : "bg-white border-slate-200/90 shadow-sm"
@@ -1925,327 +1805,50 @@ export default function ScheduleMilestonesPage() {
       )}
 
       {/* =========================================================================
-          MODALS: Add Activity, Add Milestone, Add Dependency, Verify Milestone, Progress Update
+          MODAL 1: ADD ACTIVITY MODAL (Complete & Fully Functional)
       ========================================================================= */}
+      <AddActivityModal
+        isOpen={isAddActivityOpen}
+        onClose={() => setIsAddActivityOpen(false)}
+        projects={projects}
+        currentProjectId={selectedProjectId}
+        initialActivities={activities}
+        initialMilestones={milestones}
+        initialAssignees={assignees}
+        isDark={isDark}
+        showToast={showToast}
+        onSuccess={(targetProjectId) => {
+          if (targetProjectId && targetProjectId !== selectedProjectId) {
+            setSelectedProjectId(targetProjectId);
+          } else {
+            loadProjectDetails(selectedProjectId);
+          }
+        }}
+      />
 
-      {/* 1. Add Activity Modal */}
-      {isAddActivityOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div
-            className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl transition-all ${
-              isDark ? "bg-[#0d1c33] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
-            }`}
-          >
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-600 flex items-center justify-center">
-                  <Plus className="w-4 h-4" />
-                </div>
-                <h3 className="text-base font-bold">Create Construction Activity</h3>
-              </div>
-              <button onClick={() => setIsAddActivityOpen(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      {/* =========================================================================
+          MODAL 2: ADD MILESTONE MODAL (Complete & Fully Functional)
+      ========================================================================= */}
+      <AddMilestoneModal
+        isOpen={isAddMilestoneOpen}
+        onClose={() => setIsAddMilestoneOpen(false)}
+        projects={projects}
+        currentProjectId={selectedProjectId}
+        initialActivities={activities}
+        isDark={isDark}
+        showToast={showToast}
+        onSuccess={(targetProjectId) => {
+          if (targetProjectId && targetProjectId !== selectedProjectId) {
+            setSelectedProjectId(targetProjectId);
+          } else {
+            loadProjectDetails(selectedProjectId);
+          }
+        }}
+      />
 
-            <form onSubmit={handleCreateActivity} className="mt-4 space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Activity Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Electrical Conduit Installation"
-                  value={activityForm.taskName}
-                  onChange={(e) => setActivityForm({ ...activityForm, taskName: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Description</label>
-                <textarea
-                  rows={2}
-                  placeholder="Scope of work, specifications, or quality standards"
-                  value={activityForm.description}
-                  onChange={(e) => setActivityForm({ ...activityForm, description: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Start Date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={activityForm.startDate}
-                    onChange={(e) => setActivityForm({ ...activityForm, startDate: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">End Date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={activityForm.dueDate}
-                    onChange={(e) => setActivityForm({ ...activityForm, dueDate: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Priority</label>
-                  <select
-                    value={activityForm.priority}
-                    onChange={(e) => setActivityForm({ ...activityForm, priority: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 font-semibold"
-                  >
-                    <option value="LOW">Low</option>
-                    <option value="MEDIUM">Medium</option>
-                    <option value="HIGH">High</option>
-                    <option value="URGENT">Urgent</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Parent Phase (WBS)</label>
-                  <select
-                    value={activityForm.parentTaskId}
-                    onChange={(e) => setActivityForm({ ...activityForm, parentTaskId: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  >
-                    <option value="">None (Top Level Phase)</option>
-                    {activities.map((act) => (
-                      <option key={act.id} value={act.id}>
-                        {act.taskName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Assign to Site Engineer
-                </label>
-                <select
-                  value={activityForm.assignedToId}
-                  onChange={(e) => setActivityForm({ ...activityForm, assignedToId: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                >
-                  <option value="">Select Site Engineer...</option>
-                  {assignees.map((eng) => (
-                    <option key={eng.id} value={eng.id}>
-                      {eng.fullName} ({eng.email})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsAddActivityOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs shadow-blue-600/30"
-                >
-                  Create Activity
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* 2. Add Milestone Modal */}
-      {isAddMilestoneOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div
-            className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl transition-all ${
-              isDark ? "bg-[#0d1c33] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
-            }`}
-          >
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center">
-                  <Flag className="w-4 h-4" />
-                </div>
-                <h3 className="text-base font-bold">Create Key Milestone</h3>
-              </div>
-              <button onClick={() => setIsAddMilestoneOpen(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateMilestone} className="mt-4 space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Milestone Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Structural Frame Topping Off"
-                  value={milestoneForm.milestoneName}
-                  onChange={(e) => setMilestoneForm({ ...milestoneForm, milestoneName: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Description</label>
-                <textarea
-                  rows={2}
-                  placeholder="Deliverable description or verification criteria"
-                  value={milestoneForm.description}
-                  onChange={(e) => setMilestoneForm({ ...milestoneForm, description: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Target Date *</label>
-                <input
-                  type="date"
-                  required
-                  value={milestoneForm.dueDate}
-                  onChange={(e) => setMilestoneForm({ ...milestoneForm, dueDate: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsAddMilestoneOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs shadow-blue-600/30"
-                >
-                  Create Milestone
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* 3. Link Activity Dependency Modal (Circular Prevention) */}
-      {isAddDependencyOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div
-            className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl transition-all ${
-              isDark ? "bg-[#0d1c33] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
-            }`}
-          >
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-600 flex items-center justify-center">
-                  <Link2 className="w-4 h-4" />
-                </div>
-                <h3 className="text-base font-bold">Link Activity Dependency</h3>
-              </div>
-              <button onClick={() => setIsAddDependencyOpen(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddDependency} className="mt-4 space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Predecessor (Prerequisite)</label>
-                <select
-                  required
-                  value={dependencyForm.predecessorId}
-                  onChange={(e) => setDependencyForm({ ...dependencyForm, predecessorId: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium"
-                >
-                  <option value="">Select Predecessor...</option>
-                  {activities.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.taskName} ({formatDateDisplay(a.dueDate)})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Successor (Dependent Activity)</label>
-                <select
-                  required
-                  value={dependencyForm.successorId}
-                  onChange={(e) => setDependencyForm({ ...dependencyForm, successorId: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium"
-                >
-                  <option value="">Select Successor...</option>
-                  {activities.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.taskName} ({formatDateDisplay(a.startDate)})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Relationship</label>
-                  <select
-                    value={dependencyForm.dependencyType}
-                    onChange={(e) => setDependencyForm({ ...dependencyForm, dependencyType: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 font-semibold"
-                  >
-                    <option value="FS">Finish-to-Start (FS)</option>
-                    <option value="SS">Start-to-Start (SS)</option>
-                    <option value="FF">Finish-to-Finish (FF)</option>
-                    <option value="SF">Start-to-Finish (SF)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Lag Days</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={dependencyForm.lagDays}
-                    onChange={(e) => setDependencyForm({ ...dependencyForm, lagDays: parseInt(e.target.value, 10) || 0 })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium"
-                  />
-                </div>
-              </div>
-
-              <p className="text-[11px] text-slate-400">
-                The system automatically tests the dependency graph to prevent circular schedules.
-              </p>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsAddDependencyOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs shadow-blue-600/30"
-                >
-                  Save Dependency
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* 4. PM Milestone Verification Modal */}
+      {/* =========================================================================
+          MODAL 3: PM MILESTONE VERIFICATION MODAL
+      ========================================================================= */}
       {verifyModalMilestone && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
           <div
@@ -2260,7 +1863,7 @@ export default function ScheduleMilestonesPage() {
                 </div>
                 <h3 className="text-base font-bold">Verify Milestone Completion</h3>
               </div>
-              <button onClick={() => setVerifyModalMilestone(null)} className="text-slate-400 hover:text-slate-600">
+              <button onClick={() => setVerifyModalMilestone(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -2275,6 +1878,12 @@ export default function ScheduleMilestonesPage() {
                 </span>
               </div>
               <p className="text-slate-600 dark:text-slate-400">{verifyModalMilestone.description}</p>
+              {verifyModalMilestone.completionCriteria && (
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+                  <span className="font-bold">Completion Criteria: </span>
+                  <span>{verifyModalMilestone.completionCriteria}</span>
+                </div>
+              )}
               {verifyModalMilestone.reportNotes && (
                 <div className="pt-2 border-t border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
                   <span className="font-bold">Site Engineer Report: </span>
@@ -2329,12 +1938,12 @@ export default function ScheduleMilestonesPage() {
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Verification Notes / Feedback
+                  Verification Notes / Feedback *
                 </label>
                 <textarea
                   rows={3}
                   required
-                  placeholder="Record your inspection observations, test results or reasons for rejection..."
+                  placeholder="Record inspection observations, test results or reasons for rejection..."
                   value={verifyForm.notes}
                   onChange={(e) => setVerifyForm({ ...verifyForm, notes: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium"
@@ -2345,13 +1954,13 @@ export default function ScheduleMilestonesPage() {
                 <button
                   type="button"
                   onClick={() => setVerifyModalMilestone(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-50"
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className={`px-4 py-2 rounded-xl font-bold text-white shadow-xs ${
+                  className={`px-4 py-2 rounded-xl font-bold text-white shadow-xs cursor-pointer ${
                     verifyForm.decision === "VERIFIED"
                       ? "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/30"
                       : "bg-red-600 hover:bg-red-700 shadow-red-600/30"
@@ -2365,7 +1974,9 @@ export default function ScheduleMilestonesPage() {
         </div>
       )}
 
-      {/* 5. Update Activity Progress Modal (Site Engineer & PM audit history) */}
+      {/* =========================================================================
+          MODAL 4: RECORD ACTIVITY PROGRESS MODAL
+      ========================================================================= */}
       {progressModalActivity && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
           <div
@@ -2383,7 +1994,7 @@ export default function ScheduleMilestonesPage() {
                   <p className="text-[11px] text-slate-400">{progressModalActivity.taskName}</p>
                 </div>
               </div>
-              <button onClick={() => setProgressModalActivity(null)} className="text-slate-400 hover:text-slate-600">
+              <button onClick={() => setProgressModalActivity(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -2432,7 +2043,7 @@ export default function ScheduleMilestonesPage() {
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Delay Reason (if delayed)</label>
                   <input
                     type="text"
-                    placeholder="e.g. Material transit delay"
+                    placeholder="e.g. Concrete supplier transit delay"
                     value={progressForm.delayReason}
                     onChange={(e) => setProgressForm({ ...progressForm, delayReason: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -2460,13 +2071,13 @@ export default function ScheduleMilestonesPage() {
                 <button
                   type="button"
                   onClick={() => setProgressModalActivity(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-50"
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs shadow-blue-600/30"
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs shadow-blue-600/30 cursor-pointer"
                 >
                   Save Progress
                 </button>
@@ -2475,6 +2086,832 @@ export default function ScheduleMilestonesPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// =========================================================================
+// MODAL COMPONENT 1: AddActivityModal (Professional & Fully Functional)
+// =========================================================================
+function AddActivityModal({
+  isOpen,
+  onClose,
+  projects = [],
+  currentProjectId,
+  initialActivities = [],
+  initialMilestones = [],
+  initialAssignees = [],
+  isDark,
+  showToast,
+  onSuccess,
+}) {
+  const [projectId, setProjectId] = useState(currentProjectId || projects[0]?.id || "");
+  const [taskName, setTaskName] = useState("");
+  const [description, setDescription] = useState("");
+  const [startDate, setStartDate] = useState("2025-04-05");
+  const [dueDate, setDueDate] = useState("2025-05-10");
+  const [assignedToId, setAssignedToId] = useState("");
+  const [priority, setPriority] = useState("MEDIUM");
+  const [milestoneId, setMilestoneId] = useState("");
+  const [parentTaskId, setParentTaskId] = useState("");
+  const [selectedPrereqs, setSelectedPrereqs] = useState([]);
+
+  // Project-specific data loaded dynamically
+  const [modalActivities, setModalActivities] = useState(initialActivities);
+  const [modalMilestones, setModalMilestones] = useState(initialMilestones);
+  const [modalAssignees, setModalAssignees] = useState(initialAssignees);
+  const [loadingProjectData, setLoadingProjectData] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errors, setErrors] = useState({});
+
+  // Sync when currentProjectId changes or modal opens
+  useEffect(() => {
+    if (isOpen) {
+      const activePId = currentProjectId || projects[0]?.id || "";
+      setProjectId(activePId);
+      loadProjectOptions(activePId);
+      // Reset errors
+      setErrors({});
+    }
+  }, [isOpen, currentProjectId]);
+
+  // When user changes project in dropdown, dynamically load that project's activities, milestones & assignees
+  const handleProjectChange = async (newProjId) => {
+    setProjectId(newProjId);
+    setParentTaskId("");
+    setMilestoneId("");
+    setSelectedPrereqs([]);
+    setAssignedToId("");
+    loadProjectOptions(newProjId);
+  };
+
+  const loadProjectOptions = async (pId) => {
+    if (!pId) return;
+    setLoadingProjectData(true);
+    try {
+      const [actRes, mileRes, assRes] = await Promise.all([
+        projectManagerService.getActivities(pId),
+        projectManagerService.getMilestones(pId),
+        projectManagerService.getAssignees(pId),
+      ]);
+
+      if (actRes.success && Array.isArray(actRes.data)) {
+        setModalActivities(actRes.data);
+      } else if (pId === currentProjectId) {
+        setModalActivities(initialActivities);
+      } else {
+        setModalActivities([]);
+      }
+
+      if (mileRes.success && Array.isArray(mileRes.data)) {
+        setModalMilestones(mileRes.data);
+      } else if (pId === currentProjectId) {
+        setModalMilestones(initialMilestones);
+      } else {
+        setModalMilestones([]);
+      }
+
+      if (assRes.success && Array.isArray(assRes.data)) {
+        setModalAssignees(assRes.data);
+      } else {
+        setModalAssignees(initialAssignees);
+      }
+    } catch (e) {
+      console.warn("Could not load dynamic project options:", e);
+    } finally {
+      setLoadingProjectData(false);
+    }
+  };
+
+  const togglePrereq = (actId) => {
+    setSelectedPrereqs((prev) =>
+      prev.includes(actId) ? prev.filter((id) => id !== actId) : [...prev, actId]
+    );
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const newErrors = {};
+
+    if (!projectId) {
+      newErrors.projectId = "Please select a project.";
+    }
+    if (!taskName.trim()) {
+      newErrors.taskName = "Activity title is required.";
+    }
+    if (!startDate) {
+      newErrors.startDate = "Planned start date is required.";
+    }
+    if (!dueDate) {
+      newErrors.dueDate = "Planned end date is required.";
+    }
+    if (startDate && dueDate && new Date(dueDate) < new Date(startDate)) {
+      newErrors.dueDate = "End date cannot be earlier than start date.";
+    }
+
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      return;
+    }
+
+    setSubmitting(true);
+    setErrors({});
+
+    try {
+      const payload = {
+        projectId,
+        taskName: taskName.trim(),
+        description: description.trim(),
+        startDate,
+        dueDate,
+        assignedToId: assignedToId || null,
+        priority, // Low, Medium, High, Critical (normalized by backend)
+        milestoneId: milestoneId || null,
+        parentTaskId: parentTaskId || null,
+        prerequisiteIds: selectedPrereqs,
+        status: "PENDING",
+        progressPercent: 0,
+      };
+
+      const res = await projectManagerService.createActivity(projectId, payload);
+      if (res.success) {
+        showToast("success", `Activity "${taskName.trim()}" created successfully!`);
+        // Reset form
+        setTaskName("");
+        setDescription("");
+        setParentTaskId("");
+        setMilestoneId("");
+        setSelectedPrereqs([]);
+        setAssignedToId("");
+        onClose();
+        if (onSuccess) onSuccess(projectId);
+      } else {
+        setErrors({ general: res.error || "Failed to create activity." });
+        showToast("error", res.error || "Failed to create activity.");
+      }
+    } catch (err) {
+      setErrors({ general: err.message || "An unexpected error occurred." });
+      showToast("error", err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+      <div
+        className={`w-full max-w-2xl rounded-2xl border p-6 sm:p-7 shadow-2xl transition-all my-8 ${
+          isDark ? "bg-[#0d1c33] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
+        }`}
+      >
+        {/* Modal Header */}
+        <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <ListTodo className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white">Add Construction Activity</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Define activity schedule, assign engineers, and configure prerequisite dependencies.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* General Error Banner */}
+        {errors.general && (
+          <div className="mt-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errors.general}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4 text-xs">
+          {/* Row 1: Project Selection (2 Columns: Project & Site Engineer) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                Target Project <span className="text-red-500">*</span>
+              </label>
+              <div className="relative">
+                <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <select
+                  required
+                  value={projectId}
+                  onChange={(e) => handleProjectChange(e.target.value)}
+                  className={`w-full pl-9 pr-3 py-2.5 rounded-xl border ${
+                    errors.projectId ? "border-red-500" : "border-slate-300 dark:border-slate-700"
+                  } bg-white dark:bg-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20`}
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id} className="dark:bg-slate-900">
+                      {p.projectName} ({p.projectCode || "Project"})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {errors.projectId && <span className="text-red-500 text-[11px] mt-1 block">{errors.projectId}</span>}
+            </div>
+
+            <div>
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                Assigned Site Engineer
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <select
+                  value={assignedToId}
+                  onChange={(e) => setAssignedToId(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                >
+                  <option value="">Select Site Engineer...</option>
+                  {modalAssignees.map((eng) => (
+                    <option key={eng.id} value={eng.id} className="dark:bg-slate-900">
+                      {eng.fullName} {eng.email ? `(${eng.email})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Row 2: Activity Title */}
+          <div>
+            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+              Activity Title <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              placeholder="e.g. Basement Excavation & Soil Shoring"
+              value={taskName}
+              onChange={(e) => {
+                setTaskName(e.target.value);
+                if (errors.taskName) setErrors({ ...errors, taskName: null });
+              }}
+              className={`w-full px-3.5 py-2.5 rounded-xl border ${
+                errors.taskName ? "border-red-500" : "border-slate-300 dark:border-slate-700"
+              } bg-white dark:bg-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20`}
+            />
+            {errors.taskName && <span className="text-red-500 text-[11px] mt-1 block">{errors.taskName}</span>}
+          </div>
+
+          {/* Row 3: Description */}
+          <div>
+            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">Description</label>
+            <textarea
+              rows={2}
+              placeholder="Scope of work, specifications, safety guidelines or equipment requirements..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            />
+          </div>
+
+          {/* Row 4: Planned Start Date & Planned End Date (2 Columns) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                Planned Start Date <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="date"
+                required
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  if (errors.startDate) setErrors({ ...errors, startDate: null });
+                }}
+                className={`w-full px-3.5 py-2.5 rounded-xl border ${
+                  errors.startDate ? "border-red-500" : "border-slate-300 dark:border-slate-700"
+                } bg-white dark:bg-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20`}
+              />
+              {errors.startDate && <span className="text-red-500 text-[11px] mt-1 block">{errors.startDate}</span>}
+            </div>
+
+            <div>
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                Planned End Date <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="date"
+                required
+                value={dueDate}
+                onChange={(e) => {
+                  setDueDate(e.target.value);
+                  if (errors.dueDate) setErrors({ ...errors, dueDate: null });
+                }}
+                className={`w-full px-3.5 py-2.5 rounded-xl border ${
+                  errors.dueDate ? "border-red-500" : "border-slate-300 dark:border-slate-700"
+                } bg-white dark:bg-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20`}
+              />
+              {errors.dueDate && <span className="text-red-500 text-[11px] mt-1 block">{errors.dueDate}</span>}
+            </div>
+          </div>
+
+          {/* Row 5: Priority & Related Milestone (2 Columns) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">Priority</label>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[
+                  { key: "LOW", label: "Low", color: "hover:border-slate-400" },
+                  { key: "MEDIUM", label: "Med", color: "hover:border-blue-400" },
+                  { key: "HIGH", label: "High", color: "hover:border-amber-400" },
+                  { key: "CRITICAL", label: "Crit", color: "hover:border-red-400" },
+                ].map((p) => (
+                  <button
+                    key={p.key}
+                    type="button"
+                    onClick={() => setPriority(p.key)}
+                    className={`py-2 px-1 rounded-xl text-center font-bold text-xs border transition cursor-pointer ${
+                      priority === p.key
+                        ? p.key === "CRITICAL"
+                          ? "bg-red-600 text-white border-red-600 shadow-xs"
+                          : p.key === "HIGH"
+                          ? "bg-amber-600 text-white border-amber-600 shadow-xs"
+                          : p.key === "LOW"
+                          ? "bg-slate-600 text-white border-slate-600 shadow-xs"
+                          : "bg-blue-600 text-white border-blue-600 shadow-xs"
+                        : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                Related Milestone (Optional)
+              </label>
+              <select
+                value={milestoneId}
+                onChange={(e) => setMilestoneId(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              >
+                <option value="">None (Standalone Activity)</option>
+                {modalMilestones.map((m) => (
+                  <option key={m.id} value={m.id} className="dark:bg-slate-900">
+                    {m.milestoneName || m.name} ({formatDateDisplay(m.dueDate)})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Row 6: Parent Phase Activity */}
+          <div>
+            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+              Parent Phase / Activity (Optional Hierarchy)
+            </label>
+            <select
+              value={parentTaskId}
+              onChange={(e) => setParentTaskId(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            >
+              <option value="">None (Top-Level Activity Phase)</option>
+              {modalActivities.map((act) => (
+                <option key={act.id} value={act.id} className="dark:bg-slate-900">
+                  {act.taskName}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Row 7: Activity Dependencies (Prerequisites Multi-select) */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <Link2 className="w-3.5 h-3.5 text-blue-600" />
+                <span>Prerequisite Activities (Dependencies)</span>
+              </label>
+              <span className="text-[11px] text-slate-400">
+                {selectedPrereqs.length} selected
+              </span>
+            </div>
+
+            {modalActivities.length === 0 ? (
+              <p className="text-slate-400 text-xs italic py-2">No other activities in this project yet.</p>
+            ) : (
+              <div className="max-h-36 overflow-y-auto p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/60 space-y-1.5">
+                {modalActivities.map((act) => {
+                  const isChecked = selectedPrereqs.includes(act.id);
+                  return (
+                    <label
+                      key={act.id}
+                      onClick={() => togglePrereq(act.id)}
+                      className={`flex items-center justify-between p-2 rounded-lg text-xs cursor-pointer transition ${
+                        isChecked
+                          ? "bg-blue-100/70 dark:bg-blue-950/70 border border-blue-400/50"
+                          : "hover:bg-slate-200/50 dark:hover:bg-slate-800/60"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        {isChecked ? (
+                          <CheckSquare className="w-4 h-4 text-blue-600" />
+                        ) : (
+                          <Square className="w-4 h-4 text-slate-400" />
+                        )}
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{act.taskName}</span>
+                      </div>
+                      <span className="text-[11px] text-slate-400 font-medium">
+                        Ends: {formatDateDisplay(act.dueDate)}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+            <p className="text-[10px] text-slate-400 mt-1">
+              Prerequisite activities must finish before this activity can proceed. System enforces cycle prevention.
+            </p>
+          </div>
+
+          {/* Initial Status & Progress Info Banner */}
+          <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-900/60 flex items-center justify-between text-xs">
+            <div className="flex items-center gap-2 text-blue-700 dark:text-blue-300">
+              <Info className="w-4 h-4 shrink-0" />
+              <span>Initial Progress will be set to <strong>0%</strong> (Status: <strong>Pending</strong>)</span>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 text-[10px] font-bold">
+              Pending
+            </span>
+          </div>
+
+          {/* Modal Footer Actions */}
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={onClose}
+              className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold shadow-md shadow-blue-600/30 transition flex items-center gap-2 cursor-pointer"
+            >
+              {submitting ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Saving Activity...</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="w-4 h-4" />
+                  <span>Create Activity</span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// =========================================================================
+// MODAL COMPONENT 2: AddMilestoneModal (Professional & Fully Functional)
+// =========================================================================
+function AddMilestoneModal({
+  isOpen,
+  onClose,
+  projects = [],
+  currentProjectId,
+  initialActivities = [],
+  isDark,
+  showToast,
+  onSuccess,
+}) {
+  const [projectId, setProjectId] = useState(currentProjectId || projects[0]?.id || "");
+  const [milestoneName, setMilestoneName] = useState("");
+  const [description, setDescription] = useState("");
+  const [dueDate, setDueDate] = useState("2025-05-15");
+  const [completionCriteria, setCompletionCriteria] = useState("");
+  const [selectedActivities, setSelectedActivities] = useState([]);
+  const [modalActivities, setModalActivities] = useState(initialActivities);
+  const [submitting, setSubmitting] = useState(false);
+  const [errors, setErrors] = useState({});
+
+  useEffect(() => {
+    if (isOpen) {
+      const activePId = currentProjectId || projects[0]?.id || "";
+      setProjectId(activePId);
+      loadActivitiesForProject(activePId);
+      setErrors({});
+    }
+  }, [isOpen, currentProjectId]);
+
+  const handleProjectChange = async (newProjId) => {
+    setProjectId(newProjId);
+    setSelectedActivities([]);
+    loadActivitiesForProject(newProjId);
+  };
+
+  const loadActivitiesForProject = async (pId) => {
+    if (!pId) return;
+    try {
+      const res = await projectManagerService.getActivities(pId);
+      if (res.success && Array.isArray(res.data)) {
+        setModalActivities(res.data);
+      } else if (pId === currentProjectId) {
+        setModalActivities(initialActivities);
+      } else {
+        setModalActivities([]);
+      }
+    } catch {
+      setModalActivities([]);
+    }
+  };
+
+  const toggleActivity = (actId) => {
+    setSelectedActivities((prev) =>
+      prev.includes(actId) ? prev.filter((id) => id !== actId) : [...prev, actId]
+    );
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const newErrors = {};
+
+    if (!projectId) {
+      newErrors.projectId = "Please select a project.";
+    }
+    if (!milestoneName.trim()) {
+      newErrors.milestoneName = "Milestone title is required.";
+    }
+    if (!dueDate) {
+      newErrors.dueDate = "Target completion date is required.";
+    }
+
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      return;
+    }
+
+    setSubmitting(true);
+    setErrors({});
+
+    try {
+      const payload = {
+        projectId,
+        milestoneName: milestoneName.trim(),
+        description: description.trim(),
+        dueDate,
+        completionCriteria: completionCriteria.trim(),
+        relatedActivityIds: selectedActivities,
+        status: "UPCOMING",
+        progressPercent: 0,
+      };
+
+      const res = await projectManagerService.createMilestone(projectId, payload);
+      if (res.success) {
+        showToast("success", `Milestone "${milestoneName.trim()}" created successfully!`);
+        setMilestoneName("");
+        setDescription("");
+        setCompletionCriteria("");
+        setSelectedActivities([]);
+        onClose();
+        if (onSuccess) onSuccess(projectId);
+      } else {
+        setErrors({ general: res.error || "Failed to create milestone." });
+        showToast("error", res.error || "Failed to create milestone.");
+      }
+    } catch (err) {
+      setErrors({ general: err.message || "An unexpected error occurred." });
+      showToast("error", err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+      <div
+        className={`w-full max-w-xl rounded-2xl border p-6 sm:p-7 shadow-2xl transition-all my-8 ${
+          isDark ? "bg-[#0d1c33] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
+        }`}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Flag className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white">Create Project Milestone</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Track key project achievements, deliverables and compliance checkpoints.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* General Error Banner */}
+        {errors.general && (
+          <div className="mt-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errors.general}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4 text-xs">
+          {/* Project Selection & Target Date (2 Columns) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                Target Project <span className="text-red-500">*</span>
+              </label>
+              <div className="relative">
+                <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <select
+                  required
+                  value={projectId}
+                  onChange={(e) => handleProjectChange(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id} className="dark:bg-slate-900">
+                      {p.projectName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                Target Completion Date <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="date"
+                required
+                value={dueDate}
+                onChange={(e) => {
+                  setDueDate(e.target.value);
+                  if (errors.dueDate) setErrors({ ...errors, dueDate: null });
+                }}
+                className={`w-full px-3.5 py-2.5 rounded-xl border ${
+                  errors.dueDate ? "border-red-500" : "border-slate-300 dark:border-slate-700"
+                } bg-white dark:bg-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20`}
+              />
+              {errors.dueDate && <span className="text-red-500 text-[11px] mt-1 block">{errors.dueDate}</span>}
+            </div>
+          </div>
+
+          {/* Milestone Title */}
+          <div>
+            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+              Milestone Title <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              placeholder="e.g. Substructure Retaining Walls Completed"
+              value={milestoneName}
+              onChange={(e) => {
+                setMilestoneName(e.target.value);
+                if (errors.milestoneName) setErrors({ ...errors, milestoneName: null });
+              }}
+              className={`w-full px-3.5 py-2.5 rounded-xl border ${
+                errors.milestoneName ? "border-red-500" : "border-slate-300 dark:border-slate-700"
+              } bg-white dark:bg-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20`}
+            />
+            {errors.milestoneName && (
+              <span className="text-red-500 text-[11px] mt-1 block">{errors.milestoneName}</span>
+            )}
+          </div>
+
+          {/* Description */}
+          <div>
+            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">Description</label>
+            <textarea
+              rows={2}
+              placeholder="Summary of milestone scope, deliverable purpose, and significance..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            />
+          </div>
+
+          {/* Related Project Activities (Multi-Select) */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="font-bold text-slate-700 dark:text-slate-300">
+                Related Project Activities (Multi-select)
+              </label>
+              <span className="text-[11px] text-slate-400">
+                {selectedActivities.length} linked
+              </span>
+            </div>
+
+            {modalActivities.length === 0 ? (
+              <p className="text-slate-400 text-xs italic py-2">No activities in this project yet.</p>
+            ) : (
+              <div className="max-h-36 overflow-y-auto p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/60 space-y-1.5">
+                {modalActivities.map((act) => {
+                  const isChecked = selectedActivities.includes(act.id);
+                  return (
+                    <label
+                      key={act.id}
+                      onClick={() => toggleActivity(act.id)}
+                      className={`flex items-center justify-between p-2 rounded-lg text-xs cursor-pointer transition ${
+                        isChecked
+                          ? "bg-emerald-100/70 dark:bg-emerald-950/70 border border-emerald-400/50"
+                          : "hover:bg-slate-200/50 dark:hover:bg-slate-800/60"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        {isChecked ? (
+                          <CheckSquare className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                          <Square className="w-4 h-4 text-slate-400" />
+                        )}
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{act.taskName}</span>
+                      </div>
+                      <span className="text-[11px] text-slate-400 font-medium">
+                        {act.progressPercent}% ({act.status})
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Completion Criteria */}
+          <div>
+            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+              Completion Criteria
+            </label>
+            <textarea
+              rows={2}
+              placeholder="e.g. 28-day concrete cube strength certified >= 30 MPa, water tightness inspection passed..."
+              value={completionCriteria}
+              onChange={(e) => setCompletionCriteria(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            />
+          </div>
+
+          {/* Status Note Banner */}
+          <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-900/60 text-xs text-emerald-800 dark:text-emerald-300">
+            <p>
+              Initial status will be set to <strong>Pending</strong>. Actual completion date and verification will be
+              recorded later when reported by the Site Engineer and verified by the PM.
+            </p>
+          </div>
+
+          {/* Modal Footer Actions */}
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={onClose}
+              className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold shadow-md shadow-blue-600/30 transition flex items-center gap-2 cursor-pointer"
+            >
+              {submitting ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Saving Milestone...</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="w-4 h-4" />
+                  <span>Create Milestone</span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

@@ -63,12 +63,31 @@ async function ensureSupervisorTables(client) {
         "progressPercent" INTEGER NOT NULL DEFAULT 0,
         "assignedEngineerId" TEXT REFERENCES "users"("id"),
         "createdById" TEXT,
+        "actualCompletionDate" TIMESTAMP(3),
+        "reportedById" TEXT REFERENCES "users"("id"),
+        "reportedAt" TIMESTAMP(3),
+        "reportNotes" TEXT,
+        "verificationStatus" TEXT NOT NULL DEFAULT 'NONE',
+        "verifiedById" TEXT REFERENCES "users"("id"),
+        "verifiedAt" TIMESTAMP(3),
+        "verificationNotes" TEXT,
+        "rejectionReason" TEXT,
         "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
       CREATE INDEX IF NOT EXISTS "milestones_projectId_idx" ON "milestones"("projectId");
       CREATE INDEX IF NOT EXISTS "milestones_dueDate_idx" ON "milestones"("dueDate");
       CREATE INDEX IF NOT EXISTS "milestones_status_idx" ON "milestones"("status");
+
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "actualCompletionDate" TIMESTAMP(3);
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "reportedById" TEXT REFERENCES "users"("id");
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "reportedAt" TIMESTAMP(3);
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "reportNotes" TEXT;
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "verificationStatus" TEXT NOT NULL DEFAULT 'NONE';
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "verifiedById" TEXT REFERENCES "users"("id");
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "verifiedAt" TIMESTAMP(3);
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "verificationNotes" TEXT;
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "rejectionReason" TEXT;
 
       CREATE TABLE IF NOT EXISTS "progress_reports" (
         "id" TEXT NOT NULL PRIMARY KEY,
@@ -109,6 +128,11 @@ async function ensureSupervisorTables(client) {
         "completionNotes" TEXT,
         "issues" TEXT,
         "createdById" TEXT,
+        "parentTaskId" TEXT REFERENCES "tasks"("id") ON DELETE CASCADE,
+        "wbsCode" TEXT,
+        "sortOrder" INTEGER NOT NULL DEFAULT 0,
+        "actualStartDate" TIMESTAMP(3),
+        "actualEndDate" TIMESTAMP(3),
         "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
@@ -120,6 +144,40 @@ async function ensureSupervisorTables(client) {
       ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "milestoneId" TEXT REFERENCES "milestones"("id") ON DELETE SET NULL;
       ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "assignedToId" TEXT REFERENCES "users"("id");
       ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "createdById" TEXT;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "parentTaskId" TEXT REFERENCES "tasks"("id") ON DELETE CASCADE;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "wbsCode" TEXT;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "actualStartDate" TIMESTAMP(3);
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "actualEndDate" TIMESTAMP(3);
+
+      CREATE TABLE IF NOT EXISTS "task_dependencies" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "predecessorId" TEXT NOT NULL REFERENCES "tasks"("id") ON DELETE CASCADE,
+        "successorId" TEXT NOT NULL REFERENCES "tasks"("id") ON DELETE CASCADE,
+        "dependencyType" TEXT NOT NULL DEFAULT 'FS',
+        "lagDays" INTEGER NOT NULL DEFAULT 0,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE("predecessorId", "successorId")
+      );
+      CREATE INDEX IF NOT EXISTS "task_dependencies_predecessorId_idx" ON "task_dependencies"("predecessorId");
+      CREATE INDEX IF NOT EXISTS "task_dependencies_successorId_idx" ON "task_dependencies"("successorId");
+
+      CREATE TABLE IF NOT EXISTS "task_progress_updates" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "taskId" TEXT NOT NULL REFERENCES "tasks"("id") ON DELETE CASCADE,
+        "submittedById" TEXT NOT NULL REFERENCES "users"("id"),
+        "progressPercent" INTEGER NOT NULL,
+        "previousPercent" INTEGER NOT NULL DEFAULT 0,
+        "status" TEXT NOT NULL,
+        "notes" TEXT,
+        "delayReason" TEXT,
+        "issues" TEXT,
+        "photosAttached" INTEGER NOT NULL DEFAULT 0,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "task_progress_updates_taskId_idx" ON "task_progress_updates"("taskId");
+      CREATE INDEX IF NOT EXISTS "task_progress_updates_submittedById_idx" ON "task_progress_updates"("submittedById");
+      CREATE INDEX IF NOT EXISTS "task_progress_updates_createdAt_idx" ON "task_progress_updates"("createdAt");
 
       CREATE TABLE IF NOT EXISTS "material_categories" (
         "id" TEXT NOT NULL PRIMARY KEY,

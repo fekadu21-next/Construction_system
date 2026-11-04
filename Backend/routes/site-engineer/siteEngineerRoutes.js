@@ -39,6 +39,10 @@ router.get("/projects/:projectId/workers", seAttendanceController.getProjectWork
 router.get("/tasks", seTaskController.getTasks);
 router.get("/tasks/:taskId", seTaskController.getTaskById);
 router.patch("/tasks/:taskId/progress", validateTaskProgressUpdate, seTaskController.updateProgress);
+router.get("/tasks/:taskId/progress", seTaskController.getProgressHistory);
+
+// Milestone completion reporting by Site Engineer
+router.post("/milestones/:milestoneId/report-completion", seTaskController.reportMilestoneCompletion);
 
 // 4. Daily Site Activities
 router.get("/activities", seActivityController.getActivities);

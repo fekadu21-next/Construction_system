@@ -343,4 +343,35 @@ export const siteEngineerService = {
       return { success: false, error: error.message };
     }
   },
+  /**
+   * Report milestone completion for PM verification
+   * POST /api/site-engineer/milestones/:milestoneId/report-completion
+   */
+  async reportMilestoneCompletion(milestoneId, payload = {}) {
+    try {
+      const response = await api.post(`/api/site-engineer/milestones/${milestoneId}/report-completion`, payload);
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || error.message || "Failed to report milestone completion",
+      };
+    }
+  },
+
+  /**
+   * Get historical progress audit trail for a task
+   * GET /api/site-engineer/tasks/:taskId/progress
+   */
+  async getTaskProgressHistory(taskId) {
+    try {
+      const response = await api.get(`/api/site-engineer/tasks/${taskId}/progress`);
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || error.message || "Failed to fetch task progress history",
+      };
+    }
+  },
 };

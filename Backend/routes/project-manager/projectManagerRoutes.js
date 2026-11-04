@@ -11,6 +11,7 @@ import {
   pmWorkforceController,
   pmAiInsightsController,
   pmMaterialTrackingController,
+  pmScheduleController,
 } from "../../controllers/project-manager/index.js";
 import { authenticate, authorize } from "../../middlewares/authMiddleware.js";
 import { USER_ROLES } from "../../constants/roles.js";
@@ -33,10 +34,28 @@ router.get("/dashboard", pmDashboardController.getDashboard);
 // 2. Assigned Projects
 router.get("/projects", pmProjectController.getProjects);
 router.get("/projects/:projectId", validateProjectIdParam, pmProjectController.getProjectById);
-router.get("/projects/:projectId/milestones", validateProjectIdParam, pmMilestoneController.getMilestones);
+router.get("/projects/:projectId/milestones", validateProjectIdParam, pmScheduleController.getMilestones);
 
-// 3. Milestones & Schedules
+// 3. Milestones & Schedules (Schedule & Milestones Module)
+router.get("/projects/:projectId/schedule", validateProjectIdParam, pmScheduleController.getProjectSchedule);
+router.get("/projects/:projectId/activities", validateProjectIdParam, pmScheduleController.getActivities);
+router.post("/projects/:projectId/activities", validateProjectIdParam, pmScheduleController.createActivity);
+router.get("/activities/:activityId", pmScheduleController.getActivityById);
+router.put("/activities/:activityId", pmScheduleController.updateActivity);
+router.delete("/activities/:activityId", pmScheduleController.deleteActivity);
+router.post("/activities/:activityId/dependencies", pmScheduleController.addDependency);
+router.delete("/activities/:activityId/dependencies/:dependencyId", pmScheduleController.removeDependency);
+router.post("/activities/:activityId/progress", pmScheduleController.recordProgressUpdate);
+router.get("/activities/:activityId/progress", pmScheduleController.getProgressHistory);
+
+router.post("/projects/:projectId/milestones", validateProjectIdParam, pmScheduleController.createMilestone);
+router.put("/milestones/:milestoneId", pmScheduleController.updateMilestone);
+router.delete("/milestones/:milestoneId", pmScheduleController.deleteMilestone);
 router.patch("/milestones/:milestoneId", validateMilestoneUpdate, pmMilestoneController.updateMilestone);
+router.patch("/milestones/:milestoneId/verify", pmScheduleController.verifyMilestone);
+
+router.get("/projects/:projectId/calendar", validateProjectIdParam, pmScheduleController.getCalendarEvents);
+router.get("/projects/:projectId/schedule-monitoring", validateProjectIdParam, pmScheduleController.getScheduleMonitoring);
 
 // 4. Tasks & Assignments (Feature 1)
 router.get("/tasks", pmTaskController.getTasks);

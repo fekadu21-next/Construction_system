@@ -113,11 +113,14 @@ model User {
 
   // Site Operations & Engineering
   assignedMilestones         Milestone[]          @relation("EngineerMilestones")
+  reportedMilestones         Milestone[]          @relation("ReportedMilestones")
+  verifiedMilestones         Milestone[]          @relation("VerifiedMilestones")
   submittedReports           ProgressReport[]     @relation("EngineerReports")
   reviewedReports            ProgressReport[]     @relation("PMReviewedReports")
   requestedMaterials         MaterialRequest[]    @relation("RequestedMaterials")
   reviewedMaterials          MaterialRequest[]    @relation("ReviewedMaterials")
   assignedTasks              Task[]               @relation("AssignedTasks")
+  submittedTaskUpdates       TaskProgressUpdate[] @relation("TaskUpdatesSubmitted")
   siteActivities             DailySiteActivity[]  @relation("EngineerActivities")
   recordedAttendances        Attendance[]         @relation("RecordedAttendances")
   reportedIncidents          SiteIncident[]       @relation("IncidentReporter")
@@ -255,25 +258,37 @@ model Project {
 }
 
 model Milestone {
-  id                 String          @id @default(uuid())
-  projectId          String
-  milestoneName      String
-  description        String?
-  dueDate            DateTime
-  status             MilestoneStatus @default(UPCOMING)
-  progressPercent    Int             @default(0)
-  assignedEngineerId String?
-  createdById        String?
-  createdAt          DateTime        @default(now())
-  updatedAt          DateTime        @updatedAt
+  id                   String          @id @default(uuid())
+  projectId            String
+  milestoneName        String
+  description          String?
+  dueDate              DateTime
+  status               MilestoneStatus @default(UPCOMING)
+  progressPercent      Int             @default(0)
+  assignedEngineerId   String?
+  createdById          String?
+  actualCompletionDate DateTime?
+  reportedById         String?
+  reportedAt           DateTime?
+  reportNotes          String?
+  verificationStatus   String          @default("NONE")
+  verifiedById         String?
+  verifiedAt           DateTime?
+  verificationNotes    String?
+  rejectionReason      String?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
 
   project          Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   assignedEngineer User?   @relation("EngineerMilestones", fields: [assignedEngineerId], references: [id])
+  reportedBy       User?   @relation("ReportedMilestones", fields: [reportedById], references: [id])
+  verifiedBy       User?   @relation("VerifiedMilestones", fields: [verifiedById], references: [id])
   tasks            Task[]
 
   @@index([projectId])
   @@index([dueDate])
   @@index([status])
+  @@index([verificationStatus])
   @@map("milestones")
 }
 
@@ -434,19 +449,69 @@ model Task {
   completionNotes String?
   issues          String?
   createdById     String?
+  parentTaskId    String?
+  wbsCode         String?
+  sortOrder       Int           @default(0)
+  actualStartDate DateTime?
+  actualEndDate   DateTime?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
-  project         Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  milestone       Milestone?          @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
-  assignedTo      User?               @relation("AssignedTasks", fields: [assignedToId], references: [id])
+  project         Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestone       Milestone?            @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  assignedTo      User?                 @relation("AssignedTasks", fields: [assignedToId], references: [id])
+  parentTask      Task?                 @relation("TaskHierarchy", fields: [parentTaskId], references: [id], onDelete: Cascade)
+  subTasks        Task[]                @relation("TaskHierarchy")
+  dependencies    TaskDependency[]      @relation("SuccessorTasks")
+  dependentOn     TaskDependency[]      @relation("PredecessorTasks")
+  progressUpdates TaskProgressUpdate[]
   activities      DailySiteActivity[]
 
   @@index([projectId])
   @@index([milestoneId])
   @@index([assignedToId])
+  @@index([parentTaskId])
   @@index([status])
   @@map("tasks")
+}
+
+model TaskDependency {
+  id             String   @id @default(uuid())
+  predecessorId  String
+  successorId    String
+  dependencyType String   @default("FS")
+  lagDays        Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  predecessor Task @relation("PredecessorTasks", fields: [predecessorId], references: [id], onDelete: Cascade)
+  successor   Task @relation("SuccessorTasks", fields: [successorId], references: [id], onDelete: Cascade)
+
+  @@unique([predecessorId, successorId])
+  @@index([predecessorId])
+  @@index([successorId])
+  @@map("task_dependencies")
+}
+
+model TaskProgressUpdate {
+  id              String   @id @default(uuid())
+  taskId          String
+  submittedById   String
+  progressPercent Int
+  previousPercent Int      @default(0)
+  status          String
+  notes           String?
+  delayReason     String?
+  issues          String?
+  photosAttached  Int      @default(0)
+  createdAt       DateTime @default(now())
+
+  task        Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  submittedBy User @relation("TaskUpdatesSubmitted", fields: [submittedById], references: [id])
+
+  @@index([taskId])
+  @@index([submittedById])
+  @@index([createdAt])
+  @@map("task_progress_updates")
 }
 
 model DailySiteActivity {

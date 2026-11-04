@@ -1,4 +1,5 @@
 import { seTaskRepository } from "../../repositories/site-engineer/index.js";
+import { pmScheduleRepository } from "../../repositories/project-manager/index.js";
 
 export const seTaskService = {
   /**
@@ -22,38 +23,24 @@ export const seTaskService = {
   },
 
   /**
-   * Update task progress & status
+   * Update task progress & status with historical tracking
    */
   async updateTaskProgress(taskId, engineerId, data) {
-    const existingTask = await this.getTaskById(taskId, engineerId);
+    await this.getTaskById(taskId, engineerId);
+    return pmScheduleRepository.recordProgressUpdate(taskId, data, engineerId);
+  },
 
-    const updatePayload = {};
+  /**
+   * Report milestone completion for Project Manager verification
+   */
+  async reportMilestoneCompletion(milestoneId, engineerId, data) {
+    return pmScheduleRepository.reportMilestoneCompletion(milestoneId, data, engineerId);
+  },
 
-    if (data.progressPercent !== undefined) {
-      updatePayload.progressPercent = Math.min(100, Math.max(0, parseInt(data.progressPercent, 10) || 0));
-    }
-
-    if (data.status !== undefined) {
-      updatePayload.status = data.status;
-      if (data.status === "COMPLETED") {
-        updatePayload.progressPercent = 100;
-        updatePayload.completedAt = new Date();
-      } else if (existingTask.status === "COMPLETED" && data.status !== "COMPLETED") {
-        updatePayload.completedAt = null;
-      }
-    } else if (updatePayload.progressPercent === 100) {
-      updatePayload.status = "COMPLETED";
-      updatePayload.completedAt = new Date();
-    }
-
-    if (data.completionNotes !== undefined) {
-      updatePayload.completionNotes = data.completionNotes;
-    }
-
-    if (data.issues !== undefined) {
-      updatePayload.issues = data.issues;
-    }
-
-    return seTaskRepository.updateProgress(taskId, updatePayload);
+  /**
+   * Get historical progress audit trail for a task
+   */
+  async getProgressHistory(taskId) {
+    return pmScheduleRepository.getProgressHistory(taskId);
   },
 };

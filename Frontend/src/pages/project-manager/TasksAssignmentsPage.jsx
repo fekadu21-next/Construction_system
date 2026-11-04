@@ -832,7 +832,7 @@ export default function TasksAssignmentsPage() {
                     <optgroup label="Site Engineers & Managers">
                       {assigneeOptions.users?.map((u) => (
                         <option key={u.id} value={u.id}>
-                          {u.fullName} ({u.role.replace("_", " ")})
+                          {u.fullName} ({((typeof u.role === "string" ? u.role : u.role?.name) || "Engineer").replace(/_/g, " ")})
                         </option>
                       ))}
                     </optgroup>

@@ -519,4 +519,202 @@ export const projectManagerService = {
     localStorage.removeItem(STORAGE_KEY);
     return { success: true, message: "PM fallback data reset to default successfully." };
   },
+  /**
+   * Project Schedule & Milestones Module APIs
+   */
+
+  async getProjectSchedule(projectId) {
+    try {
+      const response = await api.get(`/api/project-manager/projects/${projectId}/schedule`);
+      if (response.data && response.data.success) {
+        return { success: true, data: response.data.data };
+      }
+    } catch (err) {
+      console.warn("API getProjectSchedule failed:", err.message);
+    }
+    return {
+      success: false,
+      error: "Failed to load project schedule.",
+    };
+  },
+
+  async getActivities(projectId, params = {}) {
+    try {
+      const response = await api.get(`/api/project-manager/projects/${projectId}/activities`, { params });
+      if (response.data && response.data.success) {
+        return { success: true, data: response.data.data };
+      }
+    } catch (err) {
+      console.warn("API getActivities failed:", err.message);
+    }
+    return { success: false, data: [] };
+  },
+
+  async createActivity(projectId, activityData) {
+    try {
+      const response = await api.post(`/api/project-manager/projects/${projectId}/activities`, activityData);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to create activity",
+      };
+    }
+  },
+
+  async updateActivity(activityId, updateData) {
+    try {
+      const response = await api.put(`/api/project-manager/activities/${activityId}`, updateData);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to update activity",
+      };
+    }
+  },
+
+  async deleteActivity(activityId) {
+    try {
+      const response = await api.delete(`/api/project-manager/activities/${activityId}`);
+      return { success: true, data: response.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to delete activity",
+      };
+    }
+  },
+
+  async addActivityDependency(activityId, dependencyData) {
+    try {
+      const response = await api.post(`/api/project-manager/activities/${activityId}/dependencies`, dependencyData);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to add dependency",
+      };
+    }
+  },
+
+  async removeActivityDependency(activityId, dependencyId) {
+    try {
+      const response = await api.delete(`/api/project-manager/activities/${activityId}/dependencies/${dependencyId}`);
+      return { success: true, data: response.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to remove dependency",
+      };
+    }
+  },
+
+  async recordActivityProgress(activityId, progressData) {
+    try {
+      const response = await api.post(`/api/project-manager/activities/${activityId}/progress`, progressData);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to record progress",
+      };
+    }
+  },
+
+  async getActivityProgressHistory(activityId) {
+    try {
+      const response = await api.get(`/api/project-manager/activities/${activityId}/progress`);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to fetch progress history",
+      };
+    }
+  },
+
+  async getMilestones(projectId, params = {}) {
+    try {
+      const response = await api.get(`/api/project-manager/projects/${projectId}/milestones`, { params });
+      if (response.data && response.data.success) {
+        return { success: true, data: response.data.data };
+      }
+    } catch (err) {
+      console.warn("API getMilestones failed:", err.message);
+    }
+    return { success: false, data: [] };
+  },
+
+  async createMilestone(projectId, milestoneData) {
+    try {
+      const response = await api.post(`/api/project-manager/projects/${projectId}/milestones`, milestoneData);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to create milestone",
+      };
+    }
+  },
+
+  async updateMilestoneDetails(milestoneId, data) {
+    try {
+      const response = await api.put(`/api/project-manager/milestones/${milestoneId}`, data);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to update milestone",
+      };
+    }
+  },
+
+  async deleteMilestone(milestoneId) {
+    try {
+      const response = await api.delete(`/api/project-manager/milestones/${milestoneId}`);
+      return { success: true, data: response.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to delete milestone",
+      };
+    }
+  },
+
+  async verifyMilestone(milestoneId, { decision, notes }) {
+    try {
+      const response = await api.patch(`/api/project-manager/milestones/${milestoneId}/verify`, { decision, notes });
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to verify milestone",
+      };
+    }
+  },
+
+  async getCalendarEvents(projectId, params = {}) {
+    try {
+      const response = await api.get(`/api/project-manager/projects/${projectId}/calendar`, { params });
+      if (response.data && response.data.success) {
+        return { success: true, data: response.data.data };
+      }
+    } catch (err) {
+      console.warn("API getCalendarEvents failed:", err.message);
+    }
+    return { success: false, data: { events: [], summary: {} } };
+  },
+
+  async getScheduleMonitoring(projectId) {
+    try {
+      const response = await api.get(`/api/project-manager/projects/${projectId}/schedule-monitoring`);
+      if (response.data && response.data.success) {
+        return { success: true, data: response.data.data };
+      }
+    } catch (err) {
+      console.warn("API getScheduleMonitoring failed:", err.message);
+    }
+    return { success: false, data: null };
+  },
 };

@@ -115,7 +115,17 @@ export const pmTaskRepository = {
       orderBy: { fullName: "asc" },
     });
 
-    return { users, employees };
+    const formattedUsers = users.map((u) => {
+      const roleStr = typeof u.role === "string" ? u.role : (u.role?.name || "SITE_ENGINEER");
+      return {
+        id: u.id,
+        fullName: u.fullName,
+        email: u.email,
+        role: roleStr,
+      };
+    });
+
+    return { users: formattedUsers, employees };
   },
 
   /**

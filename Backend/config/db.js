@@ -359,6 +359,56 @@ async function ensureSupervisorTables(client) {
       );
       CREATE INDEX IF NOT EXISTS "material_stock_adjustments_projectId_idx" ON "material_stock_adjustments"("projectId");
       CREATE INDEX IF NOT EXISTS "material_stock_adjustments_materialId_idx" ON "material_stock_adjustments"("materialId");
+
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "spentAmount" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "contingencyReserve" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "materialsBudget" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "laborBudget" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "equipmentBudget" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "transportationBudget" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "overheadBudget" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "subcontractorBudget" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "fiscalYear" INTEGER DEFAULT 2026;
+
+      CREATE TABLE IF NOT EXISTS "budget_adjustment_requests" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "requestNumber" TEXT NOT NULL UNIQUE,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "projectManagerId" TEXT NOT NULL REFERENCES "users"("id"),
+        "currentBudget" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "requestedAmount" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "proposedBudget" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "reason" TEXT NOT NULL,
+        "categoryAllocations" JSONB DEFAULT '{}'::jsonb,
+        "supportingDocuments" JSONB DEFAULT '[]'::jsonb,
+        "status" TEXT NOT NULL DEFAULT 'PENDING',
+        "reviewedById" TEXT REFERENCES "users"("id"),
+        "reviewedByName" TEXT,
+        "reviewedAt" TIMESTAMP(3),
+        "reviewComment" TEXT,
+        "submissionDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "budget_adjustment_requests_projectId_idx" ON "budget_adjustment_requests"("projectId");
+      CREATE INDEX IF NOT EXISTS "budget_adjustment_requests_projectManagerId_idx" ON "budget_adjustment_requests"("projectManagerId");
+      CREATE INDEX IF NOT EXISTS "budget_adjustment_requests_status_idx" ON "budget_adjustment_requests"("status");
+
+      CREATE TABLE IF NOT EXISTS "budget_revisions" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "previousBudget" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "revisedBudget" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "changeAmount" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "reason" TEXT NOT NULL,
+        "approvedById" TEXT REFERENCES "users"("id"),
+        "approvedByName" TEXT,
+        "adjustmentRequestId" TEXT REFERENCES "budget_adjustment_requests"("id") ON DELETE SET NULL,
+        "revisionDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "budget_revisions_projectId_idx" ON "budget_revisions"("projectId");
+      CREATE INDEX IF NOT EXISTS "budget_revisions_revisionDate_idx" ON "budget_revisions"("revisionDate");
     `);
     console.log("Supervisor and site operations tables verified successfully.");
   } catch (err) {

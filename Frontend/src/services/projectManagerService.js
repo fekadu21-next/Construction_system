@@ -309,16 +309,90 @@ export const projectManagerService = {
   },
 
   /**
-   * Get budget and expense summary
+   * Get budget and expense summary & dashboard data
    * Calls: GET /api/project-manager/budget
    */
   async getBudgetSummary(params = {}) {
     try {
       const response = await api.get("/api/project-manager/budget", { params });
       return response.data;
-    } catch {
-      const overview = await this.getDashboardOverview();
-      return { success: true, data: overview.data?.budgetOverview };
+    } catch (err) {
+      console.warn("API getBudgetSummary failed:", err.message);
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to load budget data",
+        data: null,
+      };
+    }
+  },
+
+  /**
+   * Get detailed single project budget breakdown
+   * Calls: GET /api/project-manager/budget/projects/:projectId
+   */
+  async getProjectBudgetDetails(projectId) {
+    try {
+      const response = await api.get(`/api/project-manager/budget/projects/${projectId}`);
+      return response.data;
+    } catch (err) {
+      console.warn("API getProjectBudgetDetails failed:", err.message);
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to load project budget details",
+        data: null,
+      };
+    }
+  },
+
+  /**
+   * Get searchable & paginated expenses ledger
+   * Calls: GET /api/project-manager/budget/expenses
+   */
+  async getBudgetExpenses(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/budget/expenses", { params });
+      return response.data;
+    } catch (err) {
+      console.warn("API getBudgetExpenses failed:", err.message);
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to load expenses",
+        data: { expenses: [], pagination: { total: 0, page: 1, limit: 10, totalPages: 1 } },
+      };
+    }
+  },
+
+  /**
+   * Get budget adjustment requests
+   * Calls: GET /api/project-manager/budget/adjustment-requests
+   */
+  async getBudgetAdjustmentRequests(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/budget/adjustment-requests", { params });
+      return response.data;
+    } catch (err) {
+      console.warn("API getBudgetAdjustmentRequests failed:", err.message);
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to load adjustment requests",
+        data: [],
+      };
+    }
+  },
+
+  /**
+   * Submit new budget adjustment request
+   * Calls: POST /api/project-manager/budget/adjustment-requests
+   */
+  async submitBudgetAdjustmentRequest(data) {
+    try {
+      const response = await api.post("/api/project-manager/budget/adjustment-requests", data);
+      return response.data;
+    } catch (err) {
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to submit adjustment request",
+      };
     }
   },
 

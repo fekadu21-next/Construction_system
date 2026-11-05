@@ -129,6 +129,7 @@ model User {
   reportedIncidents          SiteIncident[]       @relation("IncidentReporter")
   resolvedIncidents          SiteIncident[]       @relation("IncidentResolver")
   recordedExpenses           ProjectExpense[]     @relation("RecordedExpenses")
+  submittedAdjustmentRequests BudgetAdjustmentRequest[] @relation("SubmittedAdjustmentRequests")
 
   @@index([roleId])
   @@index([isActive])
@@ -253,6 +254,8 @@ model Project {
   materialDeliveries MaterialDelivery[]
   materialConsumptions MaterialConsumption[]
   stockAdjustments MaterialStockAdjustment[]
+  adjustmentRequests BudgetAdjustmentRequest[]
+  budgetRevisions    BudgetRevision[]
 
   @@index([projectManagerId])
   @@index([supervisorId])
@@ -762,17 +765,69 @@ model ProjectBudget {
   materialsBudget    Decimal   @default(0.00) @db.Decimal(15, 2)
   laborBudget        Decimal   @default(0.00) @db.Decimal(15, 2)
   equipmentBudget    Decimal   @default(0.00) @db.Decimal(15, 2)
+  transportationBudget Decimal @default(0.00) @db.Decimal(15, 2)
   subcontractorBudget Decimal  @default(0.00) @db.Decimal(15, 2)
   overheadBudget     Decimal   @default(0.00) @db.Decimal(15, 2)
+  otherBudget        Decimal   @default(0.00) @db.Decimal(15, 2)
   fiscalYear         Int
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
-  @@unique([projectId, fiscalYear])
   @@index([projectId])
   @@map("project_budgets")
+}
+
+model BudgetAdjustmentRequest {
+  id                  String    @id @default(uuid())
+  requestNumber       String    @unique
+  projectId           String
+  projectManagerId    String
+  currentBudget       Decimal   @default(0.00) @db.Decimal(15, 2)
+  requestedAmount     Decimal   @default(0.00) @db.Decimal(15, 2)
+  proposedBudget      Decimal   @default(0.00) @db.Decimal(15, 2)
+  reason              String
+  categoryAllocations Json?     @default("{}")
+  supportingDocuments Json?     @default("[]")
+  status              String    @default("PENDING") // PENDING, APPROVED, REJECTED
+  reviewedById        String?
+  reviewedByName      String?
+  reviewedAt          DateTime?
+  reviewComment       String?
+  submissionDate      DateTime  @default(now())
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  project        Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectManager User             @relation("SubmittedAdjustmentRequests", fields: [projectManagerId], references: [id])
+  revisions      BudgetRevision[]
+
+  @@index([projectId])
+  @@index([projectManagerId])
+  @@index([status])
+  @@map("budget_adjustment_requests")
+}
+
+model BudgetRevision {
+  id                  String   @id @default(uuid())
+  projectId           String
+  previousBudget      Decimal  @default(0.00) @db.Decimal(15, 2)
+  revisedBudget       Decimal  @default(0.00) @db.Decimal(15, 2)
+  changeAmount        Decimal  @default(0.00) @db.Decimal(15, 2)
+  reason              String
+  approvedById        String?
+  approvedByName      String?
+  adjustmentRequestId String?
+  revisionDate        DateTime @default(now())
+  createdAt           DateTime @default(now())
+
+  project           Project                  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  adjustmentRequest BudgetAdjustmentRequest? @relation(fields: [adjustmentRequestId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([revisionDate])
+  @@map("budget_revisions")
 }
 
 model ProjectExpense {
@@ -786,6 +841,8 @@ model ProjectExpense {
   receiptUrl     String?
   vendor         String?
   invoiceNumber  String?
+  referenceNumber String?
+  payee          String?
   paymentMethod  String    @default("BANK_TRANSFER")
   status         String    @default("PENDING")
   notes          String?

@@ -95,6 +95,10 @@ router.patch("/material-requests/:requestId/reject", validateMaterialRequestDeci
 
 // 10. Budget & Expenditure Ledger
 router.get("/budget", pmBudgetController.getBudget);
+router.get("/budget/projects/:projectId", pmBudgetController.getProjectBudgetDetails);
+router.get("/budget/expenses", pmBudgetController.getExpenses);
+router.get("/budget/adjustment-requests", pmBudgetController.getAdjustmentRequests);
+router.post("/budget/adjustment-requests", pmBudgetController.createAdjustmentRequest);
 
 // 11. Performance Reports & Analytics
 router.get("/reports", pmReportController.getReports);

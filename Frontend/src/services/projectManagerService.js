@@ -540,7 +540,7 @@ export const projectManagerService = {
   },
 
   /**
-   * Get material usage & tracking (Feature 4)
+   * Get material usage & tracking dashboard data (Feature 4)
    * Calls: GET /api/project-manager/material-tracking
    */
   async getMaterialTracking(params = {}) {
@@ -550,14 +550,65 @@ export const projectManagerService = {
     } catch (err) {
       console.warn("API getMaterialTracking failed:", err.message);
       return {
-        success: true,
-        data: {
-          dailyUsageLogs: [],
-          requisitionComparison: [],
-          inventoryStock: [],
-          summary: { totalUsageLogs: 0, totalApprovedRequests: 0, inventoryItemsTracked: 0, lowStockAlerts: 0 },
-          projects: [],
-        },
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to load material tracking data",
+        data: null,
+      };
+    }
+  },
+
+  /**
+   * Get detailed material drawer information (delivery, consumption, requests, adjustments)
+   * Calls: GET /api/project-manager/material-tracking/materials/:materialId
+   */
+  async getMaterialTrackingDetails(materialId, projectId) {
+    try {
+      const response = await api.get(`/api/project-manager/material-tracking/materials/${materialId}`, {
+        params: { projectId },
+      });
+      return response.data;
+    } catch (err) {
+      console.warn("API getMaterialTrackingDetails failed:", err.message);
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to load material details",
+        data: null,
+      };
+    }
+  },
+
+  /**
+   * Get procurement deliveries list (Read-only for Project Manager)
+   * Calls: GET /api/project-manager/material-tracking/deliveries
+   */
+  async getMaterialTrackingDeliveries(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/material-tracking/deliveries", { params });
+      return response.data;
+    } catch (err) {
+      console.warn("API getMaterialTrackingDeliveries failed:", err.message);
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to load deliveries",
+        data: { deliveries: [], pagination: { total: 0, page: 1, limit: 10, totalPages: 1 } },
+      };
+    }
+  },
+
+  /**
+   * Get active material alerts
+   * Calls: GET /api/project-manager/material-tracking/alerts
+   */
+  async getMaterialTrackingAlerts(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/material-tracking/alerts", { params });
+      return response.data;
+    } catch (err) {
+      console.warn("API getMaterialTrackingAlerts failed:", err.message);
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to load alerts",
+        data: [],
       };
     }
   },

@@ -294,6 +294,71 @@ async function ensureSupervisorTables(client) {
       ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "vendor" TEXT;
       ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "invoiceNumber" TEXT;
       ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "status" TEXT DEFAULT 'PENDING';
+
+      CREATE TABLE IF NOT EXISTS "material_deliveries" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "deliveryNumber" TEXT NOT NULL UNIQUE,
+        "materialId" TEXT NOT NULL REFERENCES "materials"("id") ON DELETE CASCADE,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "supplierId" TEXT REFERENCES "suppliers"("id") ON DELETE SET NULL,
+        "supplierName" TEXT NOT NULL,
+        "materialName" TEXT NOT NULL,
+        "unit" TEXT NOT NULL,
+        "orderedQuantity" DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+        "receivedQuantity" DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+        "expectedDeliveryDate" TIMESTAMP(3) NOT NULL,
+        "actualDeliveryDate" TIMESTAMP(3),
+        "deliveryStatus" TEXT NOT NULL DEFAULT 'PENDING',
+        "carrier" TEXT,
+        "trackingNumber" TEXT,
+        "receivedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
+        "receivedByName" TEXT,
+        "notes" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "material_deliveries_projectId_idx" ON "material_deliveries"("projectId");
+      CREATE INDEX IF NOT EXISTS "material_deliveries_materialId_idx" ON "material_deliveries"("materialId");
+      CREATE INDEX IF NOT EXISTS "material_deliveries_deliveryStatus_idx" ON "material_deliveries"("deliveryStatus");
+      CREATE INDEX IF NOT EXISTS "material_deliveries_expectedDeliveryDate_idx" ON "material_deliveries"("expectedDeliveryDate");
+
+      CREATE TABLE IF NOT EXISTS "material_consumptions" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "materialId" TEXT NOT NULL REFERENCES "materials"("id") ON DELETE CASCADE,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "materialName" TEXT NOT NULL,
+        "quantity" DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+        "unit" TEXT NOT NULL,
+        "consumptionDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "recordedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
+        "recordedByName" TEXT,
+        "activityId" TEXT REFERENCES "daily_site_activities"("id") ON DELETE SET NULL,
+        "taskId" TEXT REFERENCES "tasks"("id") ON DELETE SET NULL,
+        "taskName" TEXT,
+        "purpose" TEXT,
+        "isConfirmed" BOOLEAN NOT NULL DEFAULT true,
+        "notes" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "material_consumptions_projectId_idx" ON "material_consumptions"("projectId");
+      CREATE INDEX IF NOT EXISTS "material_consumptions_materialId_idx" ON "material_consumptions"("materialId");
+      CREATE INDEX IF NOT EXISTS "material_consumptions_consumptionDate_idx" ON "material_consumptions"("consumptionDate");
+
+      CREATE TABLE IF NOT EXISTS "material_stock_adjustments" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "materialId" TEXT NOT NULL REFERENCES "materials"("id") ON DELETE CASCADE,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "quantity" DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+        "unit" TEXT NOT NULL,
+        "reason" TEXT NOT NULL,
+        "adjustedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
+        "adjustedByName" TEXT,
+        "adjustmentDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "material_stock_adjustments_projectId_idx" ON "material_stock_adjustments"("projectId");
+      CREATE INDEX IF NOT EXISTS "material_stock_adjustments_materialId_idx" ON "material_stock_adjustments"("materialId");
     `);
     console.log("Supervisor and site operations tables verified successfully.");
   } catch (err) {

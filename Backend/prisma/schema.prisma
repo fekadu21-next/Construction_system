@@ -250,6 +250,9 @@ model Project {
   dailyActivities  DailySiteActivity[]
   milestones       Milestone[]
   progressReports  ProgressReport[]
+  materialDeliveries MaterialDelivery[]
+  materialConsumptions MaterialConsumption[]
+  stockAdjustments MaterialStockAdjustment[]
 
   @@index([projectManagerId])
   @@index([supervisorId])
@@ -612,6 +615,10 @@ model Material {
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
 
+  deliveries   MaterialDelivery[]
+  consumptions MaterialConsumption[]
+  stockAdjustments MaterialStockAdjustment[]
+
   @@index([categoryId])
   @@map("materials")
 }
@@ -660,6 +667,86 @@ model MaterialRequestItem {
 
   @@index([materialRequestId])
   @@map("material_request_items")
+}
+
+model MaterialDelivery {
+  id                   String    @id @default(uuid())
+  deliveryNumber       String    @unique
+  materialId           String
+  projectId            String
+  supplierId           String?
+  supplierName         String
+  materialName         String
+  unit                 String
+  orderedQuantity      Decimal   @default(0.00) @db.Decimal(10, 2)
+  receivedQuantity     Decimal   @default(0.00) @db.Decimal(10, 2)
+  expectedDeliveryDate DateTime
+  actualDeliveryDate   DateTime?
+  deliveryStatus       String    @default("PENDING")
+  carrier              String?
+  trackingNumber       String?
+  receivedById         String?
+  receivedByName       String?
+  notes                String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  project  Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([materialId])
+  @@index([deliveryStatus])
+  @@index([expectedDeliveryDate])
+  @@map("material_deliveries")
+}
+
+model MaterialConsumption {
+  id              String   @id @default(uuid())
+  materialId      String
+  projectId       String
+  materialName    String
+  quantity        Decimal  @default(0.00) @db.Decimal(10, 2)
+  unit            String
+  consumptionDate DateTime @default(now())
+  recordedById    String?
+  recordedByName  String?
+  activityId      String?
+  taskId          String?
+  taskName        String?
+  purpose         String?
+  isConfirmed     Boolean  @default(true)
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  project  Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([materialId])
+  @@index([consumptionDate])
+  @@map("material_consumptions")
+}
+
+model MaterialStockAdjustment {
+  id             String   @id @default(uuid())
+  materialId     String
+  projectId      String
+  quantity       Decimal  @default(0.00) @db.Decimal(10, 2)
+  unit           String
+  reason         String
+  adjustedById   String?
+  adjustedByName String?
+  adjustmentDate DateTime @default(now())
+  createdAt      DateTime @default(now())
+
+  material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  project  Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([materialId])
+  @@map("material_stock_adjustments")
 }
 
 // ----------------------------------------------------

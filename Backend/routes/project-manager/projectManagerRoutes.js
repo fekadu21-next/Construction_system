@@ -79,6 +79,9 @@ router.get("/ai-insights", pmAiInsightsController.getAiInsights);
 
 // 7. Material Usage & Tracking (Feature 4)
 router.get("/material-tracking", pmMaterialTrackingController.getMaterialTracking);
+router.get("/material-tracking/deliveries", pmMaterialTrackingController.getDeliveries);
+router.get("/material-tracking/alerts", pmMaterialTrackingController.getAllAlerts);
+router.get("/material-tracking/materials/:materialId", pmMaterialTrackingController.getMaterialDetails);
 
 // 8. Site Engineer Progress Reports
 router.get("/progress-reports", pmProgressReportController.getProgressReports);

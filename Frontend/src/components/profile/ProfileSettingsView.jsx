@@ -15,8 +15,6 @@ import {
   Briefcase,
   AlertTriangle,
   CheckCircle2,
-  Calendar,
-  Sparkles,
 } from "lucide-react";
 
 export default function ProfileSettingsView({ defaultTab = "PERSONAL" }) {
@@ -217,9 +215,8 @@ export default function ProfileSettingsView({ defaultTab = "PERSONAL" }) {
 
       {/* Main Profile Header Card */}
       <div
-        className={`p-6 sm:p-8 rounded-3xl border ${
-          isDark ? "bg-[#0c1830] border-slate-800" : "bg-white border-slate-200/90 shadow-sm"
-        }`}
+        className={`p-6 sm:p-8 rounded-3xl border ${isDark ? "bg-[#0c1830] border-slate-800" : "bg-white border-slate-200/90 shadow-sm"
+          }`}
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 pb-6 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-5">
@@ -247,13 +244,12 @@ export default function ProfileSettingsView({ defaultTab = "PERSONAL" }) {
 
               <div className="flex items-center gap-2 mt-2 flex-wrap text-xs">
                 <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-bold border ${
-                    isPM
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-bold border ${isPM
                       ? "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border-blue-200 dark:border-blue-800"
                       : isSE
-                      ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800"
-                      : "bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border-purple-200 dark:border-purple-800"
-                  }`}
+                        ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+                        : "bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border-purple-200 dark:border-purple-800"
+                    }`}
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-current" />
                   {user?.role?.name?.replace(/_/g, " ") || "STAFF"}
@@ -288,11 +284,10 @@ export default function ProfileSettingsView({ defaultTab = "PERSONAL" }) {
         <div className="flex items-center gap-2 pt-6 overflow-x-auto pb-1">
           <button
             onClick={() => setActiveTab("PERSONAL")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${
-              activeTab === "PERSONAL"
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${activeTab === "PERSONAL"
                 ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
                 : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-            }`}
+              }`}
           >
             <User className="w-4 h-4" />
             <span>Personal Information</span>
@@ -300,11 +295,10 @@ export default function ProfileSettingsView({ defaultTab = "PERSONAL" }) {
 
           <button
             onClick={() => setActiveTab("PROFESSIONAL")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${
-              activeTab === "PROFESSIONAL"
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${activeTab === "PROFESSIONAL"
                 ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
                 : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-            }`}
+              }`}
           >
             <Briefcase className="w-4 h-4" />
             <span>Professional & Role Info</span>
@@ -312,11 +306,10 @@ export default function ProfileSettingsView({ defaultTab = "PERSONAL" }) {
 
           <button
             onClick={() => setActiveTab("PROJECTS")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${
-              activeTab === "PROJECTS"
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${activeTab === "PROJECTS"
                 ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
                 : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-            }`}
+              }`}
           >
             <Building2 className="w-4 h-4" />
             <span>Assigned Projects ({assignedProjects.length})</span>
@@ -324,11 +317,10 @@ export default function ProfileSettingsView({ defaultTab = "PERSONAL" }) {
 
           <button
             onClick={() => setActiveTab("PASSWORD")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${
-              activeTab === "PASSWORD"
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${activeTab === "PASSWORD"
                 ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
                 : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-            }`}
+              }`}
           >
             <KeyRound className="w-4 h-4" />
             <span>Password & Security</span>
@@ -341,9 +333,8 @@ export default function ProfileSettingsView({ defaultTab = "PERSONAL" }) {
       {/* ======================================================================= */}
       {activeTab === "PERSONAL" && (
         <div
-          className={`p-6 sm:p-8 rounded-3xl border ${
-            isDark ? "bg-[#0c1830] border-slate-800" : "bg-white border-slate-200/90 shadow-sm"
-          }`}
+          className={`p-6 sm:p-8 rounded-3xl border ${isDark ? "bg-[#0c1830] border-slate-800" : "bg-white border-slate-200/90 shadow-sm"
+            }`}
         >
           <div className="mb-6">
             <h2 className="text-lg font-black text-slate-900 dark:text-white">
@@ -494,9 +485,8 @@ export default function ProfileSettingsView({ defaultTab = "PERSONAL" }) {
       {/* ======================================================================= */}
       {activeTab === "PROFESSIONAL" && (
         <div
-          className={`p-6 sm:p-8 rounded-3xl border ${
-            isDark ? "bg-[#0c1830] border-slate-800" : "bg-white border-slate-200/90 shadow-sm"
-          }`}
+          className={`p-6 sm:p-8 rounded-3xl border ${isDark ? "bg-[#0c1830] border-slate-800" : "bg-white border-slate-200/90 shadow-sm"
+            }`}
         >
           <div className="mb-6 flex items-center justify-between">
             <div>
@@ -610,9 +600,8 @@ export default function ProfileSettingsView({ defaultTab = "PERSONAL" }) {
       {/* ======================================================================= */}
       {activeTab === "PROJECTS" && (
         <div
-          className={`p-6 sm:p-8 rounded-3xl border ${
-            isDark ? "bg-[#0c1830] border-slate-800" : "bg-white border-slate-200/90 shadow-sm"
-          }`}
+          className={`p-6 sm:p-8 rounded-3xl border ${isDark ? "bg-[#0c1830] border-slate-800" : "bg-white border-slate-200/90 shadow-sm"
+            }`}
         >
           <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -666,11 +655,10 @@ export default function ProfileSettingsView({ defaultTab = "PERSONAL" }) {
                     </div>
 
                     <span
-                      className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
-                        project.status === "IN_PROGRESS"
+                      className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${project.status === "IN_PROGRESS"
                           ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
                           : "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300"
-                      }`}
+                        }`}
                     >
                       {project.status}
                     </span>
@@ -703,9 +691,8 @@ export default function ProfileSettingsView({ defaultTab = "PERSONAL" }) {
       {/* ======================================================================= */}
       {activeTab === "PASSWORD" && (
         <div
-          className={`p-6 sm:p-8 rounded-3xl border ${
-            isDark ? "bg-[#0c1830] border-slate-800" : "bg-white border-slate-200/90 shadow-sm"
-          }`}
+          className={`p-6 sm:p-8 rounded-3xl border ${isDark ? "bg-[#0c1830] border-slate-800" : "bg-white border-slate-200/90 shadow-sm"
+            }`}
         >
           <div className="mb-6">
             <h2 className="text-lg font-black text-slate-900 dark:text-white">

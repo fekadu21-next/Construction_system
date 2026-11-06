@@ -407,8 +407,53 @@ async function ensureSupervisorTables(client) {
         "revisionDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
-      CREATE INDEX IF NOT EXISTS "budget_revisions_projectId_idx" ON "budget_revisions"("projectId");
+            CREATE INDEX IF NOT EXISTS "budget_revisions_projectId_idx" ON "budget_revisions"("projectId");
       CREATE INDEX IF NOT EXISTS "budget_revisions_revisionDate_idx" ON "budget_revisions"("revisionDate");
+
+      -- User Employee & Profile enhancements
+      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "employeeId" TEXT;
+      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "jobPosition" TEXT;
+      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "department" TEXT;
+      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "address" TEXT;
+      CREATE UNIQUE INDEX IF NOT EXISTS "users_employeeId_unique_idx" ON "users"("employeeId") WHERE "employeeId" IS NOT NULL;
+
+      -- Project Staff Assignments (Multiple SEs, Primary PM, History)
+      CREATE TABLE IF NOT EXISTS "project_staff_assignments" (
+        "id" TEXT PRIMARY KEY,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "userId" TEXT NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+        "role" TEXT NOT NULL,
+        "isPrimary" BOOLEAN NOT NULL DEFAULT true,
+        "status" TEXT NOT NULL DEFAULT 'ACTIVE',
+        "assignedAt" TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+        "unassignedAt" TIMESTAMP WITHOUT TIME ZONE,
+        "assignedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
+        "unassignedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
+        "notes" TEXT,
+        "createdAt" TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+        "updatedAt" TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS "project_staff_assignments_projectId_status_idx" ON "project_staff_assignments"("projectId", "status");
+      CREATE INDEX IF NOT EXISTS "project_staff_assignments_userId_status_idx" ON "project_staff_assignments"("userId", "status");
+      CREATE INDEX IF NOT EXISTS "project_staff_assignments_role_idx" ON "project_staff_assignments"("role");
+
+      -- Staff Requests (PM requests additional SEs from GM)
+      CREATE TABLE IF NOT EXISTS "staff_requests" (
+        "id" TEXT PRIMARY KEY,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "requestedById" TEXT NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+        "roleRequested" TEXT NOT NULL DEFAULT 'SITE_ENGINEER',
+        "numberOfEngineers" INTEGER NOT NULL DEFAULT 1,
+        "reason" TEXT NOT NULL,
+        "urgency" TEXT NOT NULL DEFAULT 'MEDIUM',
+        "status" TEXT NOT NULL DEFAULT 'PENDING',
+        "reviewedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
+        "reviewNotes" TEXT,
+        "createdAt" TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+        "updatedAt" TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS "staff_requests_projectId_idx" ON "staff_requests"("projectId");
+      CREATE INDEX IF NOT EXISTS "staff_requests_status_idx" ON "staff_requests"("status");
     `);
     console.log("Supervisor and site operations tables verified successfully.");
   } catch (err) {

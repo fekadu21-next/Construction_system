@@ -262,4 +262,21 @@ export const userController = {
       });
     }
   },
+
+  async getSiteEngineers(req, res, next) {
+    try {
+      const siteEngineers = await userService.getSiteEngineers();
+
+      res.json({
+        success: true,
+        data: siteEngineers,
+      });
+    } catch (error) {
+      console.error("Get site engineers error:", error);
+      res.status(500).json({
+        success: false,
+        message: "Unable to fetch site engineers. Please try again.",
+      });
+    }
+  },
 };

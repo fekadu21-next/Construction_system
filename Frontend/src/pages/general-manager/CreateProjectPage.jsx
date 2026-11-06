@@ -11,7 +11,10 @@ export default function CreateProjectPage() {
   const navigate = useNavigate();
 
   const [projectManagers, setProjectManagers] = useState([]);
-  const [loadingPMs, setLoadingPMs] = useState(true);
+  const [siteEngineers, setSiteEngineers] = useState([]);
+  const [selectedEngineers, setSelectedEngineers] = useState([]);
+  const [assignmentNotes, setAssignmentNotes] = useState("");
+  const [loadingStaff, setLoadingStaff] = useState(true);
   const [saving, setSaving] = useState(false);
   const [generatingCode, setGeneratingCode] = useState(false);
   const [error, setError] = useState("");
@@ -31,21 +34,28 @@ export default function CreateProjectPage() {
   });
 
   useEffect(() => {
-    fetchPMs();
+    fetchStaff();
     generateCode();
   }, []);
 
-  const fetchPMs = async () => {
+  const fetchStaff = async () => {
     try {
-      setLoadingPMs(true);
-      const res = await usersApi.getProjectManagers();
-      if (res.success) {
-        setProjectManagers(res.data || []);
+      setLoadingStaff(true);
+      const [pmRes, seRes] = await Promise.all([
+        usersApi.getProjectManagers(),
+        usersApi.getSiteEngineers(),
+      ]);
+
+      if (pmRes.success) {
+        setProjectManagers(pmRes.data || []);
+      }
+      if (seRes.success) {
+        setSiteEngineers(seRes.data || []);
       }
     } catch {
-      console.warn("Could not load project managers");
+      console.warn("Could not load employee staff list");
     } finally {
-      setLoadingPMs(false);
+      setLoadingStaff(false);
     }
   };
 
@@ -57,11 +67,18 @@ export default function CreateProjectPage() {
         setFormData((prev) => ({ ...prev, projectCode: res.data.nextCode }));
       }
     } catch {
-      // fallback
       setFormData((prev) => ({ ...prev, projectCode: `BM-PRJ-${Date.now().toString().slice(-4)}` }));
     } finally {
       setGeneratingCode(false);
     }
+  };
+
+  const handleToggleEngineer = (engineerId) => {
+    setSelectedEngineers((prev) =>
+      prev.includes(engineerId)
+        ? prev.filter((id) => id !== engineerId)
+        : [...prev, engineerId]
+    );
   };
 
   const validate = () => {
@@ -99,11 +116,13 @@ export default function CreateProjectPage() {
         ...formData,
         budget: parseFloat(formData.budget),
         projectManagerId: formData.projectManagerId || null,
+        siteEngineerIds: selectedEngineers,
+        assignmentNotes: assignmentNotes.trim() || undefined,
       };
 
       const res = await projectsApi.createProject(payload);
       if (res.success) {
-        navigate("/general-manager/projects", { state: { message: "Project created successfully!" } });
+        navigate("/general-manager/projects", { state: { message: "Project created and team assigned successfully!" } });
       } else {
         setError(res.error || "Unable to create project.");
       }
@@ -115,7 +134,7 @@ export default function CreateProjectPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 pb-12">
+    <div className="max-w-4xl mx-auto space-y-6 pb-16">
       {/* Breadcrumb & Navigation */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
@@ -142,7 +161,7 @@ export default function CreateProjectPage() {
           <div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{t("createProjectTitle")}</h1>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              {t("projectsSubtitle")}
+              Define project specifications and assign registered Project Manager & Site Engineers.
             </p>
           </div>
         </div>
@@ -245,14 +264,14 @@ export default function CreateProjectPage() {
                 {fieldErrors.location && <p className="text-xs text-red-500 mt-0.5">{fieldErrors.location}</p>}
               </div>
 
-              {/* Description */}
+              {/* Description & Scope */}
               <div className="md:col-span-2">
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
                   {t("descriptionLabel")}
                 </label>
                 <textarea
                   rows={3}
-                  placeholder="Detailed scope of construction, building specs, key milestones..."
+                  placeholder="Detailed scope of construction, building specifications, expected deliverables..."
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   className={`w-full px-4 py-2.5 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
@@ -337,7 +356,7 @@ export default function CreateProjectPage() {
             </div>
           </section>
 
-          {/* SECTION 3 — BUDGET */}
+          {/* SECTION 3 — APPROVED BUDGET */}
           <section className="space-y-4">
             <div className="border-b pb-2 border-slate-200 dark:border-slate-800">
               <h2 className="text-lg font-bold text-blue-600 dark:text-cyan-400 flex items-center gap-2">
@@ -397,23 +416,26 @@ export default function CreateProjectPage() {
             </div>
           </section>
 
-          {/* SECTION 4 — PROJECT MANAGER ASSIGNMENT */}
-          <section className="space-y-4">
+          {/* SECTION 4 — PROJECT TEAM & STAFF ASSIGNMENT */}
+          <section className="space-y-5">
             <div className="border-b pb-2 border-slate-200 dark:border-slate-800">
               <h2 className="text-lg font-bold text-blue-600 dark:text-cyan-400 flex items-center gap-2">
-                <span>04</span> {t("section4Title")}
+                <span>04</span> Project Team & Staff Assignments
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t("section4Desc")}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Assign exactly one primary Project Manager and one or more active Site Engineers.
+              </p>
             </div>
 
+            {/* Primary Project Manager Selection (Exactly ONE) */}
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                {t("managerFilter")}
+                Primary Project Manager (Single Assignee)
               </label>
               <select
                 value={formData.projectManagerId}
                 onChange={(e) => setFormData({ ...formData, projectManagerId: e.target.value })}
-                disabled={loadingPMs}
+                disabled={loadingStaff}
                 className={`w-full px-4 py-2.5 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
                   isDark ? "bg-slate-900/80 border-slate-700 text-white" : "bg-white border-slate-300 text-slate-900"
                 }`}
@@ -421,11 +443,87 @@ export default function CreateProjectPage() {
                 <option value="">{t("unassignedOption")}</option>
                 {projectManagers.map((pm) => (
                   <option key={pm.id} value={pm.id}>
-                    👤 {pm.fullName} ({pm.email})
+                    👔 {pm.fullName} ({pm.employeeId || "EMP"} - {pm.email}) — Managing {pm.assignedProjectsCount ?? pm.assignedProjects?.length ?? 0} projects
                   </option>
                 ))}
               </select>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{t("managerHelp")}</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                Each project requires exactly one primary Project Manager responsible for milestone tracking and budget compliance.
+              </p>
+            </div>
+
+            {/* Site Engineers Selection (MULTIPLE) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                  Site Engineers (Multiple Assignees Supported)
+                </label>
+                <span className="text-xs font-bold text-blue-600 dark:text-cyan-400">
+                  {selectedEngineers.length} Selected
+                </span>
+              </div>
+
+              {loadingStaff ? (
+                <p className="text-xs text-slate-400">Loading active engineers...</p>
+              ) : siteEngineers.length === 0 ? (
+                <div className="p-4 rounded-xl border border-dashed text-xs text-slate-500 text-center">
+                  No active Site Engineers registered yet. You can register engineers in the Employee Management module.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 max-h-56 overflow-y-auto">
+                  {siteEngineers.map((se) => {
+                    const isSelected = selectedEngineers.includes(se.id);
+                    return (
+                      <div
+                        key={se.id}
+                        onClick={() => handleToggleEngineer(se.id)}
+                        className={`cursor-pointer p-3 rounded-xl border transition-all flex items-center justify-between ${
+                          isSelected
+                            ? "bg-blue-50/80 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700 shadow-xs"
+                            : "bg-white dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => {}} // handled by parent div
+                            className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {se.fullName}
+                            </p>
+                            <p className="text-[10px] font-mono text-slate-400 truncate">
+                              {se.employeeId || "EMP-SE"} • {se.email}
+                            </p>
+                          </div>
+                        </div>
+
+                        <span className="text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                          {se.assignedProjectsCount ?? 0} active
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Assignment Notes */}
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                Staff Assignment Notes (Optional)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Initial engineering and project launch team assignment"
+                value={assignmentNotes}
+                onChange={(e) => setAssignmentNotes(e.target.value)}
+                className={`w-full px-4 py-2 rounded-xl border text-xs sm:text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                  isDark ? "bg-slate-900/80 border-slate-700 text-white" : "bg-white border-slate-300 text-slate-900"
+                }`}
+              />
             </div>
           </section>
 
@@ -444,7 +542,7 @@ export default function CreateProjectPage() {
               disabled={saving}
               className="px-6 py-2.5 text-sm font-bold rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-lg shadow-blue-500/25 transition-all transform active:scale-95 disabled:opacity-50"
             >
-              {saving ? t("saving") : t("submitCreateBtn")}
+              {saving ? t("saving") : "Create Project & Assign Team"}
             </button>
           </div>
         </form>

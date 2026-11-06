@@ -6,6 +6,7 @@ import {
   validateCreateProject,
   validateUpdateProject,
   validateAssignManager,
+  validateAssignStaff,
   validateStatusUpdate,
 } from "../validations/projectValidator.js";
 
@@ -23,8 +24,11 @@ const PROJECT_VIEWERS = [
   "SUPERVISER",
 ];
 
+// Metrics and code generation
 router.get("/metrics", authorize(...PROJECT_VIEWERS), projectController.getProjectMetrics);
 router.get("/next-code", authorize(USER_ROLES.GENERAL_MANAGER), projectController.getNextProjectCode);
+
+// Project querying
 router.get("/", authorize(...PROJECT_VIEWERS), projectController.getProjects);
 router.get("/:id", authorize(...PROJECT_VIEWERS), projectController.getProjectById);
 
@@ -32,17 +36,17 @@ router.get("/:id", authorize(...PROJECT_VIEWERS), projectController.getProjectBy
 router.post("/", authorize(USER_ROLES.GENERAL_MANAGER), validateCreateProject, projectController.createProject);
 router.patch("/:id", authorize(USER_ROLES.GENERAL_MANAGER), validateUpdateProject, projectController.updateProject);
 router.patch("/:id/manager", authorize(USER_ROLES.GENERAL_MANAGER), validateAssignManager, projectController.assignManager);
-router.patch("/:id/status", authorize(USER_ROLES.GENERAL_MANAGER), validateStatusUpdate, projectController.updateProjectStatus);
-// Read endpoints: accessible by both General Manager and Project Manager (with assignment enforcement)
-router.get("/metrics", authorize(USER_ROLES.GENERAL_MANAGER, USER_ROLES.PROJECT_MANAGER), projectController.getProjectMetrics);
-router.get("/next-code", authorize(USER_ROLES.GENERAL_MANAGER), projectController.getNextProjectCode);
-router.get("/", authorize(USER_ROLES.GENERAL_MANAGER, USER_ROLES.PROJECT_MANAGER), projectController.getProjects);
-router.get("/:id", authorize(USER_ROLES.GENERAL_MANAGER, USER_ROLES.PROJECT_MANAGER), projectController.getProjectById);
 
-// Write endpoints: restricted to General Manager
-router.post("/", authorize(USER_ROLES.GENERAL_MANAGER), validateCreateProject, projectController.createProject);
-router.patch("/:id", authorize(USER_ROLES.GENERAL_MANAGER), validateUpdateProject, projectController.updateProject);
-router.patch("/:id/manager", authorize(USER_ROLES.GENERAL_MANAGER), validateAssignManager, projectController.assignManager);
+// Staff assignments (GM management)
+router.get("/:id/assignments", authorize(...PROJECT_VIEWERS), projectController.getProjectAssignments);
+router.post("/:id/assignments", authorize(USER_ROLES.GENERAL_MANAGER), validateAssignStaff, projectController.assignStaff);
+router.delete("/:id/assignments/:assignmentId", authorize(USER_ROLES.GENERAL_MANAGER), projectController.removeStaffAssignment);
+
+// Staff requests (PM request review by GM)
+router.get("/:id/staff-requests", authorize(...PROJECT_VIEWERS), projectController.getStaffRequests);
+router.patch("/:id/staff-requests/:requestId", authorize(USER_ROLES.GENERAL_MANAGER), projectController.reviewStaffRequest);
+
+// Status, Archive, Delete
 router.patch("/:id/status", authorize(USER_ROLES.GENERAL_MANAGER, USER_ROLES.PROJECT_MANAGER), validateStatusUpdate, projectController.updateProjectStatus);
 router.patch("/:id/archive", authorize(USER_ROLES.GENERAL_MANAGER), projectController.archiveProject);
 router.delete("/:id", authorize(USER_ROLES.GENERAL_MANAGER), projectController.deleteProject);

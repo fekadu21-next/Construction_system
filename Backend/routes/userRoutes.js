@@ -15,6 +15,7 @@ router.get("/", userController.getUsers);
 router.get("/summary", userController.getUserSummary);
 router.get("/roles", userController.getRoles);
 router.get("/project-managers", userController.getProjectManagers);
+router.get("/site-engineers", userController.getSiteEngineers);
 
 // Parameterized user endpoints
 router.get("/:id", userController.getUserById);

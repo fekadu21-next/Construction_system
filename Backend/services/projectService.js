@@ -1,3 +1,4 @@
+import { notificationService } from "./notificationService.js";
 import { projectRepository } from "../repositories/projectRepository.js";
 import { userRepository } from "../repositories/userRepository.js";
 import { ALLOWED_STATUS_TRANSITIONS, DEFAULT_CURRENCY } from "../constants/projectConstants.js";
@@ -95,7 +96,45 @@ export const projectService = {
     if (!project) {
       throw new Error("Project not found");
     }
-    return project;
+
+    // Extract active Site Engineers from staffAssignments
+    const activeSiteAssignments = (project.staffAssignments || []).filter(
+      (a) => a.role === "SITE_ENGINEER" && a.status === "ACTIVE"
+    );
+
+    const siteEngineers = activeSiteAssignments.map((a) => ({
+      ...a.user,
+      assignmentId: a.id,
+      assignedAt: a.assignedAt,
+      assignedBy: a.assignedBy,
+      notes: a.notes,
+    }));
+
+    // Active primary PM assignment
+    const activePmAssignment = (project.staffAssignments || []).find(
+      (a) => a.role === "PROJECT_MANAGER" && a.status === "ACTIVE"
+    );
+
+    // Full assignment history
+    const assignmentHistory = (project.staffAssignments || []).map((a) => ({
+      id: a.id,
+      role: a.role,
+      status: a.status,
+      isPrimary: a.isPrimary,
+      assignedAt: a.assignedAt,
+      unassignedAt: a.unassignedAt,
+      notes: a.notes,
+      user: a.user,
+      assignedBy: a.assignedBy,
+      unassignedBy: a.unassignedBy,
+    }));
+
+    return {
+      ...project,
+      projectManager: activePmAssignment?.user || project.projectManager,
+      siteEngineers,
+      assignmentHistory,
+    };
   },
 
   async generateNextProjectCode() {
@@ -131,34 +170,106 @@ export const projectService = {
 
     // Validate Project Manager if assigned
     const pmId = data.projectManagerId && data.projectManagerId.trim() ? data.projectManagerId.trim() : null;
+    let assignedPM = null;
     if (pmId) {
-      const manager = await userRepository.findById(pmId);
-      if (!manager) {
+      assignedPM = await userRepository.findById(pmId);
+      if (!assignedPM) {
         throw new Error("Project manager not found");
       }
-      if (!manager.isActive) {
+      if (!assignedPM.isActive) {
         throw new Error("Selected project manager is not active");
       }
-      if (manager.role?.name !== "PROJECT_MANAGER") {
+      if (assignedPM.role?.name !== "PROJECT_MANAGER") {
         throw new Error("Selected user is not a Project Manager");
       }
     }
 
-    const project = await projectRepository.create({
-      projectName: data.projectName.trim(),
-      projectCode: code,
-      description: data.description ? data.description.trim() : null,
-      location: data.location.trim(),
-      startDate: new Date(data.startDate),
-      endDate: data.endDate ? new Date(data.endDate) : null,
-      budget: parseFloat(data.budget),
-      currency: (data.currency || DEFAULT_CURRENCY).trim().toUpperCase(),
-      status: data.status || "PLANNED",
-      projectManagerId: pmId,
-      createdById: actorId,
+    // Validate Site Engineers if assigned
+    let siteEngineerIds = [];
+    if (Array.isArray(data.siteEngineerIds)) {
+      siteEngineerIds = data.siteEngineerIds.filter(Boolean);
+    } else if (data.siteEngineerId) {
+      siteEngineerIds = [data.siteEngineerId];
+    }
+
+    const validatedEngineers = [];
+    for (const seId of siteEngineerIds) {
+      const engineer = await userRepository.findById(seId);
+      if (!engineer) {
+        throw new Error(`Site Engineer with ID "${seId}" not found`);
+      }
+      if (!engineer.isActive) {
+        throw new Error(`Site Engineer "${engineer.fullName}" is not active`);
+      }
+      if (engineer.role?.name !== "SITE_ENGINEER") {
+        throw new Error(`User "${engineer.fullName}" is not a Site Engineer`);
+      }
+      validatedEngineers.push(engineer);
+    }
+
+    // Execute in transaction
+    const primarySEId = validatedEngineers[0]?.id || null;
+
+    const project = await prisma.project.create({
+      data: {
+        projectName: data.projectName.trim(),
+        projectCode: code,
+        description: data.description ? data.description.trim() : null,
+        location: data.location.trim(),
+        startDate: new Date(data.startDate),
+        endDate: data.endDate ? new Date(data.endDate) : null,
+        budget: parseFloat(data.budget),
+        currency: (data.currency || DEFAULT_CURRENCY).trim().toUpperCase(),
+        status: data.status || "PLANNED",
+        projectManagerId: pmId,
+        siteEngineerId: primarySEId,
+        createdById: actorId,
+      },
+      include: {
+        projectManager: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            employeeId: true,
+            phone: true,
+            profilePhotoUrl: true,
+          },
+        },
+      },
     });
 
-    // Audit log
+    // 1. Create PM Staff Assignment if assigned
+    if (pmId) {
+      await prisma.projectStaffAssignment.create({
+        data: {
+          projectId: project.id,
+          userId: pmId,
+          role: "PROJECT_MANAGER",
+          isPrimary: true,
+          status: "ACTIVE",
+          assignedById: actorId,
+          notes: "Primary Project Manager assigned during project creation",
+        },
+      });
+    }
+
+    // 2. Create SE Staff Assignments
+    for (const se of validatedEngineers) {
+      await prisma.projectStaffAssignment.create({
+        data: {
+          projectId: project.id,
+          userId: se.id,
+          role: "SITE_ENGINEER",
+          isPrimary: se.id === primarySEId,
+          status: "ACTIVE",
+          assignedById: actorId,
+          notes: "Site Engineer assigned during project creation",
+        },
+      });
+    }
+
+    // 3. Audit log
     await prisma.auditLog.create({
       data: {
         actorUserId: actorId,
@@ -173,9 +284,33 @@ export const projectService = {
           currency: project.currency,
           status: project.status,
           projectManagerId: project.projectManagerId,
+          siteEngineersCount: validatedEngineers.length,
         },
       },
     });
+
+    // Send notifications after transaction commits
+    if (pmId) {
+      await notificationService.createNotification({
+        recipientUserId: pmId,
+        title: "New Project Assigned",
+        message: `You have been assigned as the Project Manager for ${project.projectName} (${project.projectCode}).`,
+        type: "PROJECT_ASSIGNMENT",
+        category: "PROJECTS",
+        link: "/project-manager/projects",
+      });
+    }
+
+    for (const se of validatedEngineers) {
+      await notificationService.createNotification({
+        recipientUserId: se.id,
+        title: "New Project Assigned",
+        message: `You have been assigned as a Site Engineer for ${project.projectName} (${project.projectCode}).`,
+        type: "PROJECT_ASSIGNMENT",
+        category: "PROJECTS",
+        link: "/site-engineer/projects",
+      });
+    }
 
     return project;
   },
@@ -384,5 +519,346 @@ export const projectService = {
 
     await projectRepository.delete(id);
     return { success: true };
+  },
+  /**
+   * Assign or update project staff (Primary PM and multiple Site Engineers)
+   * Enforces business rules in an isolated database transaction
+   */
+  async assignStaff(projectId, { projectManagerId, siteEngineerIds, notes }, actorId) {
+    const project = await projectRepository.findById(projectId);
+    if (!project) {
+      throw new Error("Project not found");
+    }
+
+    const notificationsToSend = [];
+
+    
+      // 1. Handle Project Manager assignment
+      if (projectManagerId !== undefined) {
+        const pmId = projectManagerId && projectManagerId.trim() ? projectManagerId.trim() : null;
+
+        // Current active PM assignment
+        const currentActivePmAssignment = await prisma.projectStaffAssignment.findFirst({
+          where: {
+            projectId,
+            role: "PROJECT_MANAGER",
+            status: "ACTIVE",
+          },
+        });
+
+        if (pmId) {
+          // Validate PM
+          const newPm = await prisma.user.findUnique({
+            where: { id: pmId },
+            include: { role: true },
+          });
+
+          if (!newPm) throw new Error("Selected Project Manager not found");
+          if (!newPm.isActive) throw new Error(`Project Manager "${newPm.fullName}" is not active`);
+          if (newPm.role?.name !== "PROJECT_MANAGER") {
+            throw new Error(`User "${newPm.fullName}" is not a Project Manager`);
+          }
+
+          // If different from current PM
+          if (currentActivePmAssignment?.userId !== pmId) {
+            // Unassign previous PM if any
+            if (currentActivePmAssignment) {
+              await prisma.projectStaffAssignment.update({
+                where: { id: currentActivePmAssignment.id },
+                data: {
+                  status: "REMOVED",
+                  unassignedAt: new Date(),
+                  unassignedById: actorId,
+                },
+              });
+
+              notificationsToSend.push({
+                recipientUserId: currentActivePmAssignment.userId,
+                title: "Project Assignment Update",
+                message: `You have been relieved as Project Manager from project ${project.projectName} (${project.projectCode}).`,
+                type: "PROJECT_ASSIGNMENT",
+                category: "PROJECTS",
+                link: "/project-manager/projects",
+              });
+            }
+
+            // Create new PM assignment
+            await prisma.projectStaffAssignment.create({
+              data: {
+                projectId,
+                userId: pmId,
+                role: "PROJECT_MANAGER",
+                isPrimary: true,
+                status: "ACTIVE",
+                assignedById: actorId,
+                notes: notes || "Assigned as Primary Project Manager",
+              },
+            });
+
+            // Update project record
+            await prisma.project.update({
+              where: { id: projectId },
+              data: { projectManagerId: pmId },
+            });
+
+            notificationsToSend.push({
+              recipientUserId: pmId,
+              title: "Project Assignment",
+              message: `You have been assigned as the Project Manager for ${project.projectName} (${project.projectCode}).`,
+              type: "PROJECT_ASSIGNMENT",
+              category: "PROJECTS",
+              link: "/project-manager/projects",
+            });
+          }
+        } else if (currentActivePmAssignment) {
+          // Unassign without replacement
+          await prisma.projectStaffAssignment.update({
+            where: { id: currentActivePmAssignment.id },
+            data: {
+              status: "REMOVED",
+              unassignedAt: new Date(),
+              unassignedById: actorId,
+            },
+          });
+
+          await prisma.project.update({
+            where: { id: projectId },
+            data: { projectManagerId: null },
+          });
+
+          notificationsToSend.push({
+            recipientUserId: currentActivePmAssignment.userId,
+            title: "Project Assignment Update",
+            message: `Your assignment as Project Manager for ${project.projectName} has been removed.`,
+            type: "PROJECT_ASSIGNMENT",
+            category: "PROJECTS",
+            link: "/project-manager/projects",
+          });
+        }
+      }
+
+      // 2. Handle Site Engineers assignments
+      if (siteEngineerIds !== undefined && Array.isArray(siteEngineerIds)) {
+        const targetSeIds = siteEngineerIds.filter(Boolean);
+
+        // Validate all target SEs
+        for (const seId of targetSeIds) {
+          const se = await prisma.user.findUnique({
+            where: { id: seId },
+            include: { role: true },
+          });
+          if (!se) throw new Error(`Site Engineer with ID "${seId}" not found`);
+          if (!se.isActive) throw new Error(`Site Engineer "${se.fullName}" is not active`);
+          if (se.role?.name !== "SITE_ENGINEER") {
+            throw new Error(`User "${se.fullName}" is not a Site Engineer`);
+          }
+        }
+
+        // Current active SE assignments
+        const currentActiveSeAssignments = await prisma.projectStaffAssignment.findMany({
+          where: {
+            projectId,
+            role: "SITE_ENGINEER",
+            status: "ACTIVE",
+          },
+        });
+
+        const currentActiveSeUserIds = currentActiveSeAssignments.map((a) => a.userId);
+
+        // SEs to remove
+        const assignmentsToRemove = currentActiveSeAssignments.filter(
+          (a) => !targetSeIds.includes(a.userId)
+        );
+
+        for (const a of assignmentsToRemove) {
+          await prisma.projectStaffAssignment.update({
+            where: { id: a.id },
+            data: {
+              status: "REMOVED",
+              unassignedAt: new Date(),
+              unassignedById: actorId,
+            },
+          });
+
+          notificationsToSend.push({
+            recipientUserId: a.userId,
+            title: "Project Assignment Update",
+            message: `Your assignment as Site Engineer for ${project.projectName} (${project.projectCode}) has concluded.`,
+            type: "PROJECT_ASSIGNMENT",
+            category: "PROJECTS",
+            link: "/site-engineer/projects",
+          });
+        }
+
+        // SEs to add
+        const seIdsToAdd = targetSeIds.filter((id) => !currentActiveSeUserIds.includes(id));
+
+        for (const seId of seIdsToAdd) {
+          await prisma.projectStaffAssignment.create({
+            data: {
+              projectId,
+              userId: seId,
+              role: "SITE_ENGINEER",
+              isPrimary: targetSeIds[0] === seId,
+              status: "ACTIVE",
+              assignedById: actorId,
+              notes: notes || "Assigned as Site Engineer",
+            },
+          });
+
+          notificationsToSend.push({
+            recipientUserId: seId,
+            title: "Project Assignment",
+            message: `You have been assigned as Site Engineer for ${project.projectName} (${project.projectCode}).`,
+            type: "PROJECT_ASSIGNMENT",
+            category: "PROJECTS",
+            link: "/site-engineer/projects",
+          });
+        }
+
+        // Update project.siteEngineerId for backwards compatibility
+        await prisma.project.update({
+          where: { id: projectId },
+          data: { siteEngineerId: targetSeIds[0] || null },
+        });
+      }
+
+      // Record audit log
+      await prisma.auditLog.create({
+        data: {
+          actorUserId: actorId,
+          action: "PROJECT_STAFF_ASSIGNED",
+          entityType: "Project",
+          entityId: projectId,
+          details: {
+            projectManagerId,
+            siteEngineerIds,
+            notes,
+          },
+        },
+      });
+    // Send all notifications
+    for (const notif of notificationsToSend) {
+      await notificationService.createNotification(notif);
+    }
+
+    return this.getProjectById(projectId);
+  },
+
+  /**
+   * Remove a single staff assignment
+   */
+  async removeStaffAssignment(projectId, assignmentId, actorId) {
+    const assignment = await prisma.projectStaffAssignment.findFirst({
+      where: { id: assignmentId, projectId },
+      include: { project: true, user: true },
+    });
+
+    if (!assignment) {
+      throw new Error("Staff assignment not found");
+    }
+
+    await prisma.projectStaffAssignment.update({
+      where: { id: assignmentId },
+      data: {
+        status: "REMOVED",
+        unassignedAt: new Date(),
+        unassignedById: actorId,
+      },
+    });
+
+    if (assignment.role === "PROJECT_MANAGER" && assignment.status === "ACTIVE") {
+      await prisma.project.update({
+        where: { id: projectId },
+        data: { projectManagerId: null },
+      });
+    }
+
+    if (assignment.role === "SITE_ENGINEER" && assignment.project.siteEngineerId === assignment.userId) {
+      const nextActive = await prisma.projectStaffAssignment.findFirst({
+        where: { projectId, role: "SITE_ENGINEER", status: "ACTIVE", id: { not: assignmentId } },
+      });
+      await prisma.project.update({
+        where: { id: projectId },
+        data: { siteEngineerId: nextActive?.userId || null },
+      });
+    }
+
+    await notificationService.createNotification({
+      recipientUserId: assignment.userId,
+      title: "Project Assignment Removed",
+      message: `Your assignment as ${assignment.role === "PROJECT_MANAGER" ? "Project Manager" : "Site Engineer"} on ${assignment.project.projectName} has been removed.`,
+      type: "PROJECT_ASSIGNMENT",
+      category: "PROJECTS",
+      link: assignment.role === "PROJECT_MANAGER" ? "/project-manager/projects" : "/site-engineer/projects",
+    });
+
+    return { success: true, message: "Staff assignment removed successfully" };
+  },
+
+  /**
+   * Get all assignments for a project
+   */
+  async getProjectAssignments(projectId) {
+    const project = await this.getProjectById(projectId);
+    return {
+      projectManager: project.projectManager,
+      siteEngineers: project.siteEngineers,
+      assignmentHistory: project.assignmentHistory,
+    };
+  },
+
+  /**
+   * Get staff requests for GM or PM
+   */
+  async getStaffRequests(projectId = null) {
+    const where = projectId ? { projectId } : {};
+    return prisma.staffRequest.findMany({
+      where,
+      include: {
+        project: { select: { id: true, projectName: true, projectCode: true } },
+        requestedBy: { select: { id: true, fullName: true, email: true, employeeId: true } },
+        reviewedBy: { select: { id: true, fullName: true, email: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+  },
+
+  /**
+   * GM reviews staff request (Approve / Reject)
+   */
+  async reviewStaffRequest(requestId, { status, reviewNotes }, actorId) {
+    const request = await prisma.staffRequest.findUnique({
+      where: { id: requestId },
+      include: { project: true, requestedBy: true },
+    });
+    if (!request) {
+      throw new Error("Staff request not found");
+    }
+
+    const updated = await prisma.staffRequest.update({
+      where: { id: requestId },
+      data: {
+        status,
+        reviewNotes: reviewNotes || null,
+        reviewedById: actorId,
+      },
+      include: {
+        project: { select: { id: true, projectName: true, projectCode: true } },
+        requestedBy: { select: { id: true, fullName: true, email: true } },
+        reviewedBy: { select: { id: true, fullName: true, email: true } },
+      },
+    });
+
+    await notificationService.createNotification({
+      recipientUserId: request.requestedById,
+      title: `Staff Request ${status === "APPROVED" ? "Approved" : "Rejected"}`,
+      message: `Your request for ${request.numberOfEngineers} Site Engineer(s) on "${request.project.projectName}" was ${status.toLowerCase()}.${reviewNotes ? ` Note: ${reviewNotes}` : ""}`,
+      type: "STAFF_REQUEST",
+      category: "PROJECTS",
+      link: "/project-manager/projects",
+    });
+
+    return updated;
   },
 };

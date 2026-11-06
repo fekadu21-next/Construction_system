@@ -246,19 +246,63 @@ export const userService = {
       throw new Error("Invalid system role selected");
     }
 
-    // Password handling
+    // Handle Employee ID (Custom or Auto-generated unique EMP-XXXX)
+    let assignedEmployeeId = data.employeeId && data.employeeId.trim() ? data.employeeId.trim().toUpperCase() : null;
+    if (assignedEmployeeId) {
+      const existingWithEmpId = await prisma.user.findFirst({
+        where: { employeeId: { equals: assignedEmployeeId, mode: "insensitive" } },
+      });
+      if (existingWithEmpId) {
+        throw new Error(`Employee ID "${assignedEmployeeId}" already exists. Please assign a unique Employee ID.`);
+      }
+    } else {
+      // Auto-generate next EMP-XXXX
+      const allUsers = await prisma.user.findMany({ select: { employeeId: true } });
+      const allEmployees = await prisma.employee.findMany({ select: { employeeCode: true } });
+      let maxNum = 0;
+      allUsers.forEach((u) => {
+        const m = u.employeeId?.match(/^EMP-(\d+)$/);
+        if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+      });
+      allEmployees.forEach((e) => {
+        const m = e.employeeCode?.match(/^EMP-(\d+)$/);
+        if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+      });
+      assignedEmployeeId = `EMP-${String(maxNum + 1).padStart(4, "0")}`;
+    }
+
+    // Role-based default position & department
+    let defaultJobPosition = "Staff Specialist";
+    let defaultDepartment = "General Operations";
+    if (role.name === "PROJECT_MANAGER") {
+      defaultJobPosition = "Senior Project Manager";
+      defaultDepartment = "Project Management Office";
+    } else if (role.name === "SITE_ENGINEER") {
+      defaultJobPosition = "Site Operations Engineer";
+      defaultDepartment = "Field Engineering & Supervision";
+    } else if (role.name === "GENERAL_MANAGER") {
+      defaultJobPosition = "General Manager";
+      defaultDepartment = "Executive Management";
+    }
+
+    // Password handling (GM creates temp password; employee must update upon login)
     const initialPassword = data.password && data.password.trim() ? data.password.trim() : "Welcome@123456";
     const passwordHash = await hashPassword(initialPassword);
+    const mustChangePassword = data.mustChangePassword !== undefined ? Boolean(data.mustChangePassword) : true;
 
     const user = await prisma.user.create({
       data: {
         fullName: data.fullName.trim(),
         email: normalizedEmail,
         phone: data.phone && data.phone.trim() ? data.phone.trim() : null,
+        employeeId: assignedEmployeeId,
+        jobPosition: data.jobPosition && data.jobPosition.trim() ? data.jobPosition.trim() : defaultJobPosition,
+        department: data.department && data.department.trim() ? data.department.trim() : defaultDepartment,
+        address: data.address && data.address.trim() ? data.address.trim() : null,
         passwordHash,
         roleId: role.id,
         isActive: data.isActive !== undefined ? Boolean(data.isActive) : true,
-        mustChangePassword: data.mustChangePassword !== undefined ? Boolean(data.mustChangePassword) : false,
+        mustChangePassword,
         emailVerifiedAt: new Date(), // Auto-verified on admin creation
         createdById: actorId,
       },
@@ -267,6 +311,10 @@ export const userService = {
         fullName: true,
         email: true,
         phone: true,
+        employeeId: true,
+        jobPosition: true,
+        department: true,
+        address: true,
         role: {
           select: {
             id: true,
@@ -275,6 +323,7 @@ export const userService = {
           },
         },
         isActive: true,
+        mustChangePassword: true,
         emailVerifiedAt: true,
         createdAt: true,
       },
@@ -703,6 +752,9 @@ export const userService = {
         fullName: true,
         email: true,
         phone: true,
+        employeeId: true,
+        jobPosition: true,
+        department: true,
         profilePhotoUrl: true,
         role: {
           select: {
@@ -710,10 +762,52 @@ export const userService = {
             description: true,
           },
         },
+        staffAssignments: {
+          where: { status: "ACTIVE" },
+          select: { id: true, projectId: true },
+        },
       },
       orderBy: { fullName: "asc" },
     });
 
-    return projectManagers;
+    return projectManagers.map((pm) => ({
+      ...pm,
+      assignedProjectsCount: pm.staffAssignments?.length || 0,
+    }));
+  },
+
+  async getSiteEngineers() {
+    const siteEngineers = await prisma.user.findMany({
+      where: {
+        role: { name: "SITE_ENGINEER" },
+        isActive: true,
+      },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        employeeId: true,
+        jobPosition: true,
+        department: true,
+        profilePhotoUrl: true,
+        role: {
+          select: {
+            name: true,
+            description: true,
+          },
+        },
+        staffAssignments: {
+          where: { status: "ACTIVE" },
+          select: { id: true, projectId: true },
+        },
+      },
+      orderBy: { fullName: "asc" },
+    });
+
+    return siteEngineers.map((se) => ({
+      ...se,
+      assignedProjectsCount: se.staffAssignments?.length || 0,
+    }));
   },
 };

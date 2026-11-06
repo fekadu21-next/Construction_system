@@ -225,6 +225,10 @@ export const authService = {
         fullName: true,
         email: true,
         phone: true,
+        address: true,
+        employeeId: true,
+        jobPosition: true,
+        department: true,
         profilePhotoUrl: true,
         role: {
           select: {
@@ -233,8 +237,28 @@ export const authService = {
           },
         },
         isActive: true,
+        mustChangePassword: true,
         emailVerifiedAt: true,
         createdAt: true,
+        staffAssignments: {
+          where: { status: "ACTIVE" },
+          include: {
+            project: {
+              select: {
+                id: true,
+                projectName: true,
+                projectCode: true,
+                location: true,
+                status: true,
+                budget: true,
+                currency: true,
+                startDate: true,
+                endDate: true,
+              },
+            },
+          },
+          orderBy: { assignedAt: "desc" },
+        },
       },
     });
 
@@ -246,17 +270,30 @@ export const authService = {
       throw new Error("Account is inactive");
     }
 
+    const assignedProjects = (user.staffAssignments || []).map((sa) => ({
+      assignmentId: sa.id,
+      role: sa.role,
+      assignedAt: sa.assignedAt,
+      project: sa.project,
+    }));
+
     return {
       id: user.id,
       fullName: user.fullName,
       email: user.email,
       phone: user.phone,
+      address: user.address,
+      employeeId: user.employeeId,
+      jobPosition: user.jobPosition,
+      department: user.department,
       profilePhotoUrl: user.profilePhotoUrl,
       role: user.role.name,
       roleDescription: user.role.description,
       isActive: user.isActive,
+      mustChangePassword: Boolean(user.mustChangePassword),
       emailVerifiedAt: user.emailVerifiedAt,
       createdAt: user.createdAt,
+      assignedProjects,
     };
   },
 
@@ -276,9 +313,14 @@ export const authService = {
     if (data.phone !== undefined) {
       updateData.phone = data.phone ? data.phone.trim() : null;
     }
+    if (data.address !== undefined) {
+      updateData.address = data.address ? data.address.trim() : null;
+    }
     if (data.profilePhotoUrl !== undefined) {
       updateData.profilePhotoUrl = data.profilePhotoUrl;
     }
+
+    // Role, employeeId, email are strictly read-only for employees
 
     const updatedUser = await prisma.user.update({
       where: { id: userId },
@@ -288,6 +330,10 @@ export const authService = {
         fullName: true,
         email: true,
         phone: true,
+        address: true,
+        employeeId: true,
+        jobPosition: true,
+        department: true,
         profilePhotoUrl: true,
         role: {
           select: {
@@ -296,6 +342,7 @@ export const authService = {
           },
         },
         isActive: true,
+        mustChangePassword: true,
         emailVerifiedAt: true,
         createdAt: true,
         updatedAt: true,
@@ -307,10 +354,15 @@ export const authService = {
       fullName: updatedUser.fullName,
       email: updatedUser.email,
       phone: updatedUser.phone,
+      address: updatedUser.address,
+      employeeId: updatedUser.employeeId,
+      jobPosition: updatedUser.jobPosition,
+      department: updatedUser.department,
       profilePhotoUrl: updatedUser.profilePhotoUrl,
-      role: updatedUser.role.name,
+      role: updatedUser.role,
       roleDescription: updatedUser.role.description,
       isActive: updatedUser.isActive,
+      mustChangePassword: Boolean(updatedUser.mustChangePassword),
       emailVerifiedAt: updatedUser.emailVerifiedAt,
       createdAt: updatedUser.createdAt,
       updatedAt: updatedUser.updatedAt,
@@ -337,7 +389,10 @@ export const authService = {
     await prisma.$transaction([
       prisma.user.update({
         where: { id: userId },
-        data: { passwordHash: newPasswordHash },
+        data: {
+          passwordHash: newPasswordHash,
+          mustChangePassword: false,
+        },
       }),
       prisma.refreshSession.updateMany({
         where: { userId },

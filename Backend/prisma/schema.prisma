@@ -92,7 +92,11 @@ model User {
   emailVerifiedAt            DateTime?
   emailVerificationToken     String?
   emailVerificationExpiresAt DateTime?
-  mustChangePassword         Boolean              @default(false)
+    mustChangePassword         Boolean              @default(false)
+  employeeId                 String?              @unique
+  jobPosition                String?
+  department                 String?
+  address                    String?
   profilePhotoUrl            String?
   phone                      String?
   preferences                Json?
@@ -110,8 +114,13 @@ model User {
   // Projects relations
   managedProjects            Project[]            @relation("ProjectManager")
   supervisedProjects         Project[]            @relation("ProjectSupervisor")
-  siteEngineerProjects       Project[]            @relation("ProjectSiteEngineer")
+    siteEngineerProjects       Project[]            @relation("ProjectSiteEngineer")
   createdProjects            Project[]            @relation("ProjectCreator")
+  staffAssignments           ProjectStaffAssignment[] @relation("StaffUser")
+  assignedStaff              ProjectStaffAssignment[] @relation("StaffAssignedBy")
+  unassignedStaff            ProjectStaffAssignment[] @relation("StaffUnassignedBy")
+  requestedStaff             StaffRequest[]       @relation("StaffRequester")
+  reviewedStaffRequests      StaffRequest[]       @relation("StaffReviewer")
 
   // Site Operations & Engineering
   assignedMilestones         Milestone[]          @relation("EngineerMilestones")
@@ -256,8 +265,10 @@ model Project {
   materialConsumptions MaterialConsumption[]
   stockAdjustments MaterialStockAdjustment[]
   adjustmentRequests BudgetAdjustmentRequest[]
-  budgetRevisions    BudgetRevision[]
+    budgetRevisions    BudgetRevision[]
   generatedReports   GeneratedReport[]
+  staffAssignments   ProjectStaffAssignment[]
+  staffRequests      StaffRequest[]
 
   @@index([projectManagerId])
   @@index([supervisorId])
@@ -965,4 +976,53 @@ model GeneratedReport {
   @@index([reportType])
   @@index([createdAt])
   @@map("generated_reports")
+}
+
+model ProjectStaffAssignment {
+  id             String    @id @default(uuid())
+  projectId      String
+  userId         String
+  role           String
+  isPrimary      Boolean   @default(true)
+  status         String    @default("ACTIVE")
+  assignedAt     DateTime  @default(now())
+  unassignedAt   DateTime?
+  assignedById   String?
+  unassignedById String?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  project      Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user         User    @relation("StaffUser", fields: [userId], references: [id], onDelete: Cascade)
+  assignedBy   User?   @relation("StaffAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+  unassignedBy User?   @relation("StaffUnassignedBy", fields: [unassignedById], references: [id], onDelete: SetNull)
+
+  @@index([projectId, status])
+  @@index([userId, status])
+  @@index([role])
+  @@map("project_staff_assignments")
+}
+
+model StaffRequest {
+  id                String    @id @default(uuid())
+  projectId         String
+  requestedById     String
+  roleRequested     String    @default("SITE_ENGINEER")
+  numberOfEngineers Int       @default(1)
+  reason            String
+  urgency           String    @default("MEDIUM")
+  status            String    @default("PENDING")
+  reviewedById      String?
+  reviewNotes       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requestedBy User    @relation("StaffRequester", fields: [requestedById], references: [id], onDelete: Cascade)
+  reviewedBy  User?   @relation("StaffReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([status])
+  @@map("staff_requests")
 }

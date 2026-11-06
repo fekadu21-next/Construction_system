@@ -1018,4 +1018,28 @@ export const projectManagerService = {
     }
     return { success: false, data: null };
   },
+  async requestSiteEngineer(projectId, payload) {
+    try {
+      const response = await api.post(`/api/project-manager/projects/${projectId}/request-site-engineer`, payload);
+      return { success: true, data: response.data?.data, message: response.data?.message };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || 'Failed to submit Site Engineer request',
+      };
+    }
+  },
+
+  async getStaffRequests(projectId) {
+    try {
+      const response = await api.get(`/api/project-manager/projects/${projectId}/staff-requests`);
+      return { success: true, data: response.data?.data || [] };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || 'Failed to fetch staff requests',
+      };
+    }
+  },
 };
+

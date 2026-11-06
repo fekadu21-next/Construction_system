@@ -34,6 +34,11 @@ router.get("/dashboard", pmDashboardController.getDashboard);
 // 2. Assigned Projects
 router.get("/projects", pmProjectController.getProjects);
 router.get("/projects/:projectId", validateProjectIdParam, pmProjectController.getProjectById);
+
+// Staff Requests (PM requests additional SEs from GM)
+router.post("/projects/:projectId/request-site-engineer", validateProjectIdParam, pmProjectController.requestSiteEngineer);
+router.get("/projects/:projectId/staff-requests", validateProjectIdParam, pmProjectController.getStaffRequests);
+
 router.get("/projects/:projectId/milestones", validateProjectIdParam, pmScheduleController.getMilestones);
 
 // 3. Milestones & Schedules (Schedule & Milestones Module)

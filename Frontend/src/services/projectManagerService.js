@@ -411,6 +411,132 @@ export const projectManagerService = {
   },
 
   /**
+   * Complete Analytics Overview
+   * Calls: GET /api/project-manager/reports/analytics-overview
+   */
+  async getAnalyticsOverview(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/reports/analytics-overview", { params });
+      return response.data;
+    } catch (err) {
+      console.warn("getAnalyticsOverview failed, falling back to overview:", err);
+      return this.getReportsAnalytics(params);
+    }
+  },
+
+  /**
+   * Project Progress Tab Analytics
+   * Calls: GET /api/project-manager/reports/project-progress
+   */
+  async getProjectProgressAnalytics(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/reports/project-progress", { params });
+      return response.data;
+    } catch (err) {
+      console.warn("getProjectProgressAnalytics failed:", err);
+      return { success: false, error: err.message };
+    }
+  },
+
+  /**
+   * Material Reports Tab Analytics
+   * Calls: GET /api/project-manager/reports/material-reports
+   */
+  async getMaterialReportsAnalytics(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/reports/material-reports", { params });
+      return response.data;
+    } catch (err) {
+      console.warn("getMaterialReportsAnalytics failed:", err);
+      return { success: false, error: err.message };
+    }
+  },
+
+  /**
+   * Workforce Reports Tab Analytics
+   * Calls: GET /api/project-manager/reports/workforce-reports
+   */
+  async getWorkforceReportsAnalytics(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/reports/workforce-reports", { params });
+      return response.data;
+    } catch (err) {
+      console.warn("getWorkforceReportsAnalytics failed:", err);
+      return { success: false, error: err.message };
+    }
+  },
+
+  /**
+   * Financial Reports Tab Analytics
+   * Calls: GET /api/project-manager/reports/financial-reports
+   */
+  async getFinancialReportsAnalytics(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/reports/financial-reports", { params });
+      return response.data;
+    } catch (err) {
+      console.warn("getFinancialReportsAnalytics failed:", err);
+      return { success: false, error: err.message };
+    }
+  },
+
+  /**
+   * Generated Reports Management
+   * Calls: GET /api/project-manager/reports/generated
+   */
+  async getGeneratedReports(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/reports/generated", { params });
+      return response.data;
+    } catch (err) {
+      console.warn("getGeneratedReports failed:", err);
+      return { success: true, data: { reports: [], pagination: { total: 0, page: 1, totalPages: 1 } } };
+    }
+  },
+
+  /**
+   * Generate a Report
+   * Calls: POST /api/project-manager/reports/generate
+   */
+  async generateReport(reportData) {
+    try {
+      const response = await api.post("/api/project-manager/reports/generate", reportData);
+      return response.data;
+    } catch (err) {
+      console.error("generateReport error:", err);
+      throw err;
+    }
+  },
+
+  /**
+   * Delete a Generated Report
+   * Calls: DELETE /api/project-manager/reports/generated/:id
+   */
+  async deleteGeneratedReport(reportId) {
+    try {
+      const response = await api.delete(`/api/project-manager/reports/generated/${reportId}`);
+      return response.data;
+    } catch (err) {
+      console.error("deleteGeneratedReport error:", err);
+      throw err;
+    }
+  },
+
+  /**
+   * Get Report details
+   * Calls: GET /api/project-manager/reports/generated/:id
+   */
+  async getReportDetails(reportId) {
+    try {
+      const response = await api.get(`/api/project-manager/reports/generated/${reportId}`);
+      return response.data;
+    } catch (err) {
+      console.error("getReportDetails error:", err);
+      throw err;
+    }
+  },
+
+  /**
    * Get project tasks (Feature 1: Tasks & Assignments)
    * Calls: GET /api/project-manager/tasks
    */

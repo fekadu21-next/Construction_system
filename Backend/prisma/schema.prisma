@@ -130,6 +130,7 @@ model User {
   resolvedIncidents          SiteIncident[]       @relation("IncidentResolver")
   recordedExpenses           ProjectExpense[]     @relation("RecordedExpenses")
   submittedAdjustmentRequests BudgetAdjustmentRequest[] @relation("SubmittedAdjustmentRequests")
+  generatedReports           GeneratedReport[]    @relation("GeneratedReports")
 
   @@index([roleId])
   @@index([isActive])
@@ -256,6 +257,7 @@ model Project {
   stockAdjustments MaterialStockAdjustment[]
   adjustmentRequests BudgetAdjustmentRequest[]
   budgetRevisions    BudgetRevision[]
+  generatedReports   GeneratedReport[]
 
   @@index([projectManagerId])
   @@index([supervisorId])
@@ -368,13 +370,18 @@ model Employee {
 }
 
 model ProjectAssignment {
-  id         String    @id @default(uuid())
-  employeeId String
-  projectId  String
-  role       String?
-  assignedAt DateTime  @default(now())
-  releasedAt DateTime?
-  isActive   Boolean   @default(true)
+  id           String    @id @default(uuid())
+  employeeId   String
+  projectId    String
+  jobRole      String?
+  workTeam     String?
+  startDate    DateTime? @db.Date
+  endDate      DateTime? @db.Date
+  status       String    @default("ACTIVE")
+  notes        String?
+  assignedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   project  Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -930,4 +937,32 @@ model AiPrediction {
   @@index([projectId])
   @@index([predictionType])
   @@map("ai_predictions")
+}
+
+model GeneratedReport {
+  id              String    @id @default(uuid())
+  reportNumber    String    @unique
+  title           String
+  reportType      String
+  projectId       String?
+  startDate       DateTime?
+  endDate         DateTime?
+  reportingPeriod String?
+  description     String?
+  fileFormat      String    @default("PDF")
+  fileSize        String?
+  fileUrl         String?
+  generatedById   String
+  summaryData     Json?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  generatedBy User     @relation("GeneratedReports", fields: [generatedById], references: [id])
+
+  @@index([projectId])
+  @@index([generatedById])
+  @@index([reportType])
+  @@index([createdAt])
+  @@map("generated_reports")
 }

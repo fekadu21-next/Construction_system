@@ -38,7 +38,7 @@ export const pmWorkforceRepository = {
     tomorrow.setDate(tomorrow.getDate() + 1);
 
     // 2. Fetch workers assigned to these projects
-    const workersDb = await prisma.employees.findMany({
+    const workersDb = await prisma.employee.findMany({
       where: {
         assignedProjectId: { in: targetProjectIds },
         ...(trade ? { trade } : {}),

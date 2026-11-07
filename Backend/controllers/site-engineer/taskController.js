@@ -54,8 +54,8 @@ export const seTaskController = {
 
   async getProgressHistory(req, res, next) {
     try {
-      const { activityId } = req.params;
-      const data = await seTaskService.getProgressHistory(activityId);
+      const { taskId } = req.params;
+      const data = await seTaskService.getProgressHistory(taskId, req.userId);
       res.json({
         success: true,
         data,

@@ -78,6 +78,26 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
   const [assignManagerId, setAssignManagerId] = useState("");
   const [assignEngineerIds, setAssignEngineerIds] = useState([]);
   const [assignmentNotes, setAssignmentNotes] = useState("");
+  const [modalEngineerSearch, setModalEngineerSearch] = useState("");
+
+  const handleToggleModalEngineer = (engineerId) => {
+    setFormData((prev) => {
+      const current = prev.siteEngineerIds || [];
+      const updated = current.includes(engineerId)
+        ? current.filter((id) => id !== engineerId)
+        : [...current, engineerId];
+      return { ...prev, siteEngineerIds: updated };
+    });
+  };
+
+  const handleSelectAllModalEngineers = () => {
+    const allIds = siteEngineers.map((se) => se.id);
+    setFormData((prev) => ({ ...prev, siteEngineerIds: allIds }));
+  };
+
+  const handleClearAllModalEngineers = () => {
+    setFormData((prev) => ({ ...prev, siteEngineerIds: [] }));
+  };
 
   // Status configuration with theme badges
   const STATUS_CONFIG = {
@@ -1231,9 +1251,124 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                     ))}
                   </select>
                   <p className="text-[11px] text-slate-400 mt-1">
-                    Site Engineers can be additionally managed using the Team Assignment tool.
+                    Each project requires a designated primary Project Manager for milestone tracking and budget compliance.
                   </p>
                 </div>
+              </div>
+
+              {/* Section 5: Site Engineers (Assign One or More) */}
+              <div className="border-t pt-5 border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-blue-600 dark:text-cyan-400 uppercase tracking-wider flex items-center gap-2">
+                      <span>05.</span> Site Engineers (Assign One or More)
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Select field execution engineers to monitor on-site work and daily construction activities.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-cyan-300 border border-blue-200 dark:border-blue-800">
+                      {(formData.siteEngineerIds || []).length} Selected
+                    </span>
+                    {siteEngineers.length > 0 && (
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <button
+                          type="button"
+                          onClick={handleSelectAllModalEngineers}
+                          className="font-bold text-blue-600 dark:text-cyan-400 hover:underline px-1 py-0.5"
+                        >
+                          Select All
+                        </button>
+                        <span className="text-slate-300 dark:text-slate-600">|</span>
+                        <button
+                          type="button"
+                          onClick={handleClearAllModalEngineers}
+                          className="font-bold text-slate-500 hover:text-rose-500 px-1 py-0.5"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Search Filter for Engineers */}
+                {siteEngineers.length > 3 && (
+                  <div className="relative">
+                    <input
+                      type="text"
+                      placeholder="Search engineers by name, email, or employee code..."
+                      value={modalEngineerSearch}
+                      onChange={(e) => setModalEngineerSearch(e.target.value)}
+                      className="w-full pl-8 pr-7 py-1.5 rounded-xl border text-xs dark:bg-slate-900 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-1 focus:ring-blue-500 outline-none"
+                    />
+                    <span className="absolute left-2.5 top-2 text-slate-400 text-xs">&#128269;</span>
+                    {modalEngineerSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setModalEngineerSearch("")}
+                        className="absolute right-2.5 top-1.5 text-xs text-slate-400 hover:text-slate-600 font-bold"
+                      >
+                        &#10005;
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Site Engineers Grid */}
+                {siteEngineers.length === 0 ? (
+                  <div className="p-4 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
+                    No active Site Engineers registered yet. You can register engineers in the Employee Management module.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto p-1">
+                    {siteEngineers
+                      .filter((se) => {
+                        if (!modalEngineerSearch.trim()) return true;
+                        const q = modalEngineerSearch.toLowerCase();
+                        return (
+                          se.fullName?.toLowerCase().includes(q) ||
+                          se.email?.toLowerCase().includes(q) ||
+                          se.employeeId?.toLowerCase().includes(q)
+                        );
+                      })
+                      .map((se) => {
+                        const isSelected = (formData.siteEngineerIds || []).includes(se.id);
+                        return (
+                          <div
+                            key={se.id}
+                            onClick={() => handleToggleModalEngineer(se.id)}
+                            className={"cursor-pointer p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 select-none " + (
+                              isSelected
+                                ? "bg-blue-50/80 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700 shadow-xs"
+                                : "bg-white dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+                            )}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => {}}
+                                className="w-4 h-4 text-blue-600 rounded border-slate-300 dark:border-slate-700 focus:ring-blue-500 shrink-0 pointer-events-none"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                  {se.fullName}
+                                </p>
+                                <p className="text-[10px] font-mono text-slate-400 truncate">
+                                  {se.employeeId || "EMP"} &bull; {se.email}
+                                </p>
+                              </div>
+                            </div>
+                            <span className="text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                              {se.assignedProjectsCount ?? 0} active
+                            </span>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
               </div>
 
               {/* Modal footer */}

@@ -1,107 +1,21 @@
 import api from "./api.js";
-import { initialProjectManagerData } from "../data/projectManagerMockData.js";
-
-const STORAGE_KEY = "buildmanage_pm_data_v1";
-
-// Helper to get stored or fresh PM data from localStorage fallback
-function getStoredFallbackData() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      return JSON.parse(raw);
-    }
-  } catch (e) {
-    console.warn("Could not read PM fallback data from localStorage:", e);
-  }
-  return initialProjectManagerData;
-}
-
-// Helper to persist PM fallback data
-function saveStoredFallbackData(data) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  } catch (e) {
-    console.warn("Could not write PM fallback data to localStorage:", e);
-  }
-}
 
 export const projectManagerService = {
   /**
    * Fetch complete Project Manager dashboard overview
    * Connects to backend API: GET /api/project-manager/dashboard
-   * Falls back gracefully to cached/mock data if API is unreachable.
    */
   async getDashboardOverview() {
     try {
       const response = await api.get("/api/project-manager/dashboard");
-      if (response.data && response.data.success) {
-        const payload = response.data.data;
-        // Keep fallback store fresh
-        saveStoredFallbackData(payload);
-        return {
-          success: true,
-          data: payload,
-          isLive: true,
-        };
-      }
-    } catch (apiError) {
-      console.warn("Live PM dashboard API fetch failed, falling back to cached/mock store:", apiError?.message);
+      return response.data;
+    } catch (err) {
+      console.error("API getDashboardOverview failed:", err);
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to communicate with project manager service.",
+      };
     }
-
-    // Graceful fallback
-    const fallbackData = getStoredFallbackData();
-    const assignedProjects = fallbackData.projects?.length || 0;
-    const projectsInProgress = (fallbackData.projects || []).filter((p) => p.status === "IN_PROGRESS").length;
-    const delayedProjects = (fallbackData.projects || []).filter(
-      (p) => p.status === "DELAYED" || p.scheduleStatus === "Delayed" || p.status === "ON_HOLD"
-    ).length;
-    const pendingApprovals = (fallbackData.pendingMaterialRequests || []).filter((r) => r.status === "PENDING").length;
-
-    const statusCounts = {
-      PLANNED: (fallbackData.projects || []).filter((p) => p.status === "PLANNED").length,
-      IN_PROGRESS: projectsInProgress,
-      ON_HOLD: (fallbackData.projects || []).filter((p) => p.status === "ON_HOLD").length,
-      COMPLETED: (fallbackData.projects || []).filter((p) => p.status === "COMPLETED").length,
-      DELAYED: delayedProjects,
-    };
-
-    const totalPlanned = (fallbackData.projects || []).reduce((acc, p) => acc + (p.plannedBudget || 0), 0);
-    const totalActual = (fallbackData.projects || []).reduce((acc, p) => acc + (p.actualExpenditure || 0), 0);
-    const totalRemaining = Math.max(0, totalPlanned - totalActual);
-    const utilization = totalPlanned > 0 ? parseFloat(((totalActual / totalPlanned) * 100).toFixed(1)) : 0;
-
-    return {
-      success: true,
-      data: {
-        ...fallbackData,
-        summaryMetrics: fallbackData.summaryMetrics || {
-          assignedProjects,
-          projectsInProgress,
-          delayedProjects,
-          pendingApprovals,
-        },
-        statusCounts: fallbackData.statusCounts || statusCounts,
-        budgetOverview: fallbackData.budgetOverview || {
-          totalPlannedBudget: totalPlanned,
-          actualExpenditure: totalActual,
-          remainingBudget: totalRemaining,
-          utilizationPercentage: utilization,
-          currency: "ETB",
-          projectComparisons: (fallbackData.projects || []).map((p) => ({
-            id: p.id,
-            code: p.projectCode,
-            name: p.projectName,
-            shortName: (p.projectName || "").split(" ").slice(0, 2).join(" "),
-            plannedBudget: p.plannedBudget,
-            actualExpenditure: p.actualExpenditure,
-            remaining: Math.max(0, (p.plannedBudget || 0) - (p.actualExpenditure || 0)),
-            utilization:
-              p.plannedBudget > 0 ? parseFloat((((p.actualExpenditure || 0) / p.plannedBudget) * 100).toFixed(1)) : 0,
-          })),
-        },
-      },
-      isLive: false,
-    };
   },
 
   /**
@@ -112,14 +26,16 @@ export const projectManagerService = {
     try {
       const response = await api.patch(`/api/project-manager/material-requests/${requestId}/approve`, {
         reviewNotes: notes,
-        approvalNotes: notes,
       });
-
-      return response.data;
-    } catch (apiError) {
+      return {
+        success: true,
+        message: response.data?.message || "Material request approved successfully.",
+        data: response.data?.data,
+      };
+    } catch (err) {
       return {
         success: false,
-        message: apiError.response?.data?.message || apiError.message || "Failed to approve material request",
+        error: err.response?.data?.message || err.message || "Failed to approve material request.",
       };
     }
   },
@@ -132,36 +48,84 @@ export const projectManagerService = {
     try {
       const response = await api.patch(`/api/project-manager/material-requests/${requestId}/reject`, {
         reviewNotes: reason,
-        rejectionReason: reason,
+        reason,
       });
-
-      return response.data;
-    } catch (apiError) {
+      return {
+        success: true,
+        message: response.data?.message || "Material request rejected.",
+        data: response.data?.data,
+      };
+    } catch (err) {
       return {
         success: false,
-        message: apiError.response?.data?.message || apiError.message || "Failed to reject material request",
+        error: err.response?.data?.message || err.message || "Failed to reject material request.",
       };
     }
   },
 
   /**
-   * Get single material request details
+   * Partially approve a material request
+   * Calls: PATCH /api/project-manager/material-requests/:id/partial-approve
+   */
+  async partiallyApproveMaterialRequest(requestId, { approvedItems, notes = "" }) {
+    try {
+      const response = await api.patch(`/api/project-manager/material-requests/${requestId}/partial-approve`, {
+        approvedItems,
+        reviewNotes: notes,
+      });
+      return {
+        success: true,
+        message: response.data?.message || "Material request partially approved.",
+        data: response.data?.data,
+      };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to partially approve material request.",
+      };
+    }
+  },
+
+  /**
+   * Request changes on a material request
+   * Calls: PATCH /api/project-manager/material-requests/:id/request-changes
+   */
+  async requestChangesMaterialRequest(requestId, notes = "") {
+    try {
+      const response = await api.patch(`/api/project-manager/material-requests/${requestId}/request-changes`, {
+        reviewNotes: notes,
+      });
+      return {
+        success: true,
+        message: response.data?.message || "Changes requested on material request.",
+        data: response.data?.data,
+      };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to request changes on material request.",
+      };
+    }
+  },
+
+  /**
+   * Get single material request by ID
    * Calls: GET /api/project-manager/material-requests/:id
    */
   async getMaterialRequestById(requestId) {
     try {
       const response = await api.get(`/api/project-manager/material-requests/${requestId}`);
       return response.data;
-    } catch (apiError) {
+    } catch (err) {
       return {
         success: false,
-        message: apiError.response?.data?.message || apiError.message || "Failed to fetch material request details",
+        error: err.response?.data?.message || "Failed to fetch material request details",
       };
     }
   },
 
   /**
-   * Review a site engineer progress report
+   * Review site engineer progress report
    * Calls: PATCH /api/project-manager/progress-reports/:id/review
    */
   async reviewProgressReport(reportId, reviewNotes = "") {
@@ -170,93 +134,71 @@ export const projectManagerService = {
         reviewNotes,
         status: "REVIEWED",
       });
-
-      if (response.data && response.data.success) {
-        return {
-          success: true,
-          message: response.data.message || "Progress report reviewed and acknowledged.",
-          data: response.data.data,
-        };
-      }
-    } catch (apiError) {
-      console.warn("Backend report review call failed, attempting fallback update:", apiError?.message);
-    }
-
-    // Fallback store update
-    const data = getStoredFallbackData();
-    const index = (data.recentProgressReports || []).findIndex((r) => r.id === reportId);
-    if (index !== -1) {
-      const updated = {
-        ...data.recentProgressReports[index],
-        reviewStatus: "Reviewed",
-        status: "REVIEWED",
-        reviewedAt: new Date().toISOString(),
-        reviewerNotes: reviewNotes,
-      };
-      data.recentProgressReports[index] = updated;
-      saveStoredFallbackData(data);
       return {
         success: true,
-        message: "Progress report reviewed and acknowledged (offline mode).",
-        data: updated,
+        message: response.data?.message || "Progress report marked as reviewed.",
+        data: response.data?.data,
+      };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to review progress report.",
       };
     }
-
-    return { success: false, error: "Progress report not found." };
   },
 
   /**
-   * Get paginated assigned projects
+   * Get list of assigned projects
    * Calls: GET /api/project-manager/projects
    */
   async getProjects(params = {}) {
     try {
       const response = await api.get("/api/project-manager/projects", { params });
       return response.data;
-    } catch {
-      const overview = await this.getDashboardOverview();
+    } catch (err) {
+      console.warn("API getProjects failed:", err.message);
       return {
-        success: true,
-        data: {
-          projects: overview.data?.projects || [],
-          total: overview.data?.projects?.length || 0,
-        },
+        success: false,
+        error: err.response?.data?.message || err.message || "Failed to load projects",
+        data: { projects: [], total: 0 },
       };
     }
   },
 
   /**
-   * Get single project details with milestones and expenses
+   * Get single project details
    * Calls: GET /api/project-manager/projects/:id
    */
   async getProjectById(projectId) {
     try {
       const response = await api.get(`/api/project-manager/projects/${projectId}`);
       return response.data;
-    } catch {
-      const overview = await this.getDashboardOverview();
-      const project = overview.data?.projects?.find((p) => p.id === projectId);
-      return { success: !!project, data: project };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Failed to load project details",
+      };
     }
   },
 
   /**
-   * Get project milestones
+   * Get milestones for a specific project
    * Calls: GET /api/project-manager/projects/:id/milestones
    */
   async getProjectMilestones(projectId) {
     try {
       const response = await api.get(`/api/project-manager/projects/${projectId}/milestones`);
       return response.data;
-    } catch {
-      const overview = await this.getDashboardOverview();
-      const milestones = (overview.data?.upcomingMilestones || []).filter((m) => m.projectId === projectId);
-      return { success: true, data: milestones };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Failed to load project milestones",
+      };
     }
   },
 
   /**
-   * Update milestone status / progress
+   * Update milestone progress/status
    * Calls: PATCH /api/project-manager/milestones/:id
    */
   async updateMilestone(milestoneId, data) {
@@ -264,52 +206,47 @@ export const projectManagerService = {
       const response = await api.patch(`/api/project-manager/milestones/${milestoneId}`, data);
       return response.data;
     } catch (err) {
-      return { success: false, error: err.response?.data?.message || err.message };
+      return {
+        success: false,
+        error: err.response?.data?.message || "Failed to update milestone",
+      };
     }
   },
 
   /**
-   * Get progress reports
+   * Get list of progress reports
    * Calls: GET /api/project-manager/progress-reports
    */
   async getProgressReports(params = {}) {
     try {
       const response = await api.get("/api/project-manager/progress-reports", { params });
       return response.data;
-    } catch {
-      const overview = await this.getDashboardOverview();
+    } catch (err) {
       return {
-        success: true,
-        data: {
-          reports: overview.data?.recentProgressReports || [],
-          total: overview.data?.recentProgressReports?.length || 0,
-        },
+        success: false,
+        error: err.response?.data?.message || "Failed to fetch progress reports",
       };
     }
   },
 
   /**
-   * Get material requests
+   * Get list of material requests
    * Calls: GET /api/project-manager/material-requests
    */
   async getMaterialRequests(params = {}) {
     try {
       const response = await api.get("/api/project-manager/material-requests", { params });
       return response.data;
-    } catch {
-      const overview = await this.getDashboardOverview();
+    } catch (err) {
       return {
-        success: true,
-        data: {
-          requests: overview.data?.pendingMaterialRequests || [],
-          total: overview.data?.pendingMaterialRequests?.length || 0,
-        },
+        success: false,
+        error: err.response?.data?.message || "Failed to fetch material requests",
       };
     }
   },
 
   /**
-   * Get budget and expense summary & dashboard data
+   * Get budget summary and KPIs
    * Calls: GET /api/project-manager/budget
    */
   async getBudgetSummary(params = {}) {
@@ -317,17 +254,15 @@ export const projectManagerService = {
       const response = await api.get("/api/project-manager/budget", { params });
       return response.data;
     } catch (err) {
-      console.warn("API getBudgetSummary failed:", err.message);
       return {
         success: false,
-        message: err.response?.data?.message || err.message || "Failed to load budget data",
-        data: null,
+        error: err.response?.data?.message || "Failed to load budget summary",
       };
     }
   },
 
   /**
-   * Get detailed single project budget breakdown
+   * Get project budget details
    * Calls: GET /api/project-manager/budget/projects/:projectId
    */
   async getProjectBudgetDetails(projectId) {
@@ -335,17 +270,15 @@ export const projectManagerService = {
       const response = await api.get(`/api/project-manager/budget/projects/${projectId}`);
       return response.data;
     } catch (err) {
-      console.warn("API getProjectBudgetDetails failed:", err.message);
       return {
         success: false,
-        message: err.response?.data?.message || err.message || "Failed to load project budget details",
-        data: null,
+        error: err.response?.data?.message || "Failed to load project budget details",
       };
     }
   },
 
   /**
-   * Get searchable & paginated expenses ledger
+   * Get budget expenses
    * Calls: GET /api/project-manager/budget/expenses
    */
   async getBudgetExpenses(params = {}) {
@@ -353,11 +286,9 @@ export const projectManagerService = {
       const response = await api.get("/api/project-manager/budget/expenses", { params });
       return response.data;
     } catch (err) {
-      console.warn("API getBudgetExpenses failed:", err.message);
       return {
         success: false,
-        message: err.response?.data?.message || err.message || "Failed to load expenses",
-        data: { expenses: [], pagination: { total: 0, page: 1, limit: 10, totalPages: 1 } },
+        error: err.response?.data?.message || "Failed to load budget expenses",
       };
     }
   },
@@ -371,17 +302,15 @@ export const projectManagerService = {
       const response = await api.get("/api/project-manager/budget/adjustment-requests", { params });
       return response.data;
     } catch (err) {
-      console.warn("API getBudgetAdjustmentRequests failed:", err.message);
       return {
         success: false,
-        message: err.response?.data?.message || err.message || "Failed to load adjustment requests",
-        data: [],
+        error: err.response?.data?.message || "Failed to load budget adjustment requests",
       };
     }
   },
 
   /**
-   * Submit new budget adjustment request
+   * Submit budget adjustment request
    * Calls: POST /api/project-manager/budget/adjustment-requests
    */
   async submitBudgetAdjustmentRequest(data) {
@@ -391,22 +320,24 @@ export const projectManagerService = {
     } catch (err) {
       return {
         success: false,
-        message: err.response?.data?.message || err.message || "Failed to submit adjustment request",
+        error: err.response?.data?.message || "Failed to submit budget adjustment request",
       };
     }
   },
 
   /**
-   * Get reports and analytics summary
+   * Get reports analytics summary
    * Calls: GET /api/project-manager/reports
    */
   async getReportsAnalytics(params = {}) {
     try {
       const response = await api.get("/api/project-manager/reports", { params });
       return response.data;
-    } catch {
-      const overview = await this.getDashboardOverview();
-      return { success: true, data: overview.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Failed to load reports analytics",
+      };
     }
   },
 
@@ -537,7 +468,7 @@ export const projectManagerService = {
   },
 
   /**
-   * Get project tasks (Feature 1: Tasks & Assignments)
+   * Get project tasks (Tasks & Assignments)
    * Calls: GET /api/project-manager/tasks
    */
   async getTasks(params = {}) {
@@ -545,16 +476,17 @@ export const projectManagerService = {
       const response = await api.get("/api/project-manager/tasks", { params });
       return response.data;
     } catch (err) {
-      console.warn("API getTasks failed, returning fallback empty list:", err.message);
+      console.warn("API getTasks failed:", err.message);
       return {
-        success: true,
-        data: { tasks: [], total: 0, page: 1, limit: 50, projects: [] },
+        success: false,
+        error: err.response?.data?.message || "Failed to load tasks",
+        data: { tasks: [], total: 0, kpis: {}, projects: [], engineersWorkload: [] },
       };
     }
   },
 
   /**
-   * Get assignees for task creation
+   * Get assignable users & site engineers
    * Calls: GET /api/project-manager/tasks/assignees
    */
   async getAssignees(projectId = "") {
@@ -562,15 +494,21 @@ export const projectManagerService = {
       const response = await api.get("/api/project-manager/tasks/assignees", {
         params: projectId ? { projectId } : {},
       });
-      return response.data;
+      const data = response.data?.data;
+      const usersList = Array.isArray(data) ? data : data?.users || [];
+      return {
+        success: true,
+        data: usersList,
+        users: usersList,
+      };
     } catch (err) {
       console.warn("API getAssignees failed:", err.message);
-      return { success: true, data: { users: [], employees: [] } };
+      return { success: false, data: [], users: [] };
     }
   },
 
   /**
-   * Create task
+   * Create a new task
    * Calls: POST /api/project-manager/tasks
    */
   async createTask(taskData) {
@@ -580,13 +518,13 @@ export const projectManagerService = {
     } catch (err) {
       return {
         success: false,
-        message: err.response?.data?.message || err.message || "Failed to create task",
+        error: err.response?.data?.message || err.message || "Failed to create task",
       };
     }
   },
 
   /**
-   * Update task
+   * Update task details
    * Calls: PATCH /api/project-manager/tasks/:taskId
    */
   async updateTask(taskId, updateData) {
@@ -596,13 +534,13 @@ export const projectManagerService = {
     } catch (err) {
       return {
         success: false,
-        message: err.response?.data?.message || err.message || "Failed to update task",
+        error: err.response?.data?.message || err.message || "Failed to update task",
       };
     }
   },
 
   /**
-   * Delete task
+   * Delete a task
    * Calls: DELETE /api/project-manager/tasks/:taskId
    */
   async deleteTask(taskId) {
@@ -612,13 +550,13 @@ export const projectManagerService = {
     } catch (err) {
       return {
         success: false,
-        message: err.response?.data?.message || err.message || "Failed to delete task",
+        error: err.response?.data?.message || err.message || "Failed to delete task",
       };
     }
   },
 
   /**
-   * Get single task details
+   * Get single task by ID
    * Calls: GET /api/project-manager/tasks/:taskId
    */
   async getTaskById(taskId) {
@@ -628,13 +566,13 @@ export const projectManagerService = {
     } catch (err) {
       return {
         success: false,
-        message: err.response?.data?.message || err.message || "Failed to fetch task details",
+        error: err.response?.data?.message || "Failed to fetch task details",
       };
     }
   },
 
   /**
-   * Reassign task
+   * Reassign a task to another Site Engineer
    * Calls: PATCH /api/project-manager/tasks/:taskId/reassign
    */
   async reassignTask(taskId, data) {
@@ -644,13 +582,13 @@ export const projectManagerService = {
     } catch (err) {
       return {
         success: false,
-        message: err.response?.data?.message || err.message || "Failed to reassign task",
+        error: err.response?.data?.message || err.message || "Failed to reassign task",
       };
     }
   },
 
   /**
-   * Review task completion (Approve or Request Revision)
+   * Review submitted task work
    * Calls: PATCH /api/project-manager/tasks/:taskId/review
    */
   async reviewTask(taskId, data) {
@@ -660,7 +598,7 @@ export const projectManagerService = {
     } catch (err) {
       return {
         success: false,
-        message: err.response?.data?.message || err.message || "Failed to review task",
+        error: err.response?.data?.message || err.message || "Failed to review task",
       };
     }
   },
@@ -676,7 +614,7 @@ export const projectManagerService = {
     } catch (err) {
       return {
         success: false,
-        message: err.response?.data?.message || err.message || "Failed to cancel task",
+        error: err.response?.data?.message || err.message || "Failed to cancel task",
       };
     }
   },
@@ -692,13 +630,13 @@ export const projectManagerService = {
     } catch (err) {
       return {
         success: false,
-        message: err.response?.data?.message || err.message || "Failed to add attachment",
+        error: err.response?.data?.message || err.message || "Failed to add attachment",
       };
     }
   },
 
   /**
-   * Get workforce overview (Feature 2)
+   * Get workforce roster and metrics
    * Calls: GET /api/project-manager/workforce
    */
   async getWorkforce(params = {}) {
@@ -708,10 +646,12 @@ export const projectManagerService = {
     } catch (err) {
       console.warn("API getWorkforce failed:", err.message);
       return {
-        success: true,
+        success: false,
+        error: err.response?.data?.message || "Failed to fetch workforce data",
         data: {
           workers: [],
-          summary: { totalWorkers: 0, activeOnSiteToday: 0, onLeaveToday: 0, availableOffDuty: 0, tradesCount: 0, tradeBreakdown: {} },
+          total: 0,
+          summary: { totalHeadcount: 0, activeOnSiteToday: 0, onLeaveToday: 0, availableOffDuty: 0, tradesCount: 0, tradeBreakdown: {} },
           projects: [],
         },
       };
@@ -719,7 +659,7 @@ export const projectManagerService = {
   },
 
   /**
-   * Get AI insights (Feature 3)
+   * Get AI insights
    * Calls: GET /api/project-manager/ai-insights
    */
   async getAiInsights(params = {}) {
@@ -740,7 +680,7 @@ export const projectManagerService = {
   },
 
   /**
-   * Get material usage & tracking dashboard data (Feature 4)
+   * Get material usage & tracking dashboard data
    * Calls: GET /api/project-manager/material-tracking
    */
   async getMaterialTracking(params = {}) {
@@ -758,7 +698,7 @@ export const projectManagerService = {
   },
 
   /**
-   * Get detailed material drawer information (delivery, consumption, requests, adjustments)
+   * Get detailed material information
    * Calls: GET /api/project-manager/material-tracking/materials/:materialId
    */
   async getMaterialTrackingDetails(materialId, projectId) {
@@ -778,7 +718,7 @@ export const projectManagerService = {
   },
 
   /**
-   * Get procurement deliveries list (Read-only for Project Manager)
+   * Get procurement deliveries list
    * Calls: GET /api/project-manager/material-tracking/deliveries
    */
   async getMaterialTrackingDeliveries(params = {}) {
@@ -814,15 +754,58 @@ export const projectManagerService = {
   },
 
   /**
-   * Reset fallback store to initial demo state
-   */
-  async resetMockData() {
-    localStorage.removeItem(STORAGE_KEY);
-    return { success: true, message: "PM fallback data reset to default successfully." };
-  },
-  /**
    * Project Schedule & Milestones Module APIs
    */
+
+  /**
+   * Get daily site activity reports
+   * GET /api/project-manager/daily-activities
+   */
+  async getDailyActivities(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/daily-activities", { params });
+      return response.data;
+    } catch (err) {
+      console.warn("API getDailyActivities failed:", err.message);
+      return {
+        success: false,
+        error: err.response?.data?.message || "Failed to fetch daily activities",
+        data: { activities: [], total: 0 },
+      };
+    }
+  },
+
+  /**
+   * Get daily site activity by ID
+   * GET /api/project-manager/daily-activities/:activityId
+   */
+  async getDailyActivityById(activityId) {
+    try {
+      const response = await api.get(`/api/project-manager/daily-activities/${activityId}`);
+      return response.data;
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Failed to fetch daily activity details",
+      };
+    }
+  },
+
+  /**
+   * Review daily site activity report
+   * PATCH /api/project-manager/daily-activities/:activityId/review
+   */
+  async reviewDailyActivity(activityId, data) {
+    try {
+      const response = await api.patch(`/api/project-manager/daily-activities/${activityId}/review`, data);
+      return response.data;
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Failed to submit review for daily activity",
+      };
+    }
+  },
 
   async getProjectSchedule(projectId) {
     try {
@@ -1018,6 +1001,7 @@ export const projectManagerService = {
     }
     return { success: false, data: null };
   },
+
   async requestSiteEngineer(projectId, payload) {
     try {
       const response = await api.post(`/api/project-manager/projects/${projectId}/request-site-engineer`, payload);
@@ -1025,7 +1009,7 @@ export const projectManagerService = {
     } catch (err) {
       return {
         success: false,
-        error: err.response?.data?.message || err.message || 'Failed to submit Site Engineer request',
+        error: err.response?.data?.message || err.message || "Failed to submit Site Engineer request",
       };
     }
   },
@@ -1037,9 +1021,8 @@ export const projectManagerService = {
     } catch (err) {
       return {
         success: false,
-        error: err.response?.data?.message || err.message || 'Failed to fetch staff requests',
+        error: err.response?.data?.message || err.message || "Failed to fetch staff requests",
       };
     }
   },
 };
-

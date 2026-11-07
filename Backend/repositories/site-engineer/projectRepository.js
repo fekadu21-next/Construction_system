@@ -9,6 +9,7 @@ export const seProjectRepository = {
       archivedAt: null,
       OR: [
         { siteEngineerId: engineerId },
+        { staffAssignments: { some: { userId: engineerId, status: "ACTIVE" } } },
         { milestones: { some: { assignedEngineerId: engineerId } } },
         { tasks: { some: { assignedToId: engineerId } } },
       ],
@@ -35,7 +36,7 @@ export const seProjectRepository = {
   async findAssignedProjects({
     engineerId,
     page = 1,
-    limit = 10,
+    limit = 50,
     search = "",
     status = "",
     sortBy = "createdAt",

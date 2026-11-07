@@ -46,12 +46,16 @@ enum RequestUrgency {
 }
 
 enum MaterialRequestStatus {
+  DRAFT
   PENDING
   APPROVED
+  PARTIALLY_APPROVED
   REJECTED
+  CHANGES_REQUESTED
+  CANCELLED
+  SENT_TO_PROCUREMENT
   PROCESSING
   FULFILLED
-  CANCELLED
 }
 
 enum MilestoneStatus {
@@ -134,6 +138,7 @@ model User {
   reviewedTasks              Task[]               @relation("TaskReviewsReviewed")
   submittedTaskUpdates       TaskProgressUpdate[] @relation("TaskUpdatesSubmitted")
   siteActivities             DailySiteActivity[]  @relation("EngineerActivities")
+  reviewedDailyActivities    DailySiteActivity[]  @relation("DailyActivityReviewer")
   recordedAttendances        Attendance[]         @relation("RecordedAttendances")
   reportedIncidents          SiteIncident[]       @relation("IncidentReporter")
   resolvedIncidents          SiteIncident[]       @relation("IncidentResolver")
@@ -503,7 +508,8 @@ model Task {
   dependencies    TaskDependency[]      @relation("SuccessorTasks")
   dependentOn     TaskDependency[]      @relation("PredecessorTasks")
   progressUpdates TaskProgressUpdate[]
-  activities      DailySiteActivity[]
+  activities               DailySiteActivity[]  @relation("TaskActivities")
+  scheduleDailyActivities  DailySiteActivity[]  @relation("ScheduleDailyActivities")
 
   @@index([projectId])
   @@index([milestoneId])
@@ -541,6 +547,7 @@ model TaskProgressUpdate {
   delayReason     String?
   issues          String?
   photosAttached  Int      @default(0)
+  attachments     Json?    @default("[]")
   createdAt       DateTime @default(now())
 
   task        Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
@@ -553,29 +560,43 @@ model TaskProgressUpdate {
 }
 
 model DailySiteActivity {
-  id                  String   @id @default(uuid())
+  id                  String    @id @default(uuid())
   projectId           String
   siteEngineerId      String?
   taskId              String?
-  activityDate        DateTime @db.Date
+  scheduleActivityId  String?
+  activityDate        DateTime  @db.Date
   activityDescription String
   workCompleted       String
-  laborCount          Int      @default(0)
+  progressAchieved    Int       @default(0)
+  laborCount          Int       @default(0)
+  equipmentUsed       String?
   materialsUsed       String?
   issues              String?
-  weatherConditions   String?  @default("Clear")
-  safetyObservations  String?  @default("Normal operations, PPE observed")
+  delayReason         String?
+  weatherConditions   String?   @default("Clear")
+  safetyObservations  String?   @default("Normal operations, PPE observed")
   notes               String?
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  photos              Json?     @default("[]")
+  documents           Json?     @default("[]")
+  status              String    @default("SUBMITTED")
+  reviewedById        String?
+  reviewedAt          DateTime?
+  reviewerNotes       String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  project             Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  siteEngineer        User?    @relation("EngineerActivities", fields: [siteEngineerId], references: [id])
-  task                Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  project             Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  siteEngineer        User?     @relation("EngineerActivities", fields: [siteEngineerId], references: [id])
+  task                Task?     @relation("TaskActivities", fields: [taskId], references: [id], onDelete: SetNull)
+  scheduleActivity    Task?     @relation("ScheduleDailyActivities", fields: [scheduleActivityId], references: [id], onDelete: SetNull)
+  reviewedBy          User?     @relation("DailyActivityReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
 
   @@index([projectId])
   @@index([siteEngineerId])
   @@index([taskId])
+  @@index([scheduleActivityId])
+  @@index([status])
   @@index([activityDate])
   @@map("daily_site_activities")
 }
@@ -656,6 +677,9 @@ model MaterialRequest {
   justification      String?
   deliveryLocation   String?
   requiredDate       DateTime?
+  activityId         String?
+  milestoneId        String?
+  category           String?
   rejectionReason    String?
   attachments        Json?                 @default("[]")
   approvalHistory    Json?                 @default("[]")
@@ -681,7 +705,11 @@ model MaterialRequestItem {
   materialRequestId String
   itemName          String
   quantity          Decimal         @default(1.00) @db.Decimal(10, 2)
+  approvedQuantity  Decimal?        @db.Decimal(10, 2)
   unit              String          @default("PCS")
+  category          String?
+  materialId        String?
+  estimatedUnitCost Decimal?        @db.Decimal(12, 2)
   createdAt         DateTime        @default(now())
 
   materialRequest   MaterialRequest @relation(fields: [materialRequestId], references: [id], onDelete: Cascade)
@@ -701,6 +729,11 @@ model MaterialDelivery {
   unit                 String
   orderedQuantity      Decimal   @default(0.00) @db.Decimal(10, 2)
   receivedQuantity     Decimal   @default(0.00) @db.Decimal(10, 2)
+  damagedQuantity      Decimal   @default(0.00) @db.Decimal(10, 2)
+  missingQuantity      Decimal   @default(0.00) @db.Decimal(10, 2)
+  discrepancyReason    String?
+  purchaseOrderId      String?
+  materialRequestId    String?
   expectedDeliveryDate DateTime
   actualDeliveryDate   DateTime?
   deliveryStatus       String    @default("PENDING")

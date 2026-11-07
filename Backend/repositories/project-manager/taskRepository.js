@@ -18,7 +18,14 @@ export const pmTaskRepository = {
     // 1. Get all project IDs assigned to this manager (or all if GM)
     const pmProjects = await prisma.project.findMany({
       where: {
-        ...(managerId ? { projectManagerId: managerId } : {}),
+        ...(managerId
+          ? {
+              OR: [
+                { projectManagerId: managerId },
+                { staffAssignments: { some: { userId: managerId, role: "PROJECT_MANAGER", status: "ACTIVE" } } },
+              ],
+            }
+          : {}),
         archivedAt: null,
       },
       select: { id: true, projectName: true, projectCode: true, location: true },

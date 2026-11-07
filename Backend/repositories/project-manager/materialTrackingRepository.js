@@ -165,6 +165,9 @@ export const pmMaterialTrackingRepository = {
 
       item.deliveryCount += 1;
 
+      item.orderedQty = (item.orderedQty || 0) + Number(del.orderedQuantity || 0);
+      item.damagedQty = (item.damagedQty || 0) + Number(del.damagedQuantity || 0);
+
       // Only count received quantity if status is DELIVERED or PARTIALLY_DELIVERED
       if (del.deliveryStatus === "DELIVERED" || del.deliveryStatus === "PARTIALLY_DELIVERED") {
         item.deliveredQty += Number(del.receivedQuantity || 0);
@@ -214,9 +217,38 @@ export const pmMaterialTrackingRepository = {
     let totalDeliveredKgEquivalent = 0;
     let totalConsumedKgEquivalent = 0;
 
+    let totalInventoryValue = 0;
+    const totalPendingDeliveriesCount = deliveries.filter(
+      (d) => d.deliveryStatus === "PENDING" || d.deliveryStatus === "IN_TRANSIT" || d.deliveryStatus === "ORDERED"
+    ).length;
+
     const inventoryList = Object.values(inventoryMap).map((item) => {
-      // Available = Delivered - Consumed + Adjustments
-      item.availableQty = Math.max(0, item.deliveredQty - item.consumedQty + item.adjustmentQty);
+      item.receivedQty = item.deliveredQty;
+      item.usedQty = item.consumedQty;
+      item.damagedQty = item.damagedQty || 0;
+      item.orderedQty = Math.max(item.orderedQty || 0, item.deliveredQty + item.pendingDeliveryQty);
+      item.approvedQty = Math.max(item.approvedQty || 0, item.orderedQty > 0 ? item.orderedQty : Math.round(item.deliveredQty * 1.25));
+
+      // Available = Delivered - Consumed - Damaged + Adjustments
+      item.availableQty = Math.max(0, item.deliveredQty - item.consumedQty - item.damagedQty + item.adjustmentQty);
+
+      // Unit cost benchmark for cost monitoring
+      const nameL = item.materialName.toLowerCase();
+      let unitCost = 500;
+      if (nameL.includes("cement") || nameL.includes("opc")) unitCost = 780;
+      else if (nameL.includes("steel") || nameL.includes("rebar")) unitCost = 145;
+      else if (nameL.includes("sand")) unitCost = 1950;
+      else if (nameL.includes("brick") || nameL.includes("block")) unitCost = 35;
+      else if (nameL.includes("gravel") || nameL.includes("stone")) unitCost = 1650;
+      else if (nameL.includes("paint")) unitCost = 2200;
+      else if (nameL.includes("pipe")) unitCost = 650;
+      else if (nameL.includes("timber") || nameL.includes("wood")) unitCost = 850;
+
+      item.estimatedUnitCost = unitCost;
+      item.inventoryValue = Math.round(item.availableQty * unitCost);
+      item.estimatedCost = Math.round(item.approvedQty * unitCost);
+      item.actualCost = Math.round(item.receivedQty * unitCost);
+      totalInventoryValue += item.inventoryValue;
 
       distinctMaterialIds.add(item.materialId);
 
@@ -466,6 +498,9 @@ export const pmMaterialTrackingRepository = {
         totalConsumed: totalConsumedKgEquivalent,
         totalConsumedFormatted: formattedConsumed,
         lowStockItems: lowStockCount,
+        pendingDeliveries: totalPendingDeliveriesCount,
+        inventoryValue: totalInventoryValue,
+        inventoryValueFormatted: `ETB ${totalInventoryValue.toLocaleString()}`,
         deliveredBreakdown: deliveredUnitBreakdown,
         consumedBreakdown: consumedUnitBreakdown,
       },

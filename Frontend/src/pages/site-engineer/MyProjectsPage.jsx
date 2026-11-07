@@ -31,6 +31,7 @@ export default function MyProjectsPage() {
       const res = await siteEngineerService.getProjects({
         status: filterStatus === "ALL" ? "" : filterStatus,
         search: searchQuery,
+        limit: 50,
       });
       if (res.success) {
         setProjects(res.data.projects || []);
@@ -129,7 +130,16 @@ export default function MyProjectsPage() {
           <div className="w-8 h-8 border-3 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
           <p className="text-xs font-semibold">Loading assigned sites...</p>
         </div>
-      ) : projects.length === 0 ? (
+      ) : projects.filter((p) => {
+          if (!searchQuery.trim()) return true;
+          const q = searchQuery.toLowerCase();
+          return (
+            p.projectName?.toLowerCase().includes(q) ||
+            p.projectCode?.toLowerCase().includes(q) ||
+            p.location?.toLowerCase().includes(q) ||
+            p.projectManager?.fullName?.toLowerCase().includes(q)
+          );
+        }).length === 0 ? (
         <div className="text-center py-16 text-slate-400 bg-white dark:bg-[#0d1c33] rounded-2xl border border-dashed border-slate-300 dark:border-slate-800">
           <Building2 className="w-10 h-10 text-slate-400 mx-auto mb-2" />
           <p className="text-sm font-bold text-slate-700 dark:text-slate-300 mt-2">No projects found</p>
@@ -137,7 +147,16 @@ export default function MyProjectsPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {projects.map((proj) => {
+          {projects.filter((p) => {
+            if (!searchQuery.trim()) return true;
+            const q = searchQuery.toLowerCase();
+            return (
+              p.projectName?.toLowerCase().includes(q) ||
+              p.projectCode?.toLowerCase().includes(q) ||
+              p.location?.toLowerCase().includes(q) ||
+              p.projectManager?.fullName?.toLowerCase().includes(q)
+            );
+          }).map((proj) => {
             const milestones = proj.milestones || [];
             const avgProgress = milestones.length > 0
               ? Math.round(milestones.reduce((acc, m) => acc + (m.progressPercent || 0), 0) / milestones.length)

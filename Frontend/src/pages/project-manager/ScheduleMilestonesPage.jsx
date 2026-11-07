@@ -35,158 +35,13 @@ import {
   Minimize2,
   HelpCircle,
   CheckSquare,
+  ClipboardList,
   Square,
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
 
-// Mockup Default Activities for Building Construction A
-const DEFAULT_GANTT_ACTIVITIES = [
-  {
-    id: "act-1",
-    taskName: "Site Preparation",
-    startDate: "2025-01-05",
-    dueDate: "2025-01-11",
-    progressPercent: 100,
-    status: "COMPLETED",
-    priority: "HIGH",
-    wbsCode: "1.1",
-    sortOrder: 1,
-    children: [],
-  },
-  {
-    id: "act-2",
-    taskName: "Foundation Work",
-    startDate: "2025-01-12",
-    dueDate: "2025-02-01",
-    progressPercent: 100,
-    status: "COMPLETED",
-    priority: "HIGH",
-    wbsCode: "1.2",
-    sortOrder: 2,
-    children: [],
-  },
-  {
-    id: "act-3",
-    taskName: "Structural Work",
-    startDate: "2025-02-02",
-    dueDate: "2025-03-19",
-    progressPercent: 65,
-    status: "IN_PROGRESS",
-    priority: "HIGH",
-    wbsCode: "1.3",
-    sortOrder: 3,
-    children: [
-      {
-        id: "act-3-1",
-        taskName: "Column & Beam",
-        startDate: "2025-02-02",
-        dueDate: "2025-03-05",
-        progressPercent: 70,
-        status: "IN_PROGRESS",
-        priority: "HIGH",
-        wbsCode: "1.3.1",
-        sortOrder: 1,
-      },
-      {
-        id: "act-3-2",
-        taskName: "Walls",
-        startDate: "2025-03-06",
-        dueDate: "2025-03-19",
-        progressPercent: 50,
-        status: "IN_PROGRESS",
-        priority: "MEDIUM",
-        wbsCode: "1.3.2",
-        sortOrder: 2,
-      },
-    ],
-  },
-  {
-    id: "act-4",
-    taskName: "Roofing",
-    startDate: "2025-03-20",
-    dueDate: "2025-04-04",
-    progressPercent: 0,
-    status: "PENDING",
-    priority: "MEDIUM",
-    wbsCode: "1.4",
-    sortOrder: 4,
-    children: [],
-  },
-  {
-    id: "act-5",
-    taskName: "Finishing",
-    startDate: "2025-04-05",
-    dueDate: "2025-05-10",
-    progressPercent: 0,
-    status: "PENDING",
-    priority: "LOW",
-    wbsCode: "1.5",
-    sortOrder: 5,
-    children: [],
-  },
-];
 
-// Mockup Default Milestones for Building Construction A
-const DEFAULT_MILESTONES = [
-  {
-    id: "m-1",
-    milestoneName: "Foundation Completed",
-    description: "Foundation work finished",
-    dueDate: "2025-02-01",
-    actualCompletionDate: "2025-02-01",
-    status: "COMPLETED",
-    progressPercent: 100,
-    verificationStatus: "VERIFIED",
-    verifiedBy: { fullName: "temesgen birhanu" },
-    verifiedAt: "2025-02-01T15:00:00.000Z",
-  },
-  {
-    id: "m-2",
-    milestoneName: "Structure Complete",
-    description: "Main structure done",
-    dueDate: "2025-03-19",
-    actualCompletionDate: "2025-03-18",
-    status: "COMPLETED",
-    progressPercent: 100,
-    verificationStatus: "VERIFIED",
-    verifiedBy: { fullName: "temesgen birhanu" },
-    verifiedAt: "2025-03-18T17:30:00.000Z",
-  },
-  {
-    id: "m-3",
-    milestoneName: "Roofing Complete",
-    description: "Roof installation",
-    dueDate: "2025-04-04",
-    actualCompletionDate: null,
-    status: "UPCOMING",
-    progressPercent: 0,
-    verificationStatus: "PENDING",
-    reportedBy: { fullName: "Eng. Yared Abebe" },
-    reportedAt: "2025-04-02T10:00:00.000Z",
-    reportNotes: "Steel trusses and roof sheeting installation complete. Awaiting PM inspection.",
-  },
-  {
-    id: "m-4",
-    milestoneName: "Final Inspection",
-    description: "Final quality check",
-    dueDate: "2025-05-10",
-    actualCompletionDate: null,
-    status: "PENDING",
-    progressPercent: 0,
-    verificationStatus: "NONE",
-  },
-  {
-    id: "m-5",
-    milestoneName: "Project Handover",
-    description: "Hand over the project",
-    dueDate: "2025-05-20",
-    actualCompletionDate: null,
-    status: "PENDING",
-    progressPercent: 0,
-    verificationStatus: "NONE",
-  },
-];
 
 // Month timeline columns for the Gantt view matching mockup
 const TIMELINE_MONTHS = [
@@ -213,7 +68,7 @@ export const formatDateDisplay = (dateStr) => {
 export default function ScheduleMilestonesPage() {
   const { isDark } = useTheme();
 
-  // Navigation tab: 'gantt' | 'milestones' | 'calendar' | 'monitoring'
+  // Navigation tab: 'gantt' | 'milestones' | 'monitoring'
   const [activeTab, setActiveTab] = useState("gantt");
 
   // Projects assigned to PM
@@ -223,10 +78,14 @@ export default function ScheduleMilestonesPage() {
 
   // Data states
   const [scheduleData, setScheduleData] = useState(null);
-  const [activities, setActivities] = useState(DEFAULT_GANTT_ACTIVITIES);
-  const [milestones, setMilestones] = useState(DEFAULT_MILESTONES);
-  const [calendarEvents, setCalendarEvents] = useState([]);
+  const [activities, setActivities] = useState([]);
+  const [milestones, setMilestones] = useState([]);
   const [monitoringData, setMonitoringData] = useState(null);
+  const [dailyActivities, setDailyActivities] = useState([]);
+  const [reviewingDailyActivity, setReviewingDailyActivity] = useState(null);
+  const [reviewDecision, setReviewDecision] = useState('APPROVED');
+  const [reviewerNotes, setReviewerNotes] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
   const [assignees, setAssignees] = useState([]);
 
   // UI state
@@ -290,29 +149,25 @@ export default function ScheduleMilestonesPage() {
     setLoading(true);
     try {
       const res = await projectManagerService.getProjects();
-      if (res.success && res.data && res.data.length > 0) {
-        setProjects(res.data);
-        // Default to "Building Construction A" or the first project
-        const match =
-          res.data.find(
-            (p) =>
-              p.projectName?.toLowerCase().includes("building construction a") ||
-              p.projectCode === "BM-PRJ-0104"
-          ) || res.data[0];
-        setSelectedProjectId(match.id);
-        setSelectedProject(match);
+      const list = res.success
+        ? Array.isArray(res.data)
+          ? res.data
+          : res.data?.projects || []
+        : [];
+      if (list.length > 0) {
+        setProjects(list);
+        setSelectedProjectId(list[0].id);
+        setSelectedProject(list[0]);
       } else {
-        const fallback = [
-          { id: "b9283afd-9085-47da-8c87-bf83caa15b16", projectName: "Building Construction A", projectCode: "BM-PRJ-0104" },
-          { id: "prj-002", projectName: "Road Construction B", projectCode: "BM-PRJ-0105" },
-          { id: "prj-003", projectName: "Building Construction C", projectCode: "BM-PRJ-0108" },
-        ];
-        setProjects(fallback);
-        setSelectedProjectId(fallback[0].id);
-        setSelectedProject(fallback[0]);
+        setProjects([]);
+        setSelectedProjectId("");
+        setSelectedProject(null);
       }
     } catch (e) {
       console.error("Failed to load PM projects:", e);
+      setProjects([]);
+      setSelectedProjectId("");
+      setSelectedProject(null);
     } finally {
       setLoading(false);
     }
@@ -339,20 +194,22 @@ export default function ScheduleMilestonesPage() {
         setAssignees(assigneesRes.data);
       }
 
-      // 3. Fetch Calendar events
-      const calRes = await projectManagerService.getCalendarEvents(projId, {
-        month: calendarMonth + 1,
-        year: calendarYear,
-      });
-      if (calRes.success && calRes.data) {
-        const eventsList = Array.isArray(calRes.data) ? calRes.data : calRes.data.events || [];
-        setCalendarEvents(eventsList);
-      }
-
       // 4. Fetch Schedule Monitoring
       const monRes = await projectManagerService.getScheduleMonitoring(projId);
       if (monRes.success && monRes.data) {
         setMonitoringData(monRes.data);
+      }
+
+      // Fetch Site Engineer Daily Activities for this project
+      try {
+        const daRes = await projectManagerService.getDailyActivities({ projectId: projId });
+        if (daRes?.success && daRes?.data?.activities) {
+          setDailyActivities(daRes.data.activities);
+        } else {
+          setDailyActivities([]);
+        }
+      } catch {
+        setDailyActivities([]);
       }
     } catch (err) {
       console.warn("Using fallback schedule data:", err.message);
@@ -431,50 +288,6 @@ export default function ScheduleMilestonesPage() {
     const left = ((todaySimulated - timelineStart) / totalDuration) * 100;
     return { left: `${left}%` };
   };
-
-  // Calendar Day Generation
-  const calendarDays = useMemo(() => {
-    const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
-    const firstDayIndex = new Date(calendarYear, calendarMonth, 1).getDay();
-    const days = [];
-
-    for (let i = 0; i < firstDayIndex; i++) {
-      days.push({ dayNumber: null, isCurrentMonth: false });
-    }
-
-    for (let d = 1; d <= daysInMonth; d++) {
-      const dateStr = `${calendarYear}-${String(calendarMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-      days.push({
-        dayNumber: d,
-        dateStr,
-        isCurrentMonth: true,
-        isSelected: dateStr === selectedCalendarDate,
-        isToday: d === 4,
-      });
-    }
-
-    return days;
-  }, [calendarMonth, calendarYear, selectedCalendarDate]);
-
-  // Calendar Events for the Selected Day
-  const selectedDayEvents = useMemo(() => {
-    const matched = calendarEvents.filter(
-      (e) => e.date === selectedCalendarDate || (e.startDate <= selectedCalendarDate && e.endDate >= selectedCalendarDate)
-    );
-    if (matched.length > 0) return matched;
-
-    if (selectedCalendarDate === "2025-04-04") {
-      return [
-        { id: "e1", title: "Roofing Complete (Deadline)", category: "Milestone Target", color: "blue", type: "MILESTONE" },
-        { id: "e2", title: "Team Meeting (Project Review)", category: "Site Coordination", color: "green", type: "MEETING" },
-        { id: "e3", title: "Material Delivery (Steel)", category: "Logistics", color: "purple", type: "DELIVERY" },
-      ];
-    }
-    return [
-      { id: "def-1", title: "Site Inspection & QA Audit", category: "Quality Assurance", color: "blue", type: "ACTIVITY" },
-      { id: "def-2", title: "Worker Safety Briefing", category: "Workforce", color: "green", type: "ACTIVITY" },
-    ];
-  }, [calendarEvents, selectedCalendarDate]);
 
   // Handlers
   const handleVerifyMilestone = async (e) => {
@@ -631,7 +444,7 @@ export default function ScheduleMilestonesPage() {
       </div>
 
       {/* 2. Top 4 Feature / Navigation Cards matching Mockup */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {/* Card 1: Gantt Schedule */}
         <button
           onClick={() => setActiveTab("gantt")}
@@ -687,35 +500,6 @@ export default function ScheduleMilestonesPage() {
           <div className="mt-3">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">Milestones</h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Track key achievements</p>
-          </div>
-        </button>
-
-        {/* Card 3: Calendar */}
-        <button
-          onClick={() => setActiveTab("calendar")}
-          className={`text-left p-4 sm:p-5 rounded-2xl border transition-all relative group cursor-pointer ${
-            activeTab === "calendar"
-              ? isDark
-                ? "bg-slate-800/90 border-purple-500 shadow-lg shadow-purple-500/10 ring-2 ring-purple-500/30"
-                : "bg-purple-50/50 border-purple-500 shadow-sm ring-2 ring-purple-500/20"
-              : isDark
-              ? "bg-[#0d1c33] border-slate-800 hover:border-slate-700"
-              : "bg-white border-slate-200/90 hover:border-slate-300 shadow-xs"
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <div className="w-11 h-11 rounded-xl bg-purple-100 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-              <Calendar className="w-5 h-5" />
-            </div>
-            <ArrowRight
-              className={`w-4 h-4 transition-transform group-hover:translate-x-1 ${
-                activeTab === "calendar" ? "text-purple-600 dark:text-purple-400 font-bold" : "text-slate-400"
-              }`}
-            />
-          </div>
-          <div className="mt-3">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Calendar</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">View timeline & deadlines</p>
           </div>
         </button>
 
@@ -795,18 +579,6 @@ export default function ScheduleMilestonesPage() {
             >
               <Flag className="w-3.5 h-3.5" />
               <span>Milestones</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab("calendar")}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === "calendar"
-                  ? "bg-blue-600 text-white shadow-xs shadow-blue-600/30"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Calendar</span>
             </button>
           </div>
         </div>
@@ -1422,220 +1194,127 @@ export default function ScheduleMilestonesPage() {
               </table>
             </div>
           </div>
-        </div>
-      )}
 
-      {/* =========================================================================
-          TAB 3: PROJECT CALENDAR VIEW (Matching Bottom-Right Mockup)
-      ========================================================================= */}
-      {activeTab === "calendar" && (
-        <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-950 text-purple-600 dark:text-purple-400 flex items-center justify-center">
-                <Calendar className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">Project Calendar</h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  View project activities, milestones and deadlines.
-                </p>
-              </div>
-            </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
-              {["Month", "Week", "Agenda"].map((mode) => (
-                <button
-                  key={mode}
-                  onClick={() => setCalendarViewMode(mode)}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
-                    calendarViewMode === mode
-                      ? "bg-blue-600 text-white shadow-xs"
-                      : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  {mode}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
-            <div
-              className={`xl:col-span-3 rounded-2xl border p-5 sm:p-6 transition-all ${
-                isDark ? "bg-[#0d1c33] border-slate-800 shadow-lg" : "bg-white border-slate-200/90 shadow-sm"
-              }`}
-            >
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-                <div className="flex items-center gap-3">
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => {
-                        if (calendarMonth === 0) {
-                          setCalendarMonth(11);
-                          setCalendarYear((y) => y - 1);
-                        } else {
-                          setCalendarMonth((m) => m - 1);
-                        }
-                      }}
-                      className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => {
-                        if (calendarMonth === 11) {
-                          setCalendarMonth(0);
-                          setCalendarYear((y) => y + 1);
-                        } else {
-                          setCalendarMonth((m) => m + 1);
-                        }
-                      }}
-                      className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
+          {/* Site Engineer Daily Activities & Field Logs Review Section */}
+          <div
+            className={`rounded-2xl border p-5 sm:p-6 transition-all ${
+              isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
+            }`}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-blue-100 dark:bg-blue-950/70 text-blue-600 dark:text-cyan-400">
+                  <ClipboardList className="w-5 h-5" />
+                </div>
+                <div>
                   <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                    {new Date(calendarYear, calendarMonth).toLocaleDateString("en-US", {
-                      month: "long",
-                      year: "numeric",
-                    })}
+                    Site Engineer Daily Activity Reports & Execution Logs
                   </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Verify actual site execution evidence, validate progress, and provide feedback to Site Engineers.
+                  </p>
                 </div>
-
-                <button
-                  onClick={() => {
-                    setCalendarMonth(3);
-                    setCalendarYear(2025);
-                    setSelectedCalendarDate("2025-04-04");
-                  }}
-                  className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  Today
-                </button>
               </div>
+              <span className="text-xs font-bold px-3 py-1 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-cyan-300 border border-blue-200 dark:border-blue-800 self-start sm:self-auto">
+                {dailyActivities.length} Reports
+              </span>
+            </div>
 
-              <div className="grid grid-cols-7 gap-2 mt-4 text-center text-xs font-bold text-slate-500 uppercase tracking-wider pb-2 border-b border-slate-100 dark:border-slate-800">
-                <span>Sun</span>
-                <span>Mon</span>
-                <span>Tue</span>
-                <span>Wed</span>
-                <span>Thu</span>
-                <span>Fri</span>
-                <span>Sat</span>
+            {dailyActivities.length === 0 ? (
+              <div className="text-center py-10 text-slate-400">
+                <Clock className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                <p className="text-xs font-bold">No daily site activities submitted yet for this project</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">When Site Engineers submit daily shifts, they appear here for verification.</p>
               </div>
-
-              <div className="grid grid-cols-7 gap-2 mt-2">
-                {calendarDays.map((cell, idx) => {
-                  if (!cell.isCurrentMonth) {
-                    return (
-                      <div
-                        key={`empty-${idx}`}
-                        className="h-20 sm:h-24 rounded-xl border border-dashed border-slate-100 dark:border-slate-800/40 p-2 opacity-30"
-                      />
-                    );
-                  }
-
-                  const isSelected = cell.dateStr === selectedCalendarDate;
-                  const dayNum = cell.dayNumber;
-
-                  return (
-                    <div
-                      key={cell.dateStr}
-                      onClick={() => setSelectedCalendarDate(cell.dateStr)}
-                      className={`h-20 sm:h-24 rounded-xl border p-2 flex flex-col justify-between transition-all cursor-pointer relative ${
-                        isSelected
-                          ? "border-blue-500 bg-blue-50/40 dark:bg-blue-950/30 ring-2 ring-blue-500/20"
-                          : "border-slate-200/70 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900/60"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        {dayNum === 4 ? (
-                          <span className="w-5 h-5 rounded-full bg-blue-600 text-white font-extrabold text-[11px] flex items-center justify-center">
-                            4
+            ) : (
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase">
+                      <th className="py-2.5 px-3">Date</th>
+                      <th className="py-2.5 px-3">Site Engineer</th>
+                      <th className="py-2.5 px-3">Activity Description & Work</th>
+                      <th className="py-2.5 px-3">Linked Activity / Task</th>
+                      <th className="py-2.5 px-3">Progress / Labor</th>
+                      <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3 text-right">Review</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                    {dailyActivities.map((da) => (
+                      <tr key={da.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
+                        <td className="py-3 px-3 font-mono font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                          {da.activityDate ? new Date(da.activityDate).toLocaleDateString() : "—"}
+                        </td>
+                        <td className="py-3 px-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                          {da.siteEngineer?.fullName || "Site Engineer"}
+                        </td>
+                        <td className="py-3 px-3 max-w-xs">
+                          <p className="font-extrabold text-slate-900 dark:text-white truncate">{da.activityDescription}</p>
+                          <p className="text-[11px] text-slate-500 truncate mt-0.5">{da.workCompleted}</p>
+                          {da.issues && (
+                            <p className="text-[10px] text-rose-600 dark:text-rose-400 font-bold mt-0.5">
+                              Issue: {da.issues}
+                            </p>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          {da.scheduleActivity ? (
+                            <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                              {da.scheduleActivity.taskName}
+                            </span>
+                          ) : da.task ? (
+                            <span className="font-bold text-blue-600 dark:text-blue-400">
+                              {da.task.taskName}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 italic">General Site Work</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <div className="font-bold text-slate-700 dark:text-slate-300">{da.laborCount || 0} Laborers</div>
+                          {da.progressAchieved > 0 && (
+                            <div className="text-[10px] font-black text-cyan-600 dark:text-cyan-400">+{da.progressAchieved}% Progress</div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                              da.status === "APPROVED"
+                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300"
+                                : da.status === "SUBMITTED"
+                                ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300"
+                                : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-400 border-slate-300"
+                            }`}
+                          >
+                            {da.status === "SUBMITTED" ? "Awaiting Review" : da.status}
                           </span>
-                        ) : dayNum === 5 ? (
-                          <span className="text-red-500 font-extrabold text-xs">5 •</span>
-                        ) : (
-                          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{dayNum}</span>
-                        )}
-                      </div>
-
-                      <div className="space-y-1 overflow-hidden">
-                        {dayNum === 7 && (
-                          <div className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-[10px] font-bold truncate">
-                            Roofing
-                          </div>
-                        )}
-                        {dayNum === 10 && (
-                          <div className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 text-[10px] font-bold truncate">
-                            Inspection
-                          </div>
-                        )}
-                        {dayNum === 20 && (
-                          <div className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-bold truncate">
-                            Handover
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                        </td>
+                        <td className="py-3 px-3 text-right whitespace-nowrap">
+                          <button
+                            onClick={() => {
+                              setReviewingDailyActivity(da);
+                              setReviewDecision(da.status === "APPROVED" ? "APPROVED" : "APPROVED");
+                              setReviewerNotes(da.reviewerNotes || "");
+                            }}
+                            className="px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
+                          >
+                            {da.status === "APPROVED" ? "Re-evaluate" : "Review"}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            </div>
-
-            <div
-              className={`rounded-2xl border p-5 sm:p-6 transition-all flex flex-col justify-between ${
-                isDark ? "bg-[#0d1c33] border-slate-800 shadow-lg" : "bg-white border-slate-200/90 shadow-sm"
-              }`}
-            >
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white pb-3 border-b border-slate-100 dark:border-slate-800">
-                  Events on {formatDateDisplay(selectedCalendarDate)}
-                </h3>
-
-                <div className="mt-4 space-y-3.5">
-                  {selectedDayEvents.map((evt) => (
-                    <div key={evt.id} className="flex items-start gap-2.5 text-xs">
-                      <span
-                        className={`w-2.5 h-2.5 rounded-full mt-1 shrink-0 ${
-                          evt.color === "blue"
-                            ? "bg-blue-600"
-                            : evt.color === "green"
-                            ? "bg-emerald-500"
-                            : evt.color === "purple"
-                            ? "bg-purple-500"
-                            : "bg-amber-500"
-                        }`}
-                      />
-                      <div>
-                        <h4 className="font-bold text-slate-800 dark:text-slate-100">{evt.title}</h4>
-                        <span className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
-                          {evt.category || "Scheduled Task"}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 mt-6">
-                <button
-                  onClick={() => setIsAddActivityOpen(true)}
-                  className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Schedule Event</span>
-                </button>
-              </div>
-            </div>
+            )}
           </div>
+
         </div>
       )}
-
       {/* =========================================================================
-          TAB 4: SCHEDULE MONITORING DASHBOARD
+          TAB 3: SCHEDULE MONITORING DASHBOARD
       ========================================================================= */}
       {activeTab === "monitoring" && (
         <div className="space-y-6">
@@ -2086,6 +1765,94 @@ export default function ScheduleMilestonesPage() {
           </div>
         </div>
       )}
+
+      {/* PM Daily Site Activity Review Modal */}
+      {reviewingDailyActivity && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
+          <div className={`w-full max-w-lg rounded-3xl p-6 shadow-2xl border ${
+            isDark ? "bg-[#0d1c33] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
+          }`}>
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 mb-4">
+              <div>
+                <h3 className="text-base font-extrabold flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-blue-500" /> Review Daily Site Activity
+                </h3>
+                <p className="text-xs text-slate-500 truncate max-w-xs">{reviewingDailyActivity.activityDescription}</p>
+              </div>
+              <button
+                onClick={() => setReviewingDailyActivity(null)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleReviewDailyActivity} className="space-y-4 text-xs font-semibold">
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 space-y-1.5">
+                <div className="flex justify-between text-slate-500">
+                  <span>Shift Date: {new Date(reviewingDailyActivity.activityDate).toLocaleDateString()}</span>
+                  <span>Site Engineer: {reviewingDailyActivity.siteEngineer?.fullName}</span>
+                </div>
+                <p className="text-slate-800 dark:text-slate-200 font-medium leading-relaxed">
+                  <strong>Work Performed:</strong> {reviewingDailyActivity.workCompleted}
+                </p>
+                {reviewingDailyActivity.progressAchieved > 0 && (
+                  <p className="text-cyan-600 dark:text-cyan-400 font-bold">
+                    Reported Execution Progress: +{reviewingDailyActivity.progressAchieved}%
+                  </p>
+                )}
+                {reviewingDailyActivity.issues && (
+                  <p className="text-rose-600 dark:text-rose-400 font-bold">
+                    Reported Delay / Roadblock: {reviewingDailyActivity.issues}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-slate-700 dark:text-slate-300 mb-1">PM Review Decision *</label>
+                <select
+                  value={reviewDecision}
+                  onChange={(e) => setReviewDecision(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold"
+                >
+                  <option value="APPROVED">APPROVED (Validate Execution & Progress)</option>
+                  <option value="FLAGGED">FLAGGED (Keep Under Active Supervision)</option>
+                  <option value="REVISION_REQUESTED">REVISION REQUESTED (Ask SE to Resubmit)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-700 dark:text-slate-300 mb-1">PM Feedback / Notes</label>
+                <textarea
+                  rows="3"
+                  value={reviewerNotes}
+                  onChange={(e) => setReviewerNotes(e.target.value)}
+                  placeholder="Provide instructions, acknowledgement, or revision requirements..."
+                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setReviewingDailyActivity(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingReview}
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider shadow-md shadow-blue-500/20 transition-all hover:scale-[1.02] disabled:opacity-50 cursor-pointer"
+                >
+                  {submittingReview ? "Saving..." : "Save Review Decision"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

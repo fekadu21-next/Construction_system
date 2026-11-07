@@ -287,6 +287,19 @@ async function ensureSupervisorTables(client) {
 
       ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "taskId" TEXT REFERENCES "tasks"("id") ON DELETE SET NULL;
       ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "siteEngineerId" TEXT REFERENCES "users"("id");
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "scheduleActivityId" TEXT REFERENCES "tasks"("id") ON DELETE SET NULL;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "progressAchieved" INTEGER DEFAULT 0;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "equipmentUsed" TEXT;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "photos" JSONB DEFAULT '[]'::jsonb;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "documents" JSONB DEFAULT '[]'::jsonb;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "delayReason" TEXT;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "status" TEXT DEFAULT 'SUBMITTED';
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "reviewedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "reviewedAt" TIMESTAMP(3);
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "reviewerNotes" TEXT;
+      CREATE INDEX IF NOT EXISTS "daily_site_activities_scheduleActivityId_idx" ON "daily_site_activities"("scheduleActivityId");
+      CREATE INDEX IF NOT EXISTS "daily_site_activities_status_idx" ON "daily_site_activities"("status");
+      ALTER TABLE "task_progress_updates" ADD COLUMN IF NOT EXISTS "attachments" JSONB DEFAULT '[]'::jsonb;
 
       ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "siteEngineerId" TEXT REFERENCES "users"("id");
       CREATE INDEX IF NOT EXISTS "projects_siteEngineerId_idx" ON "projects"("siteEngineerId");

@@ -46,7 +46,9 @@ export const pmMaterialRequestRepository = {
 
     if (status && status !== "ALL") {
       if (status === "PROCESSING") {
-        where.status = { in: ["PROCESSING", "FULFILLED"] };
+        where.status = { in: ["PROCESSING", "FULFILLED", "SENT_TO_PROCUREMENT"] };
+      } else if (status === "APPROVED") {
+        where.status = { in: ["APPROVED", "PARTIALLY_APPROVED", "SENT_TO_PROCUREMENT"] };
       } else {
         where.status = status;
       }
@@ -105,7 +107,7 @@ export const pmMaterialRequestRepository = {
           requestedById: true,
           requestedBy: { select: { id: true, fullName: true } },
           reviewedBy: { select: { id: true, fullName: true } },
-          items: { select: { itemName: true, quantity: true, unit: true } },
+          items: { select: { itemName: true, quantity: true, unit: true, approvedQuantity: true } },
         },
         orderBy: { createdAt: "desc" },
       }),
@@ -113,14 +115,14 @@ export const pmMaterialRequestRepository = {
 
     // 4. Calculate KPIs across all PM requests
     const totalRequests = allPmRequests.length;
-    const pending = allPmRequests.filter((r) => r.status === "PENDING").length;
-    const approved = allPmRequests.filter((r) => r.status === "APPROVED").length;
+    const pending = allPmRequests.filter((r) => r.status === "PENDING" || r.status === "CHANGES_REQUESTED").length;
+    const approved = allPmRequests.filter((r) => r.status === "APPROVED" || r.status === "PARTIALLY_APPROVED" || r.status === "SENT_TO_PROCUREMENT").length;
     const rejected = allPmRequests.filter((r) => r.status === "REJECTED").length;
     const processing = allPmRequests.filter(
-      (r) => r.status === "PROCESSING" || r.status === "FULFILLED"
+      (r) => r.status === "PROCESSING" || r.status === "FULFILLED" || r.status === "SENT_TO_PROCUREMENT"
     ).length;
 
-    // 5. Calculate material breakdown for donut chart (Cement, Steel, Sand, Bricks, Gravel, Others)
+    // 5. Calculate material breakdown for donut chart
     const categoryTotals = {
       Cement: 0,
       Steel: 0,
@@ -154,7 +156,7 @@ export const pmMaterialRequestRepository = {
       percentage: Math.round((count / totalCategorized) * 100),
     }));
 
-    // 6. Recent activity timeline (Submissions, Approvals, Rejections)
+    // 6. Recent activity timeline
     const recentActivity = [];
     allPmRequests.slice(0, 10).forEach((r) => {
       if (r.status === "PENDING") {
@@ -165,12 +167,20 @@ export const pmMaterialRequestRepository = {
           message: `Request ${r.requestNumber} is pending approval from you`,
           engineer: r.requestedBy?.fullName || "Site Engineer",
         });
-      } else if (r.status === "APPROVED") {
+      } else if (r.status === "APPROVED" || r.status === "PARTIALLY_APPROVED") {
         recentActivity.push({
           id: `act-app-${r.id}`,
           timestamp: r.reviewedAt || r.createdAt,
           type: "APPROVED",
-          message: `Request ${r.requestNumber} approved by ${r.reviewedBy?.fullName || "Project Manager"}`,
+          message: `Request ${r.requestNumber} ${r.status === "PARTIALLY_APPROVED" ? "partially " : ""}approved by ${r.reviewedBy?.fullName || "Project Manager"}`,
+          engineer: r.requestedBy?.fullName || "Site Engineer",
+        });
+      } else if (r.status === "CHANGES_REQUESTED") {
+        recentActivity.push({
+          id: `act-cr-${r.id}`,
+          timestamp: r.reviewedAt || r.createdAt,
+          type: "CHANGES_REQUESTED",
+          message: `Changes requested on ${r.requestNumber} by ${r.reviewedBy?.fullName || "Project Manager"} - ${r.reviewNotes || "Please revise"}`,
           engineer: r.requestedBy?.fullName || "Site Engineer",
         });
       } else if (r.status === "REJECTED") {
@@ -240,9 +250,9 @@ export const pmMaterialRequestRepository = {
   },
 
   /**
-   * Approve or reject a material request with audit logging and site engineer notification
+   * Record decision (Approve, Partial Approve, Reject, Request Changes)
    */
-  async recordDecision(requestId, managerId, decision, reviewNotes = "") {
+  async recordDecision(requestId, managerId, decision, reviewNotes = "", extraData = {}) {
     const manager = await prisma.user.findUnique({
       where: { id: managerId },
       select: { id: true, fullName: true, email: true },
@@ -251,7 +261,7 @@ export const pmMaterialRequestRepository = {
     return prisma.$transaction(async (tx) => {
       const existing = await tx.materialRequest.findUnique({
         where: { id: requestId },
-        include: { project: true, requestedBy: true },
+        include: { project: true, requestedBy: true, items: true },
       });
 
       if (!existing) {
@@ -260,12 +270,44 @@ export const pmMaterialRequestRepository = {
         throw err;
       }
 
-      if (existing.status !== "PENDING") {
+      if (existing.status !== "PENDING" && existing.status !== "CHANGES_REQUESTED") {
         const err = new Error(
-          `Material request is already ${existing.status.toLowerCase()} and cannot be modified.`
+          `Material request is currently ${existing.status.toLowerCase()} and cannot be modified.`
         );
         err.statusCode = 400;
         throw err;
+      }
+
+      // Handle item approved quantities
+      if (decision === "APPROVED") {
+        // Set approvedQuantity = quantity for all items
+        for (const it of existing.items) {
+          await tx.materialRequestItem.update({
+            where: { id: it.id },
+            data: { approvedQuantity: it.quantity },
+          });
+        }
+      } else if (decision === "PARTIALLY_APPROVED") {
+        // Map approved items from extraData
+        const approvedItemsList = extraData.approvedItems || extraData.items || [];
+        for (const it of existing.items) {
+          const match = approvedItemsList.find((ai) => ai.id === it.id || ai.itemId === it.id);
+          const approvedQty = match && match.approvedQuantity !== undefined
+            ? Math.max(0, Math.min(Number(it.quantity), Number(match.approvedQuantity)))
+            : Number(it.quantity);
+          await tx.materialRequestItem.update({
+            where: { id: it.id },
+            data: { approvedQuantity: approvedQty },
+          });
+        }
+      } else if (decision === "REJECTED") {
+        // Prevent rejected items from purchase: set approvedQuantity to 0
+        for (const it of existing.items) {
+          await tx.materialRequestItem.update({
+            where: { id: it.id },
+            data: { approvedQuantity: 0 },
+          });
+        }
       }
 
       const historyEntry = {
@@ -273,15 +315,21 @@ export const pmMaterialRequestRepository = {
         actorName: manager?.fullName || "Project Manager",
         actorId: managerId,
         timestamp: new Date().toISOString(),
-        notes: reviewNotes || (decision === "APPROVED" ? "Approved by Project Manager" : "Rejected"),
+        notes: reviewNotes || `Decision: ${decision}`,
+        approvedQuantities: decision === "PARTIALLY_APPROVED" ? extraData.approvedItems : undefined,
       };
 
       const prevHistory = Array.isArray(existing.approvalHistory) ? existing.approvalHistory : [];
 
+      // If approved or partially approved, also auto-forward to procurement
+      const finalStatus = (decision === "APPROVED" || decision === "PARTIALLY_APPROVED")
+        ? "SENT_TO_PROCUREMENT"
+        : decision;
+
       const updated = await tx.materialRequest.update({
         where: { id: requestId },
         data: {
-          status: decision,
+          status: finalStatus,
           reviewedById: managerId,
           reviewedAt: new Date(),
           reviewNotes: reviewNotes || null,
@@ -300,7 +348,7 @@ export const pmMaterialRequestRepository = {
       await tx.auditLog.create({
         data: {
           actorUserId: managerId,
-          action: decision === "APPROVED" ? "MATERIAL_REQUEST_APPROVED" : "MATERIAL_REQUEST_REJECTED",
+          action: `MATERIAL_REQUEST_${decision}`,
           entityType: "MaterialRequest",
           entityId: requestId,
           details: {
@@ -308,29 +356,75 @@ export const pmMaterialRequestRepository = {
             projectId: updated.projectId,
             decision,
             reviewNotes,
-            totalEstimatedCost: updated.totalEstimatedCost ? updated.totalEstimatedCost.toString() : null,
+            finalStatus,
           },
         },
       });
 
-      // Send real-time notification to the Site Engineer
+      // Notify Site Engineer
       try {
+        let notifTitle = "Material Request Updated";
+        let notifMsg = `Your material request ${updated.requestNumber} status has changed to ${decision}.`;
+        let notifType = "INFO";
+
+        if (decision === "APPROVED") {
+          notifTitle = "Material Request Approved";
+          notifMsg = `Your request ${updated.requestNumber} has been approved and forwarded to Procurement.`;
+          notifType = "SUCCESS";
+        } else if (decision === "PARTIALLY_APPROVED") {
+          notifTitle = "Material Request Partially Approved";
+          notifMsg = `Your request ${updated.requestNumber} has been partially approved and forwarded to Procurement.`;
+          notifType = "WARNING";
+        } else if (decision === "CHANGES_REQUESTED") {
+          notifTitle = "Changes Requested on Material Request";
+          notifMsg = `Project Manager requested changes on ${updated.requestNumber}: ${reviewNotes}`;
+          notifType = "WARNING";
+        } else if (decision === "REJECTED") {
+          notifTitle = "Material Request Rejected";
+          notifMsg = `Your request ${updated.requestNumber} was rejected by the PM: ${reviewNotes}`;
+          notifType = "ERROR";
+        }
+
         await notificationService.createNotification({
           recipientUserId: updated.requestedById,
           recipientRole: "SITE_ENGINEER",
-          title: decision === "APPROVED" ? "Material Request Approved" : "Material Request Rejected",
-          message:
-            decision === "APPROVED"
-              ? `Your request ${updated.requestNumber} for "${updated.requestedMaterials}" on "${updated.project.projectName}" has been approved by the Project Manager.`
-              : `Your request ${updated.requestNumber} was rejected by the PM: ${
-                  reviewNotes || "Insufficient justification"
-                }`,
-          type: decision === "APPROVED" ? "SUCCESS" : "WARNING",
+          title: notifTitle,
+          message: notifMsg,
+          type: notifType,
           category: "MATERIAL",
           link: `/site-engineer/material-requests`,
         });
       } catch (notifErr) {
-        console.warn("Material request decision notification error:", notifErr.message);
+        console.warn("Notification error:", notifErr.message);
+      }
+
+      // Notify Procurement Officers if Approved or Partially Approved
+      if (decision === "APPROVED" || decision === "PARTIALLY_APPROVED") {
+        try {
+          const procurementUsers = await tx.user.findMany({
+            where: {
+              role: {
+                name: { in: ["PROCUREMENT_OFFICER", "STOREKEEPER", "ADMIN"] },
+              },
+              isActive: true,
+            },
+            select: { id: true, role: { select: { name: true } } },
+          });
+
+          for (const pUser of procurementUsers) {
+            await notificationService.createNotification({
+              recipientUserId: pUser.id,
+              recipientRole: pUser.role?.name || "PROCUREMENT_OFFICER",
+              title: "New Material Requisition for Procurement",
+              message: `Requisition ${updated.requestNumber} for ${updated.project.projectName} was ${decision.toLowerCase()} by PM and is ready for purchase order creation.`,
+              type: "INFO",
+              category: "PROCUREMENT",
+              link: `/procurement/material-requests`,
+            }).catch(() => {});
+          }
+        } catch (procErr) {
+          console.warn("Procurement notification error:", procErr.message);
+        }
       }
 
       return updated;

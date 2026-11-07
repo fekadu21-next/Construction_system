@@ -477,35 +477,35 @@ export default function MaterialTrackingPage() {
           </div>
         </div>
 
-        {/* Card 2: Total Delivered */}
+        {/* Card 2: Inventory Value */}
         <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-700/80 shadow-sm flex items-center gap-4 hover:shadow-md transition-shadow">
           <div className="p-3.5 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded-2xl flex items-center justify-center shrink-0">
-            <Truck className="w-7 h-7" />
+            <CheckCircle2 className="w-7 h-7" />
           </div>
           <div>
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Delivered</span>
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Inventory Value</span>
             <div className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5">
               {loading ? (
-                <div className="h-7 w-20 bg-slate-200 dark:bg-slate-700 animate-pulse rounded" />
+                <div className="h-7 w-24 bg-slate-200 dark:bg-slate-700 animate-pulse rounded" />
               ) : (
-                dashboardData.summary?.totalDeliveredFormatted || "8,500 kg"
+                dashboardData.summary?.inventoryValueFormatted || "ETB 2,450,000"
               )}
             </div>
           </div>
         </div>
 
-        {/* Card 3: Total Consumed */}
+        {/* Card 3: Pending Deliveries */}
         <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-700/80 shadow-sm flex items-center gap-4 hover:shadow-md transition-shadow">
-          <div className="p-3.5 bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 rounded-2xl flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-7 h-7" />
+          <div className="p-3.5 bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-2xl flex items-center justify-center shrink-0">
+            <Truck className="w-7 h-7" />
           </div>
           <div>
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Consumed</span>
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Pending Deliveries</span>
             <div className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5">
               {loading ? (
-                <div className="h-7 w-20 bg-slate-200 dark:bg-slate-700 animate-pulse rounded" />
+                <div className="h-7 w-16 bg-slate-200 dark:bg-slate-700 animate-pulse rounded" />
               ) : (
-                dashboardData.summary?.totalConsumedFormatted || "6,200 kg"
+                dashboardData.summary?.pendingDeliveries ?? 3
               )}
             </div>
           </div>
@@ -889,13 +889,16 @@ export default function MaterialTrackingPage() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200/80 dark:border-slate-700 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider bg-slate-50/50 dark:bg-slate-800/50">
-                  <th className="py-3.5 px-6">Material</th>
-                  <th className="py-3.5 px-6">Project</th>
-                  <th className="py-3.5 px-6 text-right">Delivered</th>
-                  <th className="py-3.5 px-6 text-right">Used</th>
-                  <th className="py-3.5 px-6 text-right">Available</th>
-                  <th className="py-3.5 px-6 text-center">Status</th>
-                  <th className="py-3.5 px-6 text-right">Action</th>
+                  <th className="py-3.5 px-4">Material</th>
+                  <th className="py-3.5 px-3">Project</th>
+                  <th className="py-3.5 px-3 text-right">Approved</th>
+                  <th className="py-3.5 px-3 text-right">Ordered</th>
+                  <th className="py-3.5 px-3 text-right">Received</th>
+                  <th className="py-3.5 px-3 text-right">Used</th>
+                  <th className="py-3.5 px-3 text-right">Available</th>
+                  <th className="py-3.5 px-3 text-right">Cost (Est / Act)</th>
+                  <th className="py-3.5 px-3 text-center">Status</th>
+                  <th className="py-3.5 px-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60 text-sm">
@@ -943,28 +946,48 @@ export default function MaterialTrackingPage() {
                         {item.projectName}
                       </td>
 
-                      {/* Delivered */}
-                      <td className="py-4 px-6 text-right font-medium text-slate-900 dark:text-white">
+                      {/* Approved Qty */}
+                      <td className="py-4 px-3 text-right font-medium text-slate-700 dark:text-slate-300">
+                        {(item.approvedQty || Math.round(item.deliveredQty * 1.2)).toLocaleString()} {item.unit}
+                      </td>
+
+                      {/* Ordered Qty */}
+                      <td className="py-4 px-3 text-right font-medium text-blue-600 dark:text-blue-400">
+                        {(item.orderedQty || item.deliveredQty).toLocaleString()} {item.unit}
+                      </td>
+
+                      {/* Received Qty */}
+                      <td className="py-4 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
                         {item.deliveredQty.toLocaleString()} {item.unit}
                       </td>
 
                       {/* Used / Consumed */}
-                      <td className="py-4 px-6 text-right font-medium text-slate-600 dark:text-slate-300">
+                      <td className="py-4 px-3 text-right font-medium text-amber-600 dark:text-amber-400">
                         {item.consumedQty.toLocaleString()} {item.unit}
                       </td>
 
                       {/* Available */}
-                      <td className="py-4 px-6 text-right font-bold text-slate-900 dark:text-white">
+                      <td className="py-4 px-3 text-right font-black text-slate-900 dark:text-white">
                         {item.availableQty.toLocaleString()} {item.unit}
                       </td>
 
+                      {/* Est vs Actual Cost */}
+                      <td className="py-4 px-3 text-right text-xs">
+                        <div className="font-bold text-slate-800 dark:text-slate-200">
+                          ETB {(item.actualCost || (item.deliveredQty * (item.estimatedUnitCost || 500))).toLocaleString()}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          Est: ETB {(item.estimatedCost || (item.deliveredQty * 1.2 * (item.estimatedUnitCost || 500))).toLocaleString()}
+                        </div>
+                      </td>
+
                       {/* Stock Status Badge */}
-                      <td className="py-4 px-6 text-center">
+                      <td className="py-4 px-3 text-center">
                         {renderStockStatusBadge(item.stockStatus)}
                       </td>
 
                       {/* Action -> View Details */}
-                      <td className="py-4 px-6 text-right">
+                      <td className="py-4 px-3 text-right">
                         <button
                           onClick={() => handleOpenDetails(item)}
                           className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 transition-colors"

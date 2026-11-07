@@ -73,7 +73,7 @@ export const pmMaterialRequestController = {
 
       res.json({
         success: true,
-        message: `Material request ${approved.requestNumber} approved successfully`,
+        message: `Material request ${approved.requestNumber} approved successfully and sent to procurement.`,
         data: approved,
       });
     } catch (error) {
@@ -86,18 +86,79 @@ export const pmMaterialRequestController = {
   },
 
   /**
+   * PATCH /api/project-manager/material-requests/:requestId/partial-approve
+   */
+  async partiallyApproveMaterialRequest(req, res) {
+    try {
+      const managerId = req.userId;
+      const { requestId } = req.params;
+      const { approvedItems, items, reviewNotes, notes } = req.body || {};
+
+      const approved = await pmMaterialRequestService.partiallyApproveRequest(
+        requestId,
+        managerId,
+        {
+          approvedItems: approvedItems || items || [],
+          notes: reviewNotes || notes || "",
+        }
+      );
+
+      res.json({
+        success: true,
+        message: `Material request ${approved.requestNumber} partially approved and sent to procurement.`,
+        data: approved,
+      });
+    } catch (error) {
+      console.error("PM partiallyApproveMaterialRequest error:", error);
+      res.status(error.statusCode || 500).json({
+        success: false,
+        message: error.message || "Failed to partially approve material request",
+      });
+    }
+  },
+
+  /**
+   * PATCH /api/project-manager/material-requests/:requestId/request-changes
+   */
+  async requestChangesMaterialRequest(req, res) {
+    try {
+      const managerId = req.userId;
+      const { requestId } = req.params;
+      const { reviewNotes, notes, reason } = req.body || {};
+
+      const updated = await pmMaterialRequestService.requestChanges(
+        requestId,
+        managerId,
+        reviewNotes || notes || reason || ""
+      );
+
+      res.json({
+        success: true,
+        message: `Changes requested on material request ${updated.requestNumber}.`,
+        data: updated,
+      });
+    } catch (error) {
+      console.error("PM requestChangesMaterialRequest error:", error);
+      res.status(error.statusCode || 500).json({
+        success: false,
+        message: error.message || "Failed to request changes on material request",
+      });
+    }
+  },
+
+  /**
    * PATCH /api/project-manager/material-requests/:requestId/reject
    */
   async rejectMaterialRequest(req, res) {
     try {
       const managerId = req.userId;
       const { requestId } = req.params;
-      const { reviewNotes, rejectionReason, reason: bodyReason } = req.body || {};
+      const { reviewNotes, rejectionReason, reason: bodyReason, notes } = req.body || {};
 
       const rejected = await pmMaterialRequestService.rejectRequest(
         requestId,
         managerId,
-        reviewNotes || rejectionReason || bodyReason || ""
+        reviewNotes || rejectionReason || bodyReason || notes || ""
       );
 
       res.json({

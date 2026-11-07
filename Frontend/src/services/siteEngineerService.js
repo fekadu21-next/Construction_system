@@ -126,6 +126,103 @@ export const siteEngineerService = {
    * Fetch daily site activities
    * GET /api/site-engineer/activities
    */
+  
+  /**
+   * Get progress history audit trail for a task
+   * GET /api/site-engineer/tasks/:taskId/history
+   */
+  async getTaskProgressHistory(taskId) {
+    try {
+      const response = await api.get(`/api/site-engineer/tasks/${taskId}/history`);
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load progress history",
+      };
+    }
+  },
+
+  /**
+   * Get project schedule activities for dropdown
+   * GET /api/site-engineer/projects/:projectId/schedule-activities
+   */
+  async getScheduleActivities(projectId) {
+    try {
+      const response = await api.get(`/api/site-engineer/projects/${projectId}/schedule-activities`);
+      return {
+        success: true,
+        data: response.data.data || [],
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load schedule activities",
+      };
+    }
+  },
+
+  /**
+   * Get assigned tasks for a specific project
+   * GET /api/site-engineer/projects/:projectId/tasks
+   */
+  async getProjectTasks(projectId) {
+    try {
+      const response = await api.get(`/api/site-engineer/projects/${projectId}/tasks`);
+      return {
+        success: true,
+        data: response.data.data || [],
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load project tasks",
+      };
+    }
+  },
+
+  /**
+   * Get single daily site activity
+   * GET /api/site-engineer/activities/:activityId
+   */
+  async getActivityById(activityId) {
+    try {
+      const response = await api.get(`/api/site-engineer/activities/${activityId}`);
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load activity details",
+      };
+    }
+  },
+
+  /**
+   * Update daily site activity
+   * PATCH /api/site-engineer/activities/:activityId
+   */
+  async updateActivity(activityId, payload) {
+    try {
+      const response = await api.patch(`/api/site-engineer/activities/${activityId}`, payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to update daily activity",
+      };
+    }
+  },
+
   async getActivities(params = {}) {
     try {
       const response = await api.get("/api/site-engineer/activities", { params });
@@ -295,6 +392,181 @@ export const siteEngineerService = {
       return {
         success: false,
         error: error.response?.data?.message || "Failed to submit material request",
+      };
+    }
+  },
+
+  /**
+   * Get single material request detail
+   * GET /api/site-engineer/material-requests/:requestId
+   */
+  async getMaterialRequestById(requestId) {
+    try {
+      const response = await api.get(`/api/site-engineer/material-requests/${requestId}`);
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load material request details",
+      };
+    }
+  },
+
+  /**
+   * Update material request
+   * PUT /api/site-engineer/material-requests/:requestId
+   */
+  async updateMaterialRequest(requestId, payload) {
+    try {
+      const response = await api.put(`/api/site-engineer/material-requests/${requestId}`, payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to update material request",
+      };
+    }
+  },
+
+  /**
+   * Cancel material request
+   * PATCH /api/site-engineer/material-requests/:requestId/cancel
+   */
+  async cancelMaterialRequest(requestId, payload = {}) {
+    try {
+      const response = await api.patch(`/api/site-engineer/material-requests/${requestId}/cancel`, payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to cancel material request",
+      };
+    }
+  },
+
+  /**
+   * Fetch site inventory summary and items
+   * GET /api/site-engineer/material-tracking
+   */
+  async getMaterialTrackingInventory(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/material-tracking", { params });
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load material tracking inventory",
+      };
+    }
+  },
+
+  /**
+   * Fetch expected / physical deliveries
+   * GET /api/site-engineer/material-tracking/deliveries
+   */
+  async getMaterialDeliveries(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/material-tracking/deliveries", { params });
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load material deliveries",
+      };
+    }
+  },
+
+  /**
+   * Confirm physical delivery at site
+   * POST /api/site-engineer/material-tracking/deliveries/:deliveryId/confirm
+   */
+  async confirmMaterialDelivery(deliveryId, payload) {
+    try {
+      const response = await api.post(`/api/site-engineer/material-tracking/deliveries/${deliveryId}/confirm`, payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to confirm material delivery",
+      };
+    }
+  },
+
+  /**
+   * Record material consumption
+   * POST /api/site-engineer/material-tracking/consumptions
+   */
+  async recordMaterialConsumption(payload) {
+    try {
+      const response = await api.post("/api/site-engineer/material-tracking/consumptions", payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to record material consumption",
+      };
+    }
+  },
+
+  /**
+   * Fetch material consumptions
+   * GET /api/site-engineer/material-tracking/consumptions
+   */
+  async getMaterialConsumptions(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/material-tracking/consumptions", { params });
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load consumptions",
+      };
+    }
+  },
+
+  /**
+   * Fetch material transactions history
+   * GET /api/site-engineer/material-tracking/transactions
+   */
+  async getMaterialTransactions(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/material-tracking/transactions", { params });
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load material transactions",
       };
     }
   },

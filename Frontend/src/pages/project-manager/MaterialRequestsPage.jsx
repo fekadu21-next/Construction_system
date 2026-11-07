@@ -97,7 +97,8 @@ export default function MaterialRequestsPage() {
 
   // Decision actions
   const [decisionNotes, setDecisionNotes] = useState("");
-  const [confirmDialog, setConfirmDialog] = useState(null); // { type: 'APPROVE' | 'REJECT', request }
+  const [confirmDialog, setConfirmDialog] = useState(null); // { type: 'APPROVE' | 'PARTIAL_APPROVE' | 'REQUEST_CHANGES' | 'REJECT', request }
+  const [partialApprovedItems, setPartialApprovedItems] = useState([]);
   const [submitting, setSubmitting] = useState(false);
 
   // UI state
@@ -187,6 +188,36 @@ export default function MaterialRequestsPage() {
     });
   };
 
+  const handleOpenPartialApproveDialog = () => {
+    if (!activeRequest) return;
+    const initialItems = (activeRequest.items || []).map((it) => ({
+      id: it.id,
+      itemName: it.itemName,
+      unit: it.unit,
+      requestedQuantity: Number(it.quantity),
+      approvedQuantity: Number(it.approvedQuantity !== null && it.approvedQuantity !== undefined ? it.approvedQuantity : it.quantity),
+    }));
+    setPartialApprovedItems(initialItems);
+    setConfirmDialog({
+      type: "PARTIAL_APPROVE",
+      request: activeRequest,
+      notes: decisionNotes,
+    });
+  };
+
+  const handleOpenRequestChangesDialog = () => {
+    if (!activeRequest) return;
+    if (!decisionNotes.trim()) {
+      showToast("error", "Please provide comments detailing the changes needed before requesting changes.");
+      return;
+    }
+    setConfirmDialog({
+      type: "REQUEST_CHANGES",
+      request: activeRequest,
+      notes: decisionNotes,
+    });
+  };
+
   const handleOpenRejectDialog = () => {
     if (!activeRequest) return;
     if (!decisionNotes.trim()) {
@@ -209,17 +240,25 @@ export default function MaterialRequestsPage() {
       let res;
       if (type === "APPROVE") {
         res = await projectManagerService.approveMaterialRequest(request.id, notes);
+      } else if (type === "PARTIAL_APPROVE") {
+        res = await projectManagerService.partiallyApproveMaterialRequest(request.id, {
+          approvedItems: partialApprovedItems,
+          notes,
+        });
+      } else if (type === "REQUEST_CHANGES") {
+        res = await projectManagerService.requestChangesMaterialRequest(request.id, notes);
       } else {
         res = await projectManagerService.rejectMaterialRequest(request.id, notes);
       }
 
       if (res?.success) {
-        showToast(
-          "success",
-          type === "APPROVE"
-            ? `Request ${request.requestNumber} approved successfully!`
-            : `Request ${request.requestNumber} rejected.`
-        );
+        let msg = `Request ${request.requestNumber} processed.`;
+        if (type === "APPROVE") msg = `Request ${request.requestNumber} approved and forwarded to Procurement!`;
+        else if (type === "PARTIAL_APPROVE") msg = `Request ${request.requestNumber} partially approved and sent to Procurement.`;
+        else if (type === "REQUEST_CHANGES") msg = `Changes requested on ${request.requestNumber}. Site Engineer notified.`;
+        else if (type === "REJECT") msg = `Request ${request.requestNumber} rejected.`;
+
+        showToast("success", msg);
         setConfirmDialog(null);
         setDecisionNotes("");
         await fetchMaterialRequests(true);
@@ -812,7 +851,7 @@ export default function MaterialRequestsPage() {
                         <span>Project</span>
                       </div>
                       <p className="font-bold text-slate-800 dark:text-slate-200">
-                        {activeRequest.project?.projectName || "Building Construction A"}
+                        {activeRequest.project?.projectName || "Unassigned Project"}
                       </p>
                     </div>
 
@@ -980,21 +1019,35 @@ export default function MaterialRequestsPage() {
                       className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                     />
 
-                    <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div className="grid grid-cols-2 gap-2.5 pt-1">
                       <button
                         onClick={handleOpenApproveDialog}
                         className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm shadow-emerald-600/20"
                       >
-                        <Check className="w-4 h-4" />
-                        <span>Approve Request</span>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Approve All</span>
+                      </button>
+
+                      <button
+                        onClick={handleOpenPartialApproveDialog}
+                        className="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm shadow-indigo-600/20"
+                      >
+                        <span>Partial Approve</span>
+                      </button>
+
+                      <button
+                        onClick={handleOpenRequestChangesDialog}
+                        className="py-2.5 px-3 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm shadow-orange-500/20"
+                      >
+                        <span>Request Changes</span>
                       </button>
 
                       <button
                         onClick={handleOpenRejectDialog}
                         className="py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm shadow-rose-600/20"
                       >
-                        <X className="w-4 h-4" />
-                        <span>Reject Request</span>
+                        <X className="w-3.5 h-3.5" />
+                        <span>Reject</span>
                       </button>
                     </div>
                   </div>
@@ -1036,17 +1089,65 @@ export default function MaterialRequestsPage() {
               </div>
               <div>
                 <h3 className="font-bold text-sm">
-                  {confirmDialog.type === "APPROVE" ? "Confirm Request Approval" : "Confirm Request Rejection"}
+                  {confirmDialog.type === "APPROVE"
+                    ? "Approve Material Request"
+                    : confirmDialog.type === "PARTIAL_APPROVE"
+                    ? "Partially Approve Quantities"
+                    : confirmDialog.type === "REQUEST_CHANGES"
+                    ? "Request Changes on Requisition"
+                    : "Reject Material Request"}
                 </h3>
                 <p className="text-xs text-slate-400">Request {confirmDialog.request.requestNumber}</p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-4">
-              {confirmDialog.type === "APPROVE"
-                ? `Are you sure you want to approve request ${confirmDialog.request.requestNumber} for ${confirmDialog.request.requestedMaterials}? Once approved, this request will be made available to Procurement for fulfillment.`
-                : `Are you sure you want to reject request ${confirmDialog.request.requestNumber}? The Site Engineer will be notified of your decision.`}
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-3">
+              {confirmDialog.type === "APPROVE" &&
+                `Are you sure you want to approve all items for ${confirmDialog.request.requestNumber}? Approved quantities will be forwarded to Procurement for purchasing.`}
+              {confirmDialog.type === "PARTIAL_APPROVE" &&
+                `Specify approved quantities for each item in request ${confirmDialog.request.requestNumber}. Only approved quantities will be forwarded to Procurement.`}
+              {confirmDialog.type === "REQUEST_CHANGES" &&
+                `Request modifications on ${confirmDialog.request.requestNumber}. The Site Engineer will be prompted to revise and resubmit.`}
+              {confirmDialog.type === "REJECT" &&
+                `Are you sure you want to reject request ${confirmDialog.request.requestNumber}? Rejected quantities will be blocked from procurement.`}
             </p>
+
+            {confirmDialog.type === "PARTIAL_APPROVE" && (
+              <div className="mb-4 space-y-2 border border-slate-200 dark:border-slate-800 rounded-xl p-3 bg-slate-50 dark:bg-slate-900/60 max-h-56 overflow-y-auto">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                  Itemized Approved Quantities
+                </span>
+                {partialApprovedItems.map((item, idx) => (
+                  <div key={item.id || idx} className="flex items-center justify-between gap-3 text-xs">
+                    <span className="font-bold text-slate-800 dark:text-slate-200 flex-1 truncate">
+                      {item.itemName}
+                    </span>
+                    <span className="text-slate-400 text-[11px]">
+                      Req: {item.requestedQuantity} {item.unit}
+                    </span>
+                    <div className="flex items-center gap-1.5 w-28">
+                      <input
+                        type="number"
+                        min="0"
+                        max={item.requestedQuantity}
+                        step="any"
+                        value={item.approvedQuantity}
+                        onChange={(e) => {
+                          const val = Math.max(0, Math.min(item.requestedQuantity, Number(e.target.value) || 0));
+                          setPartialApprovedItems((prev) => {
+                            const updated = [...prev];
+                            updated[idx] = { ...updated[idx], approvedQuantity: val };
+                            return updated;
+                          });
+                        }}
+                        className="w-full px-2 py-1 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right"
+                      />
+                      <span className="text-[11px] text-slate-500">{item.unit}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {confirmDialog.notes && (
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs mb-4">
@@ -1077,7 +1178,13 @@ export default function MaterialRequestsPage() {
               >
                 {submitting && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
                 <span>
-                  {confirmDialog.type === "APPROVE" ? "Confirm Approval" : "Confirm Rejection"}
+                  {confirmDialog.type === "APPROVE"
+                    ? "Confirm Full Approval"
+                    : confirmDialog.type === "PARTIAL_APPROVE"
+                    ? "Confirm Partial Approval"
+                    : confirmDialog.type === "REQUEST_CHANGES"
+                    ? "Submit Change Request"
+                    : "Confirm Rejection"}
                 </span>
               </button>
             </div>

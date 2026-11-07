@@ -11,6 +11,7 @@ import {
   Users,
   FileText,
   Package,
+  Boxes,
   Bell,
   User as UserIcon,
   Sun,
@@ -56,6 +57,7 @@ export default function SiteEngineerLayout() {
     { label: "Worker Attendance", path: "/site-engineer/attendance", icon: Users },
     { label: "Progress Reports", path: "/site-engineer/progress-reports", icon: FileText },
     { label: "Material Requests", path: "/site-engineer/material-requests", icon: Package },
+    { label: "Material Tracking", path: "/site-engineer/material-tracking", icon: Boxes },
     { label: "Notifications", path: "/site-engineer/notifications", icon: Bell },
     { label: "Profile", path: "/site-engineer/profile", icon: UserIcon },
   ];

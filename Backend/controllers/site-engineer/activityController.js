@@ -50,4 +50,30 @@ export const seActivityController = {
       next(error);
     }
   },
+
+  async getScheduleActivities(req, res, next) {
+    try {
+      const { projectId } = req.params;
+      const data = await seActivityService.getScheduleActivities(projectId, req.userId);
+      res.json({
+        success: true,
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async getProjectTasks(req, res, next) {
+    try {
+      const { projectId } = req.params;
+      const data = await seActivityService.getProjectTasks(projectId, req.userId);
+      res.json({
+        success: true,
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
 };

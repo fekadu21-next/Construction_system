@@ -77,8 +77,28 @@ export const projectService = {
       projectRepository.getMetrics(),
     ]);
 
+    const formattedProjects = projects.map((project) => {
+      const activeSiteAssignments = (project.staffAssignments || []).filter(
+        (a) => a.role === "SITE_ENGINEER" && a.status === "ACTIVE"
+      );
+      const siteEngineers = activeSiteAssignments.map((a) => ({
+        ...a.user,
+        assignmentId: a.id,
+        assignedAt: a.assignedAt,
+        notes: a.notes,
+      }));
+      if (siteEngineers.length === 0 && project.siteEngineer) {
+        siteEngineers.push(project.siteEngineer);
+      }
+
+      return {
+        ...project,
+        siteEngineers,
+      };
+    });
+
     return {
-      projects,
+      projects: formattedProjects,
       total,
       page: pageNum,
       limit: limitNum,
@@ -312,7 +332,10 @@ export const projectService = {
       });
     }
 
-    return project;
+    return {
+      ...project,
+      siteEngineers: validatedEngineers,
+    };
   },
 
   async updateProject(id, data, actorId) {
@@ -388,6 +411,19 @@ export const projectService = {
     }
 
     const updated = await projectRepository.update(id, updateData);
+
+    // Synchronize site engineers if provided
+    if (data.siteEngineerIds !== undefined && Array.isArray(data.siteEngineerIds)) {
+      await this.assignStaff(
+        id,
+        {
+          projectManagerId: data.projectManagerId,
+          siteEngineerIds: data.siteEngineerIds,
+          notes: data.assignmentNotes,
+        },
+        actorId
+      );
+    }
 
     await prisma.auditLog.create({
       data: {

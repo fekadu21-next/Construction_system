@@ -7,6 +7,7 @@ import {
   seAttendanceController,
   seProgressReportController,
   seMaterialRequestController,
+  seMaterialTrackingController,
   seNotificationController,
 } from "../../controllers/site-engineer/index.js";
 import { authenticate, authorize } from "../../middlewares/authMiddleware.js";
@@ -19,6 +20,7 @@ import {
   validateUpdateAttendance,
   validateCreateProgressReport,
   validateCreateMaterialRequest,
+  validateUpdateMaterialRequest,
 } from "../../validations/site-engineer/index.js";
 
 const router = express.Router();
@@ -34,12 +36,15 @@ router.get("/dashboard", seDashboardController.getDashboard);
 router.get("/projects", seProjectController.getProjects);
 router.get("/projects/:projectId", seProjectController.getProjectById);
 router.get("/projects/:projectId/workers", seAttendanceController.getProjectWorkers);
+router.get("/projects/:projectId/schedule-activities", seActivityController.getScheduleActivities);
+router.get("/projects/:projectId/tasks", seActivityController.getProjectTasks);
 
 // 3. Assigned Tasks
 router.get("/tasks", seTaskController.getTasks);
 router.get("/tasks/:taskId", seTaskController.getTaskById);
 router.patch("/tasks/:taskId/progress", validateTaskProgressUpdate, seTaskController.updateProgress);
 router.get("/tasks/:taskId/progress", seTaskController.getProgressHistory);
+router.get("/tasks/:taskId/history", seTaskController.getProgressHistory);
 
 // Milestone completion reporting by Site Engineer
 router.post("/milestones/:milestoneId/report-completion", seTaskController.reportMilestoneCompletion);
@@ -64,8 +69,18 @@ router.get("/progress-reports/:reportId", seProgressReportController.getProgress
 router.get("/material-requests", seMaterialRequestController.getMaterialRequests);
 router.post("/material-requests", validateCreateMaterialRequest, seMaterialRequestController.submitMaterialRequest);
 router.get("/material-requests/:requestId", seMaterialRequestController.getMaterialRequestById);
+router.put("/material-requests/:requestId", validateUpdateMaterialRequest, seMaterialRequestController.updateMaterialRequest);
+router.patch("/material-requests/:requestId/cancel", seMaterialRequestController.cancelMaterialRequest);
 
-// 8. Notifications
+// 8. Material Tracking & Inventory
+router.get("/material-tracking", seMaterialTrackingController.getInventory);
+router.get("/material-tracking/deliveries", seMaterialTrackingController.getDeliveries);
+router.post("/material-tracking/deliveries/:deliveryId/confirm", seMaterialTrackingController.confirmDelivery);
+router.get("/material-tracking/consumptions", seMaterialTrackingController.getConsumptions);
+router.post("/material-tracking/consumptions", seMaterialTrackingController.recordConsumption);
+router.get("/material-tracking/transactions", seMaterialTrackingController.getTransactions);
+
+// 9. Notifications
 router.get("/notifications", seNotificationController.getNotifications);
 router.patch("/notifications/mark-all-read", seNotificationController.markAllAsRead);
 router.patch("/notifications/:notificationId/read", seNotificationController.markAsRead);

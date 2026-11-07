@@ -23,11 +23,11 @@ export const seTaskService = {
   },
 
   /**
-   * Update task progress & status with historical tracking
+   * Update task progress, work descriptions, attachments & status with historical tracking
    */
   async updateTaskProgress(taskId, engineerId, data) {
     await this.getTaskById(taskId, engineerId);
-    return pmScheduleRepository.recordProgressUpdate(taskId, data, engineerId);
+    return seTaskRepository.updateProgress(taskId, engineerId, data);
   },
 
   /**
@@ -40,7 +40,8 @@ export const seTaskService = {
   /**
    * Get historical progress audit trail for a task
    */
-  async getProgressHistory(taskId) {
-    return pmScheduleRepository.getProgressHistory(taskId);
+  async getProgressHistory(taskId, engineerId) {
+    await this.getTaskById(taskId, engineerId);
+    return seTaskRepository.getProgressHistory(taskId);
   },
 };

@@ -43,7 +43,14 @@ export const pmScheduleRepository = {
     if (managerId) {
       // Check if project is explicitly assigned to manager, or if PM has access
       const exists = await prisma.project.findFirst({
-        where: { id: projectId, projectManagerId: managerId, archivedAt: null },
+        where: {
+          id: projectId,
+          OR: [
+            { projectManagerId: managerId },
+            { staffAssignments: { some: { userId: managerId, role: "PROJECT_MANAGER", status: "ACTIVE" } } },
+          ],
+          archivedAt: null,
+        },
       });
       if (!exists) {
         // Fallback for GM or when PM has general control
@@ -187,6 +194,7 @@ export const pmScheduleRepository = {
         ...parent,
         isParent: children.length > 0,
         subActivities: children,
+        children,
       };
     });
 
@@ -215,7 +223,8 @@ export const pmScheduleRepository = {
         variancePercent,
         scheduleHealth,
       },
-      activities: tasks,
+      activities: activityTree.length > 0 ? activityTree : tasks,
+      allActivities: tasks,
       activityTree,
       milestones,
     };

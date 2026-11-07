@@ -33,185 +33,6 @@ const DEFAULT_PROJECT_IMAGES = [
   "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=600&q=80", // Eco-Lodge Center
 ];
 
-// Fallback project dataset exactly matching the design layout (8 projects)
-const DESIGN_PROJECTS = [
-  {
-    id: "prj-001",
-    projectName: "Building Construction A",
-    projectCode: "BM-PRJ-0104",
-    location: "Addis Ababa, Ethiopia",
-    client: "Midroc Investment Group",
-    scope: "Construction of a modern office building with 2 basement levels and smart parking.",
-    startDate: "2025-01-15",
-    expectedEndDate: "2025-12-15",
-    scheduleStatus: "On Track",
-    status: "IN_PROGRESS",
-    completionPercent: 75,
-    plannedBudget: 48500000,
-    actualExpenditure: 36375000,
-    imageUrl: DEFAULT_PROJECT_IMAGES[0],
-    siteEngineer: {
-      fullName: "Eng. Yared Abebe",
-      role: "Lead Structural Engineer",
-      email: "yared.a@buildmanage.et",
-      phone: "+251 911 345678",
-    },
-  },
-  {
-    id: "prj-002",
-    projectName: "Road Construction B",
-    projectCode: "BM-PRJ-0105",
-    location: "Debre Berhan, Ethiopia",
-    client: "Federal Ministry of Urban Development",
-    scope: "Upgrade of main road infrastructure and asphalt dual-carriageway.",
-    startDate: "2025-03-01",
-    expectedEndDate: "2025-11-30",
-    scheduleStatus: "Delayed",
-    status: "DELAYED",
-    completionPercent: 45,
-    plannedBudget: 62000000,
-    actualExpenditure: 27900000,
-    imageUrl: DEFAULT_PROJECT_IMAGES[1],
-    siteEngineer: {
-      fullName: "Eng. Selamawit Tadesse",
-      role: "Highway & Civil Engineer",
-      email: "selamawit.t@buildmanage.et",
-      phone: "+251 922 456789",
-    },
-  },
-  {
-    id: "prj-003",
-    projectName: "Building Construction C",
-    projectCode: "BM-PRJ-0108",
-    location: "Bahir Dar, Ethiopia",
-    client: "Amhara Urban Development",
-    scope: "Residential building project with multi-unit community facilities.",
-    startDate: "2025-02-10",
-    expectedEndDate: "2025-10-30",
-    scheduleStatus: "In Progress",
-    status: "IN_PROGRESS",
-    completionPercent: 30,
-    plannedBudget: 24000000,
-    actualExpenditure: 7200000,
-    imageUrl: DEFAULT_PROJECT_IMAGES[2],
-    siteEngineer: {
-      fullName: "Eng. Michael Hailu",
-      role: "Structural Frame Specialist",
-      email: "michael.h@buildmanage.et",
-      phone: "+251 933 567890",
-    },
-  },
-  {
-    id: "prj-004",
-    projectName: "Bridge Construction D",
-    projectCode: "BM-PRJ-0110",
-    location: "Dire Dawa, Ethiopia",
-    client: "Ethiopian Roads Authority",
-    scope: "Bridge construction project over crossing canal with reinforced piers.",
-    startDate: "2025-04-01",
-    expectedEndDate: "2025-12-31",
-    scheduleStatus: "Planning",
-    status: "PLANNED",
-    completionPercent: 0,
-    plannedBudget: 38000000,
-    actualExpenditure: 0,
-    imageUrl: DEFAULT_PROJECT_IMAGES[3],
-    siteEngineer: {
-      fullName: "Eng. Bethzatha Kebede",
-      role: "Civil Structures Specialist",
-      email: "bethzatha.k@buildmanage.et",
-      phone: "+251 944 678901",
-    },
-  },
-  {
-    id: "prj-005",
-    projectName: "School Building Project",
-    projectCode: "BM-PRJ-0112",
-    location: "Gondar, Ethiopia",
-    client: "Ministry of Education",
-    scope: "Construction of school building with science labs and library wing.",
-    startDate: "2025-05-01",
-    expectedEndDate: "2026-01-31",
-    scheduleStatus: "Planning",
-    status: "PLANNED",
-    completionPercent: 0,
-    plannedBudget: 19500000,
-    actualExpenditure: 0,
-    imageUrl: DEFAULT_PROJECT_IMAGES[4],
-    siteEngineer: {
-      fullName: "Eng. Henok Girma",
-      role: "Educational Facility Engineer",
-      email: "henok.g@buildmanage.et",
-      phone: "+251 955 789012",
-    },
-  },
-  {
-    id: "prj-006",
-    projectName: "Commercial Complex",
-    projectCode: "BM-PRJ-0115",
-    location: "Mekelle, Ethiopia",
-    client: "Tigray Development Association",
-    scope: "Commercial complex development with multi-tenant retail and corporate suites.",
-    startDate: "2025-06-01",
-    expectedEndDate: "2026-02-28",
-    scheduleStatus: "On Track",
-    status: "IN_PROGRESS",
-    completionPercent: 60,
-    plannedBudget: 42000000,
-    actualExpenditure: 25200000,
-    imageUrl: DEFAULT_PROJECT_IMAGES[5],
-    siteEngineer: {
-      fullName: "Eng. Tigist Mulugeta",
-      role: "Commercial Architectural Engineer",
-      email: "tigist.m@buildmanage.et",
-      phone: "+251 966 890123",
-    },
-  },
-  {
-    id: "prj-007",
-    projectName: "Adama Highway Logistics Terminal",
-    projectCode: "BM-PRJ-0118",
-    location: "Adama, Ethiopia",
-    client: "Ethiopian Shipping & Logistics",
-    scope: "Heavy freight parking, reinforced concrete pavements, and logistics depot.",
-    startDate: "2025-07-01",
-    expectedEndDate: "2026-05-30",
-    scheduleStatus: "Delayed",
-    status: "DELAYED",
-    completionPercent: 40,
-    plannedBudget: 35000000,
-    actualExpenditure: 14000000,
-    imageUrl: DEFAULT_PROJECT_IMAGES[6],
-    siteEngineer: {
-      fullName: "Eng. Henok Girma",
-      role: "Pavement Specialist",
-      email: "henok.g@buildmanage.et",
-      phone: "+251 955 789012",
-    },
-  },
-  {
-    id: "prj-008",
-    projectName: "Entoto Eco-Lodge & Visitor Center",
-    projectCode: "BM-PRJ-0120",
-    location: "Addis Ababa, Ethiopia",
-    client: "Oromia Tourism Commission",
-    scope: "Sustainable stone and timber guest chalets, dining terrace, and off-grid solar grid.",
-    startDate: "2025-01-01",
-    expectedEndDate: "2025-10-15",
-    scheduleStatus: "Completed",
-    status: "COMPLETED",
-    completionPercent: 100,
-    plannedBudget: 18500000,
-    actualExpenditure: 18500000,
-    imageUrl: DEFAULT_PROJECT_IMAGES[7],
-    siteEngineer: {
-      fullName: "Eng. Bethzatha Kebede",
-      role: "Environmental Engineer",
-      email: "bethzatha.k@buildmanage.et",
-      phone: "+251 944 678901",
-    },
-  },
-];
 
 // Helper to determine accurate thumbnail for project
 function getProjectImage(project, index = 0) {
@@ -350,19 +171,16 @@ export default function MyProjectsPage() {
   const loadProjects = async () => {
     setLoading(true);
     try {
-      const res = await projectManagerService.getDashboardOverview();
-      if (res.success && res.data?.projects && res.data.projects.length >= 8) {
-        setProjects(res.data.projects);
-      } else if (res.success && res.data?.projects && res.data.projects.length > 0) {
-        // Merge with design projects if DB has partial records
-        const existingNames = new Set(res.data.projects.map((p) => p.projectName.toLowerCase()));
-        const additions = DESIGN_PROJECTS.filter((p) => !existingNames.has(p.projectName.toLowerCase()));
-        setProjects([...res.data.projects, ...additions]);
-      } else {
-        setProjects(DESIGN_PROJECTS);
-      }
-    } catch {
-      setProjects(DESIGN_PROJECTS);
+      const res = await projectManagerService.getProjects();
+      const list = res.success
+        ? Array.isArray(res.data)
+          ? res.data
+          : res.data?.projects || []
+        : [];
+      setProjects(list);
+    } catch (err) {
+      console.error("Failed to load PM projects:", err);
+      setProjects([]);
     } finally {
       setLoading(false);
     }
@@ -389,10 +207,10 @@ export default function MyProjectsPage() {
     ).length;
 
     return {
-      total: total || 8,
-      active: active || 5,
-      delayed: delayed || 2,
-      completed: completed || 1,
+      total,
+      active,
+      delayed,
+      completed,
     };
   }, [projects]);
 

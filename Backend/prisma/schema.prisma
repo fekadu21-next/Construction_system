@@ -145,6 +145,10 @@ model User {
   recordedExpenses           ProjectExpense[]     @relation("RecordedExpenses")
   submittedAdjustmentRequests BudgetAdjustmentRequest[] @relation("SubmittedAdjustmentRequests")
   generatedReports           GeneratedReport[]    @relation("GeneratedReports")
+  equipmentRequestsMade      EquipmentRequest[]   @relation("EquipmentRequestedBy")
+  equipmentRequestsReviewed  EquipmentRequest[]   @relation("EquipmentReviewedBy")
+  equipmentUsageLogs         EquipmentUsageLog[]  @relation("EquipmentUsageLoggedBy")
+  equipmentMaintenances      EquipmentMaintenance[] @relation("EquipmentMaintenanceReportedBy")
 
   @@index([roleId])
   @@index([isActive])
@@ -274,6 +278,10 @@ model Project {
   generatedReports   GeneratedReport[]
   staffAssignments   ProjectStaffAssignment[]
   staffRequests      StaffRequest[]
+  equipments         Equipment[]
+  equipmentRequests  EquipmentRequest[]
+  equipmentUsageLogs EquipmentUsageLog[]
+  equipmentMaintenances EquipmentMaintenance[]
 
   @@index([projectManagerId])
   @@index([supervisorId])
@@ -1058,4 +1066,191 @@ model StaffRequest {
   @@index([projectId])
   @@index([status])
   @@map("staff_requests")
+}
+
+// ----------------------------------------------------
+// EQUIPMENT MANAGEMENT
+// ----------------------------------------------------
+
+enum EquipmentCategory {
+  EARTHMOVING
+  CONCRETE
+  LIFTING
+  HAULAGE_TRANSPORT
+  POWER_ENERGY
+  COMPACTING
+  OTHER
+}
+
+enum EquipmentCondition {
+  EXCELLENT
+  GOOD
+  FAIR
+  POOR
+  NEEDS_REPAIR
+  DAMAGED
+}
+
+enum EquipmentOwnership {
+  RENTED
+  COMPANY_OWNED
+}
+
+enum EquipmentStatus {
+  ON_SITE
+  AVAILABLE
+  STANDBY
+  MAINTENANCE
+  UNDER_MAINTENANCE
+  ASSIGNED
+  RETURNED
+}
+
+model Equipment {
+  id                    String                 @id @default(uuid())
+  code                  String                 @unique
+  name                  String
+  model                 String?
+  category              EquipmentCategory
+  ownership             EquipmentOwnership     @default(COMPANY_OWNED)
+  supplierId            String?
+  supplierName          String?
+  supplierContact       String?
+  rentalRateDailyETB    Decimal?               @db.Decimal(12, 2)
+  internalCostPerDayETB Decimal?               @db.Decimal(12, 2)
+  rentalStartDate       DateTime?
+  rentalEndDate         DateTime?
+  agreementRef          String?
+  projectId             String?
+  projectName           String?
+  status                EquipmentStatus        @default(AVAILABLE)
+  serialOrPlate         String?
+  currentHourMeter      Decimal?               @db.Decimal(10, 2)
+  nextServiceHours      Decimal?               @db.Decimal(10, 2)
+  fuelRateType          String?
+  condition             EquipmentCondition     @default(GOOD)
+  notes                 String?
+  returnedAt            DateTime?
+  finalHourMeter        Decimal?               @db.Decimal(10, 2)
+  offHireCertificateRef String?
+  returnInspectionNotes String?
+  createdById           String?
+  assignedActivityId    String?
+  assignedActivityName  String?
+  operatorName          String?
+  operatingHours        Decimal?               @default(0.00) @db.Decimal(10, 2)
+  hourlyRate            Decimal?               @db.Decimal(10, 2)
+  rentalCostTotal       Decimal?               @default(0.00) @db.Decimal(15, 2)
+  operatingCostTotal    Decimal?               @default(0.00) @db.Decimal(15, 2)
+  arrivalDate           DateTime?
+  initialCondition      String?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+
+  project               Project?               @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  requests              EquipmentRequest[]
+  usageLogs             EquipmentUsageLog[]
+  maintenanceReports    EquipmentMaintenance[]
+
+  @@index([projectId])
+  @@index([status])
+  @@index([ownership])
+  @@index([category])
+  @@map("equipment")
+}
+
+model EquipmentRequest {
+  id                   String            @id @default(uuid())
+  requestNumber        String            @unique
+  projectId            String
+  requestedById        String
+  equipmentType        String
+  equipmentName        String
+  quantity             Int               @default(1)
+  startDate            DateTime
+  endDate              DateTime
+  location             String?
+  priority             RequestUrgency    @default(NORMAL)
+  ownershipPreference  String            @default("ANY")
+  justification        String?
+  relatedActivityId    String?
+  relatedActivityName  String?
+  milestoneId          String?
+  status               String            @default("PENDING")
+  approvalDecision     String?
+  allocatedEquipmentId String?
+  reviewedById         String?
+  reviewedAt           DateTime?
+  reviewNotes          String?
+  approvalHistory      Json?             @default("[]")
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  project              Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requestedBy          User              @relation("EquipmentRequestedBy", fields: [requestedById], references: [id])
+  reviewedBy           User?             @relation("EquipmentReviewedBy", fields: [reviewedById], references: [id])
+  allocatedEquipment   Equipment?        @relation(fields: [allocatedEquipmentId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([requestedById])
+  @@index([status])
+  @@index([priority])
+  @@map("equipment_requests")
+}
+
+model EquipmentUsageLog {
+  id                 String    @id @default(uuid())
+  equipmentId        String
+  projectId          String
+  activityDate       DateTime  @db.Date
+  operatingHours     Decimal   @default(0.00) @db.Decimal(10, 2)
+  fuelConsumedLiters Decimal?  @db.Decimal(10, 2)
+  activityId         String?
+  activityName       String?
+  operatorName       String?
+  remarks            String?
+  loggedById         String
+  createdAt          DateTime  @default(now())
+
+  equipment          Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  project            Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  loggedBy           User      @relation("EquipmentUsageLoggedBy", fields: [loggedById], references: [id])
+
+  @@index([equipmentId])
+  @@index([projectId])
+  @@index([activityDate])
+  @@map("equipment_usage_logs")
+}
+
+model EquipmentMaintenance {
+  id                String    @id @default(uuid())
+  maintenanceNumber String    @unique
+  equipmentId       String
+  projectId         String
+  reportDate        DateTime  @default(now())
+  issueType         String    @default("BREAKDOWN")
+  severity          String    @default("MEDIUM")
+  description       String
+  breakdownCause    String?
+  actionTaken       String?
+  status            String    @default("REPORTED")
+  downtimeHours     Decimal?  @default(0.00) @db.Decimal(10, 2)
+  estimatedCost     Decimal?  @db.Decimal(12, 2)
+  actualCost        Decimal?  @db.Decimal(12, 2)
+  repairDate        DateTime?
+  repairedBy        String?
+  reportedById      String
+  notes             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  equipment         Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  project           Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  reportedBy        User      @relation("EquipmentMaintenanceReportedBy", fields: [reportedById], references: [id])
+
+  @@index([equipmentId])
+  @@index([projectId])
+  @@index([status])
+  @@index([severity])
+  @@map("equipment_maintenances")
 }

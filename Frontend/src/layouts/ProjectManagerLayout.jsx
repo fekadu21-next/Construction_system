@@ -61,6 +61,7 @@ export default function ProjectManagerLayout() {
     { label: "Tasks & Assignments", path: "/project-manager/tasks", icon: CheckSquare },
     { label: "Material Requests", path: "/project-manager/material-requests", icon: Package },
     { label: "Material Tracking", path: "/project-manager/material-tracking", icon: Boxes },
+    { label: "Equipment Management", path: "/project-manager/equipment", icon: Truck },
     { label: "Workforce Overview", path: "/project-manager/workforce", icon: Users },
     { label: "Budget & Expenses", path: "/project-manager/budget-expenses", icon: DollarSign },
     { label: "AI Insights & Risk", path: "/project-manager/ai-insights", icon: BrainCircuit },

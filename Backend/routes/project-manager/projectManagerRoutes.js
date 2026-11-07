@@ -13,6 +13,7 @@ import {
   pmMaterialTrackingController,
   pmScheduleController,
   pmDailyActivityController,
+  pmEquipmentController,
 } from "../../controllers/project-manager/index.js";
 import { authenticate, authorize } from "../../middlewares/authMiddleware.js";
 import { USER_ROLES } from "../../constants/roles.js";
@@ -122,5 +123,14 @@ router.get("/reports/generated", pmReportController.getGeneratedReports);
 router.post("/reports/generate", pmReportController.generateReport);
 router.get("/reports/generated/:reportId", pmReportController.getReportById);
 router.delete("/reports/generated/:reportId", pmReportController.deleteReport);
+
+// 12. Equipment Management (Unified: Overview, Requests, Utilization & Maintenance)
+router.get("/equipment", pmEquipmentController.getEquipmentOverview);
+router.get("/equipment/requests", pmEquipmentController.getEquipmentRequests);
+router.patch("/equipment/requests/:requestId/approve", pmEquipmentController.approveEquipmentRequest);
+router.patch("/equipment/requests/:requestId/reject", pmEquipmentController.rejectEquipmentRequest);
+router.patch("/equipment/requests/:requestId/request-changes", pmEquipmentController.requestChangesEquipmentRequest);
+router.get("/equipment/utilization", pmEquipmentController.getUtilizationAndMaintenance);
+router.get("/equipment/:equipmentId", pmEquipmentController.getEquipmentDetails);
 
 export default router;

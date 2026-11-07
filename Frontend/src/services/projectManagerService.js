@@ -1025,4 +1025,70 @@ export const projectManagerService = {
       };
     }
   },
+
+  // ==========================================
+  // EQUIPMENT MANAGEMENT API
+  // ==========================================
+  async getEquipmentOverview(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/equipment", { params });
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch equipment overview" };
+    }
+  },
+
+  async getEquipmentDetails(equipmentId) {
+    try {
+      const response = await api.get(`/api/project-manager/equipment/${equipmentId}`);
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch equipment details" };
+    }
+  },
+
+  async getEquipmentRequests(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/equipment/requests", { params });
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch equipment requests" };
+    }
+  },
+
+  async approveEquipmentRequest(requestId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/equipment/requests/${requestId}/approve`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to approve equipment request" };
+    }
+  },
+
+  async rejectEquipmentRequest(requestId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/equipment/requests/${requestId}/reject`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to reject equipment request" };
+    }
+  },
+
+  async requestChangesEquipmentRequest(requestId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/equipment/requests/${requestId}/request-changes`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to request changes on equipment request" };
+    }
+  },
+
+  async getEquipmentUtilization(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/equipment/utilization", { params });
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch equipment utilization" };
+    }
+  },
 };

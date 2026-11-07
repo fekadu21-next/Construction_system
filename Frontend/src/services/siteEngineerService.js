@@ -646,4 +646,106 @@ export const siteEngineerService = {
       };
     }
   },
+
+  // ==========================================
+  // EQUIPMENT MANAGEMENT API
+  // ==========================================
+  async getEquipmentOverview(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/equipment", { params });
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch equipment inventory" };
+    }
+  },
+
+  async getEquipmentDetails(equipmentId) {
+    try {
+      const response = await api.get(`/api/site-engineer/equipment/${equipmentId}`);
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch equipment details" };
+    }
+  },
+
+  async getEquipmentRequests(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/equipment/requests", { params });
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch equipment requests" };
+    }
+  },
+
+  async createEquipmentRequest(payload) {
+    try {
+      const response = await api.post("/api/site-engineer/equipment/requests", payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to submit equipment request" };
+    }
+  },
+
+  async updateEquipmentRequest(requestId, payload) {
+    try {
+      const response = await api.put(`/api/site-engineer/equipment/requests/${requestId}`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to update equipment request" };
+    }
+  },
+
+  async cancelEquipmentRequest(requestId) {
+    try {
+      const response = await api.patch(`/api/site-engineer/equipment/requests/${requestId}/cancel`);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to cancel equipment request" };
+    }
+  },
+
+  async confirmEquipmentArrival(equipmentId, payload) {
+    try {
+      const response = await api.post(`/api/site-engineer/equipment/${equipmentId}/confirm-arrival`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to confirm equipment arrival" };
+    }
+  },
+
+  async recordEquipmentUsage(equipmentId, payload) {
+    try {
+      const response = await api.post(`/api/site-engineer/equipment/${equipmentId}/usage`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to record equipment usage" };
+    }
+  },
+
+  async reportEquipmentBreakdown(equipmentId, payload) {
+    try {
+      const response = await api.post(`/api/site-engineer/equipment/${equipmentId}/maintenance`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to report equipment breakdown" };
+    }
+  },
+
+  async confirmEquipmentReturn(equipmentId, payload) {
+    try {
+      const response = await api.post(`/api/site-engineer/equipment/${equipmentId}/confirm-return`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to confirm equipment return" };
+    }
+  },
+
+  async getEquipmentUsageHistory(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/equipment/usage-history", { params });
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch equipment usage history" };
+    }
+  },
 };

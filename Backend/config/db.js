@@ -467,6 +467,116 @@ async function ensureSupervisorTables(client) {
       );
       CREATE INDEX IF NOT EXISTS "staff_requests_projectId_idx" ON "staff_requests"("projectId");
       CREATE INDEX IF NOT EXISTS "staff_requests_status_idx" ON "staff_requests"("status");
+
+      -- Equipment Management
+      DO $$ BEGIN
+        ALTER TYPE "EquipmentStatus" ADD VALUE IF NOT EXISTS 'ASSIGNED';
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      DO $$ BEGIN
+        ALTER TYPE "EquipmentStatus" ADD VALUE IF NOT EXISTS 'UNDER_MAINTENANCE';
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      DO $$ BEGIN
+        ALTER TYPE "EquipmentCondition" ADD VALUE IF NOT EXISTS 'DAMAGED';
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      DO $$ BEGIN
+        ALTER TYPE "EquipmentCondition" ADD VALUE IF NOT EXISTS 'NEEDS_REPAIR';
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      DO $$ BEGIN
+        ALTER TYPE "EquipmentCategory" ADD VALUE IF NOT EXISTS 'COMPACTING';
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      DO $$ BEGIN
+        ALTER TYPE "EquipmentCategory" ADD VALUE IF NOT EXISTS 'OTHER';
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "assignedActivityId" TEXT;
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "assignedActivityName" TEXT;
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "operatorName" TEXT;
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "hourlyRate" DECIMAL(10, 2);
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "operatingHours" DECIMAL(10, 2) DEFAULT 0.00;
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "rentalCostTotal" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "operatingCostTotal" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "arrivalDate" TIMESTAMP(3);
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "initialCondition" TEXT;
+
+      CREATE TABLE IF NOT EXISTS "equipment_requests" (
+        "id" TEXT PRIMARY KEY,
+        "requestNumber" TEXT NOT NULL UNIQUE,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "requestedById" TEXT NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+        "equipmentType" TEXT NOT NULL,
+        "equipmentName" TEXT NOT NULL,
+        "quantity" INTEGER NOT NULL DEFAULT 1,
+        "startDate" TIMESTAMP(3) NOT NULL,
+        "endDate" TIMESTAMP(3) NOT NULL,
+        "location" TEXT,
+        "priority" TEXT NOT NULL DEFAULT 'NORMAL',
+        "ownershipPreference" TEXT NOT NULL DEFAULT 'ANY',
+        "justification" TEXT,
+        "relatedActivityId" TEXT,
+        "relatedActivityName" TEXT,
+        "milestoneId" TEXT,
+        "status" TEXT NOT NULL DEFAULT 'PENDING',
+        "approvalDecision" TEXT,
+        "allocatedEquipmentId" TEXT REFERENCES "equipment"("id") ON DELETE SET NULL,
+        "reviewedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
+        "reviewedAt" TIMESTAMP(3),
+        "reviewNotes" TEXT,
+        "approvalHistory" JSONB DEFAULT '[]',
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "equipment_requests_projectId_idx" ON "equipment_requests"("projectId");
+      CREATE INDEX IF NOT EXISTS "equipment_requests_requestedById_idx" ON "equipment_requests"("requestedById");
+      CREATE INDEX IF NOT EXISTS "equipment_requests_status_idx" ON "equipment_requests"("status");
+
+      CREATE TABLE IF NOT EXISTS "equipment_usage_logs" (
+        "id" TEXT PRIMARY KEY,
+        "equipmentId" TEXT NOT NULL REFERENCES "equipment"("id") ON DELETE CASCADE,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "activityDate" DATE NOT NULL,
+        "operatingHours" DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+        "fuelConsumedLiters" DECIMAL(10, 2),
+        "activityId" TEXT,
+        "activityName" TEXT,
+        "operatorName" TEXT,
+        "remarks" TEXT,
+        "loggedById" TEXT NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "equipment_usage_logs_equipmentId_idx" ON "equipment_usage_logs"("equipmentId");
+      CREATE INDEX IF NOT EXISTS "equipment_usage_logs_projectId_idx" ON "equipment_usage_logs"("projectId");
+      CREATE INDEX IF NOT EXISTS "equipment_usage_logs_activityDate_idx" ON "equipment_usage_logs"("activityDate");
+
+      CREATE TABLE IF NOT EXISTS "equipment_maintenances" (
+        "id" TEXT PRIMARY KEY,
+        "maintenanceNumber" TEXT NOT NULL UNIQUE,
+        "equipmentId" TEXT NOT NULL REFERENCES "equipment"("id") ON DELETE CASCADE,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "reportDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "issueType" TEXT NOT NULL DEFAULT 'BREAKDOWN',
+        "severity" TEXT NOT NULL DEFAULT 'MEDIUM',
+        "description" TEXT NOT NULL,
+        "breakdownCause" TEXT,
+        "actionTaken" TEXT,
+        "status" TEXT NOT NULL DEFAULT 'REPORTED',
+        "downtimeHours" DECIMAL(10, 2) DEFAULT 0.00,
+        "estimatedCost" DECIMAL(12, 2),
+        "actualCost" DECIMAL(12, 2),
+        "repairDate" TIMESTAMP(3),
+        "repairedBy" TEXT,
+        "reportedById" TEXT NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+        "notes" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "equipment_maintenances_equipmentId_idx" ON "equipment_maintenances"("equipmentId");
+      CREATE INDEX IF NOT EXISTS "equipment_maintenances_projectId_idx" ON "equipment_maintenances"("projectId");
+      CREATE INDEX IF NOT EXISTS "equipment_maintenances_status_idx" ON "equipment_maintenances"("status");
     `);
     console.log("Supervisor and site operations tables verified successfully.");
   } catch (err) {

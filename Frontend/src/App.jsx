@@ -72,6 +72,7 @@ import PMTasksAssignmentsPage from "./pages/project-manager/TasksAssignmentsPage
 import PMWorkforceOverviewPage from "./pages/project-manager/WorkforceOverviewPage.jsx";
 import PMAiInsightsPage from "./pages/project-manager/AiInsightsPage.jsx";
 import PMMaterialTrackingPage from "./pages/project-manager/MaterialTrackingPage.jsx";
+import PMEquipmentManagementPage from "./pages/project-manager/EquipmentManagementPage.jsx";
 
 // Site Engineer
 import SiteEngineerLayout from "./layouts/SiteEngineerLayout.jsx";
@@ -83,6 +84,7 @@ import SEWorkerAttendancePage from "./pages/site-engineer/WorkerAttendancePage.j
 import SEProgressReportsPage from "./pages/site-engineer/ProgressReportsPage.jsx";
 import SEMaterialRequestsPage from "./pages/site-engineer/MaterialRequestsPage.jsx";
 import SEMaterialTrackingPage from "./pages/site-engineer/MaterialTrackingPage.jsx";
+import SEEquipmentManagementPage from "./pages/site-engineer/EquipmentManagementPage.jsx";
 import SENotificationsPage from "./pages/site-engineer/NotificationsPage.jsx";
 import SEProfilePage from "./pages/site-engineer/ProfilePage.jsx";
 
@@ -201,6 +203,7 @@ function AppRoutes() {
         <Route path="workforce" element={<PMWorkforceOverviewPage />} />
         <Route path="ai-insights" element={<PMAiInsightsPage />} />
         <Route path="material-tracking" element={<PMMaterialTrackingPage />} />
+        <Route path="equipment" element={<PMEquipmentManagementPage />} />
         <Route path="schedule" element={<PMScheduleMilestonesPage />} />
         <Route path="progress-reports" element={<Navigate to="/project-manager/reports?tab=progress" replace />} />
         <Route path="material-requests" element={<PMMaterialRequestsPage />} />
@@ -228,6 +231,7 @@ function AppRoutes() {
         <Route path="progress-reports" element={<SEProgressReportsPage />} />
         <Route path="material-requests" element={<SEMaterialRequestsPage />} />
         <Route path="material-tracking" element={<SEMaterialTrackingPage />} />
+        <Route path="equipment" element={<SEEquipmentManagementPage />} />
         <Route path="notifications" element={<SENotificationsPage />} />
         <Route path="profile" element={<SEProfilePage />} />
       </Route>

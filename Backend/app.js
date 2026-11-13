@@ -4,9 +4,9 @@ import cookieParser from "cookie-parser";
 
 import pool from "./config/db.js";
 import authRoutes from "./routes/authRoutes.js";
-import userRoutes from "./routes/userRoutes.js";
-import projectRoutes from "./routes/projectRoutes.js";
-import dashboardRoutes from "./routes/dashboardRoutes.js";
+import userRoutes from "./routes/general-manager/userRoutes.js";
+import projectRoutes from "./routes/general-manager/projectRoutes.js";
+import dashboardRoutes from "./routes/general-manager/dashboardRoutes.js";
 import hrRoutes from "./routes/hr/hrRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import supervisorRoutes from "./routes/supervisor/supervisorRoutes.js";

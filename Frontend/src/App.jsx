@@ -3,14 +3,14 @@ import { AuthProvider } from "./contexts/AuthContext.jsx";
 import { NotificationProvider } from "./contexts/NotificationContext.jsx";
 import { ThemeProvider } from "./contexts/ThemeContext.jsx";
 import { LanguageProvider } from "./contexts/LanguageContext.jsx";
-import LoginPage from "./pages/LoginPage.jsx";
-import ForgotPasswordPage from "./pages/ForgotPasswordPage.jsx";
-import ResetPasswordPage from "./pages/ResetPasswordPage.jsx";
-import VerifyEmailPage from "./pages/VerifyEmailPage.jsx";
+import LoginPage from "./pages/auth/LoginPage.jsx";
+import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage.jsx";
+import ResetPasswordPage from "./pages/auth/ResetPasswordPage.jsx";
+import VerifyEmailPage from "./pages/auth/VerifyEmailPage.jsx";
 
 
 // General Manager
-import GeneralManagerLayout from "./layouts/GeneralManagerLayout.jsx";
+import GeneralManagerLayout from "./layouts/general-manager/GeneralManagerLayout.jsx";
 import ProcurementLayout from "./layouts/procurement/ProcurementLayout.jsx";
 import DashboardPage from "./pages/general-manager/DashboardPage.jsx";
 import UsersPage from "./pages/general-manager/UsersPage.jsx";
@@ -38,7 +38,7 @@ import { useAuth } from "./contexts/AuthContext.jsx";
 import { USER_ROLES, getDashboardRoute } from "./constants/roles.js";
 
 // HR Manager Module
-import HRManagerLayout from "./layouts/HRManagerLayout.jsx";
+import HRManagerLayout from "./layouts/hr/HRManagerLayout.jsx";
 import HRDashboardPage from "./pages/hr/HRDashboardPage.jsx";
 import EmployeesPage from "./pages/hr/EmployeesPage.jsx";
 import TemporaryApprovalsPage from "./pages/hr/TemporaryApprovalsPage.jsx";
@@ -52,7 +52,7 @@ import HRNotificationsPage from "./pages/hr/HRNotificationsPage.jsx";
 import HRSettingsPage from "./pages/hr/HRSettingsPage.jsx";
 
 // Site Supervisor Module
-import SupervisorLayout from "./layouts/SupervisorLayout.jsx";
+import SupervisorLayout from "./layouts/supervisor/SupervisorLayout.jsx";
 import SupervisorDashboardPage from "./pages/supervisor/SupervisorDashboardPage.jsx";
 import SupervisorWorkersPage from "./pages/supervisor/SupervisorWorkersPage.jsx";
 import SupervisorAttendancePage from "./pages/supervisor/SupervisorAttendancePage.jsx";
@@ -63,7 +63,7 @@ import SupervisorProfilePage from "./pages/supervisor/SupervisorProfilePage.jsx"
 import SupervisorSettingsPage from "./pages/supervisor/SupervisorSettingsPage.jsx";
 
 // Accountant Module
-import AccountantLayout from "./layouts/AccountantLayout.jsx";
+import AccountantLayout from "./layouts/accountant/AccountantLayout.jsx";
 import AccountantDashboardPage from "./pages/accountant/AccountantDashboardPage.jsx";
 import AccountantBudgetsPage from "./pages/accountant/AccountantBudgetsPage.jsx";
 import AccountantExpensesPage from "./pages/accountant/AccountantExpensesPage.jsx";
@@ -74,7 +74,7 @@ import AccountantReportsPage from "./pages/accountant/AccountantReportsPage.jsx"
 import AccountantProfilePage from "./pages/accountant/AccountantProfilePage.jsx";
 import AccountantSettingsPage from "./pages/accountant/AccountantSettingsPage.jsx";
 // Project Manager
-import ProjectManagerLayout from "./layouts/ProjectManagerLayout.jsx";
+import ProjectManagerLayout from "./layouts/project-manager/ProjectManagerLayout.jsx";
 import PMDashboardPage from "./pages/project-manager/DashboardPage.jsx";
 import PMMyProjectsPage from "./pages/project-manager/MyProjectsPage.jsx";
 import PMMaterialRequestsPage from "./pages/project-manager/MaterialRequestsPage.jsx";
@@ -91,7 +91,7 @@ import PMAiInsightsPage from "./pages/project-manager/AiInsightsPage.jsx";
 import PMMaterialTrackingPage from "./pages/project-manager/MaterialTrackingPage.jsx";
 
 // Site Engineer
-import SiteEngineerLayout from "./layouts/SiteEngineerLayout.jsx";
+import SiteEngineerLayout from "./layouts/site-engineer/SiteEngineerLayout.jsx";
 import SEDashboardPage from "./pages/site-engineer/DashboardPage.jsx";
 import SEMyProjectsPage from "./pages/site-engineer/MyProjectsPage.jsx";
 import SEMyTasksPage from "./pages/site-engineer/MyTasksPage.jsx";

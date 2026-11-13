@@ -1,5 +1,1 @@
-import { Navigate } from "react-router-dom";
-
-export default function GeneralManagerDashboard() {
-  return <Navigate to="/general-manager/dashboard" replace />;
-}
+export { default } from "./general-manager/GeneralManagerDashboard.jsx";

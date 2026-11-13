@@ -1,6 +1,1 @@
-import { Navigate } from "react-router-dom";
-
-export default function ProcurementDashboard() {
-  return <Navigate to="/procurement" replace />;
-}
-
+export { default } from "./procurement/ProcurementDashboard.jsx";

@@ -149,6 +149,12 @@ model User {
   equipmentRequestsReviewed  EquipmentRequest[]   @relation("EquipmentReviewedBy")
   equipmentUsageLogs         EquipmentUsageLog[]  @relation("EquipmentUsageLoggedBy")
   equipmentMaintenances      EquipmentMaintenance[] @relation("EquipmentMaintenanceReportedBy")
+  // Procurement relations
+  createdMaterials      Material[]      @relation("MaterialCreator")
+  createdSuppliers      Supplier[]      @relation("SupplierCreator")
+  createdStockMovements StockMovement[] @relation("StockMovementCreator")
+  createdEquipment      Equipment[]     @relation("EquipmentCreator")
+
 
   @@index([roleId])
   @@index([isActive])
@@ -163,13 +169,15 @@ model RefreshSession {
   tokenHash           String    @unique
   expiresAt           DateTime
   revokedAt           DateTime?
-  replacedBySessionId String?
+  replacedBySessionId String?         @unique
   userAgent           String?
   ipAddress           String?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replacedBy RefreshSession? @relation("SessionReplacement", fields: [replacedBySessionId], references: [id])
+  replaces   RefreshSession? @relation("SessionReplacement")
 
   @@index([userId])
   @@index([tokenHash])
@@ -207,6 +215,54 @@ model AuditLog {
   @@index([entityId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+
+model Supplier {
+  id            String   @id @default(uuid())
+  code          String?  @unique
+  name          String
+  contactPerson String?
+  email         String?
+  phone         String?
+  address       String?
+  city          String?
+  country       String?
+  website       String?
+  taxId         String?
+  paymentTerms  String?
+  notes         String?
+  isActive      Boolean  @default(true)
+  createdById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  createdBy User?       @relation("SupplierCreator", fields: [createdById], references: [id])
+  equipment Equipment[]
+
+  @@index([code])
+  @@index([isActive])
+  @@index([createdById])
+  @@map("suppliers")
+}
+
+model StockMovement {
+  id           String       @id @default(uuid())
+  materialId   String
+  movementType MovementType
+  quantity     Decimal      @db.Decimal(10, 2)
+  reference    String?
+  notes        String?
+  createdById  String?
+  createdAt    DateTime     @default(now())
+
+  material  Material @relation(fields: [materialId], references: [id])
+  createdBy User?    @relation("StockMovementCreator", fields: [createdById], references: [id])
+
+  @@index([materialId])
+  @@index([movementType])
+  @@index([createdAt])
+  @@map("stock_movements")
 }
 
 model Notification {
@@ -621,6 +677,10 @@ model SiteIncident {
   reportedById    String
   resolvedById    String?
   correctiveAction String?
+  incidentType     String?   @default("SAFETY")
+  location         String?
+  resolution       String?
+  photos           Json?
   resolvedAt      DateTime?
   attachments     String?
   createdAt       DateTime  @default(now())
@@ -662,15 +722,19 @@ model Material {
   description  String?
   isActive     Boolean           @default(true)
   categoryId   String?
-  category     MaterialCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  createdById  String?
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
 
-  deliveries   MaterialDelivery[]
-  consumptions MaterialConsumption[]
+  category         MaterialCategory?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  createdBy        User?                     @relation("MaterialCreator", fields: [createdById], references: [id])
+  deliveries       MaterialDelivery[]
+  consumptions     MaterialConsumption[]
   stockAdjustments MaterialStockAdjustment[]
+  stockMovements   StockMovement[]
 
   @@index([categoryId])
+  @@index([createdById])
   @@map("materials")
 }
 
@@ -819,7 +883,14 @@ model MaterialStockAdjustment {
 model ProjectBudget {
   id                 String    @id @default(uuid())
   projectId          String
+  category           String?
   allocatedAmount    Decimal   @db.Decimal(15, 2)
+  revisedAmount      Decimal?  @db.Decimal(15, 2)
+  revisionReason     String?
+  fiscalPeriod       String?   @default("2026")
+  status             String?   @default("APPROVED")
+  approvedById       String?
+  createdById        String?
   spentAmount        Decimal   @default(0.00) @db.Decimal(15, 2)
   contingencyReserve Decimal   @default(0.00) @db.Decimal(15, 2)
   materialsBudget    Decimal   @default(0.00) @db.Decimal(15, 2)
@@ -836,6 +907,8 @@ model ProjectBudget {
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([projectId])
+  @@index([category])
+  @@index([status])
   @@map("project_budgets")
 }
 
@@ -903,7 +976,16 @@ model ProjectExpense {
   invoiceNumber  String?
   referenceNumber String?
   payee          String?
-  paymentMethod  String    @default("BANK_TRANSFER")
+  currency            String    @default("ETB")
+  supplierId          String?
+  approvalStatus      String    @default("PENDING")
+  approvedById        String?
+  approvedAt          DateTime?
+  paymentStatus       String    @default("UNPAID")
+  expenseType         String    @default("DIRECT")
+  attendanceSheetDate DateTime? @db.Date
+  invoiceId           String?
+  paymentMethod       String    @default("BANK_TRANSFER")
   status         String    @default("PENDING")
   notes          String?
   createdAt      DateTime  @default(now())
@@ -922,7 +1004,14 @@ model ProjectExpense {
 model SupplierInvoice {
   id            String    @id @default(uuid())
   projectId     String
-  supplierName  String
+  supplierId    String?
+  supplierName  String?
+  purchaseOrderId String?
+  issueDate     DateTime? @db.Date
+  balanceDue    Decimal?  @db.Decimal(15, 2)
+  paymentTerms  String?
+  createdById   String?
+  approvedById  String?
   invoiceNumber String    @unique
   invoiceDate   DateTime  @db.Date
   dueDate       DateTime  @db.Date
@@ -948,6 +1037,10 @@ model SupplierInvoice {
 
 model Payment {
   id            String          @id @default(uuid())
+  paymentNumber String?         @unique
+  expenseId     String?
+  supplierId    String?
+  recordedById  String?
   invoiceId     String?
   projectId     String?
   amount        Decimal         @db.Decimal(15, 2)
@@ -1117,6 +1210,7 @@ model Equipment {
   supplierId            String?
   supplierName          String?
   supplierContact       String?
+  supplier              Supplier?              @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   rentalRateDailyETB    Decimal?               @db.Decimal(12, 2)
   internalCostPerDayETB Decimal?               @db.Decimal(12, 2)
   rentalStartDate       DateTime?
@@ -1128,7 +1222,7 @@ model Equipment {
   serialOrPlate         String?
   currentHourMeter      Decimal?               @db.Decimal(10, 2)
   nextServiceHours      Decimal?               @db.Decimal(10, 2)
-  fuelRateType          String?
+  fuelRateType          FuelRateType           @default(DRY_RATE)
   condition             EquipmentCondition     @default(GOOD)
   notes                 String?
   returnedAt            DateTime?
@@ -1136,6 +1230,7 @@ model Equipment {
   offHireCertificateRef String?
   returnInspectionNotes String?
   createdById           String?
+  createdBy             User?                  @relation("EquipmentCreator", fields: [createdById], references: [id], onDelete: SetNull)
   assignedActivityId    String?
   assignedActivityName  String?
   operatorName          String?
@@ -1157,6 +1252,8 @@ model Equipment {
   @@index([status])
   @@index([ownership])
   @@index([category])
+  @@index([supplierId])
+  @@index([createdById])
   @@map("equipment")
 }
 
@@ -1254,4 +1351,17 @@ model EquipmentMaintenance {
   @@index([status])
   @@index([severity])
   @@map("equipment_maintenances")
+}
+
+
+enum MovementType {
+  RECEIPT
+  ISSUANCE
+  ADJUSTMENT
+}
+
+enum FuelRateType {
+  DRY_RATE
+  WET_RATE
+  N_A
 }

@@ -8,6 +8,7 @@ import ForgotPasswordPage from "./pages/ForgotPasswordPage.jsx";
 import ResetPasswordPage from "./pages/ResetPasswordPage.jsx";
 import VerifyEmailPage from "./pages/VerifyEmailPage.jsx";
 
+
 // General Manager
 import GeneralManagerLayout from "./layouts/GeneralManagerLayout.jsx";
 import ProcurementLayout from "./layouts/procurement/ProcurementLayout.jsx";
@@ -40,7 +41,10 @@ import { USER_ROLES, getDashboardRoute } from "./constants/roles.js";
 import HRManagerLayout from "./layouts/HRManagerLayout.jsx";
 import HRDashboardPage from "./pages/hr/HRDashboardPage.jsx";
 import EmployeesPage from "./pages/hr/EmployeesPage.jsx";
+import TemporaryApprovalsPage from "./pages/hr/TemporaryApprovalsPage.jsx";
+import AssignmentsPage from "./pages/hr/AssignmentsPage.jsx";
 import AttendancePage from "./pages/hr/AttendancePage.jsx";
+import WorkforceAvailabilityPage from "./pages/hr/WorkforceAvailabilityPage.jsx";
 import LeaveRequestsPage from "./pages/hr/LeaveRequestsPage.jsx";
 import PayrollPage from "./pages/hr/PayrollPage.jsx";
 import HRProfilePage from "./pages/hr/HRProfilePage.jsx";
@@ -50,6 +54,7 @@ import HRSettingsPage from "./pages/hr/HRSettingsPage.jsx";
 // Site Supervisor Module
 import SupervisorLayout from "./layouts/SupervisorLayout.jsx";
 import SupervisorDashboardPage from "./pages/supervisor/SupervisorDashboardPage.jsx";
+import SupervisorWorkersPage from "./pages/supervisor/SupervisorWorkersPage.jsx";
 import SupervisorAttendancePage from "./pages/supervisor/SupervisorAttendancePage.jsx";
 import SupervisorTasksPage from "./pages/supervisor/SupervisorTasksPage.jsx";
 import SupervisorMaterialsPage from "./pages/supervisor/SupervisorMaterialsPage.jsx";
@@ -64,8 +69,10 @@ import AccountantBudgetsPage from "./pages/accountant/AccountantBudgetsPage.jsx"
 import AccountantExpensesPage from "./pages/accountant/AccountantExpensesPage.jsx";
 import AccountantLaborCostsPage from "./pages/accountant/AccountantLaborCostsPage.jsx";
 import AccountantInvoicesPage from "./pages/accountant/AccountantInvoicesPage.jsx";
+import AccountantMaterialCostsPage from "./pages/accountant/AccountantMaterialCostsPage.jsx";
 import AccountantReportsPage from "./pages/accountant/AccountantReportsPage.jsx";
 import AccountantProfilePage from "./pages/accountant/AccountantProfilePage.jsx";
+import AccountantSettingsPage from "./pages/accountant/AccountantSettingsPage.jsx";
 // Project Manager
 import ProjectManagerLayout from "./layouts/ProjectManagerLayout.jsx";
 import PMDashboardPage from "./pages/project-manager/DashboardPage.jsx";
@@ -145,8 +152,13 @@ function AppRoutes() {
       >
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<HRDashboardPage />} />
+        <Route path="workers" element={<EmployeesPage />} />
         <Route path="employees" element={<EmployeesPage />} />
+        <Route path="approvals" element={<TemporaryApprovalsPage />} />
+        <Route path="temporary-requests" element={<TemporaryApprovalsPage />} />
+        <Route path="assignments" element={<AssignmentsPage />} />
         <Route path="attendance" element={<AttendancePage />} />
+        <Route path="availability" element={<WorkforceAvailabilityPage />} />
         <Route path="leaves" element={<LeaveRequestsPage />} />
         <Route path="payroll" element={<PayrollPage />} />
         <Route path="notifications" element={<HRNotificationsPage />} />
@@ -165,6 +177,8 @@ function AppRoutes() {
       >
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<SupervisorDashboardPage />} />
+        <Route path="workers" element={<SupervisorWorkersPage />} />
+        <Route path="register-workers" element={<SupervisorWorkersPage />} />
         <Route path="attendance" element={<SupervisorAttendancePage />} />
         <Route path="tasks" element={<SupervisorTasksPage />} />
         <Route path="materials" element={<SupervisorMaterialsPage />} />
@@ -188,10 +202,11 @@ function AppRoutes() {
         <Route path="expenses" element={<AccountantExpensesPage />} />
         <Route path="labor-costs" element={<AccountantLaborCostsPage />} />
         <Route path="invoices" element={<AccountantInvoicesPage />} />
+        <Route path="material-costs" element={<AccountantMaterialCostsPage />} />
         <Route path="reports" element={<AccountantReportsPage />} />
         <Route path="profile" element={<AccountantProfilePage />} />
+        <Route path="settings" element={<AccountantSettingsPage />} />
       </Route>
-
 
       {/* Project Manager Suite */}
       <Route

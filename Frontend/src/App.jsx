@@ -80,7 +80,6 @@ import SEDashboardPage from "./pages/site-engineer/DashboardPage.jsx";
 import SEMyProjectsPage from "./pages/site-engineer/MyProjectsPage.jsx";
 import SEMyTasksPage from "./pages/site-engineer/MyTasksPage.jsx";
 import SEDailyActivitiesPage from "./pages/site-engineer/DailyActivitiesPage.jsx";
-import SEWorkerAttendancePage from "./pages/site-engineer/WorkerAttendancePage.jsx";
 import SEProgressReportsPage from "./pages/site-engineer/ProgressReportsPage.jsx";
 import SEMaterialRequestsPage from "./pages/site-engineer/MaterialRequestsPage.jsx";
 import SEMaterialTrackingPage from "./pages/site-engineer/MaterialTrackingPage.jsx";
@@ -227,7 +226,6 @@ function AppRoutes() {
         <Route path="projects" element={<SEMyProjectsPage />} />
         <Route path="tasks" element={<SEMyTasksPage />} />
         <Route path="activities" element={<SEDailyActivitiesPage />} />
-        <Route path="attendance" element={<SEWorkerAttendancePage />} />
         <Route path="progress-reports" element={<SEProgressReportsPage />} />
         <Route path="material-requests" element={<SEMaterialRequestsPage />} />
         <Route path="material-tracking" element={<SEMaterialTrackingPage />} />

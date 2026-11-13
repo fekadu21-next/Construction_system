@@ -277,12 +277,49 @@ export const pmTaskRepository = {
    * Get assignable users & workers for PM projects
    */
   async getAssignees(managerId, projectId) {
-    // 1. Get site engineers
+    let candidateIds = new Set();
+
+    if (projectId) {
+      // 1. Get primary site engineer from project
+      const project = await prisma.project.findUnique({
+        where: { id: projectId },
+        select: { siteEngineerId: true },
+      });
+      if (project?.siteEngineerId) {
+        candidateIds.add(project.siteEngineerId);
+      }
+
+      // 2. Get site engineers assigned to this project via staff assignments
+      const staffAssignments = await prisma.projectStaffAssignment.findMany({
+        where: {
+          projectId,
+          status: "ACTIVE",
+        },
+        select: { userId: true, role: true },
+      });
+
+      for (const sa of staffAssignments) {
+        const r = (sa.role || "").toUpperCase();
+        if (r.includes("ENGINEER") || r.includes("SITE")) {
+          candidateIds.add(sa.userId);
+        }
+      }
+
+      // If no engineers assigned to this project yet, return empty list
+      if (candidateIds.size === 0) {
+        return { users: [] };
+      }
+    }
+
+    const whereClause = {
+      isActive: true,
+      ...(projectId
+        ? { id: { in: Array.from(candidateIds) } }
+        : { role: { name: { in: ["SITE_ENGINEER", "PROJECT_MANAGER"] } } }),
+    };
+
     const users = await prisma.user.findMany({
-      where: {
-        role: { name: { in: ["SITE_ENGINEER", "PROJECT_MANAGER"] } },
-        isActive: true,
-      },
+      where: whereClause,
       select: {
         id: true,
         fullName: true,

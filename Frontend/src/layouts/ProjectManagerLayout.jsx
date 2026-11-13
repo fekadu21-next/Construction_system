@@ -21,6 +21,7 @@ import {
   Users,
   BrainCircuit,
   Boxes,
+  Truck,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { useLanguage } from "../contexts/LanguageContext.jsx";

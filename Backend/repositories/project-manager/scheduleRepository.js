@@ -360,6 +360,20 @@ export const pmScheduleRepository = {
         error.statusCode = 400;
         throw error;
       }
+
+      // Verify engineer is assigned to this project
+      const proj = await prisma.project.findUnique({
+        where: { id: projectId },
+        select: { siteEngineerId: true },
+      });
+      const staffAssigned = await prisma.projectStaffAssignment.findFirst({
+        where: { projectId, userId: assignedToId, status: "ACTIVE" },
+      });
+      if (proj?.siteEngineerId !== assignedToId && !staffAssigned) {
+        const error = new Error("The selected Site Engineer is not assigned to this project.");
+        error.statusCode = 400;
+        throw error;
+      }
     }
 
     // Verify related milestone belongs to this project
@@ -425,6 +439,7 @@ export const pmScheduleRepository = {
           milestoneId: milestoneId || null,
           parentTaskId: parentTaskId || null,
           wbsCode: wbsCode || null,
+          instructions: data.completionCriteria ? data.completionCriteria.trim() : (data.instructions ? data.instructions.trim() : null),
           sortOrder: parseInt(sortOrder, 10) || 0,
           createdById: creatorId || null,
         },
@@ -457,7 +472,30 @@ export const pmScheduleRepository = {
         });
       }
 
-      return task;
+      // If assigned to a milestone, dynamically recalculate milestone progress
+      if (task.milestoneId) {
+        const mTasks = await tx.task.findMany({
+          where: { milestoneId: task.milestoneId },
+          select: { progressPercent: true },
+        });
+        if (mTasks.length > 0) {
+          const avg = Math.round(
+            mTasks.reduce((acc, t) => acc + (t.progressPercent || 0), 0) / mTasks.length
+          );
+          await tx.milestone.update({
+            where: { id: task.milestoneId },
+            data: {
+              progressPercent: avg,
+              status: avg === 100 ? "COMPLETED" : avg > 0 ? "IN_PROGRESS" : "UPCOMING",
+            },
+          });
+        }
+      }
+
+      return {
+        ...task,
+        completionCriteria: task.instructions,
+      };
     });
   },
 
@@ -648,6 +686,26 @@ export const pmScheduleRepository = {
         },
       });
 
+      // 3. If linked to a milestone, dynamically update milestone progress
+      if (updatedTask.milestoneId) {
+        const mTasks = await tx.task.findMany({
+          where: { milestoneId: updatedTask.milestoneId },
+          select: { progressPercent: true },
+        });
+        if (mTasks.length > 0) {
+          const avg = Math.round(
+            mTasks.reduce((sum, t) => sum + (t.progressPercent || 0), 0) / mTasks.length
+          );
+          await tx.milestone.update({
+            where: { id: updatedTask.milestoneId },
+            data: {
+              progressPercent: avg,
+              status: avg === 100 ? "COMPLETED" : avg > 0 ? "IN_PROGRESS" : "UPCOMING",
+            },
+          });
+        }
+      }
+
       return {
         updateEntry,
         task: updatedTask,
@@ -709,11 +767,15 @@ export const pmScheduleRepository = {
       const isOverdue = m.dueDate && new Date(m.dueDate) < now && m.status !== "COMPLETED";
       const totalLinkedTasks = m.tasks.length;
       const completedLinkedTasks = m.tasks.filter((t) => t.status === "COMPLETED").length;
+      const calculatedProgress = totalLinkedTasks > 0
+        ? Math.round(m.tasks.reduce((sum, t) => sum + (t.progressPercent || 0), 0) / totalLinkedTasks)
+        : (m.progressPercent || 0);
       return {
         ...m,
         isOverdue,
         totalLinkedTasks,
         completedLinkedTasks,
+        progressPercent: calculatedProgress,
       };
     });
   },
@@ -729,6 +791,7 @@ export const pmScheduleRepository = {
       description,
       dueDate,
       completionCriteria,
+      priority = "MEDIUM",
       assignedEngineerId,
       activityIds = [],
       relatedActivityIds = [],
@@ -751,6 +814,13 @@ export const pmScheduleRepository = {
       const error = new Error("Invalid target completion date format.");
       error.statusCode = 400;
       throw error;
+    }
+
+    // Normalize priority
+    let normalizedPriority = (priority || "MEDIUM").toUpperCase();
+    if (normalizedPriority === "CRITICAL") normalizedPriority = "URGENT";
+    if (!["LOW", "MEDIUM", "HIGH", "URGENT"].includes(normalizedPriority)) {
+      normalizedPriority = "MEDIUM";
     }
 
     const relatedIds = [...new Set([...activityIds, ...relatedActivityIds])].filter(Boolean);
@@ -776,10 +846,11 @@ export const pmScheduleRepository = {
           description: description ? description.trim() : null,
           dueDate: targetDate,
           completionCriteria: completionCriteria ? completionCriteria.trim() : null,
+          priority: normalizedPriority,
           assignedEngineerId: assignedEngineerId || null,
           status: "UPCOMING",
           progressPercent: 0,
-          verificationStatus: "NONE",
+          verificationStatus: "NOT_SUBMITTED",
           createdById: creatorId || null,
         },
         include: {
@@ -794,13 +865,37 @@ export const pmScheduleRepository = {
         });
       }
 
+      // Automatically calculate milestone progress from related activities
       const tasks = await tx.task.findMany({
         where: { milestoneId: milestone.id },
         select: { id: true, taskName: true, status: true, progressPercent: true },
       });
 
+      let calculatedProgress = 0;
+      let milestoneStatus = "UPCOMING";
+      if (tasks.length > 0) {
+        calculatedProgress = Math.round(
+          tasks.reduce((sum, t) => sum + (t.progressPercent || 0), 0) / tasks.length
+        );
+        if (calculatedProgress === 100) {
+          milestoneStatus = "COMPLETED";
+        } else if (calculatedProgress > 0) {
+          milestoneStatus = "IN_PROGRESS";
+        }
+
+        await tx.milestone.update({
+          where: { id: milestone.id },
+          data: {
+            progressPercent: calculatedProgress,
+            status: milestoneStatus,
+          },
+        });
+      }
+
       return {
         ...milestone,
+        progressPercent: calculatedProgress,
+        status: milestoneStatus,
         tasks,
       };
     });
@@ -870,7 +965,7 @@ export const pmScheduleRepository = {
       throw err;
     }
 
-    if (decision === "VERIFY" || decision === "APPROVE") {
+    if (decision === "VERIFY" || decision === "APPROVE" || decision === "VERIFIED") {
       return prisma.milestone.update({
         where: { id: milestoneId },
         data: {

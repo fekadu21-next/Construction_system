@@ -312,6 +312,7 @@ model Milestone {
   verificationNotes    String?
   rejectionReason      String?
   completionCriteria   String?
+  priority             String?         @default("MEDIUM")
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
 

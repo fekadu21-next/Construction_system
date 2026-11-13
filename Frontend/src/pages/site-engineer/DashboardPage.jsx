@@ -140,7 +140,7 @@ export default function DashboardPage() {
               Welcome back, {user?.fullName || "Site Engineer"}!
             </h1>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400 max-w-2xl">
-              Track day-to-day construction execution, worker attendance, task progress, and material requisitions.
+              Track day-to-day construction execution, task progress, and material requisitions.
             </p>
           </div>
 
@@ -152,13 +152,6 @@ export default function DashboardPage() {
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Log Activity</span>
-            </Link>
-            <Link
-              to="/site-engineer/attendance"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold transition-colors shadow-xs"
-            >
-              <Users className="w-3.5 h-3.5 text-blue-600 dark:text-cyan-400" />
-              <span>Attendance</span>
             </Link>
             <Link
               to="/site-engineer/material-requests"

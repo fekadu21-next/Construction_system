@@ -1496,11 +1496,12 @@ export default function ScheduleMilestonesPage() {
         initialAssignees={assignees}
         isDark={isDark}
         showToast={showToast}
-        onSuccess={(targetProjectId) => {
+        onSuccess={async (targetProjectId) => {
+          setIsAddActivityOpen(false);
           if (targetProjectId && targetProjectId !== selectedProjectId) {
             setSelectedProjectId(targetProjectId);
           } else {
-            loadProjectDetails(selectedProjectId);
+            await loadProjectDetails(selectedProjectId);
           }
         }}
       />
@@ -1516,11 +1517,12 @@ export default function ScheduleMilestonesPage() {
         initialActivities={activities}
         isDark={isDark}
         showToast={showToast}
-        onSuccess={(targetProjectId) => {
+        onSuccess={async (targetProjectId) => {
+          setIsAddMilestoneOpen(false);
           if (targetProjectId && targetProjectId !== selectedProjectId) {
             setSelectedProjectId(targetProjectId);
           } else {
-            loadProjectDetails(selectedProjectId);
+            await loadProjectDetails(selectedProjectId);
           }
         }}
       />
@@ -1858,7 +1860,7 @@ export default function ScheduleMilestonesPage() {
 }
 
 // =========================================================================
-// MODAL COMPONENT 1: AddActivityModal (Professional & Fully Functional)
+// MODAL COMPONENT 1: AddActivityModal (Clean, Fast & Fully Functional)
 // =========================================================================
 function AddActivityModal({
   isOpen,
@@ -1872,16 +1874,25 @@ function AddActivityModal({
   showToast,
   onSuccess,
 }) {
+  const getTodayDate = () => new Date().toISOString().split("T")[0];
+  const getFutureDate = (days = 14) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return d.toISOString().split("T")[0];
+  };
+
   const [projectId, setProjectId] = useState(currentProjectId || projects[0]?.id || "");
   const [taskName, setTaskName] = useState("");
   const [description, setDescription] = useState("");
-  const [startDate, setStartDate] = useState("2025-04-05");
-  const [dueDate, setDueDate] = useState("2025-05-10");
+  const [startDate, setStartDate] = useState(getTodayDate());
+  const [dueDate, setDueDate] = useState(getFutureDate(14));
   const [assignedToId, setAssignedToId] = useState("");
   const [priority, setPriority] = useState("MEDIUM");
   const [milestoneId, setMilestoneId] = useState("");
   const [parentTaskId, setParentTaskId] = useState("");
+  const [completionCriteria, setCompletionCriteria] = useState("");
   const [selectedPrereqs, setSelectedPrereqs] = useState([]);
+  const [prereqSearch, setPrereqSearch] = useState("");
 
   // Project-specific data loaded dynamically
   const [modalActivities, setModalActivities] = useState(initialActivities);
@@ -1891,18 +1902,30 @@ function AddActivityModal({
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
 
+  // Close on Escape key press
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape" && isOpen) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
   // Sync when currentProjectId changes or modal opens
   useEffect(() => {
     if (isOpen) {
       const activePId = currentProjectId || projects[0]?.id || "";
       setProjectId(activePId);
+      setStartDate(getTodayDate());
+      setDueDate(getFutureDate(14));
       loadProjectOptions(activePId);
-      // Reset errors
       setErrors({});
     }
   }, [isOpen, currentProjectId]);
 
-  // When user changes project in dropdown, dynamically load that project's activities, milestones & assignees
+  // Dynamically load that project's activities, milestones & assigned site engineers
   const handleProjectChange = async (newProjId) => {
     setProjectId(newProjId);
     setParentTaskId("");
@@ -1941,7 +1964,7 @@ function AddActivityModal({
       if (assRes.success && Array.isArray(assRes.data)) {
         setModalAssignees(assRes.data);
       } else {
-        setModalAssignees(initialAssignees);
+        setModalAssignees([]);
       }
     } catch (e) {
       console.warn("Could not load dynamic project options:", e);
@@ -1955,6 +1978,12 @@ function AddActivityModal({
       prev.includes(actId) ? prev.filter((id) => id !== actId) : [...prev, actId]
     );
   };
+
+  const filteredPrereqActivities = useMemo(() => {
+    if (!prereqSearch.trim()) return modalActivities;
+    const term = prereqSearch.toLowerCase();
+    return modalActivities.filter((act) => act.taskName?.toLowerCase().includes(term));
+  }, [modalActivities, prereqSearch]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -1973,7 +2002,7 @@ function AddActivityModal({
       newErrors.dueDate = "Planned end date is required.";
     }
     if (startDate && dueDate && new Date(dueDate) < new Date(startDate)) {
-      newErrors.dueDate = "End date cannot be earlier than start date.";
+      newErrors.dueDate = "Planned end date cannot be earlier than start date.";
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -1992,9 +2021,10 @@ function AddActivityModal({
         startDate,
         dueDate,
         assignedToId: assignedToId || null,
-        priority, // Low, Medium, High, Critical (normalized by backend)
+        priority,
         milestoneId: milestoneId || null,
         parentTaskId: parentTaskId || null,
+        completionCriteria: completionCriteria.trim(),
         prerequisiteIds: selectedPrereqs,
         status: "PENDING",
         progressPercent: 0,
@@ -2010,8 +2040,12 @@ function AddActivityModal({
         setMilestoneId("");
         setSelectedPrereqs([]);
         setAssignedToId("");
+        setCompletionCriteria("");
+        setPrereqSearch("");
         onClose();
-        if (onSuccess) onSuccess(projectId);
+        if (onSuccess) {
+          onSuccess(projectId);
+        }
       } else {
         setErrors({ general: res.error || "Failed to create activity." });
         showToast("error", res.error || "Failed to create activity.");
@@ -2033,7 +2067,7 @@ function AddActivityModal({
           isDark ? "bg-[#0d1c33] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
         }`}
       >
-        {/* Modal Header */}
+        {/* Modal Header with Dedicated 'X' Close Tab Button */}
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
@@ -2042,13 +2076,17 @@ function AddActivityModal({
             <div>
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">Add Construction Activity</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Define activity schedule, assign engineers, and configure prerequisite dependencies.
+                Create a scheduled project activity and assign a Site Engineer.
               </p>
             </div>
           </div>
+          {/* Prominent 'X' tab button to close the form */}
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            aria-label="Close form"
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
+            title="Close (Esc)"
           >
             <X className="w-5 h-5" />
           </button>
@@ -2063,14 +2101,14 @@ function AddActivityModal({
         )}
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4 text-xs">
-          {/* Row 1: Project Selection (2 Columns: Project & Site Engineer) */}
+          {/* Row 1: Project Selector & Assigned Site Engineer */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                 Target Project <span className="text-red-500">*</span>
               </label>
               <div className="relative">
-                <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <select
                   required
                   value={projectId}
@@ -2081,7 +2119,7 @@ function AddActivityModal({
                 >
                   {projects.map((p) => (
                     <option key={p.id} value={p.id} className="dark:bg-slate-900">
-                      {p.projectName} ({p.projectCode || "Project"})
+                      {p.projectName} {p.projectCode ? `(${p.projectCode})` : ""}
                     </option>
                   ))}
                 </select>
@@ -2094,13 +2132,20 @@ function AddActivityModal({
                 Assigned Site Engineer
               </label>
               <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <select
                   value={assignedToId}
                   onChange={(e) => setAssignedToId(e.target.value)}
+                  disabled={loadingProjectData}
                   className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 >
-                  <option value="">Select Site Engineer...</option>
+                  <option value="">
+                    {loadingProjectData
+                      ? "Loading engineers..."
+                      : modalAssignees.length === 0
+                      ? "No Site Engineers assigned to this project"
+                      : "Select Site Engineer (assigned to project)..."}
+                  </option>
                   {modalAssignees.map((eng) => (
                     <option key={eng.id} value={eng.id} className="dark:bg-slate-900">
                       {eng.fullName} {eng.email ? `(${eng.email})` : ""}
@@ -2114,12 +2159,12 @@ function AddActivityModal({
           {/* Row 2: Activity Title */}
           <div>
             <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-              Activity Title <span className="text-red-500">*</span>
+              Activity Name <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
               required
-              placeholder="e.g. Basement Excavation & Soil Shoring"
+              placeholder="e.g. Foundation Excavation & Soil Shoring"
               value={taskName}
               onChange={(e) => {
                 setTaskName(e.target.value);
@@ -2134,7 +2179,9 @@ function AddActivityModal({
 
           {/* Row 3: Description */}
           <div>
-            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">Description</label>
+            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+              Activity Description
+            </label>
             <textarea
               rows={2}
               placeholder="Scope of work, specifications, safety guidelines or equipment requirements..."
@@ -2144,7 +2191,7 @@ function AddActivityModal({
             />
           </div>
 
-          {/* Row 4: Planned Start Date & Planned End Date (2 Columns) */}
+          {/* Row 4: Planned Start Date & Planned End Date */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
@@ -2185,16 +2232,16 @@ function AddActivityModal({
             </div>
           </div>
 
-          {/* Row 5: Priority & Related Milestone (2 Columns) */}
+          {/* Row 5: Priority & Related Milestone */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">Priority</label>
               <div className="grid grid-cols-4 gap-1.5">
                 {[
-                  { key: "LOW", label: "Low", color: "hover:border-slate-400" },
-                  { key: "MEDIUM", label: "Med", color: "hover:border-blue-400" },
-                  { key: "HIGH", label: "High", color: "hover:border-amber-400" },
-                  { key: "CRITICAL", label: "Crit", color: "hover:border-red-400" },
+                  { key: "LOW", label: "Low" },
+                  { key: "MEDIUM", label: "Medium" },
+                  { key: "HIGH", label: "High" },
+                  { key: "CRITICAL", label: "Urgent" },
                 ].map((p) => (
                   <button
                     key={p.key}
@@ -2237,42 +2284,38 @@ function AddActivityModal({
             </div>
           </div>
 
-          {/* Row 6: Parent Phase Activity */}
-          <div>
-            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-              Parent Phase / Activity (Optional Hierarchy)
-            </label>
-            <select
-              value={parentTaskId}
-              onChange={(e) => setParentTaskId(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            >
-              <option value="">None (Top-Level Activity Phase)</option>
-              {modalActivities.map((act) => (
-                <option key={act.id} value={act.id} className="dark:bg-slate-900">
-                  {act.taskName}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Row 7: Activity Dependencies (Prerequisites Multi-select) */}
+          {/* Row 6: Activity Dependencies (Prerequisites Multi-select with Search) */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                 <Link2 className="w-3.5 h-3.5 text-blue-600" />
-                <span>Prerequisite Activities (Dependencies)</span>
+                <span>Activity Dependencies (Existing Activities)</span>
               </label>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] font-semibold text-blue-600 dark:text-cyan-400">
                 {selectedPrereqs.length} selected
               </span>
             </div>
 
+            {modalActivities.length > 3 && (
+              <div className="relative mb-2">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Filter existing activities..."
+                  value={prereqSearch}
+                  onChange={(e) => setPrereqSearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+              </div>
+            )}
+
             {modalActivities.length === 0 ? (
-              <p className="text-slate-400 text-xs italic py-2">No other activities in this project yet.</p>
+              <p className="text-slate-400 text-xs italic py-2">No existing activities in this project yet.</p>
+            ) : filteredPrereqActivities.length === 0 ? (
+              <p className="text-slate-400 text-xs italic py-2">No activities match your search.</p>
             ) : (
-              <div className="max-h-36 overflow-y-auto p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/60 space-y-1.5">
-                {modalActivities.map((act) => {
+              <div className="max-h-32 overflow-y-auto p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                {filteredPrereqActivities.map((act) => {
                   const isChecked = selectedPrereqs.includes(act.id);
                   return (
                     <label
@@ -2281,18 +2324,20 @@ function AddActivityModal({
                       className={`flex items-center justify-between p-2 rounded-lg text-xs cursor-pointer transition ${
                         isChecked
                           ? "bg-blue-100/70 dark:bg-blue-950/70 border border-blue-400/50"
-                          : "hover:bg-slate-200/50 dark:hover:bg-slate-800/60"
+                          : "hover:bg-slate-200/50 dark:hover:bg-slate-800/60 border border-transparent"
                       }`}
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 truncate pr-2">
                         {isChecked ? (
-                          <CheckSquare className="w-4 h-4 text-blue-600" />
+                          <CheckSquare className="w-4 h-4 text-blue-600 shrink-0" />
                         ) : (
-                          <Square className="w-4 h-4 text-slate-400" />
+                          <Square className="w-4 h-4 text-slate-400 shrink-0" />
                         )}
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">{act.taskName}</span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                          {act.taskName}
+                        </span>
                       </div>
-                      <span className="text-[11px] text-slate-400 font-medium">
+                      <span className="text-[11px] text-slate-400 shrink-0 font-medium">
                         Ends: {formatDateDisplay(act.dueDate)}
                       </span>
                     </label>
@@ -2300,19 +2345,29 @@ function AddActivityModal({
                 })}
               </div>
             )}
-            <p className="text-[10px] text-slate-400 mt-1">
-              Prerequisite activities must finish before this activity can proceed. System enforces cycle prevention.
-            </p>
           </div>
 
-          {/* Initial Status & Progress Info Banner */}
-          <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-900/60 flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2 text-blue-700 dark:text-blue-300">
-              <Info className="w-4 h-4 shrink-0" />
-              <span>Initial Progress will be set to <strong>0%</strong> (Status: <strong>Pending</strong>)</span>
-            </div>
-            <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 text-[10px] font-bold">
-              Pending
+          {/* Row 7: Completion Criteria */}
+          <div>
+            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+              Completion Criteria
+            </label>
+            <textarea
+              rows={2}
+              placeholder="Specific quality checks, test approvals or conditions required before activity completion..."
+              value={completionCriteria}
+              onChange={(e) => setCompletionCriteria(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            />
+          </div>
+
+          {/* Initial Status & Progress Compact Badge */}
+          <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs">
+            <span className="font-semibold text-slate-600 dark:text-slate-300">
+              Initial Status: <span className="font-bold text-slate-900 dark:text-white">Not Started</span>
+            </span>
+            <span className="font-semibold text-slate-600 dark:text-slate-300">
+              Initial Progress: <span className="font-bold text-blue-600 dark:text-cyan-400">0%</span>
             </span>
           </div>
 
@@ -2351,7 +2406,7 @@ function AddActivityModal({
 }
 
 // =========================================================================
-// MODAL COMPONENT 2: AddMilestoneModal (Professional & Fully Functional)
+// MODAL COMPONENT 2: AddMilestoneModal (Clean, Fast & Fully Functional)
 // =========================================================================
 function AddMilestoneModal({
   isOpen,
@@ -2363,20 +2418,41 @@ function AddMilestoneModal({
   showToast,
   onSuccess,
 }) {
+  const getTodayDate = () => new Date().toISOString().split("T")[0];
+  const getFutureDate = (days = 30) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return d.toISOString().split("T")[0];
+  };
+
   const [projectId, setProjectId] = useState(currentProjectId || projects[0]?.id || "");
   const [milestoneName, setMilestoneName] = useState("");
   const [description, setDescription] = useState("");
-  const [dueDate, setDueDate] = useState("2025-05-15");
+  const [dueDate, setDueDate] = useState(getFutureDate(30));
+  const [priority, setPriority] = useState("MEDIUM");
   const [completionCriteria, setCompletionCriteria] = useState("");
   const [selectedActivities, setSelectedActivities] = useState([]);
+  const [activitySearch, setActivitySearch] = useState("");
   const [modalActivities, setModalActivities] = useState(initialActivities);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
+
+  // Close on Escape key press
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape" && isOpen) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     if (isOpen) {
       const activePId = currentProjectId || projects[0]?.id || "";
       setProjectId(activePId);
+      setDueDate(getFutureDate(30));
       loadActivitiesForProject(activePId);
       setErrors({});
     }
@@ -2410,6 +2486,21 @@ function AddMilestoneModal({
     );
   };
 
+  // Calculate milestone progress automatically from related activities
+  const autoCalculatedProgress = useMemo(() => {
+    if (selectedActivities.length === 0) return 0;
+    const linked = modalActivities.filter((act) => selectedActivities.includes(act.id));
+    if (linked.length === 0) return 0;
+    const sum = linked.reduce((acc, act) => acc + (act.progressPercent || 0), 0);
+    return Math.round(sum / linked.length);
+  }, [selectedActivities, modalActivities]);
+
+  const filteredActivities = useMemo(() => {
+    if (!activitySearch.trim()) return modalActivities;
+    const term = activitySearch.toLowerCase();
+    return modalActivities.filter((act) => act.taskName?.toLowerCase().includes(term));
+  }, [modalActivities, activitySearch]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     const newErrors = {};
@@ -2438,10 +2529,12 @@ function AddMilestoneModal({
         milestoneName: milestoneName.trim(),
         description: description.trim(),
         dueDate,
+        priority,
         completionCriteria: completionCriteria.trim(),
         relatedActivityIds: selectedActivities,
-        status: "UPCOMING",
-        progressPercent: 0,
+        status: autoCalculatedProgress === 100 ? "COMPLETED" : autoCalculatedProgress > 0 ? "IN_PROGRESS" : "UPCOMING",
+        progressPercent: autoCalculatedProgress,
+        verificationStatus: "NOT_SUBMITTED",
       };
 
       const res = await projectManagerService.createMilestone(projectId, payload);
@@ -2451,8 +2544,11 @@ function AddMilestoneModal({
         setDescription("");
         setCompletionCriteria("");
         setSelectedActivities([]);
+        setActivitySearch("");
         onClose();
-        if (onSuccess) onSuccess(projectId);
+        if (onSuccess) {
+          onSuccess(projectId);
+        }
       } else {
         setErrors({ general: res.error || "Failed to create milestone." });
         showToast("error", res.error || "Failed to create milestone.");
@@ -2474,7 +2570,7 @@ function AddMilestoneModal({
           isDark ? "bg-[#0d1c33] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
         }`}
       >
-        {/* Header */}
+        {/* Header with 'X' Close Tab Button */}
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -2483,13 +2579,17 @@ function AddMilestoneModal({
             <div>
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">Create Project Milestone</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Track key project achievements, deliverables and compliance checkpoints.
+                Define a major milestone deliverable linked to project activities.
               </p>
             </div>
           </div>
+          {/* Prominent 'X' tab button to close the form */}
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            aria-label="Close form"
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
+            title="Close (Esc)"
           >
             <X className="w-5 h-5" />
           </button>
@@ -2504,14 +2604,14 @@ function AddMilestoneModal({
         )}
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4 text-xs">
-          {/* Project Selection & Target Date (2 Columns) */}
+          {/* Project Selection & Target Date */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                 Target Project <span className="text-red-500">*</span>
               </label>
               <div className="relative">
-                <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <select
                   required
                   value={projectId}
@@ -2520,7 +2620,7 @@ function AddMilestoneModal({
                 >
                   {projects.map((p) => (
                     <option key={p.id} value={p.id} className="dark:bg-slate-900">
-                      {p.projectName}
+                      {p.projectName} {p.projectCode ? `(${p.projectCode})` : ""}
                     </option>
                   ))}
                 </select>
@@ -2529,7 +2629,7 @@ function AddMilestoneModal({
 
             <div>
               <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                Target Completion Date <span className="text-red-500">*</span>
+                Target Date <span className="text-red-500">*</span>
               </label>
               <input
                 type="date"
@@ -2547,27 +2647,43 @@ function AddMilestoneModal({
             </div>
           </div>
 
-          {/* Milestone Title */}
-          <div>
-            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-              Milestone Title <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Substructure Retaining Walls Completed"
-              value={milestoneName}
-              onChange={(e) => {
-                setMilestoneName(e.target.value);
-                if (errors.milestoneName) setErrors({ ...errors, milestoneName: null });
-              }}
-              className={`w-full px-3.5 py-2.5 rounded-xl border ${
-                errors.milestoneName ? "border-red-500" : "border-slate-300 dark:border-slate-700"
-              } bg-white dark:bg-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20`}
-            />
-            {errors.milestoneName && (
-              <span className="text-red-500 text-[11px] mt-1 block">{errors.milestoneName}</span>
-            )}
+          {/* Milestone Title & Priority */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="sm:col-span-2">
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                Milestone Name <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Substructure Retaining Walls Completed"
+                value={milestoneName}
+                onChange={(e) => {
+                  setMilestoneName(e.target.value);
+                  if (errors.milestoneName) setErrors({ ...errors, milestoneName: null });
+                }}
+                className={`w-full px-3.5 py-2.5 rounded-xl border ${
+                  errors.milestoneName ? "border-red-500" : "border-slate-300 dark:border-slate-700"
+                } bg-white dark:bg-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20`}
+              />
+              {errors.milestoneName && (
+                <span className="text-red-500 text-[11px] mt-1 block">{errors.milestoneName}</span>
+              )}
+            </div>
+
+            <div>
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">Priority</label>
+              <select
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              >
+                <option value="LOW">Low</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="HIGH">High</option>
+                <option value="CRITICAL">Urgent</option>
+              </select>
+            </div>
           </div>
 
           {/* Description */}
@@ -2582,22 +2698,44 @@ function AddMilestoneModal({
             />
           </div>
 
-          {/* Related Project Activities (Multi-Select) */}
+          {/* Related Project Activities (Multi-Select with Search) */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="font-bold text-slate-700 dark:text-slate-300">
-                Related Project Activities (Multi-select)
+              <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <span>Related Activities (Multiple Selection)</span>
               </label>
-              <span className="text-[11px] text-slate-400">
-                {selectedActivities.length} linked
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  {selectedActivities.length} linked
+                </span>
+                {selectedActivities.length > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                    Auto-Progress: {autoCalculatedProgress}%
+                  </span>
+                )}
+              </div>
             </div>
+
+            {modalActivities.length > 3 && (
+              <div className="relative mb-2">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Filter activities..."
+                  value={activitySearch}
+                  onChange={(e) => setActivitySearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+              </div>
+            )}
 
             {modalActivities.length === 0 ? (
               <p className="text-slate-400 text-xs italic py-2">No activities in this project yet.</p>
+            ) : filteredActivities.length === 0 ? (
+              <p className="text-slate-400 text-xs italic py-2">No activities match your search.</p>
             ) : (
-              <div className="max-h-36 overflow-y-auto p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/60 space-y-1.5">
-                {modalActivities.map((act) => {
+              <div className="max-h-36 overflow-y-auto p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                {filteredActivities.map((act) => {
                   const isChecked = selectedActivities.includes(act.id);
                   return (
                     <label
@@ -2606,19 +2744,19 @@ function AddMilestoneModal({
                       className={`flex items-center justify-between p-2 rounded-lg text-xs cursor-pointer transition ${
                         isChecked
                           ? "bg-emerald-100/70 dark:bg-emerald-950/70 border border-emerald-400/50"
-                          : "hover:bg-slate-200/50 dark:hover:bg-slate-800/60"
+                          : "hover:bg-slate-200/50 dark:hover:bg-slate-800/60 border border-transparent"
                       }`}
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 truncate pr-2">
                         {isChecked ? (
-                          <CheckSquare className="w-4 h-4 text-emerald-600" />
+                          <CheckSquare className="w-4 h-4 text-emerald-600 shrink-0" />
                         ) : (
-                          <Square className="w-4 h-4 text-slate-400" />
+                          <Square className="w-4 h-4 text-slate-400 shrink-0" />
                         )}
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">{act.taskName}</span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">{act.taskName}</span>
                       </div>
-                      <span className="text-[11px] text-slate-400 font-medium">
-                        {act.progressPercent}% ({act.status})
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium shrink-0">
+                        {act.progressPercent || 0}% ({act.status || "Pending"})
                       </span>
                     </label>
                   );
@@ -2641,12 +2779,17 @@ function AddMilestoneModal({
             />
           </div>
 
-          {/* Status Note Banner */}
-          <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-900/60 text-xs text-emerald-800 dark:text-emerald-300">
-            <p>
-              Initial status will be set to <strong>Pending</strong>. Actual completion date and verification will be
-              recorded later when reported by the Site Engineer and verified by the PM.
-            </p>
+          {/* Compact Info Badges */}
+          <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs">
+            <span className="font-semibold text-slate-600 dark:text-slate-300">
+              Initial Verification: <span className="font-bold text-slate-900 dark:text-white">Not Submitted</span>
+            </span>
+            <span className="font-semibold text-slate-600 dark:text-slate-300">
+              Calculated Progress:{" "}
+              <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                {autoCalculatedProgress}%
+              </span>
+            </span>
           </div>
 
           {/* Modal Footer Actions */}

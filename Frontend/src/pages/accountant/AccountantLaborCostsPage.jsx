@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
-import { accountantApi } from "../../services/accountantApi.js";
-import { supervisorApi } from "../../services/supervisorApi.js";
+import { accountantApi } from "../../services/accountant/accountantApi.js";
+import { supervisorApi } from "../../services/supervisor/supervisorApi.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 

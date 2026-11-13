@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { accountantApi } from "../../services/accountantApi.js";
+import { accountantApi } from "../../services/accountant/accountantApi.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { hrApi } from "../../services/hrApi.js";
+import { hrApi } from "../../services/hr/hrApi.js";
 import { LEAVE_STATUSES } from "../../constants/hrConstants.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { accountantApi } from "../../services/accountantApi.js";
+import { accountantApi } from "../../services/accountant/accountantApi.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 
 export default function AccountantBudgetsPage() {

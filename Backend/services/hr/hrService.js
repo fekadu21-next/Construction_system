@@ -1,4 +1,4 @@
-import { hrRepository } from "../../repositories/hrRepository.js";
+import { hrRepository } from "../../repositories/hr/hrRepository.js";
 import prisma from "../../config/prisma.js";
 import { notificationService } from "../notificationService.js";
 import {

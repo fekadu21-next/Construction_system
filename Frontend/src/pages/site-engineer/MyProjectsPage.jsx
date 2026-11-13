@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Building2, MapPin, Eye, X, CheckCircle2, Clock, Calendar, Search } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
-import { siteEngineerService } from "../../services/siteEngineerService.js";
+import { siteEngineerService } from "../../services/site-engineer/siteEngineerService.js";
 
 const STATUS_BADGES = {
   PLANNED: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-cyan-300 border-blue-200 dark:border-blue-800",

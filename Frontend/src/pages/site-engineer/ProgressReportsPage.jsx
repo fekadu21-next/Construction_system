@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Plus, ArrowLeft, FileText, CheckCircle2, AlertTriangle, MessageSquare, Sun, Users, Wrench, Camera, X } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
-import { siteEngineerService } from "../../services/siteEngineerService.js";
+import { siteEngineerService } from "../../services/site-engineer/siteEngineerService.js";
 
 const REVIEW_BADGES = {
   PENDING_REVIEW: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300",

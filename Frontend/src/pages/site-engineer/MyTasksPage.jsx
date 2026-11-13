@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, CheckSquare, Clock, AlertTriangle, Building2, Target, SlidersHorizontal, X, Search, CheckCircle2 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
-import { siteEngineerService } from "../../services/siteEngineerService.js";
+import { siteEngineerService } from "../../services/site-engineer/siteEngineerService.js";
 import { TASK_PRIORITY_COLORS, TASK_STATUS_COLORS } from "./DashboardPage.jsx";
 
 export default function MyTasksPage() {

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Search, Package, Check, X, CheckCircle2, AlertTriangle, Building2, Wrench, Calendar, MapPin, DollarSign, User } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
-import { projectManagerService } from "../../services/projectManagerService.js";
+import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
 
 export default function MaterialRequestsPage() {
   const { isDark } = useTheme();

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { hrApi } from "../../services/hrApi.js";
-import { usersApi } from "../../services/usersApi.js";
+import { hrApi } from "../../services/hr/hrApi.js";
+import { usersApi } from "../../services/general-manager/usersApi.js";
 import { WORKER_TRADES, EMPLOYMENT_TYPES, EMPLOYEE_STATUSES } from "../../constants/hrConstants.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 

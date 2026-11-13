@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
-import { dashboardApi } from "../../services/dashboardApi.js";
+import { dashboardApi } from "../../services/general-manager/dashboardApi.js";
 
 export default function DashboardPage() {
   const { user } = useAuth();

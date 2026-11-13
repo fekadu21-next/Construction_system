@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Plus, ArrowLeft, Package, MapPin, Lightbulb, Clock, CheckCircle2, AlertCircle, X, Trash2, Building2 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
-import { siteEngineerService } from "../../services/siteEngineerService.js";
+import { siteEngineerService } from "../../services/site-engineer/siteEngineerService.js";
 
 const URGENCY_BADGES = {
   NORMAL: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-300",

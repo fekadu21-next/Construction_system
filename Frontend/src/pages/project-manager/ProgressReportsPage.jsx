@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Search, FileText, CheckCircle2, AlertTriangle, TrendingUp, Sun, Users, Camera, Eye, Check, X } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
-import { projectManagerService } from "../../services/projectManagerService.js";
+import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
 
 export default function ProgressReportsPage() {
   const { isDark } = useTheme();

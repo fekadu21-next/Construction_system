@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
-import { usersApi } from "../../services/usersApi.js";
-import { projectsApi } from "../../services/projectsApi.js";
+import { usersApi } from "../../services/general-manager/usersApi.js";
+import { projectsApi } from "../../services/general-manager/projectsApi.js";
 import { USER_ROLES, ROLE_LABELS } from "../../constants/roles.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";

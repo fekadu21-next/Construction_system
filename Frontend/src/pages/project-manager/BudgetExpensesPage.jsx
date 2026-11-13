@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, DollarSign, PieChart, Building2, TrendingUp, Wallet, CheckCircle2, AlertTriangle } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
-import { projectManagerService } from "../../services/projectManagerService.js";
+import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
 
 export default function BudgetExpensesPage() {
   const { isDark } = useTheme();

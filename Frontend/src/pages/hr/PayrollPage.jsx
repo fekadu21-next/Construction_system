@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { hrApi } from "../../services/hrApi.js";
+import { hrApi } from "../../services/hr/hrApi.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 
 export default function PayrollPage() {

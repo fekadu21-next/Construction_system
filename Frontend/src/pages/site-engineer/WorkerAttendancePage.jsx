@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Users, HardHat, Calendar, Save, CheckCircle2, Clock, Edit3, X, Building2, ClipboardList } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
-import { siteEngineerService } from "../../services/siteEngineerService.js";
+import { siteEngineerService } from "../../services/site-engineer/siteEngineerService.js";
 
 const ATTENDANCE_STATUS_STYLES = {
   PRESENT: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300",

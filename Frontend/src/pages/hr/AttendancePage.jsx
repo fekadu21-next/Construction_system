@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
-import { hrApi } from "../../services/hrApi.js";
-import { supervisorApi } from "../../services/supervisorApi.js";
+import { hrApi } from "../../services/hr/hrApi.js";
+import { supervisorApi } from "../../services/supervisor/supervisorApi.js";
 import {
   ATTENDANCE_STATUSES,
   ATTENDANCE_APPROVAL_STATUSES,

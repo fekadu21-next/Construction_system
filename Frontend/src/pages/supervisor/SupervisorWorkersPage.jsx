@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { supervisorApi } from "../../services/supervisorApi.js";
+import { supervisorApi } from "../../services/supervisor/supervisorApi.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 
 export default function SupervisorWorkersPage() {

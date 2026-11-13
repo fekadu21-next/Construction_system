@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
-import { siteEngineerService } from "../../services/siteEngineerService.js";
+import { siteEngineerService } from "../../services/site-engineer/siteEngineerService.js";
 
 export const TASK_PRIORITY_COLORS = {
   LOW: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",

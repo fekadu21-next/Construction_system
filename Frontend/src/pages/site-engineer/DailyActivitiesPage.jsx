@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Plus, ArrowLeft, ClipboardList, HardHat, Calendar, Users, Package, AlertTriangle, X, Building2, ShieldCheck, Sun, FileEdit } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
-import { siteEngineerService } from "../../services/siteEngineerService.js";
+import { siteEngineerService } from "../../services/site-engineer/siteEngineerService.js";
 
 export default function DailyActivitiesPage() {
   const { isDark } = useTheme();

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Calendar, Building2, Clock, CheckCircle2, AlertTriangle, ArrowLeft } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
-import { projectManagerService } from "../../services/projectManagerService.js";
+import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
 
 export default function ScheduleMilestonesPage() {
   const { isDark } = useTheme();

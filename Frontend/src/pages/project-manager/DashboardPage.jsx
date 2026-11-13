@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
-import { projectManagerService } from "../../services/projectManagerService.js";
+import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
 
 export default function DashboardPage() {
   const { user } = useAuth();

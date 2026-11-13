@@ -20,7 +20,7 @@ import {
   ChevronRight,
   DollarSign,
 } from "lucide-react";
-import { projectManagerService } from "../../services/projectManagerService.js";
+import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 
 export default function MaterialTrackingPage() {

@@ -101,7 +101,7 @@ export default function ProjectManagerEquipmentPage() {
     setError(null);
     try {
       // 1. Projects
-      const prjResponse = await projectManagerService.getMyProjects();
+      const prjResponse = await projectManagerService.getProjects();
       if (prjResponse.success && prjResponse.data) {
         const pList = Array.isArray(prjResponse.data) ? prjResponse.data : prjResponse.data.projects || [];
         setProjects(pList);

@@ -136,7 +136,7 @@ export default function SiteEngineerEquipmentPage() {
     setError(null);
     try {
       // 1. Load Projects for dropdowns
-      const prjResponse = await siteEngineerService.getAssignedProjects();
+      const prjResponse = await siteEngineerService.getProjects();
       if (prjResponse.success && prjResponse.data) {
         const prjList = Array.isArray(prjResponse.data) ? prjResponse.data : prjResponse.data.projects || [];
         setProjects(prjList);

@@ -45,6 +45,10 @@ export const siteEngineerService = {
     }
   },
 
+  async getAssignedProjects(params = {}) {
+    return this.getProjects(params);
+  },
+
   /**
    * Fetch single project details
    * GET /api/site-engineer/projects/:projectId

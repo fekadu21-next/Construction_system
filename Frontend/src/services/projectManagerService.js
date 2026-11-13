@@ -165,6 +165,10 @@ export const projectManagerService = {
     }
   },
 
+  getMyProjects(params = {}) {
+    return this.getProjects(params);
+  },
+
   /**
    * Get single project details
    * Calls: GET /api/project-manager/projects/:id

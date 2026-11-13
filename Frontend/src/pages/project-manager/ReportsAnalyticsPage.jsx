@@ -1042,12 +1042,21 @@ export default function ReportsAnalyticsPage() {
                   {/* Grouped Bar Chart Visual */}
                   <div className="h-44 pt-2 flex flex-col justify-between">
                     <div className="flex items-end justify-around h-36 border-b border-slate-100 dark:border-slate-800 pb-1">
-                      {(overviewData?.materialUsage || [
-                        { name: "Cement", delivered: 5.0, consumed: 4.5 },
-                        { name: "Steel", delivered: 3.2, consumed: 2.8 },
-                        { name: "Sand", delivered: 4.0, consumed: 3.5 },
-                        { name: "Gravel", delivered: 2.0, consumed: 1.5 },
-                      ]).map((item) => {
+                      {(Array.isArray(overviewData?.materialUsage)
+                        ? overviewData.materialUsage
+                        : overviewData?.materialUsage?.categories
+                        ? overviewData.materialUsage.categories.map((cat, idx) => ({
+                            name: cat,
+                            delivered: overviewData.materialUsage.delivered?.[idx] ?? 0,
+                            consumed: overviewData.materialUsage.consumed?.[idx] ?? 0,
+                          }))
+                        : [
+                            { name: "Cement", delivered: 5.0, consumed: 4.5 },
+                            { name: "Steel", delivered: 3.2, consumed: 2.8 },
+                            { name: "Sand", delivered: 4.0, consumed: 3.5 },
+                            { name: "Gravel", delivered: 2.0, consumed: 1.5 },
+                          ]
+                      ).map((item) => {
                         const maxVal = 6.0;
                         const deliveredHeight = Math.min(100, (item.delivered / maxVal) * 100);
                         const consumedHeight = Math.min(100, (item.consumed / maxVal) * 100);
@@ -1326,7 +1335,7 @@ export default function ReportsAnalyticsPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-rose-100 dark:divide-rose-950/40 font-medium">
-                        {progressData.delayedActivities.map((act) => (
+                        {(progressData?.delayedActivities || []).map((act) => (
                           <tr key={act.id}>
                             <td className="py-2.5 font-bold text-slate-900 dark:text-white">{act.taskName}</td>
                             <td className="py-2.5 text-slate-600 dark:text-slate-300">{act.projectName}</td>

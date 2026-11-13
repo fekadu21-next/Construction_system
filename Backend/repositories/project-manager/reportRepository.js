@@ -105,11 +105,12 @@ export const pmReportRepository = {
           currency: "ETB",
           categories: [],
         },
-        materialUsage: {
-          categories: ["Cement", "Steel", "Sand", "Gravel"],
-          delivered: [0, 0, 0, 0],
-          consumed: [0, 0, 0, 0],
-        },
+        materialUsage: [
+          { name: "Cement", delivered: 0, consumed: 0, unit: "Bags" },
+          { name: "Steel", delivered: 0, consumed: 0, unit: "Tons" },
+          { name: "Sand", delivered: 0, consumed: 0, unit: "m³" },
+          { name: "Gravel", delivered: 0, consumed: 0, unit: "m³" },
+        ],
         recentReports: [],
         projects: [],
       };

@@ -1,30 +1,63 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
 import { supervisorApi } from "../../services/supervisor/supervisorApi.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 
+/* ─────────────────────────── small helpers ─────────────────────────── */
+const card = (isDark) =>
+  `rounded-2xl border ${
+    isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-sm"
+  }`;
+
+const StatusDot = ({ color }) => (
+  <span className={`inline-block w-2 h-2 rounded-full ${color} mr-1.5`} />
+);
+
+const attendanceStatusMeta = (status) => {
+  switch (status) {
+    case "APPROVED":
+      return { label: "Approved by HR", color: "text-emerald-500", dot: "bg-emerald-500", ring: "border-emerald-500/30 bg-emerald-500/8" };
+    case "SUBMITTED":
+      return { label: "Submitted to HR", color: "text-blue-500", dot: "bg-blue-500", ring: "border-blue-500/30 bg-blue-500/8" };
+    case "IN_PROGRESS":
+      return { label: "Draft — In Progress", color: "text-amber-500", dot: "bg-amber-500", ring: "border-amber-500/30 bg-amber-500/8" };
+    default:
+      return { label: "Not Yet Recorded", color: "text-slate-400", dot: "bg-slate-400", ring: "border-slate-500/20 bg-slate-500/5" };
+  }
+};
+
+const activityStatusMeta = (status) => {
+  if (status === "ACTIVE" || status === "APPROVED")
+    return { label: "Approved", cls: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" };
+  if (status === "RETURNED")
+    return { label: "Returned", cls: "bg-orange-500/10 text-orange-500 border-orange-500/20" };
+  if (status === "REJECTED")
+    return { label: "Rejected", cls: "bg-rose-500/10 text-rose-500 border-rose-500/20" };
+  return { label: "Pending", cls: "bg-amber-500/10 text-amber-500 border-amber-500/20" };
+};
+
+const pct = (n, total) => (total > 0 ? Math.round((n / total) * 100) : 0);
+const fmt = (d) => new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+const fmtTime = (d) => new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+/* ─────────────────────────── component ─────────────────────────── */
 export default function SupervisorDashboardPage() {
   const { user } = useAuth();
   const { isDark } = useTheme();
+
   const [metrics, setMetrics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
+  useEffect(() => { fetchData(); }, []);
 
-  const fetchDashboardData = async () => {
+  const fetchData = async () => {
     setLoading(true);
     setError("");
     try {
       const res = await supervisorApi.getDashboard();
-      if (res.success) {
-        setMetrics(res.data);
-      } else {
-        setError(res.error);
-      }
+      if (res.success) setMetrics(res.data);
+      else setError(res.error || "Failed to load dashboard");
     } catch {
       setError("Failed to load supervisor dashboard data");
     } finally {
@@ -32,458 +65,401 @@ export default function SupervisorDashboardPage() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[360px]">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-9 h-9 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Loading site workforce overview...</span>
-        </div>
+  /* ── derived values ── */
+  const project       = metrics?.assignedProjects?.[0];
+  const wf            = metrics?.workforce || {};
+  const total         = wf.totalWorkers ?? 0;
+  const present       = wf.presentCount ?? 0;
+  const late          = wf.lateCount ?? 0;
+  const absent        = wf.absentCount ?? 0;
+  const permanent     = wf.permanentWorkers ?? 0;
+  const temporary     = wf.temporaryWorkers ?? 0;
+  const pendingTmp    = wf.pendingTemporaryRegistrationsCount ?? 0;
+  const approvedTmp   = wf.approvedTemporaryCount ?? 0;
+  const returnedTmp   = wf.returnedTemporaryCount ?? 0;
+  const attStatus     = attendanceStatusMeta(wf.attendanceCompletionStatus || "NOT_RECORDED");
+  const activity      = metrics?.recentWorkforceActivity || [];
+  const today         = metrics?.todayDate || new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+
+  /* ── loading ── */
+  if (loading) return (
+    <div className="flex items-center justify-center min-h-[400px]">
+      <div className="flex flex-col items-center gap-3">
+        <div className="w-9 h-9 border-[3px] border-blue-500 border-t-transparent rounded-full animate-spin" />
+        <span className="text-xs font-semibold uppercase tracking-widest text-slate-400">Loading overview…</span>
       </div>
-    );
-  }
-
-  const primaryProject = metrics?.assignedProjects?.[0];
-  const workforce = metrics?.workforce || {};
-  const totalAssigned = workforce.totalWorkers ?? 0;
-  const presentCount = workforce.presentCount ?? 0;
-  const lateCount = workforce.lateCount ?? 0;
-  const absentCount = workforce.absentCount ?? 0;
-  const pendingApprovalsCount = workforce.pendingTemporaryRegistrationsCount ?? 0;
-  const attendanceStatus = workforce.attendanceCompletionStatus || "NOT_RECORDED";
-
-  const getAttendanceStatusBadge = (status) => {
-    switch (status) {
-      case "APPROVED":
-        return {
-          label: "Approved by HR",
-          bg: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20",
-          dot: "bg-emerald-500",
-        };
-      case "SUBMITTED":
-        return {
-          label: "Submitted to HR",
-          bg: "bg-blue-500/10 text-blue-500 border-blue-500/20",
-          dot: "bg-blue-500",
-        };
-      case "IN_PROGRESS":
-        return {
-          label: "Draft in Progress",
-          bg: "bg-amber-500/10 text-amber-500 border-amber-500/20",
-          dot: "bg-amber-500",
-        };
-      default:
-        return {
-          label: "Not Yet Recorded Today",
-          bg: "bg-slate-500/10 text-slate-400 border-slate-500/20",
-          dot: "bg-slate-400",
-        };
-    }
-  };
-
-  const statusBadge = getAttendanceStatusBadge(attendanceStatus);
+    </div>
+  );
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Top Welcome & Site Overview Banner */}
-      <div
-        className={`p-6 sm:p-7 rounded-2xl border transition-all ${
-          isDark
-            ? "bg-gradient-to-r from-[#0d1f3d] via-[#09172e] to-[#071326] border-slate-800/80 shadow-md"
-            : "bg-gradient-to-r from-blue-50 via-indigo-50/40 to-white border-blue-100 shadow-sm"
-        }`}
-      >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black tracking-wider uppercase bg-blue-600/15 text-blue-600 dark:text-cyan-400 border border-blue-500/30">
-                Site Supervisor Desk
-              </span>
-              <span className="text-xs text-slate-400 font-medium">
-                • Shift Date: <strong className="text-slate-700 dark:text-slate-200">{metrics?.todayDate || "Today"}</strong>
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-              Hello, {user?.fullName || "Supervisor"}! 👋
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-2xl leading-relaxed">
-              Monitor daily site attendance, register temporary workers for HR authorization, and manage your assigned site workforce.
-            </p>
-          </div>
+    <div className="max-w-6xl mx-auto space-y-7">
 
-          {/* Quick Action Navigation Buttons */}
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <Link
-              to="/supervisor/attendance"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs uppercase tracking-wider shadow-md shadow-blue-600/25 transition-all hover:scale-[1.02]"
-            >
-              <span>⏱️</span>
-              <span>Record Attendance</span>
-            </Link>
-
-            <Link
-              to="/supervisor/workers?tab=temporary&action=register"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs uppercase tracking-wider shadow-md shadow-amber-500/20 transition-all hover:scale-[1.02]"
-            >
-              <span>👷</span>
-              <span>Register Temp Worker</span>
-            </Link>
-
-            <Link
-              to="/supervisor/workers"
-              className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-all ${
-                isDark
-                  ? "bg-slate-800/80 border-slate-700 hover:bg-slate-700 text-slate-200"
-                  : "bg-white border-slate-300 hover:bg-slate-50 text-slate-700 shadow-xs"
-              }`}
-            >
-              <span>👥</span>
-              <span>View Site Workers</span>
-            </Link>
-          </div>
-        </div>
+      {/* ══════════════════ HEADER ══════════════════ */}
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-1">
+          Supervisor Overview · View only
+        </p>
+        <h1 className={`text-2xl font-bold tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>
+          Welcome back,{" "}
+          <span className="text-blue-500">{user?.fullName || "Supervisor"}</span>
+          <span className={`text-base font-normal ml-2 ${isDark ? "text-slate-400" : "text-slate-500"}`}>
+            · Your assigned construction site
+          </span>
+        </h1>
       </div>
 
+      {/* ── error ── */}
       {error && (
-        <div className="p-4 rounded-xl border border-rose-300 bg-rose-50 dark:bg-rose-950/40 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-sm flex items-center justify-between shadow-xs">
+        <div className="p-4 rounded-xl border border-rose-300 bg-rose-50 dark:bg-rose-950/40 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-sm flex items-center justify-between">
           <span>⚠️ {error}</span>
-          <button onClick={fetchDashboardData} className="underline font-bold text-xs hover:opacity-80">
-            Retry
-          </button>
+          <button onClick={fetchData} className="underline font-bold text-xs hover:opacity-70">Retry</button>
         </div>
       )}
 
-      {/* Assigned Site / Project Banner */}
-      {primaryProject ? (
-        <div
-          className={`p-4 sm:p-5 rounded-2xl border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-            isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-          }`}
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-amber-500/20 to-blue-500/20 border border-amber-500/30 flex items-center justify-center text-2xl shrink-0">
-              🏗️
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Assigned Site:</span>
-                <h2 className="font-extrabold text-base text-slate-900 dark:text-white">{primaryProject.projectName}</h2>
-                <span className="text-xs px-2 py-0.5 rounded-md font-mono font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                  {primaryProject.projectCode}
-                </span>
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                  Active Construction
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-3">
-                <span>📍 Location: <strong>{primaryProject.location || "Addis Ababa Site"}</strong></span>
-                <span>•</span>
-                <span>Project Manager: <strong>{primaryProject.projectManager?.fullName || "Assigned PM"}</strong></span>
-                <span>•</span>
-                <span className="text-blue-500 dark:text-cyan-400 font-medium">Scoping: Only workers on this site are displayed</span>
-              </p>
+      {/* ══════════════════ 4 KPI CARDS ══════════════════ */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+
+        {/* Assigned workers */}
+        <div className={`${card(isDark)} p-5`}>
+          <div className="flex items-start justify-between mb-3">
+            <div className="w-9 h-9 rounded-xl bg-blue-500/10 flex items-center justify-center">
+              <svg className="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                  d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
             </div>
           </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold ${statusBadge.bg}`}>
-              <span className={`w-2 h-2 rounded-full ${statusBadge.dot}`} />
-              <span>Attendance: {statusBadge.label}</span>
-            </span>
-          </div>
-        </div>
-      ) : (
-        <div className="p-5 rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-900 text-amber-800 dark:text-amber-300 text-sm flex items-start gap-3">
-          <span className="text-2xl">⚠️</span>
-          <div>
-            <h3 className="font-bold text-base">No Assigned Construction Site</h3>
-            <p className="text-xs mt-1 text-amber-700 dark:text-amber-400">
-              Your supervisor account has not been assigned to a project yet. Site operations, attendance tracking, and laborer registration will activate once you are assigned to a site by the General Manager.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Exact 6 Core Metric Cards required by Specification */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-        {/* Card 1: Assigned Workers */}
-        <div
-          className={`p-4 rounded-2xl border transition-all ${
-            isDark ? "bg-[#0b172d]/80 border-slate-800 hover:border-slate-700" : "bg-white border-slate-200/90 shadow-xs hover:border-blue-400"
-          }`}
-        >
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Assigned Workers</span>
-            <span className="text-base">👥</span>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">{totalAssigned}</div>
-          <p className="text-[11px] text-slate-400 mt-1">Authorized site workforce</p>
+          <div className={`text-3xl font-black ${isDark ? "text-white" : "text-slate-900"}`}>{total}</div>
+          <div className="text-xs font-semibold text-slate-400 mt-1">Assigned workers</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Workers at your site</div>
         </div>
 
-        {/* Card 2: Present Today */}
-        <div
-          className={`p-4 rounded-2xl border transition-all ${
-            isDark ? "bg-[#0b172d]/80 border-slate-800 hover:border-emerald-500/40" : "bg-white border-slate-200/90 shadow-xs hover:border-emerald-400"
-          }`}
-        >
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Present Today</span>
-            <span className="text-base text-emerald-500">👷‍♂️</span>
+        {/* Present */}
+        <div className={`${card(isDark)} p-5`}>
+          <div className="flex items-start justify-between mb-3">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 flex items-center justify-center">
+              <svg className="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-emerald-500">{presentCount}</div>
-          <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1">
-            {totalAssigned > 0 ? Math.round((presentCount / totalAssigned) * 100) : 0}% on site
-          </p>
+          <div className="text-3xl font-black text-emerald-500">{present}</div>
+          <div className="text-xs font-semibold text-slate-400 mt-1">Present today</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Attendance recorded</div>
         </div>
 
-        {/* Card 3: Late Today */}
-        <div
-          className={`p-4 rounded-2xl border transition-all ${
-            isDark ? "bg-[#0b172d]/80 border-slate-800 hover:border-amber-500/40" : "bg-white border-slate-200/90 shadow-xs hover:border-amber-400"
-          }`}
-        >
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Late Today</span>
-            <span className="text-base text-amber-500">⏱️</span>
+        {/* Absent */}
+        <div className={`${card(isDark)} p-5`}>
+          <div className="flex items-start justify-between mb-3">
+            <div className="w-9 h-9 rounded-xl bg-rose-500/10 flex items-center justify-center">
+              <svg className="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-amber-500">{lateCount}</div>
-          <p className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold mt-1">Delayed arrival</p>
+          <div className="text-3xl font-black text-rose-500">{absent}</div>
+          <div className="text-xs font-semibold text-slate-400 mt-1">Absent today</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Workers absent</div>
         </div>
 
-        {/* Card 4: Absent Today */}
-        <div
-          className={`p-4 rounded-2xl border transition-all ${
-            isDark ? "bg-[#0b172d]/80 border-slate-800 hover:border-rose-500/40" : "bg-white border-slate-200/90 shadow-xs hover:border-rose-400"
-          }`}
-        >
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Absent Today</span>
-            <span className="text-base text-rose-500">❌</span>
+        {/* Late */}
+        <div className={`${card(isDark)} p-5`}>
+          <div className="flex items-start justify-between mb-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/10 flex items-center justify-center">
+              <svg className="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-rose-500">{absentCount}</div>
-          <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1">Unreported absence</p>
+          <div className="text-3xl font-black text-amber-500">{late}</div>
+          <div className="text-xs font-semibold text-slate-400 mt-1">Late today</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Late arrivals</div>
         </div>
 
-        {/* Card 5: Attendance Status */}
-        <div
-          className={`p-4 rounded-2xl border transition-all ${
-            isDark ? "bg-[#0b172d]/80 border-slate-800 hover:border-blue-500/40" : "bg-white border-slate-200/90 shadow-xs hover:border-blue-400"
-          }`}
-        >
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Shift Status</span>
-            <span className="text-base">📋</span>
-          </div>
-          <div className="text-xs font-black truncate text-slate-900 dark:text-white mt-1">
-            {statusBadge.label}
-          </div>
-          <p className="text-[10px] text-slate-400 mt-1 truncate">Daily attendance sheet</p>
-        </div>
-
-        {/* Card 6: Pending Temp Registrations */}
-        <div
-          className={`p-4 rounded-2xl border transition-all ${
-            pendingApprovalsCount > 0
-              ? "bg-amber-500/10 border-amber-500/30"
-              : isDark
-              ? "bg-[#0b172d]/80 border-slate-800"
-              : "bg-white border-slate-200/90 shadow-xs"
-          }`}
-        >
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pending Temp</span>
-            <span className="text-base text-amber-500">⏳</span>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-amber-500">{pendingApprovalsCount}</div>
-          <p className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold mt-1">Awaiting HR approval</p>
-        </div>
       </div>
 
-      {/* Main Grid: Shift Progress & Recent Workforce Activity */}
+      {/* ══════════════════ MAIN GRID ══════════════════ */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column (2 Cols): Attendance Overview & Quick Workflow */}
+
+        {/* ── LEFT column (2 / 3 width) ── */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Today's Shift Attendance Progress */}
-          <div
-            className={`p-6 rounded-2xl border ${
-              isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-            }`}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Daily Site Attendance Progress</h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Real-time ratio of present, late, and absent workers on {metrics?.todayDate || "today's shift"}
-                </p>
-              </div>
-              <Link
-                to="/supervisor/attendance"
-                className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline"
-              >
-                Open Full Roster →
-              </Link>
-            </div>
 
-            {totalAssigned > 0 ? (
-              <div className="space-y-4">
-                {/* Visual Progress Bar */}
-                <div className="h-4 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
-                  <div
-                    style={{ width: `${(presentCount / totalAssigned) * 100}%` }}
-                    className="bg-emerald-500 transition-all duration-500"
-                    title={`Present: ${presentCount}`}
-                  />
-                  <div
-                    style={{ width: `${(lateCount / totalAssigned) * 100}%` }}
-                    className="bg-amber-500 transition-all duration-500"
-                    title={`Late: ${lateCount}`}
-                  />
-                  <div
-                    style={{ width: `${(absentCount / totalAssigned) * 100}%` }}
-                    className="bg-rose-500 transition-all duration-500"
-                    title={`Absent: ${absentCount}`}
-                  />
-                </div>
+          {/* ── Site Information ── */}
+          <div className={`${card(isDark)} p-6`}>
+            <h2 className={`text-sm font-bold uppercase tracking-widest mb-4 ${isDark ? "text-slate-200" : "text-slate-700"}`}>
+              Site Information
+            </h2>
 
-                <div className="grid grid-cols-3 gap-3 text-center pt-2">
-                  <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-                    <span className="text-xs font-bold text-emerald-500 block">Present: {presentCount}</span>
-                    <span className="text-[10px] text-slate-400">
-                      {totalAssigned > 0 ? Math.round((presentCount / totalAssigned) * 100) : 0}% of site
-                    </span>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
-                    <span className="text-xs font-bold text-amber-500 block">Late: {lateCount}</span>
-                    <span className="text-[10px] text-slate-400">
-                      {totalAssigned > 0 ? Math.round((lateCount / totalAssigned) * 100) : 0}% delayed
-                    </span>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20">
-                    <span className="text-xs font-bold text-rose-500 block">Absent: {absentCount}</span>
-                    <span className="text-[10px] text-slate-400">
-                      {totalAssigned > 0 ? Math.round((absentCount / totalAssigned) * 100) : 0}% absent
-                    </span>
-                  </div>
-                </div>
-              </div>
+            {project ? (
+              <table className="w-full text-sm border-collapse">
+                <thead>
+                  <tr className={`${isDark ? "border-slate-700" : "border-slate-100"} border-b`}>
+                    <th className="py-2 pr-6 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider w-40">Information</th>
+                    <th className="py-2 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Details</th>
+                  </tr>
+                </thead>
+                <tbody className={`divide-y ${isDark ? "divide-slate-800" : "divide-slate-100"}`}>
+                  <tr>
+                    <td className="py-3 pr-6 text-xs font-semibold text-slate-400">Project</td>
+                    <td className={`py-3 text-sm font-semibold ${isDark ? "text-white" : "text-slate-800"}`}>
+                      {project.projectName}
+                      {project.projectCode && (
+                        <span className="ml-2 text-[11px] font-mono px-2 py-0.5 rounded bg-blue-500/10 text-blue-500 border border-blue-500/20">
+                          {project.projectCode}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-3 pr-6 text-xs font-semibold text-slate-400">Site location</td>
+                    <td className={`py-3 text-sm ${isDark ? "text-slate-200" : "text-slate-700"}`}>
+                      {project.location || "—"}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-3 pr-6 text-xs font-semibold text-slate-400">Assigned supervisor</td>
+                    <td className={`py-3 text-sm ${isDark ? "text-slate-200" : "text-slate-700"}`}>
+                      {user?.fullName || "Current Supervisor"}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-3 pr-6 text-xs font-semibold text-slate-400">Project manager</td>
+                    <td className={`py-3 text-sm ${isDark ? "text-slate-200" : "text-slate-700"}`}>
+                      {project.projectManager?.fullName || "Assigned Project Manager"}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-3 pr-6 text-xs font-semibold text-slate-400">Project status</td>
+                    <td className="py-3">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                        <StatusDot color="bg-emerald-500" />
+                        {project.status || "In Progress"}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             ) : (
-              <div className="py-8 text-center text-sm text-slate-400">
-                No active workers currently assigned to this construction site.
+              <div className="py-6 text-center">
+                <div className="w-12 h-12 rounded-2xl bg-amber-500/10 flex items-center justify-center mx-auto mb-3">
+                  <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                      d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.962-.833-2.732 0L3.07 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                  </svg>
+                </div>
+                <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">No assigned construction site</p>
+                <p className="text-xs text-slate-400 mt-1">Contact the General Manager to assign you to a project.</p>
               </div>
             )}
           </div>
 
-          {/* Quick Workforce Workflow Guidance */}
-          <div
-            className={`p-6 rounded-2xl border ${
-              isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-            }`}
-          >
-            <h3 className="text-base font-extrabold text-slate-900 dark:text-white mb-1">Supervisor Operational Workflow</h3>
-            <p className="text-xs text-slate-400 mb-4">Guidelines for daily workforce recording and HR coordination</p>
+          {/* ── Today's Attendance Summary ── */}
+          <div className={`${card(isDark)} p-6`}>
+            <h2 className={`text-sm font-bold uppercase tracking-widest mb-5 ${isDark ? "text-slate-200" : "text-slate-700"}`}>
+              Today's Attendance Summary
+            </h2>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              <div className={`p-4 rounded-xl border ${isDark ? "bg-slate-800/40 border-slate-700/60" : "bg-slate-50 border-slate-200/80"}`}>
-                <div className="flex items-center gap-2 mb-1.5">
-                  <span className="text-base">1️⃣</span>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
-                    Permanent Workers
-                  </h4>
+            {total > 0 ? (
+              <div className="space-y-5">
+                {/* Completion label */}
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Attendance completion</p>
+                    <p className={`text-2xl font-black mt-1 ${isDark ? "text-white" : "text-slate-900"}`}>
+                      {present + late} <span className="text-base font-semibold text-slate-400">/ {total} workers</span>
+                    </p>
+                  </div>
+                  <span className={`text-xs font-bold px-3 py-1.5 rounded-full border ${attStatus.ring} ${attStatus.color}`}>
+                    <StatusDot color={attStatus.dot} />
+                    {attStatus.label}
+                  </span>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                  HR registers and officially assigns workers to your site. You verify check-in/out and record attendance daily.
-                </p>
-              </div>
 
-              <div className={`p-4 rounded-xl border ${isDark ? "bg-slate-800/40 border-slate-700/60" : "bg-slate-50 border-slate-200/80"}`}>
-                <div className="flex items-center gap-2 mb-1.5">
-                  <span className="text-base">2️⃣</span>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
-                    Temporary Daily Workers
-                  </h4>
+                {/* Progress bar */}
+                <div className="h-3 w-full rounded-full overflow-hidden flex gap-0.5" style={{ background: isDark ? "#1e293b" : "#f1f5f9" }}>
+                  <div
+                    style={{ width: `${pct(present, total)}%` }}
+                    className="bg-emerald-500 rounded-l-full transition-all duration-700"
+                  />
+                  <div
+                    style={{ width: `${pct(late, total)}%` }}
+                    className="bg-amber-500 transition-all duration-700"
+                  />
+                  <div
+                    style={{ width: `${pct(absent, total)}%` }}
+                    className="bg-rose-500 rounded-r-full transition-all duration-700"
+                  />
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Register daily laborers from My Site Workers. Once HR approves, they become authorized and appear in your eligible attendance list.
-                </p>
+
+                {/* Three stat chips */}
+                <div className="grid grid-cols-3 gap-3">
+                  <div className={`p-3.5 rounded-xl border text-center ${isDark ? "bg-emerald-500/8 border-emerald-500/20" : "bg-emerald-50 border-emerald-200"}`}>
+                    <StatusDot color="bg-emerald-500" />
+                    <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">Present: {present}</span>
+                    <p className="text-[10px] text-slate-400 mt-0.5">{pct(present, total)}% on site</p>
+                  </div>
+                  <div className={`p-3.5 rounded-xl border text-center ${isDark ? "bg-rose-500/8 border-rose-500/20" : "bg-rose-50 border-rose-200"}`}>
+                    <StatusDot color="bg-rose-500" />
+                    <span className="text-sm font-black text-rose-600 dark:text-rose-400">Absent: {absent}</span>
+                    <p className="text-[10px] text-slate-400 mt-0.5">{pct(absent, total)}% absent</p>
+                  </div>
+                  <div className={`p-3.5 rounded-xl border text-center ${isDark ? "bg-amber-500/8 border-amber-500/20" : "bg-amber-50 border-amber-200"}`}>
+                    <StatusDot color="bg-amber-500" />
+                    <span className="text-sm font-black text-amber-600 dark:text-amber-400">Late: {late}</span>
+                    <p className="text-[10px] text-slate-400 mt-0.5">{pct(late, total)}% delayed</p>
+                  </div>
+                </div>
               </div>
-            </div>
+            ) : (
+              <p className="text-sm text-slate-400 py-6 text-center">No workers assigned to this site today.</p>
+            )}
           </div>
+
+          {/* ── Workforce Distribution ── */}
+          <div className={`${card(isDark)} p-6`}>
+            <h2 className={`text-sm font-bold uppercase tracking-widest mb-4 ${isDark ? "text-slate-200" : "text-slate-700"}`}>
+              Workforce Distribution
+            </h2>
+
+            <table className="w-full text-sm border-collapse">
+              <thead>
+                <tr className={`border-b ${isDark ? "border-slate-700" : "border-slate-100"}`}>
+                  <th className="py-2 pr-6 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Worker category</th>
+                  <th className="py-2 text-right text-xs font-semibold text-slate-400 uppercase tracking-wider">Total</th>
+                </tr>
+              </thead>
+              <tbody className={`divide-y ${isDark ? "divide-slate-800" : "divide-slate-100"}`}>
+                <tr>
+                  <td className={`py-3 pr-6 text-sm ${isDark ? "text-slate-300" : "text-slate-700"}`}>
+                    <span className="inline-flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-blue-500" />
+                      Permanent workers
+                    </span>
+                  </td>
+                  <td className={`py-3 text-right text-sm font-bold ${isDark ? "text-white" : "text-slate-900"}`}>{permanent}</td>
+                </tr>
+                <tr>
+                  <td className={`py-3 pr-6 text-sm ${isDark ? "text-slate-300" : "text-slate-700"}`}>
+                    <span className="inline-flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-amber-500" />
+                      Temporary workers
+                    </span>
+                  </td>
+                  <td className={`py-3 text-right text-sm font-bold ${isDark ? "text-white" : "text-slate-900"}`}>{temporary}</td>
+                </tr>
+                <tr className={`font-bold ${isDark ? "bg-slate-800/50" : "bg-slate-50"}`}>
+                  <td className={`py-3 pr-6 text-sm rounded-bl-lg ${isDark ? "text-slate-200" : "text-slate-800"}`}>Total</td>
+                  <td className={`py-3 text-right text-sm rounded-br-lg ${isDark ? "text-white" : "text-slate-900"}`}>{total}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
         </div>
 
-        {/* Right Column (1 Col): Recent Site Workforce Activity */}
+        {/* ── RIGHT column (1 / 3 width) ── */}
         <div className="space-y-6">
-          <div
-            className={`p-6 rounded-2xl border ${
-              isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-            }`}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Recent Workforce Activity</h3>
-                <p className="text-xs text-slate-400 mt-0.5">Latest site registrations & updates</p>
-              </div>
-              <span className="text-base">⚡</span>
-            </div>
+
+          {/* ── Temporary Worker Registration Overview ── */}
+          <div className={`${card(isDark)} p-6`}>
+            <h2 className={`text-sm font-bold uppercase tracking-widest mb-5 ${isDark ? "text-slate-200" : "text-slate-700"}`}>
+              Temporary worker registration overview
+            </h2>
 
             <div className="space-y-3">
-              {metrics?.recentWorkforceActivity && metrics.recentWorkforceActivity.length > 0 ? (
-                metrics.recentWorkforceActivity.map((act) => {
-                  const isApproved = act.status === "ACTIVE" || act.status === "APPROVED";
-                  const isReturned = act.status === "RETURNED";
-                  return (
-                    <div
-                      key={act.id}
-                      className={`p-3 rounded-xl border flex items-start gap-3 transition-colors ${
-                        isDark ? "bg-slate-800/30 border-slate-700/60 hover:bg-slate-800/60" : "bg-slate-50/70 border-slate-200/80 hover:bg-white"
-                      }`}
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center font-bold text-sm shrink-0 mt-0.5">
-                        👷
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-1">
-                          <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                            {act.workerName}
-                          </h4>
-                          <span
-                            className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded-md ${
-                              isApproved
-                                ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20"
-                                : isReturned
-                                ? "bg-rose-500/10 text-rose-500 border border-rose-500/20"
-                                : "bg-amber-500/10 text-amber-500 border border-amber-500/20"
-                            }`}
-                          >
-                            {act.status}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-                          {act.trade} • {act.workerCode}
-                        </p>
-                        <p className="text-[10px] text-slate-500 mt-1">
-                          {new Date(act.timestamp).toLocaleDateString()} {new Date(act.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="py-8 text-center text-xs text-slate-400">
-                  No recent workforce registration activity recorded for this site.
+              {/* Pending */}
+              <div className={`flex items-center justify-between p-3.5 rounded-xl border ${isDark ? "bg-amber-500/8 border-amber-500/20" : "bg-amber-50 border-amber-200"}`}>
+                <div className="flex items-center gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-amber-500/15 flex items-center justify-center">
+                    <svg className="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  </div>
+                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Pending HR approval</span>
                 </div>
-              )}
-            </div>
+                <span className="text-xl font-black text-amber-500">{pendingTmp}</span>
+              </div>
 
-            <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-              <Link
-                to="/supervisor/workers?tab=temporary"
-                className="w-full py-2 px-3 rounded-xl border border-blue-500/30 bg-blue-500/5 hover:bg-blue-500/10 text-blue-600 dark:text-cyan-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <span>View All Temporary Registrations</span>
-                <span>→</span>
-              </Link>
+              {/* Approved */}
+              <div className={`flex items-center justify-between p-3.5 rounded-xl border ${isDark ? "bg-emerald-500/8 border-emerald-500/20" : "bg-emerald-50 border-emerald-200"}`}>
+                <div className="flex items-center gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-emerald-500/15 flex items-center justify-center">
+                    <svg className="w-3.5 h-3.5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  </div>
+                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Approved registrations</span>
+                </div>
+                <span className="text-xl font-black text-emerald-500">{approvedTmp}</span>
+              </div>
+
+              {/* Returned */}
+              <div className={`flex items-center justify-between p-3.5 rounded-xl border ${isDark ? "bg-orange-500/8 border-orange-500/20" : "bg-orange-50 border-orange-200"}`}>
+                <div className="flex items-center gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-orange-500/15 flex items-center justify-center">
+                    <svg className="w-3.5 h-3.5 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                    </svg>
+                  </div>
+                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Returned for correction</span>
+                </div>
+                <span className="text-xl font-black text-orange-500">{returnedTmp}</span>
+              </div>
             </div>
           </div>
+
+          {/* ── Recent Site Workforce Activity ── */}
+          <div className={`${card(isDark)} p-6`}>
+            <div className="flex items-center justify-between mb-5">
+              <h2 className={`text-sm font-bold uppercase tracking-widest ${isDark ? "text-slate-200" : "text-slate-700"}`}>
+                Recent Site Workforce Activity
+              </h2>
+              <div className={`w-6 h-6 rounded-lg flex items-center justify-center ${isDark ? "bg-blue-500/10" : "bg-blue-50"}`}>
+                <svg className="w-3 h-3 text-blue-500" fill="currentColor" viewBox="0 0 20 20">
+                  <path fillRule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clipRule="evenodd" />
+                </svg>
+              </div>
+            </div>
+
+            {activity.length > 0 ? (
+              <ol className="relative space-y-4 pl-4 border-l-2 border-slate-200 dark:border-slate-700">
+                {activity.map((act, i) => {
+                  const meta = activityStatusMeta(act.status);
+                  return (
+                    <li key={act.id || i} className="relative">
+                      {/* timeline dot */}
+                      <span className="absolute -left-[21px] top-1 w-3 h-3 rounded-full bg-white dark:bg-[#0b172d] border-2 border-blue-400" />
+
+                      <div className={`ml-1 p-3 rounded-xl border transition-colors ${isDark ? "bg-slate-800/30 border-slate-700/50 hover:bg-slate-800/60" : "bg-slate-50 border-slate-200 hover:bg-white"}`}>
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className={`text-xs font-bold truncate ${isDark ? "text-slate-100" : "text-slate-800"}`}>
+                            {act.workerName}
+                          </span>
+                          <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded border flex-shrink-0 ${meta.cls}`}>
+                            {meta.label}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 truncate">{act.trade}</p>
+                        <p className="text-[10px] text-slate-500 mt-1">
+                          {fmt(act.timestamp)} · {fmtTime(act.timestamp)}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <div className="py-8 text-center">
+                <div className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3">
+                  <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
+                  </svg>
+                </div>
+                <p className="text-xs text-slate-400 font-medium">No recent activity recorded</p>
+              </div>
+            )}
+          </div>
+
         </div>
       </div>
     </div>

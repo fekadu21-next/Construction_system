@@ -1849,7 +1849,41 @@ export const supervisorService = {
     const pendingTemporaryRegistrationsCount = await prisma.employee.count({
       where: {
         assignedProjectId: { in: projectIds },
-        status: { in: ["PENDING_APPROVAL", "RETURNED", "PENDING"] },
+        status: { in: ["PENDING_APPROVAL", "PENDING"] },
+      },
+    }).catch(() => 0);
+
+    // Approved temporary workers
+    const approvedTemporaryCount = await prisma.employee.count({
+      where: {
+        assignedProjectId: { in: projectIds },
+        workerType: "TEMPORARY",
+        status: { in: ["ACTIVE", "ON_LEAVE"] },
+      },
+    }).catch(() => 0);
+
+    // Returned for correction
+    const returnedTemporaryCount = await prisma.employee.count({
+      where: {
+        assignedProjectId: { in: projectIds },
+        status: "RETURNED",
+      },
+    }).catch(() => 0);
+
+    // Permanent vs Temporary worker split
+    const permanentWorkers = await prisma.employee.count({
+      where: {
+        assignedProjectId: { in: projectIds },
+        workerType: "PERMANENT",
+        status: { in: ["ACTIVE", "ON_LEAVE"] },
+      },
+    }).catch(() => 0);
+
+    const temporaryWorkers = await prisma.employee.count({
+      where: {
+        assignedProjectId: { in: projectIds },
+        workerType: "TEMPORARY",
+        status: { in: ["ACTIVE", "ON_LEAVE"] },
       },
     }).catch(() => 0);
 
@@ -1925,6 +1959,10 @@ export const supervisorService = {
         onSiteTodayCount,
         attendanceCompletionStatus,
         pendingTemporaryRegistrationsCount,
+        approvedTemporaryCount,
+        returnedTemporaryCount,
+        permanentWorkers,
+        temporaryWorkers,
         attendanceLoggedCount: todayLogs.length,
         pendingSubmissionCount: todayLogs.filter((l) => l.approvalStatus === "DRAFT").length,
         attendanceRate: totalWorkers > 0 ? Math.round(((presentCount + lateCount) / totalWorkers) * 100) : 0,

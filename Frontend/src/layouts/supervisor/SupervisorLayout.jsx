@@ -31,13 +31,13 @@ export default function SupervisorLayout() {
     navigate("/login");
   };
 
-  // Sidebar navigation list for Supervisor Suite
+  // Sidebar navigation list for Supervisor Suite (Exactly 5 items)
   const navItems = [
-    { label: t("overview") || "Dashboard", path: "/supervisor/dashboard", icon: "📊" },
-    { label: t("workerManagement") || "Worker Management", path: "/supervisor/workers", icon: "👥" },
+    { label: t("overview") || "Overview", path: "/supervisor/dashboard", icon: "📊" },
+    { label: t("mySiteWorkers") || "My Site Workers", path: "/supervisor/workers", icon: "👥" },
     { label: t("attendance") || "Attendance", path: "/supervisor/attendance", icon: "⏱️" },
     { label: t("settings") || "Settings", path: "/supervisor/settings", icon: "⚙️" },
-    { label: t("profile") || "My Profile", path: "/supervisor/profile", icon: "👤" },
+    { label: t("myProfile") || "My Profile", path: "/supervisor/profile", icon: "👤" },
   ];
 
   return (

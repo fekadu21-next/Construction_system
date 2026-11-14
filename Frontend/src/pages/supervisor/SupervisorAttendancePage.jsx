@@ -15,6 +15,7 @@ export default function SupervisorAttendancePage() {
   const [roster, setRoster] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [submittingAttendance, setSubmittingAttendance] = useState(false);
   const [statusMsg, setStatusMsg] = useState({ text: "", type: "" });
 
   // Active Tab: "daily" | "history"
@@ -265,6 +266,52 @@ export default function SupervisorAttendancePage() {
     }
   };
 
+  const handleSubmitAttendance = async () => {
+    if (!window.confirm("Submit today's site attendance sheet to HR Manager for review?")) {
+      return;
+    }
+    setSubmittingAttendance(true);
+    setStatusMsg({ text: "", type: "" });
+    try {
+      // 1. Save latest edits first
+      const payload = {
+        projectId: selectedProjectId,
+        date: selectedDate,
+        records: roster.map((r) => ({
+          employeeId: r.employeeId,
+          status: r.status,
+          checkInTime: r.checkInTime,
+          checkOutTime: r.checkOutTime,
+          workHours: Number(r.workHours),
+          overtimeHours: Number(r.overtimeHours),
+          notes: r.notes,
+          workTeam: r.workTeam,
+        })),
+      };
+      await supervisorApi.saveAttendance(payload);
+
+      // 2. Submit to HR
+      const res = await supervisorApi.submitAttendance({
+        projectId: selectedProjectId,
+        date: selectedDate,
+      });
+
+      if (res.success) {
+        setStatusMsg({
+          text: "✓ Attendance successfully submitted to HR Manager! The sheet is now marked for HR review and labor-cost calculation.",
+          type: "success",
+        });
+        loadAttendanceRoster();
+      } else {
+        setStatusMsg({ text: res.error, type: "error" });
+      }
+    } catch (e) {
+      setStatusMsg({ text: e.message || "Failed to submit attendance to HR", type: "error" });
+    } finally {
+      setSubmittingAttendance(false);
+    }
+  };
+
   const handleSendCorrectionRequest = async () => {
     if (!correctionReason.trim()) return;
     try {
@@ -451,21 +498,49 @@ export default function SupervisorAttendancePage() {
               <button
                 type="button"
                 onClick={handleSaveAttendance}
-                disabled={saving || isApproved || roster.length === 0}
-                className={`px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-2 shadow-lg cursor-pointer hover:scale-[1.02] active:scale-[0.98] ${isApproved || roster.length === 0
-                  ? "opacity-50 cursor-not-allowed bg-slate-800/40 text-slate-500 border-slate-800 shadow-none"
-                  : "bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-emerald-500/25"
-                  }`}
+                disabled={saving || submittingAttendance || isApproved || roster.length === 0}
+                className={`px-3.5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-1.5 shadow-md cursor-pointer hover:scale-[1.02] active:scale-[0.98] ${
+                  isApproved || roster.length === 0
+                    ? "opacity-50 cursor-not-allowed bg-slate-800/40 text-slate-500 border-slate-800 shadow-none"
+                    : isDark
+                    ? "bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 shadow-slate-900/40"
+                    : "bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-xs"
+                }`}
+                title="Save draft records to database without formal submission to HR"
               >
                 {saving ? (
                   <>
-                    <div className="w-3.5 h-3.5 border-2 border-slate-900 border-t-transparent rounded-full animate-spin" />
-                    <span>Saving to DB...</span>
+                    <div className="w-3.5 h-3.5 border-2 border-slate-400 border-t-transparent rounded-full animate-spin" />
+                    <span>Saving...</span>
                   </>
                 ) : (
                   <>
                     <span>💾</span>
-                    <span>Save </span>
+                    <span>Save Draft</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSubmitAttendance}
+                disabled={submittingAttendance || saving || isApproved || roster.length === 0}
+                className={`px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-2 shadow-lg cursor-pointer hover:scale-[1.02] active:scale-[0.98] ${
+                  isApproved || roster.length === 0
+                    ? "opacity-50 cursor-not-allowed bg-slate-800/40 text-slate-500 border-slate-800 shadow-none"
+                    : "bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-500 hover:from-blue-500 hover:to-indigo-500 text-white shadow-blue-500/25"
+                }`}
+                title="Submit attendance sheet to HR Manager for review and labor-cost calculation"
+              >
+                {submittingAttendance ? (
+                  <>
+                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Submitting to HR...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>🚀</span>
+                    <span>Submit to HR</span>
                   </>
                 )}
               </button>

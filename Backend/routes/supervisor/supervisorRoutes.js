@@ -27,6 +27,8 @@ router.get("/projects", supervisorController.getProjects);
 router.get("/projects/:projectId/workers", supervisorController.getProjectWorkers);
 router.post("/projects/:projectId/workers", supervisorController.addDailyWorker);
 router.post("/workers", supervisorController.addDailyWorker);
+router.put("/workers/:workerId", supervisorController.updateDailyWorker);
+router.patch("/workers/:workerId", supervisorController.updateDailyWorker);
 
 // Site attendance (Daily & History)
 router.get("/attendance/history", supervisorController.getAttendanceHistory);

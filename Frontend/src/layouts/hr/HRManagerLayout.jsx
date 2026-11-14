@@ -31,16 +31,16 @@ export default function HRManagerLayout() {
     navigate("/login");
   };
 
-  // Sidebar navigation list for HR Suite
+  // Sidebar navigation list for HR Suite (Exactly 8 items)
   const navItems = [
-    { label: t("overview") || "Dashboard", path: "/hr/dashboard", icon: "📊" },
+    { label: t("overview") || "Overview", path: "/hr/dashboard", icon: "📊" },
     { label: t("workers") || "Workers", path: "/hr/workers", icon: "👷" },
-    { label: t("approvals") || "Temporary Worker Approvals", path: "/hr/approvals", icon: "📋" },
-    { label: t("assignments") || "Project & Site Assignments", path: "/hr/assignments", icon: "🏗️" },
+    { label: t("approvals") || "Approvals", path: "/hr/approvals", icon: "📋" },
+    { label: t("assignments") || "Assignments", path: "/hr/assignments", icon: "🏗️" },
     { label: t("attendance") || "Attendance", path: "/hr/attendance", icon: "⏱️" },
-    { label: t("availability") || "Workforce Availability", path: "/hr/availability", icon: "👥" },
+    { label: t("availability") || "Availability", path: "/hr/availability", icon: "👥" },
     { label: t("settings") || "Settings", path: "/hr/settings", icon: "⚙️" },
-    { label: t("profile") || "My Profile", path: "/hr/profile", icon: "👤" },
+    { label: t("myProfile") || "My Profile", path: "/hr/profile", icon: "👤" },
   ];
 
   return (

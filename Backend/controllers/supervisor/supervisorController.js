@@ -39,6 +39,16 @@ export const supervisorController = {
     }
   },
 
+  async updateDailyWorker(req, res, next) {
+    try {
+      const { workerId } = req.params;
+      const data = await supervisorService.updateDailyWorker(workerId, req.body, req.userId, req.userRole);
+      res.json({ success: true, data, message: "Temporary worker registration updated and resubmitted to HR" });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async getAttendance(req, res, next) {
     try {
       const { projectId, date } = req.query;

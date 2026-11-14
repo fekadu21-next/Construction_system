@@ -435,7 +435,7 @@ export const supervisorService = {
       const workers = await prisma.employee.findMany({
         where: {
           assignedProjectId: { in: projectIds },
-          status: { in: ["ACTIVE", "ON_LEAVE", "PENDING_APPROVAL"] },
+          status: { in: ["ACTIVE", "ON_LEAVE"] },
           trade: { notIn: ["SUPERVISOR", "SUPERVISER"] },
         },
         select: {
@@ -653,7 +653,7 @@ export const supervisorService = {
     const workers = await prisma.employee.findMany({
       where: {
         assignedProjectId: projectId,
-        status: { in: ["ACTIVE", "ON_LEAVE", "PENDING_APPROVAL"] },
+        status: { in: ["ACTIVE", "ON_LEAVE"] },
         trade: { notIn: ["SUPERVISOR", "SUPERVISER"] },
       },
       select: {
@@ -825,9 +825,12 @@ export const supervisorService = {
       throw new Error("You can only save attendance for your assigned project");
     }
 
-    // Verify assigned workers only
+    // Verify assigned approved workers only (pending/rejected temporary workers cannot enter attendance)
     const validWorkers = await prisma.employee.findMany({
-      where: { assignedProjectId: projectId },
+      where: {
+        assignedProjectId: projectId,
+        status: { in: ["ACTIVE", "ON_LEAVE"] },
+      },
       select: { id: true, employeeCode: true, fullName: true },
     });
     const validWorkerIds = new Set(validWorkers.map((w) => w.id));
@@ -1803,12 +1806,28 @@ export const supervisorService = {
         projectId: { in: projectIds },
         date: today,
       },
-      select: { status: true, approvalStatus: true, workHours: true, overtimeHours: true },
+      select: { id: true, status: true, approvalStatus: true, workHours: true, overtimeHours: true, employeeId: true },
     });
 
-    const presentCount = todayLogs.filter((l) => ["PRESENT", "LATE"].includes(l.status)).length;
+    const presentCount = todayLogs.filter((l) => l.status === "PRESENT").length;
+    const lateCount = todayLogs.filter((l) => l.status === "LATE").length;
     const absentCount = todayLogs.filter((l) => l.status === "ABSENT").length;
+    const halfDayCount = todayLogs.filter((l) => l.status === "HALF_DAY").length;
     const leaveCount = todayLogs.filter((l) => l.status === "ON_LEAVE").length;
+    const onSiteTodayCount = presentCount + lateCount + halfDayCount;
+
+    // Attendance Completion Status
+    let attendanceCompletionStatus = "NOT_RECORDED";
+    if (todayLogs.length > 0) {
+      if (todayLogs.every((l) => l.approvalStatus === "APPROVED")) {
+        attendanceCompletionStatus = "APPROVED";
+      } else if (todayLogs.some((l) => l.approvalStatus === "SUBMITTED")) {
+        attendanceCompletionStatus = "SUBMITTED";
+      } else {
+        attendanceCompletionStatus = "IN_PROGRESS";
+      }
+    }
+
     const pendingSheetsCount = await prisma.attendance.groupBy({
       by: ["date", "projectId"],
       where: {
@@ -1822,8 +1841,46 @@ export const supervisorService = {
       where: {
         assignedProjectId: { in: projectIds },
         status: { in: ["ACTIVE", "ON_LEAVE"] },
+        trade: { notIn: ["SUPERVISOR", "SUPERVISER"] },
       },
     });
+
+    // Pending temporary worker registrations
+    const pendingTemporaryRegistrationsCount = await prisma.employee.count({
+      where: {
+        assignedProjectId: { in: projectIds },
+        status: { in: ["PENDING_APPROVAL", "RETURNED", "PENDING"] },
+      },
+    }).catch(() => 0);
+
+    // Recent site workforce activity
+    const recentTemporaryWorkers = await prisma.employee.findMany({
+      where: {
+        assignedProjectId: { in: projectIds },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 4,
+      select: {
+        id: true,
+        employeeCode: true,
+        fullName: true,
+        trade: true,
+        status: true,
+        createdAt: true,
+        assignedProject: { select: { projectName: true, projectCode: true } },
+      },
+    }).catch(() => []);
+
+    const recentWorkforceActivity = recentTemporaryWorkers.map((w) => ({
+      id: w.id,
+      workerName: w.fullName,
+      workerCode: w.employeeCode,
+      trade: w.trade,
+      status: w.status,
+      timestamp: w.createdAt,
+      type: "TEMPORARY_REGISTRATION",
+      description: `Registered temporary worker ${w.fullName} (${w.trade}) - Status: ${w.status}`,
+    }));
 
     // Overdue tasks
     const tasksDue = await prisma.$queryRawUnsafe(`
@@ -1861,12 +1918,18 @@ export const supervisorService = {
       workforce: {
         totalWorkers,
         presentCount,
+        lateCount,
         absentCount,
+        halfDayCount,
         leaveCount,
+        onSiteTodayCount,
+        attendanceCompletionStatus,
+        pendingTemporaryRegistrationsCount,
         attendanceLoggedCount: todayLogs.length,
         pendingSubmissionCount: todayLogs.filter((l) => l.approvalStatus === "DRAFT").length,
-        attendanceRate: totalWorkers > 0 ? Math.round((presentCount / totalWorkers) * 100) : 0,
+        attendanceRate: totalWorkers > 0 ? Math.round(((presentCount + lateCount) / totalWorkers) * 100) : 0,
       },
+      recentWorkforceActivity,
       tasks: {
         totalTasks: tasksDue.totalTasks || 0,
         dueToday: tasksDue.dueTodayTasks || 0,
@@ -1883,5 +1946,86 @@ export const supervisorService = {
       },
       pendingSheetsCount,
     };
+  },
+
+  /**
+   * Supervisor update / edit & resubmit a temporary worker returned for correction
+   */
+  async updateDailyWorker(workerId, data, userId, userRole) {
+    const isSuperAdmin = ["GENERAL_MANAGER", "ADMIN"].includes(userRole);
+    const worker = await prisma.employee.findUnique({
+      where: { id: workerId },
+      include: { assignedProject: true },
+    });
+
+    if (!worker) {
+      throw new Error("Worker not found");
+    }
+
+    if (!isSuperAdmin && worker.assignedProject?.supervisorId !== userId) {
+      throw new Error("You can only edit temporary workers for your assigned project");
+    }
+
+    if (!["RETURNED", "PENDING_APPROVAL", "DRAFT"].includes(worker.status)) {
+      throw new Error(`Cannot edit worker with status "${worker.status}". Only pending or returned workers can be edited and resubmitted.`);
+    }
+
+    const updateData = {};
+    if (data.fullName && data.fullName.trim()) updateData.fullName = data.fullName.trim();
+    if (data.phone !== undefined) updateData.phone = data.phone.trim();
+    if (data.trade) updateData.trade = data.trade.trim().toUpperCase();
+    if (data.nationalId !== undefined) updateData.nationalId = data.nationalId ? data.nationalId.trim() : null;
+    if (data.emergencyContactName !== undefined) updateData.emergencyContactName = data.emergencyContactName ? data.emergencyContactName.trim() : null;
+    if (data.emergencyContactPhone !== undefined) updateData.emergencyContactPhone = data.emergencyContactPhone ? data.emergencyContactPhone.trim() : null;
+    if (data.workTeam !== undefined) updateData.workTeam = data.workTeam.trim();
+    if (data.dailyRate !== undefined && data.dailyRate !== null && data.dailyRate !== "") {
+      updateData.dailyRate = Math.min(Math.max(0, Number(data.dailyRate) || 0), 99999999.99);
+    }
+
+    // When supervisor resubmits, reset status to PENDING_APPROVAL
+    updateData.status = "PENDING_APPROVAL";
+
+    const updated = await prisma.employee.update({
+      where: { id: workerId },
+      data: updateData,
+    });
+
+    // Update assignment status to PENDING
+    await prisma.projectAssignment.updateMany({
+      where: { employeeId: workerId, status: { in: ["PENDING", "CANCELLED", "RETURNED"] } },
+      data: { status: "PENDING", notes: data.notes ? `Resubmitted: ${data.notes}` : "Resubmitted by Site Supervisor" },
+    }).catch(() => {});
+
+    // Create Audit Log
+    try {
+      await prisma.auditLog.create({
+        data: {
+          actorUserId: userId,
+          action: "RESUBMIT_DAILY_WORKER",
+          entityType: "Employee",
+          entityId: workerId,
+          details: {
+            employeeCode: updated.employeeCode,
+            fullName: updated.fullName,
+            status: "PENDING_APPROVAL",
+            notes: data.notes || null,
+          },
+        },
+      });
+    } catch {}
+
+    // Notify HR Manager
+    try {
+      await notificationService.createNotification({
+        recipientRole: "HR_MANAGER",
+        title: "Daily Worker Registration Resubmitted",
+        message: `Supervisor corrected and resubmitted worker ${updated.fullName} (${updated.employeeCode}) for approval.`,
+        type: "INFO",
+        category: "WORKFORCE",
+        link: "/hr/approvals",
+      });
+    } catch {}
+
+    return updated;
   },
 };

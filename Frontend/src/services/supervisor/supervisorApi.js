@@ -37,6 +37,15 @@ export const supervisorApi = {
     }
   },
 
+  async updateDailyWorker(workerId, data) {
+    try {
+      const response = await api.put(`/api/supervisor/workers/${workerId}`, data);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to update daily worker" };
+    }
+  },
+
   async getAttendance(projectId, date) {
     try {
       const response = await api.get("/api/supervisor/attendance", { params: { projectId, date } });

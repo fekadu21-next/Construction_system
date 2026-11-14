@@ -114,12 +114,15 @@ export const hrService = {
 
       const assignedProjects = Array.from(projMap.values());
 
+      const rawRole = (u.role?.name || "UNKNOWN").toUpperCase();
+      const role = rawRole === "SUPERVISER" ? "SUPERVISOR" : rawRole;
+
       return {
         id: u.id,
         fullName: u.fullName,
         email: u.email,
         phone: u.phone,
-        role: u.role?.name || "UNKNOWN",
+        role,
         roleDescription: u.role?.description || "",
         isActive: u.isActive,
         isImported: Boolean(matched),
@@ -466,26 +469,28 @@ export const hrService = {
     sortBy = "createdAt",
     sortOrder = "desc",
   }) {
-    // Automatically merge users to employees so workforce always displays all company users
-    await this.autoSyncUsersToEmployees();
-
     const pageNum = Math.max(1, parseInt(page) || 1);
     const limitNum = Math.max(1, Math.min(100, parseInt(limit) || 10));
     const skip = (pageNum - 1) * limitNum;
 
     const where = {};
 
-    if (search && search.trim()) {
-      const q = search.trim();
-      where.OR = [
-        { fullName: { contains: q, mode: "insensitive" } },
-        { employeeCode: { contains: q, mode: "insensitive" } },
-        { phone: { contains: q, mode: "insensitive" } },
-      ];
-    }
+    // Strictly separate physical site workers from administrative system user accounts (7 system roles)
+    const SYSTEM_USER_ROLES = [
+      "GENERAL_MANAGER",
+      "PROJECT_MANAGER",
+      "HR_MANAGER",
+      "SITE_ENGINEER",
+      "ACCOUNTANT",
+      "PROCUREMENT_OFFICER",
+      "SUPERVISOR",
+      "SUPERVISER",
+    ];
 
     if (trade && trade.trim()) {
       where.trade = trade.trim();
+    } else {
+      where.trade = { notIn: SYSTEM_USER_ROLES };
     }
 
     if (employmentType && employmentType.trim()) {

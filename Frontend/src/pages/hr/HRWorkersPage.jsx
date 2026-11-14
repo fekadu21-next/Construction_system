@@ -270,9 +270,10 @@ export default function HRWorkersPage() {
   // Projects Master List
   const [projects, setProjects] = useState([]);
 
-  /* ── Fetch Data ── */
+  /* ── Initial Load ── */
   useEffect(() => {
     fetchProjects();
+    fetchSystemUsers();
   }, []);
 
   useEffect(() => {
@@ -334,18 +335,36 @@ export default function HRWorkersPage() {
     }
   };
 
-  /* ── Filtered Worker Records: Permanent & Contract Only ── */
+  // Strictly 7 administrative system roles that MUST NEVER appear in Worker Records
+  const SYSTEM_USER_ROLES = useMemo(() => [
+    "GENERAL_MANAGER",
+    "PROJECT_MANAGER",
+    "HR_MANAGER",
+    "SITE_ENGINEER",
+    "ACCOUNTANT",
+    "PROCUREMENT_OFFICER",
+    "SUPERVISOR",
+    "SUPERVISER",
+  ], []);
+
+  /* ── Filtered Worker Records: Physical Construction Workers Only (Permanent & Contract) ── */
   const filteredWorkers = useMemo(() => {
     return workers.filter((w) => {
+      const tr = (w.trade || "").toUpperCase();
+      // Exclude any staff members whose trade is an administrative system role
+      if (SYSTEM_USER_ROLES.includes(tr)) return false;
       const t = (w.employmentType || w.type || "").toUpperCase();
-      // Keep only Permanent and Contract
       return t === "PERMANENT" || t === "CONTRACT" || t === "FULL_TIME";
     });
-  }, [workers]);
+  }, [workers, SYSTEM_USER_ROLES]);
 
-  /* ── Filtered System Users (Restricted to the 5 creatable roles or active filter) ── */
+  /* ── Filtered System Users (Normalized role spellings) ── */
   const filteredSysUsers = useMemo(() => {
-    let list = sysUsers;
+    let list = sysUsers.map((u) => {
+      const rawRole = (u.role || "").toUpperCase();
+      const normRole = rawRole === "SUPERVISER" ? "SUPERVISOR" : rawRole;
+      return { ...u, role: normRole };
+    });
     if (uSearch.trim()) {
       const q = uSearch.toLowerCase();
       list = list.filter(
@@ -560,7 +579,7 @@ export default function HRWorkersPage() {
   };
 
   const toggleProjectInSelection = (projId) => {
-    const roleMeta = assigningUser ? HR_CREATABLE_ROLES.find((r) => r.role === assigningUser.role) : null;
+    const roleMeta = assigningUser ? getRoleMeta(assigningUser.role) : null;
     const isMulti = roleMeta?.multi ?? false;
 
     if (isMulti) {
@@ -583,6 +602,14 @@ export default function HRWorkersPage() {
       const res = await hrApi.assignProjectsToSystemUser(assigningUser.id, selectedProjectIds);
       if (res.success) {
         setUSuccess(`Project assignments updated for ${assigningUser.fullName}.`);
+        const assignedProjObjects = projects.filter((p) => selectedProjectIds.includes(p.id));
+        setSysUsers((prev) =>
+          prev.map((u) =>
+            u.id === assigningUser.id
+              ? { ...u, assignedProjects: assignedProjObjects }
+              : u
+          )
+        );
         setAssigningUser(null);
         fetchSystemUsers();
         setTimeout(() => setUSuccess(""), 4000);
@@ -607,7 +634,7 @@ export default function HRWorkersPage() {
   );
 
   return (
-    <div className={`p-4 sm:p-6 lg:p-8 space-y-6 min-h-screen ${isDark ? "bg-[#060e1e] text-slate-100" : "bg-slate-50 text-slate-800"}`}>
+    <div className="w-full space-y-6">
 
       {/* ── Top Header & Tab Switcher ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1282,7 +1309,7 @@ export default function HRWorkersPage() {
       ══════════════════════════════════════════════════════════════ */}
       {showWorkerModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className={`w-full max-w-2xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[92vh] ${
+          <div className={`w-full max-w-3xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[92vh] ${
             isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200"
           }`}>
             {/* Header */}
@@ -1601,7 +1628,7 @@ export default function HRWorkersPage() {
       ══════════════════════════════════════════════════════════════ */}
       {showUserModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className={`w-full max-w-xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[92vh] ${
+          <div className={`w-full max-w-2xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[92vh] ${
             isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200"
           }`}>
             {/* Header */}
@@ -1785,7 +1812,7 @@ export default function HRWorkersPage() {
       ══════════════════════════════════════════════════════════════ */}
       {assigningUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[92vh] ${
+          <div className={`w-full max-w-2xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[92vh] ${
             isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200"
           }`}>
             {/* Header */}

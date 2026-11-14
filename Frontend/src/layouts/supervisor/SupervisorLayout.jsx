@@ -83,6 +83,71 @@ export default function SupervisorLayout() {
         {/* Clean, Scrollable Sidebar Nav List */}
         <nav className="flex-1 min-h-0 px-3 py-2.5 overflow-y-auto space-y-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
           {navItems.map((item) => {
+            const isAttendance = item.path === "/supervisor/attendance";
+            const isAttendanceActive = location.pathname.startsWith("/supervisor/attendance");
+            const attendanceTab = new URLSearchParams(location.search).get("tab") || "daily";
+
+            if (isAttendance) {
+              return (
+                <div key={item.path} className="space-y-1">
+                  <NavLink
+                    to="/supervisor/attendance?tab=daily"
+                    onClick={() => setSidebarOpen(false)}
+                    className={`flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold transition-all duration-150 ${
+                      isAttendanceActive
+                        ? "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-sm shadow-blue-600/30 font-bold"
+                        : "text-blue-100/80 hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    <span className="text-base shrink-0">{item.icon}</span>
+                    <span className="truncate">{item.label}</span>
+                    {isAttendanceActive && (
+                      <span className="ml-auto w-2 h-2 rounded-full bg-cyan-300 shadow-xs shadow-cyan-300 shrink-0" />
+                    )}
+                  </NavLink>
+
+                  {/* Two Sub-Sections for Attendance: Today's Attendance & Attendance History */}
+                  <div className="pl-7 pr-1 py-1 space-y-1 border-l-2 border-blue-500/30 ml-4">
+                    <NavLink
+                      to="/supervisor/attendance?tab=daily"
+                      onClick={() => setSidebarOpen(false)}
+                      className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        isAttendanceActive && attendanceTab === "daily"
+                          ? "bg-blue-500/25 text-cyan-300 font-bold border border-blue-400/30"
+                          : "text-blue-200/70 hover:bg-white/5 hover:text-white"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <span>☀️</span>
+                        <span>Today's Attendance</span>
+                      </span>
+                      {isAttendanceActive && attendanceTab === "daily" && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+                      )}
+                    </NavLink>
+
+                    <NavLink
+                      to="/supervisor/attendance?tab=history"
+                      onClick={() => setSidebarOpen(false)}
+                      className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        isAttendanceActive && attendanceTab === "history"
+                          ? "bg-blue-500/25 text-cyan-300 font-bold border border-blue-400/30"
+                          : "text-blue-200/70 hover:bg-white/5 hover:text-white"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <span>📜</span>
+                        <span>Attendance History</span>
+                      </span>
+                      {isAttendanceActive && attendanceTab === "history" && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+                      )}
+                    </NavLink>
+                  </div>
+                </div>
+              );
+            }
+
             const isActive = location.pathname === item.path || (item.path !== "/supervisor/dashboard" && location.pathname.startsWith(item.path));
             return (
               <NavLink

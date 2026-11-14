@@ -89,13 +89,16 @@ api.interceptors.response.use(
         }
       } catch (refreshError) {
         processQueue(refreshError, null);
-        localStorage.removeItem("accessToken");
+        if (refreshError.response?.status === 401 || refreshError.response?.status === 403) {
+          localStorage.removeItem("accessToken");
+          localStorage.removeItem("user");
 
-        // Do not force reload/redirect if the user is already on an auth page
-        const publicAuthPages = ["/login", "/forgot-password", "/reset-password", "/verify-email"];
-        const currentPath = window.location.pathname;
-        if (!publicAuthPages.some((page) => currentPath.startsWith(page))) {
-          window.location.href = "/login";
+          // Do not force reload/redirect if the user is already on an auth page
+          const publicAuthPages = ["/login", "/forgot-password", "/reset-password", "/verify-email"];
+          const currentPath = window.location.pathname;
+          if (!publicAuthPages.some((page) => currentPath.startsWith(page))) {
+            window.location.href = "/login";
+          }
         }
         return Promise.reject(refreshError);
       } finally {

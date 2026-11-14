@@ -4,8 +4,20 @@ import { authService } from "../services/authService.js";
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState(() => {
+    try {
+      const stored = localStorage.getItem("user");
+      return stored ? JSON.parse(stored) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [loading, setLoading] = useState(() => {
+    // If we have an accessToken and a cached user, we can render immediately without blocking
+    const token = localStorage.getItem("accessToken");
+    const stored = localStorage.getItem("user");
+    return !(token && stored);
+  });
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -17,14 +29,22 @@ export const AuthProvider = ({ children }) => {
       const token = localStorage.getItem("accessToken");
       if (!token) {
         setLoading(false);
+        setUser(null);
         return;
       }
 
       const userData = await authService.getCurrentUser();
-      setUser(userData);
+      if (userData) {
+        setUser(userData);
+        localStorage.setItem("user", JSON.stringify(userData));
+      }
     } catch (err) {
-      localStorage.removeItem("accessToken");
-      setUser(null);
+      // Only clear session if explicitly unauthenticated (401)
+      if (err.response?.status === 401 || err.message?.includes("User not found") || err.message?.includes("inactive")) {
+        localStorage.removeItem("accessToken");
+        localStorage.removeItem("user");
+        setUser(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -36,6 +56,9 @@ export const AuthProvider = ({ children }) => {
       const result = await authService.login(email, password);
       if (result.success) {
         setUser(result.user);
+        if (result.user) {
+          localStorage.setItem("user", JSON.stringify(result.user));
+        }
         return { success: true, user: result.user };
       } else {
         setError(result.error);
@@ -56,6 +79,7 @@ export const AuthProvider = ({ children }) => {
     } finally {
       setUser(null);
       localStorage.removeItem("accessToken");
+      localStorage.removeItem("user");
     }
   };
 
@@ -145,7 +169,13 @@ export const AuthProvider = ({ children }) => {
   };
 
   const updateUserData = (updatedData) => {
-    setUser((prev) => (prev ? { ...prev, ...updatedData } : updatedData));
+    setUser((prev) => {
+      const next = prev ? { ...prev, ...updatedData } : updatedData;
+      if (next) {
+        localStorage.setItem("user", JSON.stringify(next));
+      }
+      return next;
+    });
   };
 
   return (

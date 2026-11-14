@@ -2147,6 +2147,12 @@ export const hrService = {
     const in14Days = new Date();
     in14Days.setDate(in14Days.getDate() + 14);
 
+    const in30Days = new Date();
+    in30Days.setDate(in30Days.getDate() + 30);
+
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+
     const [
       totalWorkers,
       activeWorkers,
@@ -2161,19 +2167,28 @@ export const hrService = {
       lateRecords,
       halfDayRecords,
       onLeaveRecords,
+      approvedTemporaryRegistrations,
+      returnedTemporaryRegistrations,
+      contractsExpiringSoon,
+      expiredContracts,
+      newWorkersLast7Days,
+      assignmentsLast7Days,
+      temporarySubmittedLast7Days,
+      discrepanciesLast7Days,
       recentRegistrations,
       recentAssignments,
       pendingRequests,
       assignmentsEndingSoon,
       allActiveProjects,
       todayAttendancesByProject,
+      auditLogs,
     ] = await Promise.all([
       prisma.employee.count(),
       prisma.employee.count({ where: { status: "ACTIVE" } }),
       prisma.employee.count({ where: { employmentType: { in: ["FULL_TIME", "PERMANENT"] } } }),
-      prisma.employee.count({ where: { employmentType: { in: ["DAILY_LABORER", "TEMPORARY", "CONTRACT"] } } }),
+      prisma.employee.count({ where: { employmentType: { in: ["DAILY_LABORER", "TEMPORARY", "CONTRACT", "CONTRACT_WORKER"] } } }),
       prisma.employee.count({ where: { status: "ACTIVE", assignedProjectId: { not: null } } }),
-      prisma.employee.count({ where: { status: { in: ["PENDING_APPROVAL", "PENDING", "RETURNED"] } } }),
+      prisma.employee.count({ where: { status: { in: ["PENDING_APPROVAL", "PENDING"] } } }),
       prisma.projectAssignment.count({ where: { status: "ACTIVE" } }),
       prisma.employee.count({ where: { status: "ACTIVE", assignedProjectId: null } }),
       prisma.attendance.count({ where: { date: selectedDate, status: "PRESENT" } }),
@@ -2181,13 +2196,21 @@ export const hrService = {
       prisma.attendance.count({ where: { date: selectedDate, status: "LATE" } }),
       prisma.attendance.count({ where: { date: selectedDate, status: "HALF_DAY" } }),
       prisma.attendance.count({ where: { date: selectedDate, status: "ON_LEAVE" } }),
+      prisma.employee.count({ where: { employmentType: { in: ["DAILY_LABORER", "TEMPORARY", "CONTRACT"] }, status: "ACTIVE" } }),
+      prisma.employee.count({ where: { status: "RETURNED" } }),
+      prisma.projectAssignment.count({ where: { status: "ACTIVE", endDate: { not: null, gte: now, lte: in30Days } } }),
+      prisma.projectAssignment.count({ where: { endDate: { not: null, lt: now }, status: { in: ["ACTIVE", "EXPIRED"] } } }),
+      prisma.employee.count({ where: { createdAt: { gte: sevenDaysAgo } } }),
+      prisma.projectAssignment.count({ where: { createdAt: { gte: sevenDaysAgo } } }),
+      prisma.employee.count({ where: { employmentType: { in: ["DAILY_LABORER", "TEMPORARY", "CONTRACT"] }, createdAt: { gte: sevenDaysAgo } } }),
+      prisma.attendance.count({ where: { status: { in: ["ABSENT", "LATE"] }, date: { gte: sevenDaysAgo } } }),
       prisma.employee.findMany({
-        take: 5,
+        take: 6,
         orderBy: { createdAt: "desc" },
         include: { assignedProject: { select: { projectName: true, projectCode: true } } },
       }),
       prisma.projectAssignment.findMany({
-        take: 5,
+        take: 6,
         orderBy: { createdAt: "desc" },
         include: {
           employee: { select: { fullName: true, employeeCode: true, trade: true } },
@@ -2196,7 +2219,7 @@ export const hrService = {
       }),
       prisma.employee.findMany({
         where: { status: { in: ["PENDING_APPROVAL", "PENDING", "RETURNED"] } },
-        take: 5,
+        take: 6,
         orderBy: { createdAt: "desc" },
         include: { assignedProject: { select: { projectName: true, projectCode: true } } },
       }),
@@ -2205,7 +2228,7 @@ export const hrService = {
           status: "ACTIVE",
           endDate: { not: null, gte: now, lte: in14Days },
         },
-        take: 5,
+        take: 6,
         orderBy: { endDate: "asc" },
         include: {
           employee: { select: { fullName: true, employeeCode: true, trade: true, phone: true } },
@@ -2218,12 +2241,18 @@ export const hrService = {
           supervisor: { select: { id: true, fullName: true, phone: true } },
           _count: { select: { employees: true } },
         },
+        orderBy: { projectName: "asc" },
       }),
       prisma.attendance.groupBy({
         by: ["projectId"],
         where: { date: selectedDate },
         _count: true,
       }),
+      prisma.auditLog.findMany({
+        take: 10,
+        orderBy: { createdAt: "desc" },
+        include: { actor: { select: { fullName: true, role: true } } },
+      }).catch(() => []),
     ]);
 
     // Check which projects with assigned workers have NO attendance submitted today
@@ -2248,8 +2277,107 @@ export const hrService = {
     const presentToday = presentRecords + lateRecords + halfDayRecords;
     const absentToday = absentRecords;
     const missingAttendanceSubmissions = missingSubmissionsList.reduce((acc, p) => acc + p.assignedWorkers, 0);
+    const recordsReceived = presentRecords + absentRecords + lateRecords + halfDayRecords + onLeaveRecords;
+    const totalEligibleWorkers = assignedWorkers > 0 ? assignedWorkers : totalWorkers;
+
+    // Workforce distribution list sorted by assigned workers desc
+    const workforceDistribution = allActiveProjects
+      .map((p) => ({
+        id: p.id,
+        projectName: p.projectName,
+        projectCode: p.projectCode,
+        location: p.location || "Site Location",
+        assignedWorkers: p._count?.employees || 0,
+        supervisorName: p.supervisor?.fullName || "Unassigned",
+        hasSubmittedToday: submittedProjectIds.has(p.id),
+      }))
+      .sort((a, b) => b.assignedWorkers - a.assignedWorkers);
+
+    // Dynamic recent activity summary bullets
+    const summaryBullets = [
+      `${newWorkersLast7Days} new worker${newWorkersLast7Days === 1 ? "" : "s"} registered.`,
+      `${assignmentsLast7Days} worker${assignmentsLast7Days === 1 ? "" : "s"} assigned to a construction project.`,
+      `${temporarySubmittedLast7Days} temporary worker registration${temporarySubmittedLast7Days === 1 ? "" : "s"} submitted by Supervisors.`,
+      `${discrepanciesLast7Days} attendance discrepanc${discrepanciesLast7Days === 1 ? "y" : "ies"} reported.`,
+    ];
+
+    // Combine audit logs and recent records into a structured feed
+    const activityFeed = [];
+    if (auditLogs && auditLogs.length > 0) {
+      auditLogs.forEach((log) => {
+        activityFeed.push({
+          id: log.id,
+          title: log.action?.replace(/_/g, " ") || "Workforce Activity",
+          description: log.entityType ? `${log.entityType} ${log.entityId ? "#" + log.entityId.slice(0, 6) : ""}` : "System event",
+          actor: log.actor?.fullName || "System Admin",
+          timestamp: log.createdAt,
+          type: log.entityType || "AUDIT",
+        });
+      });
+    }
+
+    if (activityFeed.length === 0) {
+      // Build feed from recent registrations & assignments
+      recentRegistrations.forEach((emp) => {
+        activityFeed.push({
+          id: `reg-${emp.id}`,
+          title: "Worker Registration",
+          description: `${emp.fullName} (${emp.trade}) registered in workforce`,
+          actor: "HR Department",
+          timestamp: emp.createdAt,
+          type: "REGISTRATION",
+        });
+      });
+      recentAssignments.forEach((asn) => {
+        activityFeed.push({
+          id: `asn-${asn.id}`,
+          title: "Project Assignment",
+          description: `${asn.employee?.fullName || "Worker"} assigned to ${asn.project?.projectName || "Site"}`,
+          actor: "Operations",
+          timestamp: asn.createdAt,
+          type: "ASSIGNMENT",
+        });
+      });
+      activityFeed.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+    }
 
     return {
+      workforceSummary: {
+        totalRegisteredWorkers: totalWorkers,
+        activeWorkers,
+        permanentWorkers,
+        temporaryWorkers,
+      },
+      workerAllocation: {
+        assignedWorkers,
+        availableWorkers: unassignedWorkers,
+      },
+      workforceDistribution,
+      todayAttendance: {
+        date: selectedDate.toISOString().split("T")[0],
+        recordsReceived,
+        totalEligible: totalEligibleWorkers,
+        present: presentRecords,
+        absent: absentRecords,
+        late: lateRecords,
+        halfDay: halfDayRecords,
+        onLeave: onLeaveRecords,
+        completionRate: totalEligibleWorkers > 0 ? Math.min(100, Math.round((recordsReceived / totalEligibleWorkers) * 100)) : 0,
+      },
+      temporaryRegistrationOverview: {
+        pendingApproval: pendingTemporaryRequests,
+        approvedRegistrations: approvedTemporaryRegistrations,
+        returnedForCorrection: returnedTemporaryRegistrations,
+      },
+      contractOverview: {
+        contractsExpiringSoon,
+        expiredContracts,
+      },
+      recentWorkforceActivities: {
+        summaryBullets,
+        items: activityFeed.slice(0, 8),
+      },
+      // Legacy compatibility fields
       cards: {
         totalWorkers,
         activeWorkers,
@@ -2265,14 +2393,14 @@ export const hrService = {
         absentToday,
         missingAttendanceSubmissions,
       },
-      projectDistribution: allActiveProjects.map((p) => ({
+      projectDistribution: workforceDistribution.map((p) => ({
         id: p.id,
         projectName: p.projectName,
         projectCode: p.projectCode,
-        location: p.location || "Addis Ababa",
-        workerCount: p._count?.employees || 0,
-        supervisorName: p.supervisor?.fullName || "Unassigned",
-        hasSubmittedToday: submittedProjectIds.has(p.id),
+        location: p.location,
+        workerCount: p.assignedWorkers,
+        supervisorName: p.supervisorName,
+        hasSubmittedToday: p.hasSubmittedToday,
       })),
       attendanceSummary: {
         date: selectedDate.toISOString().split("T")[0],
@@ -2281,7 +2409,7 @@ export const hrService = {
         halfDay: halfDayRecords,
         absent: absentRecords,
         onLeave: onLeaveRecords,
-        totalLogged: presentRecords + lateRecords + halfDayRecords + absentRecords + onLeaveRecords,
+        totalLogged: recordsReceived,
       },
       recentRegistrations: recentRegistrations.map((emp) => ({
         id: emp.id,

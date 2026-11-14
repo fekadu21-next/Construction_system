@@ -241,7 +241,7 @@ export const supervisorService = {
     const workers = await prisma.employee.findMany({
       where: {
         assignedProjectId: projectId,
-        status: { in: ["ACTIVE", "ON_LEAVE", "PENDING_APPROVAL"] },
+        status: { in: ["ACTIVE", "ON_LEAVE", "PENDING_APPROVAL", "PENDING", "RETURNED", "REJECTED", "DRAFT"] },
         trade: { notIn: ["SUPERVISOR", "SUPERVISER"] },
       },
       select: {
@@ -249,14 +249,30 @@ export const supervisorService = {
         employeeCode: true,
         fullName: true,
         phone: true,
+        email: true,
+        address: true,
         trade: true,
         employmentType: true,
         dailyRate: true,
         monthlySalary: true,
         currency: true,
         status: true,
+        nationalId: true,
+        emergencyContactName: true,
+        emergencyContactPhone: true,
+        hireDate: true,
         workTeam: true,
         assignedProjectId: true,
+        assignedProject: {
+          select: {
+            id: true,
+            projectName: true,
+            projectCode: true,
+            location: true,
+          },
+        },
+        createdAt: true,
+        updatedAt: true,
       },
       orderBy: { fullName: "asc" },
     });
@@ -311,9 +327,38 @@ export const supervisorService = {
 
     const trade = (data.trade || "GENERAL_LABORER").trim().toUpperCase();
     const workTeam = (data.workTeam || "Site Daily Crew").trim();
-    const dailyRate = data.dailyRate !== undefined && data.dailyRate !== null && data.dailyRate !== "" 
-      ? Math.min(Math.max(0, Number(data.dailyRate) || 0), 99999999.99)
-      : null;
+
+    // Determine category, employmentType, and fee structure (monthly vs daily vs contract)
+    const category = (data.workerCategory || data.workerType || "TEMPORARY").toUpperCase();
+    let employmentType = "DAILY_LABORER";
+    let dailyRate = null;
+    let monthlySalary = null;
+
+    if (category === "PERMANENT") {
+      employmentType = "PERMANENT";
+      monthlySalary = data.monthlySalary !== undefined && data.monthlySalary !== null && data.monthlySalary !== ""
+        ? Math.min(Math.max(0, Number(data.monthlySalary) || 0), 99999999.99)
+        : null;
+      dailyRate = data.dailyRate !== undefined && data.dailyRate !== null && data.dailyRate !== ""
+        ? Math.min(Math.max(0, Number(data.dailyRate) || 0), 99999999.99)
+        : null;
+    } else if (category === "CONTRACT" || data.temporaryType === "CONTRACT") {
+      employmentType = "CONTRACT";
+      monthlySalary = data.contractAmount !== undefined && data.contractAmount !== null && data.contractAmount !== ""
+        ? Math.min(Math.max(0, Number(data.contractAmount) || 0), 99999999.99)
+        : (data.monthlySalary ? Number(data.monthlySalary) : null);
+      dailyRate = data.dailyRate !== undefined && data.dailyRate !== null && data.dailyRate !== ""
+        ? Math.min(Math.max(0, Number(data.dailyRate) || 0), 99999999.99)
+        : null;
+    } else {
+      employmentType = "DAILY_LABORER";
+      dailyRate = data.dailyRate !== undefined && data.dailyRate !== null && data.dailyRate !== "" 
+        ? Math.min(Math.max(0, Number(data.dailyRate) || 0), 99999999.99)
+        : 400.00;
+    }
+
+    const isDraft = data.saveAsDraft === true || data.status === "DRAFT";
+    const initialStatus = isDraft ? "DRAFT" : "PENDING_APPROVAL";
 
     const worker = await prisma.employee.create({
       data: {
@@ -321,10 +366,11 @@ export const supervisorService = {
         fullName: data.fullName.trim(),
         phone: (data.phone || "").trim() || "0900000000",
         trade,
-        employmentType: "DAILY_LABORER",
+        employmentType,
         dailyRate,
+        monthlySalary,
         currency: data.currency || "ETB",
-        status: "PENDING_APPROVAL", // Daily workers added by supervisor await HR approval
+        status: initialStatus,
         nationalId: data.nationalId ? data.nationalId.trim() : null,
         emergencyContactName: data.emergencyContactName ? data.emergencyContactName.trim() : null,
         emergencyContactPhone: data.emergencyContactPhone ? data.emergencyContactPhone.trim() : null,
@@ -343,8 +389,8 @@ export const supervisorService = {
           jobRole: trade,
           workTeam,
           startDate: new Date(),
-          status: "PENDING",
-          notes: "Registered directly on site by Site Supervisor, awaiting HR verification",
+          status: isDraft ? "DRAFT" : "PENDING",
+          notes: data.notes || (isDraft ? "Draft registration by Site Supervisor" : "Registered on site by Site Supervisor, awaiting HR verification"),
           assignedById: userId,
         },
       });
@@ -357,7 +403,7 @@ export const supervisorService = {
       await prisma.auditLog.create({
         data: {
           actorUserId: userId,
-          action: "CREATE_DAILY_WORKER",
+          action: isDraft ? "DRAFT_WORKER_REGISTRATION" : "CREATE_DAILY_WORKER",
           entityType: "Employee",
           entityId: worker.id,
           details: {
@@ -365,8 +411,10 @@ export const supervisorService = {
             fullName: worker.fullName,
             projectId,
             trade,
+            employmentType,
             dailyRate,
-            status: "PENDING_APPROVAL",
+            monthlySalary,
+            status: initialStatus,
           },
         },
       });
@@ -374,9 +422,21 @@ export const supervisorService = {
       console.warn("Audit log creation warning:", e.message);
     }
 
-    // Notify HR Manager for formal approval
-    try {
-      await notificationService.createNotification({
+    // Notify HR Manager for formal approval if submitted
+    if (!isDraft) {
+      try {
+        await notificationService.createNotification({
+          recipientRole: "HR_MANAGER",
+          title: "Worker Registration Awaiting HR Approval",
+          message: `Site Supervisor submitted worker ${worker.fullName} (${trade}, ${employeeCode}, ${employmentType}) at project "${project.projectName}". Awaiting HR verification.`,
+          type: "WARNING",
+          category: "WORKFORCE",
+          link: "/hr/temporary-approvals",
+        });
+      } catch (e) {
+        console.warn("Notification warning:", e.message);
+      }
+    }
         recipientRole: "HR_MANAGER",
         title: "Daily Worker Awaiting HR Approval",
         message: `Site Supervisor registered daily worker ${worker.fullName} (${trade}, ${employeeCode}) at project "${project.projectName}". Awaiting HR verification.`,
@@ -2016,22 +2076,37 @@ export const supervisorService = {
     if (data.emergencyContactName !== undefined) updateData.emergencyContactName = data.emergencyContactName ? data.emergencyContactName.trim() : null;
     if (data.emergencyContactPhone !== undefined) updateData.emergencyContactPhone = data.emergencyContactPhone ? data.emergencyContactPhone.trim() : null;
     if (data.workTeam !== undefined) updateData.workTeam = data.workTeam.trim();
-    if (data.dailyRate !== undefined && data.dailyRate !== null && data.dailyRate !== "") {
-      updateData.dailyRate = Math.min(Math.max(0, Number(data.dailyRate) || 0), 99999999.99);
+
+    if (data.workerCategory || data.employmentType) {
+      const cat = (data.workerCategory || data.employmentType).toUpperCase();
+      if (cat === "PERMANENT") updateData.employmentType = "PERMANENT";
+      else if (cat === "CONTRACT" || data.temporaryType === "CONTRACT") updateData.employmentType = "CONTRACT";
+      else updateData.employmentType = "DAILY_LABORER";
     }
 
-    // When supervisor resubmits, reset status to PENDING_APPROVAL
-    updateData.status = "PENDING_APPROVAL";
+    if (data.monthlySalary !== undefined) {
+      updateData.monthlySalary = data.monthlySalary ? Math.min(Math.max(0, Number(data.monthlySalary) || 0), 99999999.99) : null;
+    }
+    if (data.contractAmount !== undefined) {
+      updateData.monthlySalary = data.contractAmount ? Math.min(Math.max(0, Number(data.contractAmount) || 0), 99999999.99) : updateData.monthlySalary;
+    }
+    if (data.dailyRate !== undefined) {
+      updateData.dailyRate = data.dailyRate ? Math.min(Math.max(0, Number(data.dailyRate) || 0), 99999999.99) : null;
+    }
+
+    // Determine target status: draft vs submitted to HR
+    const isDraft = data.saveAsDraft === true || (data.status === "DRAFT" && !data.submitNow);
+    updateData.status = isDraft ? "DRAFT" : "PENDING_APPROVAL";
 
     const updated = await prisma.employee.update({
       where: { id: workerId },
       data: updateData,
     });
 
-    // Update assignment status to PENDING
+    // Update assignment status
     await prisma.projectAssignment.updateMany({
-      where: { employeeId: workerId, status: { in: ["PENDING", "CANCELLED", "RETURNED"] } },
-      data: { status: "PENDING", notes: data.notes ? `Resubmitted: ${data.notes}` : "Resubmitted by Site Supervisor" },
+      where: { employeeId: workerId, status: { in: ["PENDING", "CANCELLED", "RETURNED", "DRAFT"] } },
+      data: { status: isDraft ? "DRAFT" : "PENDING", notes: data.notes ? `Resubmitted: ${data.notes}` : "Resubmitted by Site Supervisor" },
     }).catch(() => {});
 
     // Create Audit Log
@@ -2039,30 +2114,32 @@ export const supervisorService = {
       await prisma.auditLog.create({
         data: {
           actorUserId: userId,
-          action: "RESUBMIT_DAILY_WORKER",
+          action: isDraft ? "UPDATE_DRAFT_WORKER" : "RESUBMIT_DAILY_WORKER",
           entityType: "Employee",
           entityId: workerId,
           details: {
             employeeCode: updated.employeeCode,
             fullName: updated.fullName,
-            status: "PENDING_APPROVAL",
+            status: updateData.status,
             notes: data.notes || null,
           },
         },
       });
     } catch {}
 
-    // Notify HR Manager
-    try {
-      await notificationService.createNotification({
-        recipientRole: "HR_MANAGER",
-        title: "Daily Worker Registration Resubmitted",
-        message: `Supervisor corrected and resubmitted worker ${updated.fullName} (${updated.employeeCode}) for approval.`,
-        type: "INFO",
-        category: "WORKFORCE",
-        link: "/hr/approvals",
-      });
-    } catch {}
+    // Notify HR Manager only if submitted for review
+    if (!isDraft) {
+      try {
+        await notificationService.createNotification({
+          recipientRole: "HR_MANAGER",
+          title: "Worker Registration Submitted for Review",
+          message: `Supervisor submitted/resubmitted worker ${updated.fullName} (${updated.employeeCode}) for HR approval.`,
+          type: "INFO",
+          category: "WORKFORCE",
+          link: "/hr/temporary-approvals",
+        });
+      } catch {}
+    }
 
     return updated;
   },

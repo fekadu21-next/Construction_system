@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { projectsApi } from "../../services/general-manager/projectsApi.js";
 import { usersApi } from "../../services/general-manager/usersApi.js";

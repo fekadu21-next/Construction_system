@@ -437,16 +437,6 @@ export const supervisorService = {
         console.warn("Notification warning:", e.message);
       }
     }
-        recipientRole: "HR_MANAGER",
-        title: "Daily Worker Awaiting HR Approval",
-        message: `Site Supervisor registered daily worker ${worker.fullName} (${trade}, ${employeeCode}) at project "${project.projectName}". Awaiting HR verification.`,
-        type: "WARNING",
-        category: "WORKFORCE",
-        link: "/hr/employees?status=PENDING_APPROVAL",
-      });
-    } catch (e) {
-      console.warn("Notification warning:", e.message);
-    }
 
     return worker;
   },

@@ -78,16 +78,16 @@ export default function SiteEngineerLayout() {
 
       {/* Modern Fixed Sidebar (Matches BuildManage visual identity) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 h-full min-h-0 shrink-0 flex flex-col border-r transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static ${
+        className={`fixed inset-y-0 left-0 z-50 w-72 h-full min-h-0 shrink-0 flex flex-col border-r transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static ${
           isDark
             ? "bg-[#08182e] border-slate-800/80 text-slate-200"
             : "bg-[#062444] border-slate-700/50 text-white shadow-xl"
         } ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
         {/* Top Branding Header with SE badge */}
-        <div className="px-4 py-3.5 border-b border-white/10 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-blue-600 via-cyan-500 to-indigo-500 flex items-center justify-center shadow-md shadow-blue-500/25 shrink-0">
+        <div className="px-5 py-4 border-b border-white/10 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-blue-600 via-cyan-500 to-indigo-500 flex items-center justify-center shadow-md shadow-blue-500/25 shrink-0">
               <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path
                   strokeLinecap="round"
@@ -104,7 +104,7 @@ export default function SiteEngineerLayout() {
                   SE
                 </span>
               </h1>
-              <p className="text-[10px] text-blue-200/70 truncate leading-none mt-0.5">
+              <p className="text-[11px] text-blue-200/70 truncate leading-none mt-0.5">
                 Site Operations & Quality
               </p>
             </div>
@@ -112,7 +112,7 @@ export default function SiteEngineerLayout() {
         </div>
 
         {/* Scrollable Sidebar Nav List */}
-        <nav className="flex-1 min-h-0 px-3 py-2.5 overflow-y-auto space-y-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <nav className="flex-1 min-h-0 px-3.5 py-3.5 overflow-y-auto space-y-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
           {navItems.map((item) => {
             const isActive =
               location.pathname === item.path ||
@@ -124,14 +124,14 @@ export default function SiteEngineerLayout() {
                 key={item.path}
                 to={item.path}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold transition-all duration-150 ${
+                className={`flex items-center gap-3.5 px-4 py-2.5 rounded-xl text-[15px] font-semibold transition-all duration-150 group ${
                   isActive
                     ? "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-sm shadow-blue-600/30 font-bold"
                     : "text-blue-100/80 hover:bg-white/10 hover:text-white"
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <Icon className="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform" />
+                <span className="whitespace-nowrap tracking-wide">{item.label}</span>
                 {isActive && (
                   <span className="ml-auto w-2 h-2 rounded-full bg-cyan-300 shadow-xs shadow-cyan-300 shrink-0" />
                 )}
@@ -144,10 +144,10 @@ export default function SiteEngineerLayout() {
         <div className="shrink-0 border-t border-white/10 p-0">
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-semibold text-rose-300 hover:bg-rose-500/20 hover:text-rose-100 transition-all duration-150 text-left"
+            className="w-full flex items-center gap-3.5 px-4 py-3 text-[15px] font-semibold text-rose-300 hover:bg-rose-500/20 hover:text-rose-100 transition-all duration-150 text-left group"
           >
-            <LogOut className="w-4 h-4 shrink-0" />
-            <span className="truncate">{t("logout") || "Logout"}</span>
+            <LogOut className="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform" />
+            <span className="whitespace-nowrap tracking-wide">{t("logout") || "Logout"}</span>
           </button>
         </div>
       </aside>

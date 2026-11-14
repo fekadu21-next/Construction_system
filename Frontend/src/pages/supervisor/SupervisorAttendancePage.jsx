@@ -3,6 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import { supervisorApi } from "../../services/supervisor/supervisorApi.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { useLanguage } from "../../contexts/LanguageContext.jsx";
+import { getActiveCalendarType, formatSiteDate } from "../../utils/ethiopianCalendar.js";
 
 /* ══════════════════════════════ CONSTANTS & HELPERS ══════════════════════════════ */
 
@@ -81,7 +83,7 @@ const InfoRow = ({ label, value, isDark, highlight = false }) => (
 
 /* ══════════════════════════════ RECORD DETAILS MODAL ══════════════════════════════ */
 
-function AttendanceDetailModal({ record, isDark, onClose }) {
+function AttendanceDetailModal({ record, isDark, onClose, calendarType, language }) {
   if (!record) return null;
   const sm = statusMeta(record.status || record.attendanceStatus);
   return (
@@ -96,7 +98,7 @@ function AttendanceDetailModal({ record, isDark, onClose }) {
               Attendance Record Details
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              {fmtDate(record.date || record.attendanceDate)}
+              {formatSiteDate(record.date || record.attendanceDate, calendarType, language)}
             </p>
           </div>
           <button
@@ -121,7 +123,7 @@ function AttendanceDetailModal({ record, isDark, onClose }) {
           </div>
 
           <div className={`p-4 rounded-xl border ${isDark ? "bg-slate-800/20 border-slate-800" : "bg-slate-50 border-slate-200"}`}>
-            <InfoRow label="Attendance Date" value={fmtDate(record.date || record.attendanceDate)} isDark={isDark} />
+            <InfoRow label="Attendance Date" value={formatSiteDate(record.date || record.attendanceDate, calendarType, language)} isDark={isDark} />
             <InfoRow label="Attendance Status" value={sm.label} isDark={isDark} highlight />
             <InfoRow label="Check-in Time" value={record.checkInTime || record.checkIn || "—"} isDark={isDark} />
             <InfoRow label="Check-out Time" value={record.checkOutTime || record.checkOut || "—"} isDark={isDark} />
@@ -149,7 +151,17 @@ function AttendanceDetailModal({ record, isDark, onClose }) {
 export default function SupervisorAttendancePage() {
   const { user } = useAuth();
   const { isDark } = useTheme();
+  const { language } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  // Calendar preference (Gregorian / Ethiopian) – synced with Settings
+  const [calendarType, setCalendarType] = useState(() => getActiveCalendarType());
+
+  useEffect(() => {
+    const handleCalendarChange = () => setCalendarType(getActiveCalendarType());
+    window.addEventListener("supervisor_calendar_change", handleCalendarChange);
+    return () => window.removeEventListener("supervisor_calendar_change", handleCalendarChange);
+  }, []);
 
   // Tab: "daily" (Today's Attendance) | "history" (Attendance History)
   const tabParam = searchParams.get("tab");
@@ -551,7 +563,7 @@ export default function SupervisorAttendancePage() {
             Attendance Management
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            {activeProject ? `${activeProject.projectName} • ${activeProject.location || "Site"}` : "Assigned Construction Site"} · {fmtDate(selectedDate)}
+            {activeProject ? `${activeProject.projectName} • ${activeProject.location || "Site"}` : "Assigned Construction Site"} · {formatSiteDate(selectedDate, calendarType, language)}
           </p>
         </div>
 
@@ -851,7 +863,7 @@ export default function SupervisorAttendancePage() {
             ) : (
               <div className="py-14 text-center">
                 <p className="text-sm font-semibold text-slate-400">
-                  No approved workers assigned to this site on {fmtDate(selectedDate)}.
+                  No approved workers assigned to this site on {formatSiteDate(selectedDate, calendarType, language)}.
                 </p>
                 <p className="text-xs text-slate-500 mt-1">
                   Temporary workers must be approved by the HR Manager before appearing in site attendance.
@@ -1014,7 +1026,7 @@ export default function SupervisorAttendancePage() {
                     {/* Date */}
                     <div className="col-span-2">
                       <p className={`text-xs font-bold ${isDark ? "text-slate-200" : "text-slate-900"}`}>
-                        {fmtShortDate(rec.date || rec.attendanceDate)}
+                        {formatSiteDate(rec.date || rec.attendanceDate, calendarType, language)}
                       </p>
                       <p className="text-[10px] text-slate-400">{rec.approvalStatus || "SUBMITTED"}</p>
                     </div>
@@ -1119,6 +1131,8 @@ export default function SupervisorAttendancePage() {
           record={selectedRecordDetail}
           isDark={isDark}
           onClose={() => setSelectedRecordDetail(null)}
+          calendarType={calendarType}
+          language={language}
         />
       )}
     </div>

@@ -1,86 +1,257 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { useLanguage } from "../../contexts/LanguageContext.jsx";
+import {
+  getActiveCalendarType,
+  setActiveCalendarType,
+  formatSiteDate,
+} from "../../utils/ethiopianCalendar.js";
 
 export default function SupervisorSettingsPage() {
-  const { isDark, toggleTheme } = useTheme();
+  const { theme, setTheme, isDark } = useTheme();
+  const { language, setLanguage, t } = useLanguage();
 
-  const [settings, setSettings] = useState({
-    // Attendance View Preferences
-    shiftStartTime: "08:00",
-    shiftEndTime: "17:00",
-    dailyAttendanceCutoff: "18:00",
-    autoFillHours: true,
-    showOvertimeColumn: true,
+  // Calendar Preference: 'gregorian' | 'ethiopian'
+  const [calendarType, setCalendarState] = useState(() => getActiveCalendarType());
 
-    // Notification Preferences
-    notifyOnHRApproval: true,
-    notifyOnHRCorrectionReturn: true,
-    attendanceDeadlineReminder: true,
-    notifyOnWorkerDiscrepancy: true,
-
-    // Account & Security Settings
-    confirmBeforeSubmission: true,
-    sessionTimeoutMinutes: 60,
+  // Operational Timings & Preferences
+  const [timings, setTimings] = useState(() => {
+    try {
+      const saved = localStorage.getItem("supervisor_timing_settings");
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return {
+      shiftStartTime: "08:00",
+      shiftEndTime: "17:00",
+      dailyAttendanceCutoff: "18:00",
+      autoFillHours: true,
+      notifyOnApproval: true,
+      attendanceReminder: true,
+    };
   });
 
-  const [saved, setSaved] = useState(false);
+  const [savedToast, setSavedToast] = useState(false);
 
-  const handleSave = (e) => {
-    e.preventDefault();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+  const handleCalendarChange = (newType) => {
+    setCalendarState(newType);
+    setActiveCalendarType(newType);
+    triggerSaveToast();
   };
 
+  const handleLanguageChange = (lang) => {
+    setLanguage(lang);
+    triggerSaveToast();
+  };
+
+  const handleThemeChange = (mode) => {
+    setTheme(mode);
+    triggerSaveToast();
+  };
+
+  const handleTimingChange = (field, value) => {
+    setTimings((prev) => {
+      const updated = { ...prev, [field]: value };
+      localStorage.setItem("supervisor_timing_settings", JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const triggerSaveToast = () => {
+    setSavedToast(true);
+    setTimeout(() => setSavedToast(false), 2500);
+  };
+
+  const handleSaveAll = (e) => {
+    e.preventDefault();
+    localStorage.setItem("supervisor_timing_settings", JSON.stringify(timings));
+    setActiveCalendarType(calendarType);
+    triggerSaveToast();
+  };
+
+  const today = new Date();
+  const todayFormatted = formatSiteDate(today, calendarType, language);
+
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
+    <div className="max-w-4xl mx-auto space-y-6">
       {/* Header */}
-      <div>
-        <div className="flex items-center gap-2 mb-1">
-          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-cyan-400 border border-blue-500/20">
-            Supervisor Preferences
-          </span>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wider uppercase bg-blue-500/10 text-blue-600 dark:text-cyan-400 border border-blue-500/20">
+              {language === "am" ? "የስርዓት ምርጫዎች" : "Supervisor Preferences"}
+            </span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
+            {language === "am" ? "ቅንብሮች" : "Settings & System Preferences"}
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+            {language === "am"
+              ? "የገጽታ፣ ቋንቋ፣ የቀን አቆጣጠር እና የጣቢያ የስራ ሰዓት ምርጫዎችዎን ያስተካክሉ።"
+              : "Configure interface theme, language, calendar standard, and site attendance defaults."}
+          </p>
         </div>
-        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-          Settings & Operational Preferences
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-          Configure site shift hours, daily attendance recording defaults, notification alerts, and account security preferences.
-        </p>
+
+        {/* Live Date Preview Pill */}
+        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-cyan-300 text-xs font-semibold shrink-0">
+          <span>📅</span>
+          <span>{todayFormatted}</span>
+        </div>
       </div>
 
-      {saved && (
-        <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-500 text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-xs">
-          <span>✓</span> Supervisor operational preferences saved successfully!
+      {/* Success Toast */}
+      {savedToast && (
+        <div className="p-3.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs sm:text-sm font-semibold flex items-center justify-between shadow-xs animate-in fade-in duration-150">
+          <div className="flex items-center gap-2">
+            <span>✓</span>
+            <span>
+              {language === "am"
+                ? "ምርጫዎችዎ በተሳካ ሁኔታ ተቀምጠዋል!"
+                : "Preferences saved successfully!"}
+            </span>
+          </div>
         </div>
       )}
 
-      <form onSubmit={handleSave} className="space-y-6">
-        {/* 1. Attendance View Preferences */}
+      <form onSubmit={handleSaveAll} className="space-y-6">
+        {/* 1. Theme & Localization Section */}
         <div
-          className={`p-6 rounded-2xl border transition-all ${
+          className={`p-5 sm:p-6 rounded-2xl border transition-all ${
             isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-xs"
           }`}
         >
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-lg">⏱️</span>
+          <div className="flex items-center gap-2 mb-4">
+            <span className="text-lg">🎨</span>
             <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-              Attendance View & Shift Defaults
+              {language === "am" ? "ገጽታ እና ቋንቋ" : "Appearance & Regional Preferences"}
             </h2>
           </div>
-          <p className="text-xs text-slate-400 mb-4">
-            Default operational shift hours and automated time tracking rules for your construction site
-          </p>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Theme Card */}
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-2.5">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
+                {language === "am" ? "የገጽታ ቀለም" : "Interface Theme"}
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleThemeChange("light")}
+                  className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-bold transition-all border ${
+                    theme === "light"
+                      ? "bg-white text-blue-600 border-blue-500 shadow-xs ring-1 ring-blue-500"
+                      : "bg-white/40 dark:bg-slate-900/40 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-white/80"
+                  }`}
+                >
+                  <span>☀️ Light</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleThemeChange("dark")}
+                  className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-bold transition-all border ${
+                    theme === "dark"
+                      ? "bg-blue-600 text-white border-blue-500 shadow-xs ring-1 ring-blue-500"
+                      : "bg-white/40 dark:bg-slate-900/40 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-slate-800"
+                  }`}
+                >
+                  <span>🌙 Dark</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Language Card */}
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-2.5">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
+                {language === "am" ? "ስርዓተ ቋንቋ" : "System Language"}
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleLanguageChange("en")}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all border ${
+                    language === "en"
+                      ? "bg-blue-600 text-white border-blue-500 shadow-xs ring-1 ring-blue-500"
+                      : "bg-white/40 dark:bg-slate-900/40 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-white/80 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  <span>🇬🇧 English</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLanguageChange("am")}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all border ${
+                    language === "am"
+                      ? "bg-blue-600 text-white border-blue-500 shadow-xs ring-1 ring-blue-500"
+                      : "bg-white/40 dark:bg-slate-900/40 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-white/80 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  <span>🇪🇹 አማርኛ</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Calendar System Card */}
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-2.5">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
+                {language === "am" ? "የቀን አቆጣጠር" : "Calendar System"}
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCalendarChange("gregorian")}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all border ${
+                    calendarType === "gregorian"
+                      ? "bg-blue-600 text-white border-blue-500 shadow-xs ring-1 ring-blue-500"
+                      : "bg-white/40 dark:bg-slate-900/40 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-white/80 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  <span>Gregorian (GC)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCalendarChange("ethiopian")}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all border ${
+                    calendarType === "ethiopian"
+                      ? "bg-blue-600 text-white border-blue-500 shadow-xs ring-1 ring-blue-500"
+                      : "bg-white/40 dark:bg-slate-900/40 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-white/80 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  <span>Ethiopian (EC)</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 2. Site Timing & Attendance Cutoff Preferences */}
+        <div
+          className={`p-5 sm:p-6 rounded-2xl border transition-all ${
+            isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-xs"
+          }`}
+        >
+          <div className="flex items-center gap-2 mb-4">
+            <span className="text-lg">⏱️</span>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                {language === "am" ? "የጣቢያ ፈረቃ እና የሰዓት ደንቦች" : "Site Shift & Attendance Timing Defaults"}
+              </h2>
+              <p className="text-xs text-slate-400">
+                {language === "am"
+                  ? "የጣቢያ መደበኛ ስራ መግቢያ፣ መውጫ እና የቀን መዝገብ ማጠናቀቂያ ሰዓቶችን ይወስኑ።"
+                  : "Standard work shift times and attendance submission cutoffs for your assigned site."}
+              </p>
+            </div>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Standard Shift Start
+                {language === "am" ? "መደበኛ የመግቢያ ሰዓት" : "Shift Start Time"}
               </label>
               <input
                 type="time"
-                value={settings.shiftStartTime}
-                onChange={(e) => setSettings({ ...settings, shiftStartTime: e.target.value })}
-                className={`w-full px-3.5 py-2 rounded-xl text-xs border font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none ${
+                value={timings.shiftStartTime}
+                onChange={(e) => handleTimingChange("shiftStartTime", e.target.value)}
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${
                   isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                 }`}
               />
@@ -88,13 +259,13 @@ export default function SupervisorSettingsPage() {
 
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Standard Shift End
+                {language === "am" ? "መደበኛ የመውጫ ሰዓት" : "Shift End Time"}
               </label>
               <input
                 type="time"
-                value={settings.shiftEndTime}
-                onChange={(e) => setSettings({ ...settings, shiftEndTime: e.target.value })}
-                className={`w-full px-3.5 py-2 rounded-xl text-xs border font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none ${
+                value={timings.shiftEndTime}
+                onChange={(e) => handleTimingChange("shiftEndTime", e.target.value)}
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${
                   isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                 }`}
               />
@@ -102,13 +273,13 @@ export default function SupervisorSettingsPage() {
 
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Submission Cutoff Time
+                {language === "am" ? "የመዝገብ ማስረከቢያ የመጨረሻ ሰዓት" : "Daily Submission Cutoff"}
               </label>
               <input
                 type="time"
-                value={settings.dailyAttendanceCutoff}
-                onChange={(e) => setSettings({ ...settings, dailyAttendanceCutoff: e.target.value })}
-                className={`w-full px-3.5 py-2 rounded-xl text-xs border font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none ${
+                value={timings.dailyAttendanceCutoff}
+                onChange={(e) => handleTimingChange("dailyAttendanceCutoff", e.target.value)}
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${
                   isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                 }`}
               />
@@ -119,16 +290,59 @@ export default function SupervisorSettingsPage() {
             <label className="flex items-center gap-3 cursor-pointer">
               <input
                 type="checkbox"
-                checked={settings.autoFillHours}
-                onChange={(e) => setSettings({ ...settings, autoFillHours: e.target.checked })}
+                checked={timings.autoFillHours}
+                onChange={(e) => handleTimingChange("autoFillHours", e.target.checked)}
                 className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
               />
               <div>
                 <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  Auto-fill 8.0 Standard Work Hours on "Present"
+                  {language === "am"
+                    ? "ተገኝተዋል ሲባል በራስ-ሰር 08:00 - 17:00 ይሙላ"
+                    : "Auto-fill standard 8.0 hours (08:00 - 17:00) when marked 'Present'"}
                 </p>
                 <p className="text-[11px] text-slate-400">
-                  Automatically populates 08:00 - 17:00 when marking workers present
+                  {language === "am"
+                    ? "የተገኙ ሰራተኞች ላይ የፈረቃ ሰዓቱን በቀጥታ ያሟላል።"
+                    : "Saves manual entry time by auto-populating check-in and check-out fields."}
+                </p>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        {/* 3. Operational Notifications */}
+        <div
+          className={`p-5 sm:p-6 rounded-2xl border transition-all ${
+            isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-xs"
+          }`}
+        >
+          <div className="flex items-center gap-2 mb-4">
+            <span className="text-lg">🔔</span>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                {language === "am" ? "የማሳወቂያ ምርጫዎች" : "Site Notifications & Alerts"}
+              </h2>
+              <p className="text-xs text-slate-400">
+                {language === "am"
+                  ? "ከHR እና ከአቴንዳንስ ጋር የተያያዙ ማሳወቂያዎችን ያቀናብሩ።"
+                  : "Stay informed about HR laborer approvals and daily site reporting deadlines."}
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <label className="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={timings.notifyOnApproval}
+                onChange={(e) => handleTimingChange("notifyOnApproval", e.target.checked)}
+                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+              />
+              <div>
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                  {language === "am"
+                    ? "የጊዜያዊ ሰራተኞች በHR ሲጸድቁ ማሳወቂያ ይድረሰኝ"
+                    : "Notify when temporary worker registration is approved or returned by HR"}
                 </p>
               </div>
             </label>
@@ -136,149 +350,29 @@ export default function SupervisorSettingsPage() {
             <label className="flex items-center gap-3 cursor-pointer">
               <input
                 type="checkbox"
-                checked={settings.showOvertimeColumn}
-                onChange={(e) => setSettings({ ...settings, showOvertimeColumn: e.target.checked })}
+                checked={timings.attendanceReminder}
+                onChange={(e) => handleTimingChange("attendanceReminder", e.target.checked)}
                 className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
               />
               <div>
                 <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  Display Overtime Hours Field in Daily Roster
-                </p>
-                <p className="text-[11px] text-slate-400">
-                  Allow logging additional site overtime hours for daily laborers and tradesmen
-                </p>
-              </div>
-            </label>
-          </div>
-        </div>
-
-        {/* 2. Notification Preferences */}
-        <div
-          className={`p-6 rounded-2xl border transition-all ${
-            isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-          }`}
-        >
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-lg">🔔</span>
-            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-              Supervisor Notification Preferences
-            </h2>
-          </div>
-          <p className="text-xs text-slate-400 mb-4">
-            Manage alerts for temporary worker HR decisions and daily shift deadlines
-          </p>
-
-          <div className="space-y-3.5">
-            <label className="flex items-start gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.notifyOnHRApproval}
-                onChange={(e) => setSettings({ ...settings, notifyOnHRApproval: e.target.checked })}
-                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 mt-0.5"
-              />
-              <div>
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  Temporary Worker Approved by HR Alert
-                </p>
-                <p className="text-[11px] text-slate-400">
-                  Receive instant notification when HR verifies your registered daily worker, placing them on your attendance list
-                </p>
-              </div>
-            </label>
-
-            <label className="flex items-start gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.notifyOnHRCorrectionReturn}
-                onChange={(e) => setSettings({ ...settings, notifyOnHRCorrectionReturn: e.target.checked })}
-                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 mt-0.5"
-              />
-              <div>
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  Worker Returned for Correction Alert
-                </p>
-                <p className="text-[11px] text-slate-400">
-                  High-priority notification when HR returns a registration requesting more details
-                </p>
-              </div>
-            </label>
-
-            <label className="flex items-start gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.attendanceDeadlineReminder}
-                onChange={(e) => setSettings({ ...settings, attendanceDeadlineReminder: e.target.checked })}
-                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 mt-0.5"
-              />
-              <div>
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  Daily Attendance Submission Reminder
-                </p>
-                <p className="text-[11px] text-slate-400">
-                  Remind 30 minutes before cutoff (17:30) if today's attendance has not been submitted to HR
+                  {language === "am"
+                    ? "የእለቱ አቴንዳንስ ማስረከቢያ ሰዓት ሲቃረብ አስታውሰኝ"
+                    : "Send cutoff reminder before daily attendance submission deadline"}
                 </p>
               </div>
             </label>
           </div>
         </div>
 
-        {/* 3. Account & Security Settings */}
-        <div
-          className={`p-6 rounded-2xl border transition-all ${
-            isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-          }`}
-        >
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-lg">🛡️</span>
-            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-              Permitted Account & Security Preferences
-            </h2>
-          </div>
-          <p className="text-xs text-slate-400 mb-4">
-            Session limits, submission confirmations, and visual display preferences
-          </p>
-
-          <div className="space-y-3.5">
-            <label className="flex items-start gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.confirmBeforeSubmission}
-                onChange={(e) => setSettings({ ...settings, confirmBeforeSubmission: e.target.checked })}
-                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 mt-0.5"
-              />
-              <div>
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  Require Confirmation Prompt Before Submitting to HR
-                </p>
-                <p className="text-[11px] text-slate-400">
-                  Displays a modal confirmation to prevent accidental submission of incomplete site attendance
-                </p>
-              </div>
-            </label>
-
-            <div className="pt-2 flex items-center justify-between">
-              <div>
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">Interface Color Theme</p>
-                <p className="text-[11px] text-slate-400">Toggle between Dark Mode and Light Mode</p>
-              </div>
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="px-3.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                {isDark ? "🌙 Dark Theme" : "☀️ Light Theme"}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Save Actions */}
-        <div className="flex items-center justify-end gap-3 pt-2">
+        {/* Submit Button */}
+        <div className="flex justify-end pt-2">
           <button
             type="submit"
-            className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider shadow-md shadow-blue-500/25 transition-all hover:scale-[1.02]"
+            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-600 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all flex items-center gap-2"
           >
-            Save Settings
+            <span>💾</span>
+            <span>{language === "am" ? "ምርጫዎችን አስቀምጥ" : "Save All Preferences"}</span>
           </button>
         </div>
       </form>

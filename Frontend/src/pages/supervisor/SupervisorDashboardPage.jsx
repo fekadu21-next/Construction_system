@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { supervisorApi } from "../../services/supervisor/supervisorApi.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { useLanguage } from "../../contexts/LanguageContext.jsx";
+import { getActiveCalendarType, formatSiteDate } from "../../utils/ethiopianCalendar.js";
 
 /* ─────────────────────────── small helpers ─────────────────────────── */
 const card = (isDark) =>
@@ -37,19 +39,31 @@ const activityStatusMeta = (status) => {
 };
 
 const pct = (n, total) => (total > 0 ? Math.round((n / total) * 100) : 0);
-const fmt = (d) => new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 const fmtTime = (d) => new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /* ─────────────────────────── component ─────────────────────────── */
 export default function SupervisorDashboardPage() {
   const { user } = useAuth();
   const { isDark } = useTheme();
+  const { language } = useLanguage();
 
+  const [calendarType, setCalendarType] = useState(() => getActiveCalendarType());
   const [metrics, setMetrics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => { fetchData(); }, []);
+  // Listen to calendar type changes dispatched from Settings
+  useEffect(() => {
+    const handleCalendarChange = () => {
+      setCalendarType(getActiveCalendarType());
+    };
+    window.addEventListener("supervisor_calendar_change", handleCalendarChange);
+    return () => window.removeEventListener("supervisor_calendar_change", handleCalendarChange);
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, []);
 
   const fetchData = async () => {
     setLoading(true);
@@ -79,7 +93,7 @@ export default function SupervisorDashboardPage() {
   const returnedTmp   = wf.returnedTemporaryCount ?? 0;
   const attStatus     = attendanceStatusMeta(wf.attendanceCompletionStatus || "NOT_RECORDED");
   const activity      = metrics?.recentWorkforceActivity || [];
-  const today         = metrics?.todayDate || new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+  const todayFormatted = formatSiteDate(new Date(), calendarType, language);
 
   /* ── loading ── */
   if (loading) return (
@@ -95,17 +109,25 @@ export default function SupervisorDashboardPage() {
     <div className="max-w-6xl mx-auto space-y-7">
 
       {/* ══════════════════ HEADER ══════════════════ */}
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-1">
-          Supervisor Overview · View only
-        </p>
-        <h1 className={`text-2xl font-bold tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>
-          Welcome back,{" "}
-          <span className="text-blue-500">{user?.fullName || "Supervisor"}</span>
-          <span className={`text-base font-normal ml-2 ${isDark ? "text-slate-400" : "text-slate-500"}`}>
-            · Your assigned construction site
-          </span>
-        </h1>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-1">
+            Supervisor Overview · View only
+          </p>
+          <h1 className={`text-2xl font-bold tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>
+            Welcome back,{" "}
+            <span className="text-blue-500">{user?.fullName || "Supervisor"}</span>
+            <span className={`text-base font-normal ml-2 ${isDark ? "text-slate-400" : "text-slate-500"}`}>
+              · Your assigned construction site
+            </span>
+          </h1>
+        </div>
+
+        {/* Live Calendar Date Badge */}
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-blue-500/25 bg-blue-500/10 text-blue-600 dark:text-cyan-300 text-xs font-semibold shrink-0 shadow-xs">
+          <span>📅</span>
+          <span>{todayFormatted}</span>
+        </div>
       </div>
 
       {/* ── error ── */}
@@ -441,7 +463,7 @@ export default function SupervisorDashboardPage() {
                         </div>
                         <p className="text-[11px] text-slate-400 truncate">{act.trade}</p>
                         <p className="text-[10px] text-slate-500 mt-1">
-                          {fmt(act.timestamp)} · {fmtTime(act.timestamp)}
+                          {formatSiteDate(act.timestamp, calendarType, language)} · {fmtTime(act.timestamp)}
                         </p>
                       </div>
                     </li>

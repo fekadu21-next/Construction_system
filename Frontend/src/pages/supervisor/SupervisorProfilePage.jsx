@@ -1,49 +1,96 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { authService } from "../../services/authService.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { useLanguage } from "../../contexts/LanguageContext.jsx";
 
 export default function SupervisorProfilePage() {
   const { user, updateUserData } = useAuth();
   const { isDark } = useTheme();
+  const { language } = useLanguage();
 
-  // Profile Edit State
-  const [profileData, setProfileData] = useState({
-    fullName: user?.fullName || "",
-    phone: user?.phone || "",
-    profilePhotoUrl: user?.profilePhotoUrl || "",
-  });
+  const fileInputRef = useRef(null);
+
+  // Profile Form State
+  const [fullName, setFullName] = useState(user?.fullName || "");
+  const [phone, setPhone] = useState(user?.phone || "");
+  const [photoPreview, setPhotoPreview] = useState(user?.profilePhotoUrl || "");
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState({ text: "", type: "" });
 
-  // Password Change State
+  // Password Form State
   const [passwordData, setPasswordData] = useState({
     currentPassword: "",
     newPassword: "",
     confirmPassword: "",
   });
+  const [showPasswords, setShowPasswords] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [passwordMsg, setPasswordMsg] = useState({ text: "", type: "" });
 
-  const handleProfileUpdate = async (e) => {
+  // Handle Photo File Selection
+  const handlePhotoSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setProfileMsg({
+        text: language === "am" ? "እባክዎ ትክክለኛ የምስል ፋይል ይምረጡ (JPG, PNG, WEBP)" : "Please select a valid image file (JPG, PNG, WEBP)",
+        type: "error",
+      });
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setProfileMsg({
+        text: language === "am" ? "የምስሉ መጠን ከ 5MB መብለጥ የለበትም" : "Image size must be less than 5MB",
+        type: "error",
+      });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64Url = reader.result;
+      setPhotoPreview(base64Url);
+      setProfileMsg({
+        text: language === "am" ? "ምስሉ ተመርጧል። 'ለውጦችን አስቀምጥ' የሚለውን ይጫኑ።" : "Photo selected. Click 'Save Profile' to apply changes.",
+        type: "success",
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemovePhoto = () => {
+    setPhotoPreview("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleProfileSubmit = async (e) => {
     e.preventDefault();
     setSavingProfile(true);
     setProfileMsg({ text: "", type: "" });
 
     try {
       const res = await authService.updateProfile({
-        fullName: profileData.fullName.trim(),
-        phone: profileData.phone.trim(),
-        profilePhotoUrl: profileData.profilePhotoUrl.trim() || null,
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        profilePhotoUrl: photoPreview || null,
       });
 
       if (res.success) {
-        setProfileMsg({ text: "✓ Profile details updated successfully!", type: "success" });
+        setProfileMsg({
+          text: language === "am" ? "✓ መረጃዎ በተሳካ ሁኔታ ተሻሽሏል!" : "✓ Profile details updated successfully!",
+          type: "success",
+        });
         if (updateUserData && res.data) {
           updateUserData(res.data);
         }
       } else {
-        setProfileMsg({ text: res.error || "Failed to update profile", type: "error" });
+        setProfileMsg({
+          text: res.error || (language === "am" ? "ማሻሻል አልተሳካም" : "Failed to update profile"),
+          type: "error",
+        });
       }
     } catch (err) {
       setProfileMsg({ text: err.message || "Failed to update profile", type: "error" });
@@ -52,17 +99,23 @@ export default function SupervisorProfilePage() {
     }
   };
 
-  const handlePasswordChange = async (e) => {
+  const handlePasswordSubmit = async (e) => {
     e.preventDefault();
     setPasswordMsg({ text: "", type: "" });
 
     if (passwordData.newPassword !== passwordData.confirmPassword) {
-      setPasswordMsg({ text: "New password and confirmation do not match.", type: "error" });
+      setPasswordMsg({
+        text: language === "am" ? "አዲሱ የይለፍ ቃል እና ማረጋገጫው አይመሳሰሉም" : "New password and confirmation do not match.",
+        type: "error",
+      });
       return;
     }
 
     if (passwordData.newPassword.length < 6) {
-      setPasswordMsg({ text: "New password must be at least 6 characters long.", type: "error" });
+      setPasswordMsg({
+        text: language === "am" ? "የይለፍ ቃል ቢያንስ 6 ፊደላት ሊኖሩት ይገባል" : "Password must be at least 6 characters.",
+        type: "error",
+      });
       return;
     }
 
@@ -74,10 +127,16 @@ export default function SupervisorProfilePage() {
       );
 
       if (res.success) {
-        setPasswordMsg({ text: "✓ Password updated successfully!", type: "success" });
+        setPasswordMsg({
+          text: language === "am" ? "✓ የይለፍ ቃል በተሳካ ሁኔታ ተለውጧል!" : "✓ Password changed successfully!",
+          type: "success",
+        });
         setPasswordData({ currentPassword: "", newPassword: "", confirmPassword: "" });
       } else {
-        setPasswordMsg({ text: res.error || "Failed to update password", type: "error" });
+        setPasswordMsg({
+          text: res.error || (language === "am" ? "የይለፍ ቃል መቀየር አልተሳካም" : "Failed to change password"),
+          type: "error",
+        });
       }
     } catch (err) {
       setPasswordMsg({ text: err.message || "Failed to change password", type: "error" });
@@ -91,116 +150,119 @@ export default function SupervisorProfilePage() {
       {/* Header */}
       <div>
         <div className="flex items-center gap-2 mb-1">
-          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-cyan-400 border border-blue-500/20">
-            Account Management
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-cyan-400 border border-blue-500/20">
+            {language === "am" ? "የግል መለያ" : "Supervisor Profile"}
           </span>
         </div>
         <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-          Supervisor Profile & Credentials
+          {language === "am" ? "የግል ማህደር እና ምስክርነቶች" : "My Profile & Account"}
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-          View your supervisor role authority, manage personal profile details, and update security credentials.
+          {language === "am"
+            ? "የግል መረጃዎን፣ የመገለጫ ፎቶዎን እና የመለያ ደህንነትዎን ያስተዳድሩ።"
+            : "Manage your supervisor profile details, avatar photo, and security credentials."}
         </p>
       </div>
 
-      {/* Profile Overview Card */}
+      {/* Profile Overview Card with Photo Upload */}
       <div
-        className={`p-6 sm:p-7 rounded-2xl border transition-all ${
+        className={`p-6 rounded-2xl border transition-all ${
           isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-xs"
         }`}
       >
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 pb-6 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-4">
-            <div className="relative">
-              {profileData.profilePhotoUrl ? (
+        <div className="flex flex-col sm:flex-row items-center sm:items-start justify-between gap-6">
+          <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
+            {/* Avatar & Upload Trigger */}
+            <div className="relative group shrink-0">
+              {photoPreview ? (
                 <img
-                  src={profileData.profilePhotoUrl}
-                  alt={user?.fullName || "Supervisor"}
-                  className="w-16 h-16 rounded-2xl object-cover ring-2 ring-blue-500/30"
+                  src={photoPreview}
+                  alt={fullName || "Supervisor"}
+                  className="w-24 h-24 rounded-2xl object-cover ring-4 ring-blue-500/20 shadow-md"
                 />
               ) : (
-                <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500 via-orange-500 to-blue-600 text-white font-black text-2xl flex items-center justify-center shadow-md">
-                  {user?.fullName?.charAt(0) || "S"}
+                <div className="w-24 h-24 rounded-2xl bg-gradient-to-tr from-blue-600 via-cyan-600 to-indigo-600 text-white font-black text-3xl flex items-center justify-center shadow-md ring-4 ring-blue-500/20">
+                  {fullName?.charAt(0).toUpperCase() || "S"}
                 </div>
               )}
-              <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" />
+
+              {/* Online Dot */}
+              <span className="absolute bottom-1 right-1 w-4 h-4 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" />
             </div>
 
+            {/* User Meta & Actions */}
             <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
-                  {user?.fullName || "Site Supervisor"}
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+                  {fullName || "Site Supervisor"}
                 </h2>
-                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 uppercase">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-600 dark:text-cyan-400 border border-blue-500/20 uppercase">
                   Supervisor
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5 font-medium">{user?.email || "supervisor@buildmanage.com"}</p>
-              <p className="text-[11px] text-blue-500 dark:text-cyan-400 font-semibold mt-1">
-                Field Operations & Site Attendance Authority
-              </p>
+              <p className="text-xs text-slate-400 mt-1 font-medium">{user?.email || "supervisor@buildmanage.com"}</p>
+              
+              {/* Photo Upload Buttons */}
+              <div className="flex items-center gap-2 mt-3 justify-center sm:justify-start">
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handlePhotoSelect}
+                  accept="image/png, image/jpeg, image/webp"
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-xs transition-colors flex items-center gap-1.5"
+                >
+                  <span>📷</span>
+                  <span>{language === "am" ? "ፎቶ ጫን" : "Upload Photo"}</span>
+                </button>
+                {photoPreview && (
+                  <button
+                    type="button"
+                    onClick={handleRemovePhoto}
+                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-500 hover:bg-rose-500/10 border border-rose-500/20 transition-colors"
+                  >
+                    {language === "am" ? "አስወግድ" : "Remove"}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="text-left sm:text-right shrink-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
-              Account Status
+          <div className="text-center sm:text-right">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+              {language === "am" ? "የስራ ድርሻ" : "Operational Role"}
             </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>Active & Authorized</span>
-            </span>
-          </div>
-        </div>
-
-        {/* Operational Scope Summary */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mt-5">
-          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-              Assigned Authority
-            </span>
-            <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-              Site Workforce & Attendance Recording
-            </span>
-          </div>
-
-          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-              Temporary Labor Workflow
-            </span>
-            <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
-              Direct Site Registration (Awaiting HR)
-            </span>
-          </div>
-
-          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-              Data Scope
-            </span>
-            <span className="text-xs font-bold text-blue-600 dark:text-cyan-400">
-              Assigned Site Projects Only
+              <span>Active Site Authority</span>
             </span>
           </div>
         </div>
       </div>
 
-      {/* Form Grid: Edit Profile & Change Password */}
+      {/* Forms Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Section 1: Edit Profile Details */}
+        {/* Personal Details Form */}
         <div
           className={`p-6 rounded-2xl border ${
             isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-xs"
           }`}
         >
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-2 mb-4">
             <span className="text-lg">👤</span>
-            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-              Edit Profile Details
-            </h3>
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                {language === "am" ? "የግል መረጃ" : "Personal Information"}
+              </h3>
+              <p className="text-xs text-slate-400">
+                {language === "am" ? "ስም እና የስልክ ቁጥር ማስተካከያ" : "Update your official name and direct phone number"}
+              </p>
+            </div>
           </div>
-          <p className="text-xs text-slate-400 mb-4">
-            Update your official contact phone and profile picture
-          </p>
 
           {profileMsg.text && (
             <div
@@ -214,62 +276,47 @@ export default function SupervisorProfilePage() {
             </div>
           )}
 
-          <form onSubmit={handleProfileUpdate} className="space-y-4 text-xs">
+          <form onSubmit={handleProfileSubmit} className="space-y-4">
             <div>
-              <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Full Name
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+                {language === "am" ? "ሙሉ ስም" : "Full Name"}
               </label>
               <input
                 type="text"
                 required
-                value={profileData.fullName}
-                onChange={(e) => setProfileData({ ...profileData, fullName: e.target.value })}
-                className={`w-full px-3.5 py-2 rounded-xl border font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none ${
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${
                   isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                 }`}
               />
             </div>
 
             <div>
-              <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Contact Phone
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+                {language === "am" ? "ስልክ ቁጥር" : "Phone Number"}
               </label>
               <input
                 type="tel"
-                value={profileData.phone}
-                onChange={(e) => setProfileData({ ...profileData, phone: e.target.value })}
-                placeholder="e.g. +251 911 000 000"
-                className={`w-full px-3.5 py-2 rounded-xl border font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none ${
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+251 911 000 000"
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${
                   isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                 }`}
               />
             </div>
 
             <div>
-              <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Profile Photo URL
-              </label>
-              <input
-                type="url"
-                value={profileData.profilePhotoUrl}
-                onChange={(e) => setProfileData({ ...profileData, profilePhotoUrl: e.target.value })}
-                placeholder="https://example.com/photo.jpg"
-                className={`w-full px-3.5 py-2 rounded-xl border font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none ${
-                  isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
-                }`}
-              />
-            </div>
-
-            <div>
-              <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Email Address (Read-only)
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+                {language === "am" ? "ኢሜይል (ሊቀየር አይችልም)" : "Email Address (Read-only)"}
               </label>
               <input
                 type="email"
                 disabled
                 value={user?.email || ""}
-                className={`w-full px-3.5 py-2 rounded-xl border font-medium opacity-60 cursor-not-allowed ${
-                  isDark ? "bg-slate-800/40 border-slate-700 text-slate-400" : "bg-slate-100 border-slate-300 text-slate-500"
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-medium border opacity-70 cursor-not-allowed ${
+                  isDark ? "bg-slate-900 border-slate-800 text-slate-400" : "bg-slate-100 border-slate-200 text-slate-500"
                 }`}
               />
             </div>
@@ -278,29 +325,32 @@ export default function SupervisorProfilePage() {
               <button
                 type="submit"
                 disabled={savingProfile}
-                className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider shadow-md shadow-blue-500/25 transition-all disabled:opacity-50"
+                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all flex items-center justify-center gap-2"
               >
-                {savingProfile ? "Saving Details..." : "Save Profile Details"}
+                <span>💾</span>
+                <span>{savingProfile ? (language === "am" ? "በማስቀመጥ ላይ..." : "Saving...") : (language === "am" ? "ለውጦችን አስቀምጥ" : "Save Profile Details")}</span>
               </button>
             </div>
           </form>
         </div>
 
-        {/* Section 2: Change Password */}
+        {/* Change Password Form */}
         <div
           className={`p-6 rounded-2xl border ${
             isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-xs"
           }`}
         >
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-2 mb-4">
             <span className="text-lg">🔒</span>
-            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-              Change Account Password
-            </h3>
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                {language === "am" ? "የይለፍ ቃል ቀይር" : "Change Password"}
+              </h3>
+              <p className="text-xs text-slate-400">
+                {language === "am" ? "መለያዎን ደህንነቱ የተጠበቀ ለማድረግ አዲስ የይለፍ ቃል ያስገቡ" : "Ensure your account is protected with a secure password"}
+              </p>
+            </div>
           </div>
-          <p className="text-xs text-slate-400 mb-4">
-            Protect your supervisor site account with a secure passphrase
-          </p>
 
           {passwordMsg.text && (
             <div
@@ -314,62 +364,72 @@ export default function SupervisorProfilePage() {
             </div>
           )}
 
-          <form onSubmit={handlePasswordChange} className="space-y-4 text-xs">
+          <form onSubmit={handlePasswordSubmit} className="space-y-4">
             <div>
-              <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Current Password
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+                {language === "am" ? "የአሁኑ የይለፍ ቃል" : "Current Password"}
               </label>
               <input
-                type="password"
+                type={showPasswords ? "text" : "password"}
                 required
                 value={passwordData.currentPassword}
                 onChange={(e) => setPasswordData({ ...passwordData, currentPassword: e.target.value })}
-                placeholder="••••••••"
-                className={`w-full px-3.5 py-2 rounded-xl border font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none ${
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${
                   isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                 }`}
               />
             </div>
 
             <div>
-              <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                New Password (Min 6 Characters)
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+                {language === "am" ? "አዲስ የይለፍ ቃል" : "New Password"}
               </label>
               <input
-                type="password"
+                type={showPasswords ? "text" : "password"}
                 required
                 value={passwordData.newPassword}
                 onChange={(e) => setPasswordData({ ...passwordData, newPassword: e.target.value })}
-                placeholder="••••••••"
-                className={`w-full px-3.5 py-2 rounded-xl border font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none ${
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${
                   isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                 }`}
               />
             </div>
 
             <div>
-              <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Confirm New Password
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+                {language === "am" ? "አዲሱን የይለፍ ቃል አረጋግጥ" : "Confirm New Password"}
               </label>
               <input
-                type="password"
+                type={showPasswords ? "text" : "password"}
                 required
                 value={passwordData.confirmPassword}
                 onChange={(e) => setPasswordData({ ...passwordData, confirmPassword: e.target.value })}
-                placeholder="••••••••"
-                className={`w-full px-3.5 py-2 rounded-xl border font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none ${
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${
                   isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                 }`}
               />
+            </div>
+
+            <div className="flex items-center justify-between text-xs pt-1">
+              <label className="flex items-center gap-2 cursor-pointer text-slate-500 dark:text-slate-400">
+                <input
+                  type="checkbox"
+                  checked={showPasswords}
+                  onChange={(e) => setShowPasswords(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded text-blue-600 focus:ring-blue-500"
+                />
+                <span>{language === "am" ? "የይለፍ ቃሎችን አሳይ" : "Show passwords"}</span>
+              </label>
             </div>
 
             <div className="pt-2">
               <button
                 type="submit"
                 disabled={changingPassword}
-                className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs uppercase tracking-wider shadow-md shadow-amber-500/20 transition-all disabled:opacity-50"
+                className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-50 text-white text-xs font-bold transition-all flex items-center justify-center gap-2"
               >
-                {changingPassword ? "Updating Password..." : "Update Password"}
+                <span>🔑</span>
+                <span>{changingPassword ? (language === "am" ? "በመቀየር ላይ..." : "Updating...") : (language === "am" ? "የይለፍ ቃል ቀይር" : "Update Password")}</span>
               </button>
             </div>
           </form>

@@ -155,8 +155,8 @@ function AppRoutes() {
       >
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<HRDashboardPage />} />
-        <Route path="workers" element={<EmployeesPage />} />
-        <Route path="employees" element={<EmployeesPage />} />
+        <Route path="workers" element={<HRWorkersPage />} />
+        <Route path="employees" element={<HRWorkersPage />} />
         <Route path="approvals" element={<TemporaryApprovalsPage />} />
         <Route path="temporary-requests" element={<TemporaryApprovalsPage />} />
         <Route path="assignments" element={<AssignmentsPage />} />

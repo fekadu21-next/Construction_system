@@ -9,7 +9,7 @@ import {
   HardHat, Shield, Mail, Phone, Calendar, Edit3, Trash2,
   Eye, UserCheck, Clock, Settings, X, Check, MapPin,
   Layers, KeyRound, Hash, DollarSign,
-  CheckSquare, Square, CheckCircle, Circle,
+  CheckSquare, Square, CheckCircle, Circle, LayoutGrid, List,
 } from "lucide-react";
 
 /* ══════════════════════════════════════════════
@@ -252,6 +252,7 @@ export default function HRWorkersPage() {
   const [uRoleFilter, setURoleFilter] = useState("");
   const [uLoading, setULoading]       = useState(true);
   const [uError, setUError]           = useState("");
+  const [uViewMode, setUViewMode]     = useState("table"); // "table" | "grid"
 
   const [showUserModal, setShowUserModal]     = useState(false);
   const [editingUser, setEditingUser]         = useState(null);
@@ -979,6 +980,36 @@ export default function HRWorkersPage() {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {/* View Toggle */}
+              <div className={`p-1 rounded-xl border flex items-center gap-1 ${
+                isDark ? "bg-slate-800/80 border-slate-700" : "bg-slate-100 border-slate-200"
+              }`}>
+                <button
+                  type="button"
+                  onClick={() => setUViewMode("table")}
+                  className={`p-1.5 rounded-lg transition-all ${
+                    uViewMode === "table"
+                      ? "bg-teal-600 text-white shadow-xs"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                  title="Table View"
+                >
+                  <List className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUViewMode("grid")}
+                  className={`p-1.5 rounded-lg transition-all ${
+                    uViewMode === "grid"
+                      ? "bg-teal-600 text-white shadow-xs"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                  title="Card Grid View"
+                >
+                  <LayoutGrid className="w-4 h-4" />
+                </button>
+              </div>
+
               <button
                 onClick={fetchSystemUsers}
                 className={`p-2.5 rounded-xl border transition-all ${
@@ -999,7 +1030,7 @@ export default function HRWorkersPage() {
             </div>
           </div>
 
-          {/* System Users Grid */}
+          {/* System Users List / Table / Grid */}
           {uLoading ? (
             <div className="py-20 flex flex-col items-center justify-center gap-3">
               <Spinner size={8} />
@@ -1015,6 +1046,116 @@ export default function HRWorkersPage() {
               <Shield className="w-10 h-10 mx-auto mb-2 opacity-30" />
               <p className="text-sm font-semibold">No system users found</p>
               <p className="text-xs text-slate-500 mt-1">Create new accounts for Project Managers, Site Engineers, Supervisors, Accountants or Procurement Officers.</p>
+            </div>
+          ) : uViewMode === "table" ? (
+            <div className={`rounded-2xl border overflow-hidden ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm border-collapse">
+                  <thead>
+                    <tr className={`border-b text-[11px] font-bold uppercase tracking-wider ${
+                      isDark ? "border-slate-800 bg-slate-900/60 text-slate-400" : "border-slate-100 bg-slate-50/70 text-slate-500"
+                    }`}>
+                      <th className="py-3 px-4">Staff Member</th>
+                      <th className="py-3 px-4">Role</th>
+                      <th className="py-3 px-4">Phone</th>
+                      <th className="py-3 px-4">Assigned Projects</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y ${isDark ? "divide-slate-800/80" : "divide-slate-100"}`}>
+                    {filteredSysUsers.map((u) => {
+                      const meta = getRoleMeta(u.role);
+                      const assigned = u.assignedProjects || [];
+                      return (
+                        <tr key={u.id} className={`transition-colors ${isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50/80"}`}>
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-3">
+                              <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs shrink-0 ${meta.bg} ${meta.color} border ${meta.border}`}>
+                                {u.fullName?.charAt(0) || "U"}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-bold text-slate-900 dark:text-slate-100 truncate">{u.fullName}</p>
+                                <p className="text-xs text-slate-400 truncate">{u.email}</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${meta.bg} ${meta.color} ${meta.border}`}>
+                                {meta.label}
+                              </span>
+                              {meta.multi && (
+                                <span className="text-[9px] font-bold text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-500/20">
+                                  Multi-Project
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 text-xs font-medium text-slate-800 dark:text-slate-200">
+                            {u.phone || "—"}
+                          </td>
+                          <td className="py-3 px-4">
+                            {assigned.length > 0 ? (
+                              <div className="flex flex-wrap gap-1">
+                                {assigned.map((p) => (
+                                  <span
+                                    key={p.id}
+                                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border flex items-center gap-1 ${
+                                      isDark ? "bg-slate-800 border-slate-700 text-slate-300" : "bg-slate-50 border-slate-200 text-slate-700"
+                                    }`}
+                                  >
+                                    <Building2 className="w-3 h-3 text-blue-500" />
+                                    <span className="truncate max-w-[120px]">{p.projectName}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-slate-400 italic">No project assigned</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border bg-emerald-500/10 text-emerald-500 border-emerald-500/20">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                              {u.status || "Active"}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                onClick={() => openAssignProjects(u)}
+                                className="flex items-center gap-1 py-1 px-2.5 rounded-lg text-xs font-bold bg-teal-600/10 hover:bg-teal-600/20 text-teal-600 dark:text-teal-400 border border-teal-500/20 transition-all"
+                                title="Assign projects"
+                              >
+                                <Layers className="w-3.5 h-3.5" />
+                                <span>Assign Projects</span>
+                              </button>
+                              <button
+                                onClick={() => openEditUser(u)}
+                                className={`p-1.5 rounded-lg border text-xs transition-all ${
+                                  isDark ? "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700" : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                                }`}
+                                title="Edit user"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => setViewingUser(u)}
+                                className={`p-1.5 rounded-lg border text-xs transition-all ${
+                                  isDark ? "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700" : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                                }`}
+                                title="View details"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

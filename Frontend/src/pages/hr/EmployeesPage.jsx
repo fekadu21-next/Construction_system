@@ -550,33 +550,7 @@ export default function EmployeesPage() {
         </div>
       )}
 
-      {/* Pending Daily Workers Alert Banner */}
-      {employees.some((e) => e.status === "PENDING_APPROVAL") && (
-        <div className="p-4 rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-          <div className="flex items-center gap-3">
-            <span className="text-2xl">👷‍♂️⚠️</span>
-            <div>
-              <h4 className="text-sm font-bold text-amber-900 dark:text-amber-200">
-                Site Daily Workers Awaiting HR Verification
-              </h4>
-              <p className="text-xs text-amber-700 dark:text-amber-400">
-                Site Supervisors have registered new daily laborer(s) on-site. Review their details and approve them for active project employment.
-              </p>
-            </div>
-          </div>
-          {statusFilter !== "PENDING_APPROVAL" && (
-            <button
-              onClick={() => {
-                setStatusFilter("PENDING_APPROVAL");
-                setPage(1);
-              }}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-xs transition-colors shrink-0 cursor-pointer"
-            >
-              Filter Pending Workers
-            </button>
-          )}
-        </div>
-      )}
+
 
       {/* Filter Bar */}
       <div className={`p-4 rounded-2xl border ${isDark ? "bg-slate-900/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"}`}>
@@ -741,25 +715,7 @@ export default function EmployeesPage() {
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                          {emp.status === "PENDING_APPROVAL" && (
-                            <div className="flex items-center gap-1.5 mr-2">
-                              <button
-                                onClick={() => handleApproveWorker(emp)}
-                                disabled={approvingId === emp.id}
-                                title="Approve Daily Worker"
-                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center gap-1 transition-colors cursor-pointer"
-                              >
-                                <span>✓</span> {approvingId === emp.id ? "Approving..." : "Approve"}
-                              </button>
-                              <button
-                                onClick={() => setRejectingWorker(emp)}
-                                title="Reject Worker"
-                                className="px-2 py-1 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold transition-colors cursor-pointer"
-                              >
-                                ✕ Reject
-                              </button>
-                            </div>
-                          )}
+
                           <button
                             onClick={() => openAssignModal(emp)}
                             title={emp.assignedProjectId ? "Transfer to another project" : "Assign to project"}
@@ -1327,30 +1283,7 @@ export default function EmployeesPage() {
             </div>
 
             <div className="pt-6 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2.5 flex-wrap">
-              {viewingEmployee.status === "PENDING_APPROVAL" && (
-                <>
-                  <button
-                    onClick={() => {
-                      const emp = viewingEmployee;
-                      setViewingEmployee(null);
-                      handleApproveWorker(emp);
-                    }}
-                    className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
-                  >
-                    <span>✓</span> Approve Worker
-                  </button>
-                  <button
-                    onClick={() => {
-                      const emp = viewingEmployee;
-                      setViewingEmployee(null);
-                      setRejectingWorker(emp);
-                    }}
-                    className="py-2 px-3 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold cursor-pointer"
-                  >
-                    ✕ Reject
-                  </button>
-                </>
-              )}
+
               <a
                 href={`/hr/attendance?search=${encodeURIComponent(viewingEmployee.employeeCode)}`}
                 className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer text-center"

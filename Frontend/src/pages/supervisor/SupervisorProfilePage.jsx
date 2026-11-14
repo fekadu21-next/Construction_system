@@ -149,19 +149,9 @@ export default function SupervisorProfilePage() {
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Header */}
       <div>
-        <div className="flex items-center gap-2 mb-1">
-          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-cyan-400 border border-blue-500/20">
-            {language === "am" ? "የግል መለያ" : "Supervisor Profile"}
-          </span>
-        </div>
         <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-          {language === "am" ? "የግል ማህደር እና ምስክርነቶች" : "My Profile & Account"}
+          {language === "am" ? "መገለጫ" : "Profile"}
         </h1>
-        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-          {language === "am"
-            ? "የግል መረጃዎን፣ የመገለጫ ፎቶዎን እና የመለያ ደህንነትዎን ያስተዳድሩ።"
-            : "Manage your supervisor profile details, avatar photo, and security credentials."}
-        </p>
       </div>
 
       {/* Profile Overview Card with Photo Upload */}

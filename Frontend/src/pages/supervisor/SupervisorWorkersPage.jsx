@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { supervisorApi } from "../../services/supervisor/supervisorApi.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { getActiveCalendarType, formatSiteShortDate } from "../../utils/ethiopianCalendar.js";
 
 /* ══════════════════════════════ CONSTANTS & HELPERS ══════════════════════════════ */
 
@@ -59,7 +60,12 @@ const tradeName = (val) => {
   return val?.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) || "—";
 };
 
-const fmtDate = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—");
+const fmtDate = (d) => {
+  if (!d) return "—";
+  const cal = getActiveCalendarType();
+  const lang = localStorage.getItem("app_language") || "en";
+  return formatSiteShortDate(d, cal, lang);
+};
 
 const statusMeta = (status) => {
   switch ((status || "").toUpperCase()) {
@@ -692,6 +698,13 @@ export default function SupervisorWorkersPage() {
   const [workers, setWorkers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusMsg, setStatusMsg] = useState({ text: "", type: "" });
+  const [, setCalTick] = useState(0);
+
+  useEffect(() => {
+    const handleCal = () => setCalTick((t) => t + 1);
+    window.addEventListener("supervisor_calendar_change", handleCal);
+    return () => window.removeEventListener("supervisor_calendar_change", handleCal);
+  }, []);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [tradeFilter, setTradeFilter] = useState("ALL");

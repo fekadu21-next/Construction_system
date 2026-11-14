@@ -4,7 +4,14 @@ import { supervisorApi } from "../../services/supervisor/supervisorApi.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
-import { getActiveCalendarType, formatSiteDate } from "../../utils/ethiopianCalendar.js";
+import {
+  getActiveCalendarType,
+  formatSiteDate,
+  formatSiteShortDate,
+  toEthiopianDate,
+  ethiopianToGregorianDate,
+  ETHIOPIAN_MONTHS,
+} from "../../utils/ethiopianCalendar.js";
 
 /* ══════════════════════════════ CONSTANTS & HELPERS ══════════════════════════════ */
 
@@ -292,6 +299,50 @@ export default function SupervisorAttendancePage() {
   /* Tab switching */
   const switchTab = (tab) => {
     setSearchParams({ tab });
+  };
+
+  /* Date Stepper / Navigator for Daily Tab */
+  const handlePrevDay = () => {
+    const cur = new Date(selectedDate);
+    cur.setDate(cur.getDate() - 1);
+    setSelectedDate(cur.toISOString().split("T")[0]);
+  };
+
+  const handleNextDay = () => {
+    const cur = new Date(selectedDate);
+    cur.setDate(cur.getDate() + 1);
+    setSelectedDate(cur.toISOString().split("T")[0]);
+  };
+
+  const handleToday = () => {
+    setSelectedDate(new Date().toISOString().split("T")[0]);
+  };
+
+  const currentEth = toEthiopianDate(selectedDate);
+
+  const handleEthDateChange = (field, val) => {
+    const y = field === "year" ? Number(val) : currentEth.year;
+    const m = field === "month" ? Number(val) : currentEth.month;
+    const d = field === "day" ? Number(val) : currentEth.day;
+    const converted = ethiopianToGregorianDate(y, m, d);
+    setSelectedDate(converted.iso);
+  };
+
+  /* Ethiopian Date Range Handlers for History Tab */
+  const fromEth = historyFilters.startDate ? toEthiopianDate(historyFilters.startDate) : currentEth;
+  const toEth = historyFilters.endDate ? toEthiopianDate(historyFilters.endDate) : currentEth;
+
+  const handleEthHistoryFilterChange = (rangeType, field, val) => {
+    const base = rangeType === "from" ? fromEth : toEth;
+    const y = field === "year" ? Number(val) : base.year;
+    const m = field === "month" ? Number(val) : base.month;
+    const d = field === "day" ? Number(val) : base.day;
+    const converted = ethiopianToGregorianDate(y, m, d);
+    setHistoryFilters((prev) => ({
+      ...prev,
+      datePreset: "CUSTOM",
+      [rangeType === "from" ? "startDate" : "endDate"]: converted.iso,
+    }));
   };
 
   /* Quick Date Preset Handler for History */
@@ -700,20 +751,139 @@ export default function SupervisorAttendancePage() {
           {/* Controls Bar */}
           <div className={`${card(isDark)} p-4 flex flex-col md:flex-row md:items-center justify-between gap-4`}>
             {/* Left: Date selector & completion summary */}
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-slate-400 uppercase">Date:</span>
-                <input
-                  type="date"
-                  value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border ${
-                    isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
-                  }`}
-                />
-              </div>
+            <div className="flex flex-wrap items-center gap-3">
+              {calendarType === "ethiopian" ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    {language === "am" ? "የስራ ቀን፡" : "Date (EC):"}
+                  </span>
 
-              <div className="h-4 w-px bg-slate-300 dark:bg-slate-700 hidden sm:block" />
+                  {/* Day Stepper */}
+                  <div className="flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5 shadow-2xs">
+                    <button
+                      type="button"
+                      onClick={handlePrevDay}
+                      title={language === "am" ? "ያለፈው ቀን" : "Previous Day"}
+                      className="px-2 py-1 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                    >
+                      ◀
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleToday}
+                      className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors ${
+                        selectedDate === new Date().toISOString().split("T")[0]
+                          ? "bg-blue-600 text-white"
+                          : "text-blue-600 dark:text-cyan-400 hover:bg-blue-500/10"
+                      }`}
+                    >
+                      {language === "am" ? "ዛሬ" : "Today"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNextDay}
+                      title={language === "am" ? "ቀጣይ ቀን" : "Next Day"}
+                      className="px-2 py-1 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                    >
+                      ▶
+                    </button>
+                  </div>
+
+                  {/* Ethiopian Month Dropdown */}
+                  <select
+                    value={currentEth.month}
+                    onChange={(e) => handleEthDateChange("month", e.target.value)}
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border ${
+                      isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                  >
+                    {ETHIOPIAN_MONTHS[language === "am" ? "am" : "en"].map((name, idx) => (
+                      <option key={name} value={idx + 1}>{name}</option>
+                    ))}
+                  </select>
+
+                  {/* Ethiopian Day Dropdown */}
+                  <select
+                    value={currentEth.day}
+                    onChange={(e) => handleEthDateChange("day", e.target.value)}
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border ${
+                      isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                  >
+                    {Array.from({ length: currentEth.month === 13 ? 6 : 30 }, (_, i) => i + 1).map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+
+                  {/* Ethiopian Year Dropdown */}
+                  <select
+                    value={currentEth.year}
+                    onChange={(e) => handleEthDateChange("year", e.target.value)}
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border ${
+                      isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                  >
+                    {[2016, 2017, 2018, 2019, 2020, 2021, 2022].map((y) => (
+                      <option key={y} value={y}>{y} {language === "am" ? "ዓ.ም" : "E.C."}</option>
+                    ))}
+                  </select>
+
+                  {/* Ethiopian Full Date Badge */}
+                  <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-blue-500/10 text-blue-600 dark:text-cyan-300 border border-blue-500/20">
+                    {formatSiteDate(selectedDate, "ethiopian", language)}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Date:</span>
+                  
+                  {/* Day Stepper */}
+                  <div className="flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5 shadow-2xs">
+                    <button
+                      type="button"
+                      onClick={handlePrevDay}
+                      title="Previous Day"
+                      className="px-2 py-1 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                    >
+                      ◀
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleToday}
+                      className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors ${
+                        selectedDate === new Date().toISOString().split("T")[0]
+                          ? "bg-blue-600 text-white"
+                          : "text-blue-600 dark:text-cyan-400 hover:bg-blue-500/10"
+                      }`}
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNextDay}
+                      title="Next Day"
+                      className="px-2 py-1 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                    >
+                      ▶
+                    </button>
+                  </div>
+
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border ${
+                      isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                  />
+
+                  <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-blue-500/10 text-blue-600 dark:text-cyan-300 border border-blue-500/20">
+                    {formatSiteDate(selectedDate, "gregorian", language)}
+                  </span>
+                </div>
+              )}
+
+              <div className="h-4 w-px bg-slate-300 dark:bg-slate-700 hidden lg:block" />
 
               <div className="text-xs font-semibold text-slate-400">
                 <span className={`font-bold ${isDark ? "text-white" : "text-slate-900"}`}>{stats.total}</span> assigned workers •{" "}
@@ -902,13 +1072,15 @@ export default function SupervisorAttendancePage() {
 
             {/* Quick Date Range Pills */}
             <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wide mr-1">Quick Range:</span>
+              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wide mr-1">
+                {language === "am" ? "ፈጣን ምርጫ፡" : "Quick Range:"}
+              </span>
               {[
-                { key: "TODAY",     label: "Today" },
-                { key: "YESTERDAY", label: "Yesterday" },
-                { key: "LAST_7",    label: "Last 7 Days" },
-                { key: "LAST_30",   label: "Last 30 Days" },
-                { key: "ALL",       label: "All Records" },
+                { key: "TODAY",     label: language === "am" ? "ዛሬ" : "Today" },
+                { key: "YESTERDAY", label: language === "am" ? "ትናንት" : "Yesterday" },
+                { key: "LAST_7",    label: language === "am" ? "ያለፉት 7 ቀናት" : "Last 7 Days" },
+                { key: "LAST_30",   label: language === "am" ? "ያለፉት 30 ቀናት" : "Last 30 Days" },
+                { key: "ALL",       label: language === "am" ? "ሁሉም መዛግብት" : "All Records" },
               ].map((p) => (
                 <button
                   key={p.key}
@@ -974,28 +1146,96 @@ export default function SupervisorAttendancePage() {
                 ))}
               </select>
 
-              {/* Custom Date Pickers */}
-              <div className="flex items-center gap-2">
-                <input
-                  type="date"
-                  placeholder="From"
-                  value={historyFilters.startDate}
-                  onChange={(e) => setHistoryFilters({ ...historyFilters, startDate: e.target.value, datePreset: "CUSTOM" })}
-                  className={`w-1/2 px-2.5 py-1.5 rounded-xl text-xs border ${
-                    isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
-                  }`}
-                />
-                <span className="text-slate-400 text-xs">-</span>
-                <input
-                  type="date"
-                  placeholder="To"
-                  value={historyFilters.endDate}
-                  onChange={(e) => setHistoryFilters({ ...historyFilters, endDate: e.target.value, datePreset: "CUSTOM" })}
-                  className={`w-1/2 px-2.5 py-1.5 rounded-xl text-xs border ${
-                    isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
-                  }`}
-                />
-              </div>
+              {/* Custom Date Pickers: Ethiopian or Gregorian */}
+              {calendarType === "ethiopian" ? (
+                <div className="flex flex-col gap-1.5 min-w-[240px]">
+                  <div className="flex items-center gap-1.5 text-[11px]">
+                    <span className="text-slate-400 font-bold shrink-0">{language === "am" ? "ከ፡" : "From:"}</span>
+                    <select
+                      value={fromEth.month}
+                      onChange={(e) => handleEthHistoryFilterChange("from", "month", e.target.value)}
+                      className={`px-1.5 py-1 rounded-lg text-xs font-semibold border ${
+                        isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
+                      }`}
+                    >
+                      {ETHIOPIAN_MONTHS[language === "am" ? "am" : "en"].map((name, idx) => (
+                        <option key={name} value={idx + 1}>{name}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={fromEth.day}
+                      onChange={(e) => handleEthHistoryFilterChange("from", "day", e.target.value)}
+                      className={`px-1.5 py-1 rounded-lg text-xs font-semibold border ${
+                        isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
+                      }`}
+                    >
+                      {Array.from({ length: fromEth.month === 13 ? 6 : 30 }, (_, i) => i + 1).map((d) => (
+                        <option key={d} value={d}>{d}</option>
+                      ))}
+                    </select>
+                    
+                    <span className="text-slate-400 font-bold shrink-0 ml-1">{language === "am" ? "እስከ፡" : "To:"}</span>
+                    <select
+                      value={toEth.month}
+                      onChange={(e) => handleEthHistoryFilterChange("to", "month", e.target.value)}
+                      className={`px-1.5 py-1 rounded-lg text-xs font-semibold border ${
+                        isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
+                      }`}
+                    >
+                      {ETHIOPIAN_MONTHS[language === "am" ? "am" : "en"].map((name, idx) => (
+                        <option key={name} value={idx + 1}>{name}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={toEth.day}
+                      onChange={(e) => handleEthHistoryFilterChange("to", "day", e.target.value)}
+                      className={`px-1.5 py-1 rounded-lg text-xs font-semibold border ${
+                        isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
+                      }`}
+                    >
+                      {Array.from({ length: toEth.month === 13 ? 6 : 30 }, (_, i) => i + 1).map((d) => (
+                        <option key={d} value={d}>{d}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {(historyFilters.startDate || historyFilters.endDate) && (
+                    <div className="flex items-center justify-between text-[10px] text-blue-500 dark:text-cyan-400 font-semibold">
+                      <span>
+                        {historyFilters.startDate ? formatSiteShortDate(historyFilters.startDate, "ethiopian", language) : "—"} → {historyFilters.endDate ? formatSiteShortDate(historyFilters.endDate, "ethiopian", language) : "—"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setHistoryFilters((p) => ({ ...p, startDate: "", endDate: "", datePreset: "ALL" }))}
+                        className="text-rose-400 hover:underline"
+                      >
+                        {language === "am" ? "አጽዳ" : "Clear"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="date"
+                    placeholder="From"
+                    value={historyFilters.startDate}
+                    onChange={(e) => setHistoryFilters({ ...historyFilters, startDate: e.target.value, datePreset: "CUSTOM" })}
+                    className={`w-1/2 px-2.5 py-1.5 rounded-xl text-xs border ${
+                      isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                  />
+                  <span className="text-slate-400 text-xs">-</span>
+                  <input
+                    type="date"
+                    placeholder="To"
+                    value={historyFilters.endDate}
+                    onChange={(e) => setHistoryFilters({ ...historyFilters, endDate: e.target.value, datePreset: "CUSTOM" })}
+                    className={`w-1/2 px-2.5 py-1.5 rounded-xl text-xs border ${
+                      isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                  />
+                </div>
+              )}
             </div>
           </div>
 
@@ -1026,7 +1266,7 @@ export default function SupervisorAttendancePage() {
                     {/* Date */}
                     <div className="col-span-2">
                       <p className={`text-xs font-bold ${isDark ? "text-slate-200" : "text-slate-900"}`}>
-                        {formatSiteDate(rec.date || rec.attendanceDate, calendarType, language)}
+                        {formatSiteShortDate(rec.date || rec.attendanceDate, calendarType, language)}
                       </p>
                       <p className="text-[10px] text-slate-400">{rec.approvalStatus || "SUBMITTED"}</p>
                     </div>

@@ -3,7 +3,7 @@
  * Accurately converts between Gregorian and Ethiopian (Ge'ez) Calendar dates.
  */
 
-// Gregorian to Julian Day Number
+// Gregorian to Julian Day Number (JDN)
 export function gregorianToJDN(year, month, day) {
   const a = Math.floor((14 - month) / 12);
   const y = year + 4800 - a;
@@ -19,7 +19,21 @@ export function gregorianToJDN(year, month, day) {
   );
 }
 
-// Julian Day Number to Ethiopian Date
+// Julian Day Number to Gregorian Date { year, month, day }
+export function jdnToGregorian(jdn) {
+  const a = jdn + 32044;
+  const b = Math.floor((4 * a + 3) / 146097);
+  const c = a - Math.floor((146097 * b) / 4);
+  const d = Math.floor((4 * c + 3) / 1461);
+  const e = c - Math.floor((1461 * d) / 4);
+  const m = Math.floor((5 * e + 2) / 153);
+  const day = e - Math.floor((153 * m + 2) / 5) + 1;
+  const month = m + 3 - 12 * Math.floor(m / 10);
+  const year = 100 * b + d - 4800 + Math.floor(m / 10);
+  return { year, month, day };
+}
+
+// Julian Day Number to Ethiopian Date { year, month, day }
 export function jdnToEthiopian(jdn) {
   const r = (jdn - 1723856) % 1461;
   const n = (r % 365) + 365 * Math.floor(r / 1460);
@@ -30,6 +44,20 @@ export function jdnToEthiopian(jdn) {
   const month = Math.floor(n / 30) + 1;
   const day = (n % 30) + 1;
   return { year, month, day };
+}
+
+// Ethiopian Date to Julian Day Number (JDN)
+export function ethiopianToJDN(year, month, day) {
+  return 1724221 + 365 * (year - 1) + Math.floor(year / 4) + 30 * (month - 1) + day - 1;
+}
+
+// Convert Ethiopian Date to Gregorian Date object
+export function ethiopianToGregorianDate(ethYear, ethMonth, ethDay) {
+  const jdn = ethiopianToJDN(Number(ethYear), Number(ethMonth), Number(ethDay));
+  const g = jdnToGregorian(jdn);
+  const pad = (n) => String(n).padStart(2, "0");
+  const isoStr = `${g.year}-${pad(g.month)}-${pad(g.day)}`;
+  return { ...g, iso: isoStr, date: new Date(g.year, g.month - 1, g.day) };
 }
 
 // Convert a JS Date or date string to Ethiopian { year, month, day }
@@ -62,10 +90,6 @@ export const DAY_NAMES = {
 
 /**
  * Formats a date string or Date object based on user calendar preference and language.
- * @param {Date|string} dateInput 
- * @param {string} calendarType - "ethiopian" | "gregorian"
- * @param {string} lang - "en" | "am"
- * @returns {string} Formatted date label
  */
 export function formatSiteDate(dateInput, calendarType = "gregorian", lang = "en") {
   const d = dateInput instanceof Date ? dateInput : new Date(dateInput || Date.now());
@@ -102,6 +126,33 @@ export function formatSiteDate(dateInput, calendarType = "gregorian", lang = "en
 }
 
 /**
+ * Short formatted date representation (e.g. "ኅዳር 05, 2019" or "14 Nov 2026")
+ */
+export function formatSiteShortDate(dateInput, calendarType = "gregorian", lang = "en") {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput || Date.now());
+  if (isNaN(d.getTime())) return "—";
+
+  const isEthiopian = calendarType === "ethiopian";
+  const language = lang === "am" ? "am" : "en";
+
+  if (isEthiopian) {
+    const eth = toEthiopianDate(d);
+    const monthName = ETHIOPIAN_MONTHS[language][eth.month - 1] || `M${eth.month}`;
+    const dayPad = String(eth.day).padStart(2, "0");
+    if (language === "am") {
+      return `${monthName} ${dayPad}፣ ${eth.year} ዓ.ም`;
+    }
+    return `${monthName} ${dayPad}, ${eth.year} E.C.`;
+  }
+
+  return d.toLocaleDateString(language === "am" ? "am-ET" : "en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric"
+  });
+}
+
+/**
  * Get active calendar preference from localStorage
  */
 export function getActiveCalendarType() {
@@ -118,4 +169,3 @@ export function setActiveCalendarType(type) {
     window.dispatchEvent(new Event("supervisor_calendar_change"));
   }
 }
-

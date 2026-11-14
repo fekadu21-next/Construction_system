@@ -74,25 +74,13 @@ export default function SupervisorSettingsPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wider uppercase bg-blue-500/10 text-blue-600 dark:text-cyan-400 border border-blue-500/20">
-              {language === "am" ? "የስርዓት ምርጫዎች" : "Supervisor Preferences"}
-            </span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-            {language === "am" ? "ቅንብሮች" : "Settings & System Preferences"}
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            {language === "am"
-              ? "የገጽታ፣ ቋንቋ፣ የቀን አቆጣጠር እና የጣቢያ የስራ ሰዓት ምርጫዎችዎን ያስተካክሉ።"
-              : "Configure interface theme, language, calendar standard, and site attendance defaults."}
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
+          {language === "am" ? "ቅንብሮች" : "Settings"}
+        </h1>
 
         {/* Live Date Preview Pill */}
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-cyan-300 text-xs font-semibold shrink-0">
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-cyan-300 text-xs font-semibold shrink-0">
           <span>📅</span>
           <span>{todayFormatted}</span>
         </div>

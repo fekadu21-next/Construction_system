@@ -40,6 +40,7 @@ import { USER_ROLES, getDashboardRoute } from "./constants/roles.js";
 // HR Manager Module
 import HRManagerLayout from "./layouts/hr/HRManagerLayout.jsx";
 import HRDashboardPage from "./pages/hr/HRDashboardPage.jsx";
+import HRWorkersPage from "./pages/hr/HRWorkersPage.jsx";
 import EmployeesPage from "./pages/hr/EmployeesPage.jsx";
 import TemporaryApprovalsPage from "./pages/hr/TemporaryApprovalsPage.jsx";
 import AssignmentsPage from "./pages/hr/AssignmentsPage.jsx";

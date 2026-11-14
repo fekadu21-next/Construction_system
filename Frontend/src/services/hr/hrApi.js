@@ -364,6 +364,20 @@ export const hrApi = {
       return { success: false, error: message };
     }
   },
+
+  async assignProjectsToSystemUser(userId, projectIds) {
+    try {
+      const response = await api.patch(`/api/hr/system-users/${userId}/projects`, { projectIds });
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message || "Project assignments updated successfully",
+      };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to assign projects to user";
+      return { success: false, error: message };
+    }
+  },
 };
 
 export default hrApi;

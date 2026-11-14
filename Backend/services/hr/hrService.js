@@ -57,11 +57,28 @@ export const hrService = {
   async getSystemUsersForImport() {
     const [users, employees] = await Promise.all([
       prisma.user.findMany({
-        include: { role: true },
+        include: {
+          role: true,
+          managedProjects: { select: { id: true, projectName: true, projectCode: true, location: true } },
+          supervisedProjects: { select: { id: true, projectName: true, projectCode: true, location: true } },
+          siteEngineerProjects: { select: { id: true, projectName: true, projectCode: true, location: true } },
+          staffAssignments: {
+            where: { status: "ACTIVE" },
+            include: { project: { select: { id: true, projectName: true, projectCode: true, location: true } } },
+          },
+        },
         orderBy: { createdAt: "asc" },
       }),
       prisma.employee.findMany({
-        select: { id: true, email: true, employeeCode: true, trade: true, status: true },
+        select: {
+          id: true,
+          email: true,
+          employeeCode: true,
+          trade: true,
+          status: true,
+          assignedProjectId: true,
+          assignedProject: { select: { id: true, projectName: true, projectCode: true, location: true } },
+        },
       }),
     ]);
 
@@ -74,6 +91,29 @@ export const hrService = {
 
     return users.map((u) => {
       const matched = u.email ? empByEmail.get(u.email.toLowerCase().trim()) : null;
+
+      // Deduplicate all active assigned projects across relations
+      const projMap = new Map();
+      if (u.managedProjects) {
+        u.managedProjects.forEach((p) => projMap.set(p.id, p));
+      }
+      if (u.supervisedProjects) {
+        u.supervisedProjects.forEach((p) => projMap.set(p.id, p));
+      }
+      if (u.siteEngineerProjects) {
+        u.siteEngineerProjects.forEach((p) => projMap.set(p.id, p));
+      }
+      if (u.staffAssignments) {
+        u.staffAssignments.forEach((sa) => {
+          if (sa.project) projMap.set(sa.project.id, sa.project);
+        });
+      }
+      if (matched?.assignedProject) {
+        projMap.set(matched.assignedProject.id, matched.assignedProject);
+      }
+
+      const assignedProjects = Array.from(projMap.values());
+
       return {
         id: u.id,
         fullName: u.fullName,
@@ -85,8 +125,130 @@ export const hrService = {
         isImported: Boolean(matched),
         employeeCode: matched?.employeeCode || null,
         employeeId: matched?.id || null,
+        assignedProjects,
       };
     });
+  },
+
+  /**
+   * Assign / Reassign construction projects to a system user
+   * Rule:
+   * - Accountants can be assigned to multiple projects.
+   * - Site Engineers, Supervisors, Project Managers are assigned to ONE project.
+   */
+  async assignProjectsToSystemUser(userId, { projectIds = [] }, actorId) {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      include: { role: true },
+    });
+    if (!user) throw new Error("User account not found");
+
+    const userRole = (user.role?.name || "").toUpperCase();
+    const safeProjectIds = Array.isArray(projectIds) ? projectIds.filter(Boolean) : (projectIds ? [projectIds] : []);
+
+    // Enforce role-based assignment limit:
+    // Only Accountant can have multiple projects. Others can only have 1 project.
+    let targetProjectIds = safeProjectIds;
+    if (userRole !== "ACCOUNTANT" && safeProjectIds.length > 1) {
+      targetProjectIds = [safeProjectIds[0]];
+    }
+
+    // 1. Direct Project table relations
+    if (["SUPERVISOR", "SUPERVISER"].includes(userRole)) {
+      await prisma.project.updateMany({
+        where: { supervisorId: userId },
+        data: { supervisorId: null },
+      });
+      if (targetProjectIds.length > 0) {
+        await prisma.project.update({
+          where: { id: targetProjectIds[0] },
+          data: { supervisorId: userId },
+        });
+      }
+    } else if (userRole === "SITE_ENGINEER") {
+      await prisma.project.updateMany({
+        where: { siteEngineerId: userId },
+        data: { siteEngineerId: null },
+      });
+      if (targetProjectIds.length > 0) {
+        await prisma.project.update({
+          where: { id: targetProjectIds[0] },
+          data: { siteEngineerId: userId },
+        });
+      }
+    } else if (userRole === "PROJECT_MANAGER") {
+      await prisma.project.updateMany({
+        where: { projectManagerId: userId },
+        data: { projectManagerId: null },
+      });
+      if (targetProjectIds.length > 0) {
+        await prisma.project.update({
+          where: { id: targetProjectIds[0] },
+          data: { projectManagerId: userId },
+        });
+      }
+    }
+
+    // 2. Synchronize ProjectStaffAssignment records
+    // Deactivate assignments not in targetProjectIds
+    await prisma.projectStaffAssignment.updateMany({
+      where: {
+        userId,
+        status: "ACTIVE",
+        projectId: { notIn: targetProjectIds },
+      },
+      data: {
+        status: "INACTIVE",
+        unassignedAt: new Date(),
+        unassignedById: actorId || null,
+      },
+    });
+
+    // Activate or create assignments for targetProjectIds
+    for (const pId of targetProjectIds) {
+      const existing = await prisma.projectStaffAssignment.findFirst({
+        where: { userId, projectId: pId },
+      });
+      if (existing) {
+        if (existing.status !== "ACTIVE") {
+          await prisma.projectStaffAssignment.update({
+            where: { id: existing.id },
+            data: { status: "ACTIVE", unassignedAt: null },
+          });
+        }
+      } else {
+        await prisma.projectStaffAssignment.create({
+          data: {
+            userId,
+            projectId: pId,
+            role: userRole,
+            status: "ACTIVE",
+            assignedById: actorId || null,
+          },
+        });
+      }
+    }
+
+    // 3. Keep employee mirror record in sync
+    const primaryProjectId = targetProjectIds[0] || null;
+    if (user.employeeId) {
+      await prisma.employee.update({
+        where: { id: user.employeeId },
+        data: { assignedProjectId: primaryProjectId },
+      }).catch(() => {});
+    } else if (user.email) {
+      await prisma.employee.updateMany({
+        where: { email: user.email.toLowerCase().trim() },
+        data: { assignedProjectId: primaryProjectId },
+      }).catch(() => {});
+    }
+
+    return {
+      success: true,
+      userId,
+      userRole,
+      assignedProjectIds: targetProjectIds,
+    };
   },
 
   /**

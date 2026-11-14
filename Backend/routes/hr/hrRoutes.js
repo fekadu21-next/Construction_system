@@ -75,6 +75,7 @@ router.get("/employees/:id/assignments", authorize(...ATTENDANCE_VIEWERS), hrCon
 
 // System Users & Workforce Import (HR & GM)
 router.get("/system-users", authorize(...HR_AND_GM), hrController.getSystemUsers);
+router.patch("/system-users/:id/projects", authorize(...HR_AND_GM), hrController.assignProjectsToSystemUser);
 router.post("/employees/import-users", authorize(...HR_AND_GM), hrController.importUsersToEmployees);
 
 // Workforce CRUD (HR & GM)

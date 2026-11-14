@@ -49,6 +49,26 @@ export const hrController = {
     }
   },
 
+  async assignProjectsToSystemUser(req, res, next) {
+    try {
+      const { id } = req.params;
+      const { projectIds } = req.body || {};
+      const actorId = req.userId;
+      const result = await hrService.assignProjectsToSystemUser(id, { projectIds }, actorId);
+      res.json({
+        success: true,
+        data: result,
+        message: "Project assignments updated successfully",
+      });
+    } catch (error) {
+      console.error("Assign projects to system user error:", error);
+      res.status(500).json({
+        success: false,
+        message: error.message || "Failed to update project assignments for system user",
+      });
+    }
+  },
+
   async importUsersToEmployees(req, res, next) {
     try {
       const actorId = req.userId;

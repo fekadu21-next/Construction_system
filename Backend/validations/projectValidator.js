@@ -238,3 +238,29 @@ export const validateStatusUpdate = (req, res, next) => {
 
   next();
 };
+export const validateAssignStaff = (req, res, next) => {
+  const { projectManagerId, siteEngineerIds, notes } = req.body || {};
+
+  if (projectManagerId !== undefined && projectManagerId !== null && typeof projectManagerId !== "string") {
+    return res.status(400).json({
+      success: false,
+      message: "Project manager ID must be a valid string or null",
+    });
+  }
+
+  if (siteEngineerIds !== undefined && siteEngineerIds !== null && !Array.isArray(siteEngineerIds)) {
+    return res.status(400).json({
+      success: false,
+      message: "siteEngineerIds must be an array of user IDs",
+    });
+  }
+
+  if (notes && typeof notes === "string" && notes.length > 500) {
+    return res.status(400).json({
+      success: false,
+      message: "Notes cannot exceed 500 characters",
+    });
+  }
+
+  next();
+};

@@ -6,6 +6,7 @@ import {
   validateCreateProject,
   validateUpdateProject,
   validateAssignManager,
+  validateAssignStaff,
   validateStatusUpdate,
 } from "../../validations/projectValidator.js";
 
@@ -41,6 +42,17 @@ router.post("/", authorize(USER_ROLES.GENERAL_MANAGER, ...PROJECT_EDITORS), vali
 router.patch("/:id", authorize(USER_ROLES.GENERAL_MANAGER, ...PROJECT_EDITORS), validateUpdateProject, projectController.updateProject);
 router.patch("/:id/manager", authorize(USER_ROLES.GENERAL_MANAGER), validateAssignManager, projectController.assignManager);
 router.patch("/:id/supervisor", authorize(USER_ROLES.GENERAL_MANAGER, USER_ROLES.PROJECT_MANAGER, "ADMIN"), projectController.assignSupervisor);
+
+// Staff assignments (GM management)
+router.get("/:id/assignments", authorize(...PROJECT_VIEWERS), projectController.getProjectAssignments);
+router.post("/:id/assignments", authorize(USER_ROLES.GENERAL_MANAGER), validateAssignStaff, projectController.assignStaff);
+router.delete("/:id/assignments/:assignmentId", authorize(USER_ROLES.GENERAL_MANAGER), projectController.removeStaffAssignment);
+
+// Staff requests (PM request review by GM)
+router.get("/:id/staff-requests", authorize(...PROJECT_VIEWERS), projectController.getStaffRequests);
+router.patch("/:id/staff-requests/:requestId", authorize(USER_ROLES.GENERAL_MANAGER), projectController.reviewStaffRequest);
+
+// Status, Archive, Delete
 router.patch("/:id/status", authorize(USER_ROLES.GENERAL_MANAGER, USER_ROLES.PROJECT_MANAGER, "ADMIN"), validateStatusUpdate, projectController.updateProjectStatus);
 router.patch("/:id/archive", authorize(USER_ROLES.GENERAL_MANAGER, "ADMIN"), projectController.archiveProject);
 router.delete("/:id", authorize(USER_ROLES.GENERAL_MANAGER, "ADMIN"), projectController.deleteProject);

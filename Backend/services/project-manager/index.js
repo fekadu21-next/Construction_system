@@ -9,3 +9,4 @@ export { pmTaskService } from "./taskService.js";
 export { pmWorkforceService } from "./workforceService.js";
 export { pmAiInsightsService } from "./aiInsightsService.js";
 export { pmMaterialTrackingService } from "./materialTrackingService.js";
+export { pmScheduleService } from "./scheduleService.js";

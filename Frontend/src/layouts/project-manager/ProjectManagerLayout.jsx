@@ -21,6 +21,7 @@ import {
   Users,
   BrainCircuit,
   Boxes,
+  Truck,
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
@@ -53,27 +54,26 @@ export default function ProjectManagerLayout() {
     navigate("/login");
   };
 
-  // Project Manager Sidebar navigation items
+  // Project Manager Sidebar navigation items in exact workflow order
   const navItems = [
     { label: "Overview", path: "/project-manager/dashboard", icon: LayoutDashboard },
-    { label: "Tasks & Assignments", path: "/project-manager/tasks", icon: CheckSquare },
-    { label: "Workforce Overview", path: "/project-manager/workforce", icon: Users },
-    { label: "AI Insights", path: "/project-manager/ai-insights", icon: BrainCircuit },
-    { label: "Material Tracking", path: "/project-manager/material-tracking", icon: Boxes },
     { label: "My Projects", path: "/project-manager/projects", icon: Building2 },
-    { label: "Project Schedule", path: "/project-manager/schedule", icon: Calendar },
-    { label: "Progress Reports", path: "/project-manager/progress-reports", icon: FileText },
+    { label: "Project Schedule and Milestones", path: "/project-manager/schedule", icon: Calendar },
+    { label: "Tasks & Assignments", path: "/project-manager/tasks", icon: CheckSquare },
     { label: "Material Requests", path: "/project-manager/material-requests", icon: Package },
+    { label: "Material Tracking", path: "/project-manager/material-tracking", icon: Boxes },
+    { label: "Equipment Management", path: "/project-manager/equipment", icon: Truck },
+    { label: "Workforce Overview", path: "/project-manager/workforce", icon: Users },
     { label: "Budget & Expenses", path: "/project-manager/budget-expenses", icon: DollarSign },
+    { label: "AI Insights & Risk", path: "/project-manager/ai-insights", icon: BrainCircuit },
     { label: "Reports & Analytics", path: "/project-manager/reports", icon: TrendingUp },
     { label: "Notifications", path: "/project-manager/notifications", icon: Bell },
   ];
 
   return (
     <div
-      className={`h-screen overflow-hidden flex ${
-        isDark ? "bg-[#0b1329] text-slate-100" : "bg-slate-50 text-slate-900"
-      } transition-colors duration-200`}
+      className={`h-screen overflow-hidden flex ${isDark ? "bg-[#0b1329] text-slate-100" : "bg-slate-50 text-slate-900"
+        } transition-colors duration-200`}
     >
       {/* Mobile sidebar backdrop */}
       {sidebarOpen && (
@@ -85,11 +85,10 @@ export default function ProjectManagerLayout() {
 
       {/* Non-scrolling Compact Modern Fixed Sidebar (Identical to GM visual identity) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 h-full min-h-0 shrink-0 flex flex-col border-r transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static ${
-          isDark
+        className={`fixed inset-y-0 left-0 z-50 w-64 h-full min-h-0 shrink-0 flex flex-col border-r transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static ${isDark
             ? "bg-[#08182e] border-slate-800/80 text-slate-200"
             : "bg-[#062444] border-slate-700/50 text-white shadow-xl"
-        } ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
+          } ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
         {/* Top Branding Header with PM badge */}
         <div className="px-4 py-3.5 border-b border-white/10 shrink-0">
@@ -119,7 +118,7 @@ export default function ProjectManagerLayout() {
         </div>
 
         {/* Scrollable Sidebar Nav List */}
-        <nav className="flex-1 min-h-0 px-3 py-2.5 overflow-y-auto space-y-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <nav className="flex-1 min-h-0 px-3 py-3 overflow-y-auto scroll-smooth space-y-1.5 scrollbar-thin scrollbar-thumb-white/10 hover:scrollbar-thumb-white/20">
           {navItems.map((item) => {
             const isActive =
               location.pathname === item.path ||
@@ -131,11 +130,10 @@ export default function ProjectManagerLayout() {
                 key={item.path}
                 to={item.path}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold transition-all duration-150 ${
-                  isActive
+                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 ${isActive
                     ? "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-sm shadow-blue-600/30 font-bold"
                     : "text-blue-100/80 hover:bg-white/10 hover:text-white"
-                }`}
+                  }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 <span className="truncate">{item.label}</span>
@@ -163,11 +161,10 @@ export default function ProjectManagerLayout() {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         {/* Top Navigation Bar */}
         <header
-          className={`sticky top-0 z-30 border-b backdrop-blur-md transition-colors duration-200 ${
-            isDark
+          className={`sticky top-0 z-30 border-b backdrop-blur-md transition-colors duration-200 ${isDark
               ? "bg-[#0b172d]/90 border-slate-800 text-slate-100"
               : "bg-white/95 border-slate-200/80 text-slate-900 shadow-xs"
-          }`}
+            }`}
         >
           <div className="px-4 sm:px-6 lg:px-8 py-2.5">
             <div className="flex items-center justify-between">
@@ -241,30 +238,27 @@ export default function ProjectManagerLayout() {
                     </div>
 
                     <ChevronDown
-                      className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
-                        profileMenuOpen ? "rotate-180" : ""
-                      }`}
+                      className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${profileMenuOpen ? "rotate-180" : ""
+                        }`}
                     />
                   </button>
 
                   {/* Dropdown Menu: Profile, Settings, Logout */}
                   {profileMenuOpen && (
                     <div
-                      className={`absolute right-0 mt-2 w-52 rounded-2xl shadow-2xl border py-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150 ${
-                        isDark
+                      className={`absolute right-0 mt-2 w-52 rounded-2xl shadow-2xl border py-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150 ${isDark
                           ? "bg-[#0b172d] border-slate-800 text-slate-200"
                           : "bg-white border-slate-200 text-slate-800 shadow-xl"
-                      }`}
+                        }`}
                     >
                       <div className="px-1 space-y-0.5">
                         <NavLink
                           to="/project-manager/profile"
                           onClick={() => setProfileMenuOpen(false)}
-                          className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
-                            location.pathname === "/project-manager/profile"
+                          className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${location.pathname === "/project-manager/profile"
                               ? "bg-blue-600 text-white"
                               : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
-                          }`}
+                            }`}
                         >
                           <UserIcon className="w-4 h-4" />
                           <span>My Profile</span>
@@ -273,11 +267,10 @@ export default function ProjectManagerLayout() {
                         <NavLink
                           to="/project-manager/settings"
                           onClick={() => setProfileMenuOpen(false)}
-                          className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
-                            location.pathname === "/project-manager/settings"
+                          className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${location.pathname === "/project-manager/settings"
                               ? "bg-blue-600 text-white"
                               : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
-                          }`}
+                            }`}
                         >
                           <Settings className="w-4 h-4" />
                           <span>Settings</span>

@@ -6,7 +6,7 @@ import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 
 export default function ProjectsPage({ defaultOpenCreate = false }) {
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
   const { isDark } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -14,6 +14,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
   // Data states
   const [projects, setProjects] = useState([]);
   const [projectManagers, setProjectManagers] = useState([]);
+  const [siteEngineers, setSiteEngineers] = useState([]);
   const [metrics, setMetrics] = useState({
     totalProjects: 0,
     inProgress: 0,
@@ -45,6 +46,11 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
   // Modals & Drawers
   const [showCreateModal, setShowCreateModal] = useState(defaultOpenCreate);
   const [viewingProject, setViewingProject] = useState(null);
+  const [viewTab, setViewTab] = useState("OVERVIEW"); // "OVERVIEW", "HISTORY", "REQUESTS"
+  const [projectDetailsLoading, setProjectDetailsLoading] = useState(false);
+  const [projectStaffRequests, setProjectStaffRequests] = useState([]);
+  const [reviewingRequest, setReviewingRequest] = useState(null); // { request, decision: "APPROVED" | "REJECTED", notes: "" }
+
   const [editingProject, setEditingProject] = useState(null);
   const [assigningProject, setAssigningProject] = useState(null);
   const [archivingProject, setArchivingProject] = useState(null);
@@ -63,12 +69,38 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
     status: "PLANNED",
     projectManagerId: "",
     supervisorId: "",
+    siteEngineerIds: [],
+    assignmentNotes: "",
   });
   const [formErrors, setFormErrors] = useState({});
   const [formSubmitting, setFormSubmitting] = useState(false);
+
+  // Team Assignment Modal state
   const [assignManagerId, setAssignManagerId] = useState("");
   const [assignSupervisorId, setAssignSupervisorId] = useState("");
   const [supervisors, setSupervisors] = useState([]);
+  const [assignEngineerIds, setAssignEngineerIds] = useState([]);
+  const [assignmentNotes, setAssignmentNotes] = useState("");
+  const [modalEngineerSearch, setModalEngineerSearch] = useState("");
+
+  const handleToggleModalEngineer = (engineerId) => {
+    setFormData((prev) => {
+      const current = prev.siteEngineerIds || [];
+      const updated = current.includes(engineerId)
+        ? current.filter((id) => id !== engineerId)
+        : [...current, engineerId];
+      return { ...prev, siteEngineerIds: updated };
+    });
+  };
+
+  const handleSelectAllModalEngineers = () => {
+    const allIds = siteEngineers.map((se) => se.id);
+    setFormData((prev) => ({ ...prev, siteEngineerIds: allIds }));
+  };
+
+  const handleClearAllModalEngineers = () => {
+    setFormData((prev) => ({ ...prev, siteEngineerIds: [] }));
+  };
 
   // Status configuration with theme badges
   const STATUS_CONFIG = {
@@ -105,13 +137,33 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
   };
 
   useEffect(() => {
-    fetchProjectManagers();
-    fetchSupervisors();
+    fetchStaff();
   }, []);
 
   useEffect(() => {
     fetchProjects();
   }, [page, limit, search, statusFilter, managerFilter, startDateFrom, startDateTo, sortBy, sortOrder]);
+
+  const fetchStaff = async () => {
+    try {
+      const [pmRes, seRes, supRes] = await Promise.all([
+        usersApi.getProjectManagers(),
+        usersApi.getSiteEngineers(),
+        usersApi.getSupervisors(),
+      ]);
+      if (pmRes.success) {
+        setProjectManagers(pmRes.data || []);
+      }
+      if (seRes.success) {
+        setSiteEngineers(seRes.data || []);
+      }
+      if (supRes.success) {
+        setSupervisors(supRes.data || []);
+      }
+    } catch {
+      console.warn("Could not load employee staff list");
+    }
+  };
 
   const fetchProjects = async () => {
     try {
@@ -149,31 +201,10 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
     }
   };
 
-  const fetchProjectManagers = async () => {
-    try {
-      const res = await usersApi.getProjectManagers();
-      if (res.success) {
-        setProjectManagers(res.data || []);
-      }
-    } catch (err) {
-      console.warn("Could not load project managers list");
-    }
-  };
-
-  const fetchSupervisors = async () => {
-    try {
-      const res = await usersApi.getSupervisors();
-      if (res.success) {
-        setSupervisors(res.data || []);
-      }
-    } catch (err) {
-      console.warn("Could not load supervisors list");
-    }
-  };
-
   const handleManualRefresh = () => {
     setRefreshing(true);
     fetchProjects();
+    fetchStaff();
   };
 
   const clearFilters = () => {
@@ -209,7 +240,9 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
       currency: "ETB",
       status: "PLANNED",
       projectManagerId: "",
-    supervisorId: "",
+      supervisorId: "",
+      siteEngineerIds: [],
+      assignmentNotes: "",
     });
     setEditingProject(null);
     setShowCreateModal(true);
@@ -219,6 +252,10 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
   const openEditModal = (project) => {
     setFormErrors({});
     setEditingProject(project);
+
+    // Extract active site engineers if available
+    const activeEngineers = (project.siteEngineers || []).map((se) => se.id);
+
     setFormData({
       projectName: project.projectName || "",
       projectCode: project.projectCode || "",
@@ -231,52 +268,129 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
       status: project.status || "PLANNED",
       projectManagerId: project.projectManagerId || "",
       supervisorId: project.supervisorId || "",
+      siteEngineerIds: activeEngineers,
+      assignmentNotes: "",
     });
     setShowCreateModal(true);
   };
 
-  // Open Quick Assign Modal
-  const openAssignModal = (project) => {
+  // Open Team Assignment Modal
+  const openAssignModal = async (project) => {
     setAssigningProject(project);
     setAssignManagerId(project.projectManagerId || "");
     setAssignSupervisorId(project.supervisorId || "");
+    const activeSEs = (project.siteEngineers || []).map((se) => se.id);
+    setAssignEngineerIds(activeSEs);
+    setAssignmentNotes("");
+
+    // Fetch full assignment details to be exact
+    try {
+      const res = await projectsApi.getProjectAssignments(project.id);
+      if (res.success && res.data) {
+        if (res.data.projectManager) {
+          setAssignManagerId(res.data.projectManager.id);
+        }
+        if (Array.isArray(res.data.siteEngineers)) {
+          setAssignEngineerIds(res.data.siteEngineers.map((se) => se.id));
+        }
+      }
+    } catch (e) {
+      console.warn("Could not load fresh assignment data", e);
+    }
   };
 
-  const handleQuickAssignSubmit = async (e) => {
+  const handleToggleEngineerInAssignModal = (engineerId) => {
+    setAssignEngineerIds((prev) =>
+      prev.includes(engineerId)
+        ? prev.filter((id) => id !== engineerId)
+        : [...prev, engineerId]
+    );
+  };
+
+  const handleTeamAssignSubmit = async (e) => {
     e.preventDefault();
     if (!assigningProject) return;
 
     setFormSubmitting(true);
     try {
-      const promises = [];
-      if (assignManagerId !== (assigningProject.projectManagerId || "")) {
-        promises.push(projectsApi.assignManager(assigningProject.id, assignManagerId || null));
-      }
+      const payload = {
+        projectManagerId: assignManagerId || null,
+        siteEngineerIds: assignEngineerIds,
+        notes: assignmentNotes.trim() || undefined,
+      };
+
+      const promises = [projectsApi.assignStaff(assigningProject.id, payload)];
       if (assignSupervisorId !== (assigningProject.supervisorId || "")) {
         promises.push(projectsApi.assignSupervisor(assigningProject.id, assignSupervisorId || null));
       }
 
       const results = await Promise.all(promises);
       const failed = results.find((r) => !r.success);
-
-      if (!failed) {
-        setSuccessMessage("Project personnel assignments updated successfully.");
-        setAssigningProject(null);
-        fetchProjects();
-        return;
-      }
-      const res = failed;
+      const res = failed || results[0];
       if (res.success) {
-        setSuccessMessage("Project manager assignment updated successfully.");
+        setSuccessMessage("Project team assignments updated successfully.");
         setAssigningProject(null);
         fetchProjects();
+
+        // If viewing drawer is open for this project, refresh it
+        if (viewingProject && viewingProject.id === assigningProject.id) {
+          openViewDrawer(res.data || assigningProject);
+        }
       } else {
-        setError(res.error || "Failed to assign project manager.");
+        setError(res.error || "Failed to update team assignments.");
       }
     } catch (err) {
-      setError("An unexpected error occurred during assignment.");
+      setError("An unexpected error occurred during staff assignment.");
     } finally {
       setFormSubmitting(false);
+    }
+  };
+
+  // Open Project Details Drawer
+  const openViewDrawer = async (project) => {
+    setViewingProject(project);
+    setViewTab("OVERVIEW");
+    setProjectDetailsLoading(true);
+    try {
+      const [projRes, reqRes] = await Promise.all([
+        projectsApi.getProjectById(project.id),
+        projectsApi.getStaffRequests(project.id),
+      ]);
+
+      if (projRes.success && projRes.data) {
+        setViewingProject(projRes.data);
+      }
+      if (reqRes.success && Array.isArray(reqRes.data)) {
+        setProjectStaffRequests(reqRes.data);
+      }
+    } catch (e) {
+      console.warn("Could not load full project details", e);
+    } finally {
+      setProjectDetailsLoading(false);
+    }
+  };
+
+  // Review Staff Request (Approve / Reject)
+  const handleReviewStaffRequest = async (requestId, status, notes) => {
+    if (!viewingProject) return;
+    try {
+      const res = await projectsApi.reviewStaffRequest(viewingProject.id, requestId, {
+        status,
+        reviewNotes: notes,
+      });
+
+      if (res.success) {
+        setSuccessMessage(`Staff request ${status.toLowerCase()} successfully.`);
+        setReviewingRequest(null);
+
+        // Refresh requests and project
+        const reqRes = await projectsApi.getStaffRequests(viewingProject.id);
+        if (reqRes.success) setProjectStaffRequests(reqRes.data || []);
+      } else {
+        setError(res.error || "Failed to review staff request.");
+      }
+    } catch (e) {
+      setError("An error occurred while reviewing the staff request.");
     }
   };
 
@@ -311,6 +425,8 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
         budget: parseFloat(formData.budget),
         projectManagerId: formData.projectManagerId || null,
         supervisorId: formData.supervisorId || null,
+        siteEngineerIds: formData.siteEngineerIds || [],
+        assignmentNotes: formData.assignmentNotes ? formData.assignmentNotes.trim() : undefined,
       };
 
       let res;
@@ -321,7 +437,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
       }
 
       if (res.success) {
-        setSuccessMessage(editingProject ? "Project updated successfully!" : "Project created successfully!");
+        setSuccessMessage(editingProject ? "Project updated successfully!" : "Project created and team assigned successfully!");
         setShowCreateModal(false);
         setEditingProject(null);
         fetchProjects();
@@ -383,10 +499,8 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
   const totalPages = Math.ceil(total / limit) || 1;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
-      {/* ========================================================
-          1. HEADER AREA: TITLE, SUBTITLE & ACTION BUTTONS
-      ========================================================= */}
+    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+      {/* Header Area */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
@@ -398,7 +512,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
             </span>
           </div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {t("projectsSubtitle")}
+            Create, configure, and assign primary Project Managers and Site Engineers to projects.
           </p>
         </div>
 
@@ -418,9 +532,9 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
 
           <button
             onClick={openCreateModal}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 via-blue-700 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-sm shadow-md shadow-blue-500/25 transition-all transform active:scale-95"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-black shadow-md shadow-blue-600/30 transition-all hover:shadow-lg active:scale-95"
           >
-            <span className="text-base leading-none">➕</span>
+            <span className="text-base font-black">+</span>
             <span>{t("createProjectBtn")}</span>
           </button>
         </div>
@@ -430,7 +544,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
       {successMessage && (
         <div className="p-4 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-sm flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2.5">
-            <span className="text-emerald-600 dark:text-emerald-400 text-base">✓</span>
+            <span className="text-emerald-600 font-bold">✓</span>
             <span className="font-semibold">{successMessage}</span>
           </div>
           <button
@@ -458,11 +572,8 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
         </div>
       )}
 
-      {/* ========================================================
-          2. SUMMARY STATISTIC CARDS (REAL DATABASE COUNTS)
-      ========================================================= */}
+      {/* Summary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-        {/* Card 1: Total Projects */}
         <div
           onClick={() => { setStatusFilter(""); setManagerFilter(""); setPage(1); }}
           className={`cursor-pointer p-5 rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
@@ -485,7 +596,6 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
           </div>
         </div>
 
-        {/* Card 2: In Progress */}
         <div
           onClick={() => { setStatusFilter("IN_PROGRESS"); setManagerFilter(""); setPage(1); }}
           className={`cursor-pointer p-5 rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
@@ -510,7 +620,6 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
           </div>
         </div>
 
-        {/* Card 3: Completed */}
         <div
           onClick={() => { setStatusFilter("COMPLETED"); setManagerFilter(""); setPage(1); }}
           className={`cursor-pointer p-5 rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
@@ -535,7 +644,6 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
           </div>
         </div>
 
-        {/* Card 4: Unassigned */}
         <div
           onClick={() => { setManagerFilter("unassigned"); setStatusFilter(""); setPage(1); }}
           className={`cursor-pointer p-5 rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
@@ -561,9 +669,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
         </div>
       </div>
 
-      {/* ========================================================
-          3. SEARCH AND FILTERS SECTION
-      ========================================================= */}
+      {/* Filters Section */}
       <div
         className={`p-5 rounded-2xl border ${
           isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
@@ -584,7 +690,6 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {/* Search Input */}
           <div className="relative">
             <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">🔍</span>
             <input
@@ -603,7 +708,6 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
             />
           </div>
 
-          {/* Status Filter */}
           <div>
             <select
               value={statusFilter}
@@ -626,7 +730,6 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
             </select>
           </div>
 
-          {/* Project Manager Filter */}
           <div>
             <select
               value={managerFilter}
@@ -641,7 +744,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
               }`}
             >
               <option value="">{t("allManagers")}</option>
-              <option value="unassigned">⚠️ {t("unassigned")}</option>
+              <option value="unassigned">⚠️ {t("unassignedOption")}</option>
               {projectManagers.map((pm) => (
                 <option key={pm.id} value={pm.id}>
                   👤 {pm.fullName}
@@ -650,54 +753,38 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
             </select>
           </div>
 
-          {/* Date Range Start (From) */}
-          <div className="flex gap-2">
+          <div>
             <input
               type="date"
-              placeholder={t("startDateFrom")}
               value={startDateFrom}
               onChange={(e) => {
                 setStartDateFrom(e.target.value);
                 setPage(1);
               }}
-              className={`w-full px-3 py-2.5 rounded-xl border text-xs font-medium transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
+              className={`w-full px-3.5 py-2.5 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
                 isDark
                   ? "bg-slate-900/80 border-slate-700 text-white"
                   : "bg-slate-50 border-slate-200 text-slate-900"
               }`}
-              title={t("startDateFrom")}
-            />
-            <input
-              type="date"
-              placeholder={t("startDateTo")}
-              value={startDateTo}
-              onChange={(e) => {
-                setStartDateTo(e.target.value);
-                setPage(1);
-              }}
-              className={`w-full px-3 py-2.5 rounded-xl border text-xs font-medium transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
-                isDark
-                  ? "bg-slate-900/80 border-slate-700 text-white"
-                  : "bg-slate-50 border-slate-200 text-slate-900"
-              }`}
-              title={t("startDateTo")}
             />
           </div>
         </div>
       </div>
 
-      {/* ========================================================
-          4. PROJECTS PERSISTED DATABASE TABLE
-      ========================================================= */}
+      {/* Projects Table */}
       <div
         className={`rounded-2xl border overflow-hidden ${
           isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
         }`}
       >
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800 text-left text-sm">
-            <thead className={isDark ? "bg-slate-900/80 text-slate-400" : "bg-slate-50/90 text-slate-500"}>
-              <tr>
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr
+                className={`border-b text-slate-500 dark:text-slate-400 ${
+                  isDark ? "bg-slate-900/70 border-slate-800" : "bg-slate-50/80 border-slate-200"
+                }`}
+              >
                 <th
                   onClick={() => handleSort("projectName")}
                   className="px-6 py-4 text-xs font-bold uppercase tracking-wider cursor-pointer hover:text-blue-600 transition-colors"
@@ -707,23 +794,11 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                     {sortBy === "projectName" && <span>{sortOrder === "asc" ? "▲" : "▼"}</span>}
                   </div>
                 </th>
-                <th
-                  onClick={() => handleSort("location")}
-                  className="px-6 py-4 text-xs font-bold uppercase tracking-wider cursor-pointer hover:text-blue-600 transition-colors"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>{t("tableLocation")}</span>
-                    {sortBy === "location" && <span>{sortOrder === "asc" ? "▲" : "▼"}</span>}
-                  </div>
+                <th className="px-6 py-4 text-xs font-bold uppercase tracking-wider">
+                  Location
                 </th>
-                <th
-                  onClick={() => handleSort("startDate")}
-                  className="px-6 py-4 text-xs font-bold uppercase tracking-wider cursor-pointer hover:text-blue-600 transition-colors"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>{t("tableTimeline")}</span>
-                    {sortBy === "startDate" && <span>{sortOrder === "asc" ? "▲" : "▼"}</span>}
-                  </div>
+                <th className="px-6 py-4 text-xs font-bold uppercase tracking-wider">
+                  {t("tableTimeline")}
                 </th>
                 <th
                   onClick={() => handleSort("budget")}
@@ -744,7 +819,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                   </div>
                 </th>
                 <th className="px-6 py-4 text-xs font-bold uppercase tracking-wider">
-                  {t("tableManager")}
+                  Primary PM & Site Engineers
                 </th>
                 <th className="px-6 py-4 text-xs font-bold uppercase tracking-wider">
                   Site Supervisor
@@ -789,6 +864,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
 
                   const startDateStr = project.startDate ? new Date(project.startDate).toLocaleDateString() : "—";
                   const endDateStr = project.endDate ? new Date(project.endDate).toLocaleDateString() : "Open";
+                  const activeEngineers = project.siteEngineers || [];
 
                   return (
                     <tr
@@ -799,7 +875,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                       <td className="px-6 py-4">
                         <div>
                           <button
-                            onClick={() => setViewingProject(project)}
+                            onClick={() => openViewDrawer(project)}
                             className="font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-cyan-400 transition-colors text-left"
                           >
                             {project.projectName}
@@ -852,26 +928,37 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                         </span>
                       </td>
 
-                      {/* Manager */}
+                      {/* Assigned Staff (PM & Site Engineers) */}
                       <td className="px-6 py-4 whitespace-nowrap">
-                        {project.projectManager ? (
-                          <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold flex items-center justify-center text-xs shrink-0">
-                              {project.projectManager.fullName?.charAt(0).toUpperCase()}
+                        <div className="space-y-1">
+                          {/* Primary PM */}
+                          {project.projectManager ? (
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs">👔</span>
+                              <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate max-w-[130px]">
+                                {project.projectManager.fullName}
+                              </span>
                             </div>
-                            <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[140px]">
-                              {project.projectManager.fullName}
+                          ) : (
+                            <span className="inline-block text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                              ⚠️ No Project Manager
                             </span>
+                          )}
+
+                          {/* Site Engineers Pill */}
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs">👷</span>
+                            {activeEngineers.length > 0 ? (
+                              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                                {activeEngineers.length} {activeEngineers.length === 1 ? "Site Engineer" : "Site Engineers"}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-slate-400 italic">
+                                No engineers assigned
+                              </span>
+                            )}
                           </div>
-                        ) : (
-                          <button
-                            onClick={() => openAssignModal(project)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 transition-colors"
-                          >
-                            <span>⚠️</span>
-                            <span>{t("unassigned")}</span>
-                          </button>
-                        )}
+                        </div>
                       </td>
 
                       {/* Site Supervisor */}
@@ -899,14 +986,24 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                       {/* Actions */}
                       <td className="px-6 py-4 whitespace-nowrap text-right">
                         <div className="inline-flex items-center gap-1.5">
-                          {/* View */}
+                          {/* View details */}
                           <button
-                            onClick={() => setViewingProject(project)}
+                            onClick={() => openViewDrawer(project)}
                             className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors"
                             title={t("viewAction")}
                           >
                             👁️
                           </button>
+
+                          {/* Manage Team Assignments */}
+                          <button
+                            onClick={() => openAssignModal(project)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-slate-800 transition-colors"
+                            title="Manage Project Team"
+                          >
+                            👥
+                          </button>
+
                           {/* Edit */}
                           <button
                             onClick={() => openEditModal(project)}
@@ -915,14 +1012,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                           >
                             ✏️
                           </button>
-                          {/* Assign Manager */}
-                          <button
-                            onClick={() => openAssignModal(project)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-slate-800 transition-colors"
-                            title={t("assignAction")}
-                          >
-                            👤
-                          </button>
+
                           {/* Archive */}
                           <button
                             onClick={() => setArchivingProject(project)}
@@ -931,6 +1021,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                           >
                             📦
                           </button>
+
                           {/* Delete */}
                           <button
                             onClick={() => setDeletingProject(project)}
@@ -949,7 +1040,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
           </table>
         </div>
 
-        {/* Pagination Controls */}
+        {/* Pagination */}
         <div
           className={`px-6 py-4 border-t flex flex-col sm:flex-row items-center justify-between gap-4 ${
             isDark ? "border-slate-800 bg-slate-900/50" : "border-slate-200 bg-slate-50/50"
@@ -992,10 +1083,8 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
       </div>
 
       {/* ========================================================
-          5. MODALS & DRAWERS
+          CREATE & EDIT PROJECT MODAL
       ========================================================= */}
-
-      {/* CREATE & EDIT PROJECT MODAL (ORGANIZED IN 4 SECTIONS) */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div
@@ -1010,8 +1099,8 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                   <h2 className="text-xl font-bold">
                     {editingProject ? t("editProjectTitle") : t("createProjectTitle")}
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {editingProject ? editingProject.projectCode : t("projectsSubtitle")}
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Configure project attributes and designate team members.
                   </p>
                 </div>
               </div>
@@ -1023,11 +1112,11 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
               </button>
             </div>
 
-            <form onSubmit={handleSaveProject} className="mt-6 space-y-7">
+            <form onSubmit={handleSaveProject} className="mt-6 space-y-6">
               {/* Section 1: Basic Information */}
               <div>
                 <h3 className="text-sm font-bold text-blue-600 dark:text-cyan-400 uppercase tracking-wider mb-3">
-                  {t("section1Title")}
+                  01. Project Details
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="md:col-span-2">
@@ -1036,10 +1125,10 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                     </label>
                     <input
                       type="text"
-                      placeholder="e.g. Skyline Residency Block B"
+                      placeholder="e.g. Commercial Plaza Tower Phase 1"
                       value={formData.projectName}
                       onChange={(e) => setFormData({ ...formData, projectName: e.target.value })}
-                      className="w-full px-3.5 py-2 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
                     />
                     {formErrors.projectName && <p className="text-xs text-red-500 mt-1">{formErrors.projectName}</p>}
                   </div>
@@ -1050,10 +1139,9 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                     </label>
                     <input
                       type="text"
-                      placeholder="BM-PRJ-0001"
                       value={formData.projectCode}
                       onChange={(e) => setFormData({ ...formData, projectCode: e.target.value.toUpperCase() })}
-                      className="w-full px-3.5 py-2 rounded-xl border text-sm font-mono uppercase dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl border font-mono text-sm uppercase dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
                     />
                     {formErrors.projectCode && <p className="text-xs text-red-500 mt-1">{formErrors.projectCode}</p>}
                   </div>
@@ -1067,7 +1155,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                       placeholder="e.g. Addis Ababa, Bole"
                       value={formData.location}
                       onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                      className="w-full px-3.5 py-2 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
                     />
                     {formErrors.location && <p className="text-xs text-red-500 mt-1">{formErrors.location}</p>}
                   </div>
@@ -1081,7 +1169,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                       placeholder="Project scope and construction details..."
                       value={formData.description}
                       onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                      className="w-full px-3.5 py-2 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
                     />
                   </div>
                 </div>
@@ -1090,7 +1178,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
               {/* Section 2: Schedule & Status */}
               <div className="border-t pt-5 border-slate-200 dark:border-slate-800">
                 <h3 className="text-sm font-bold text-blue-600 dark:text-cyan-400 uppercase tracking-wider mb-3">
-                  {t("section2Title")}
+                  02. Timeline & Status
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div>
@@ -1142,7 +1230,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
               {/* Section 3: Budget */}
               <div className="border-t pt-5 border-slate-200 dark:border-slate-800">
                 <h3 className="text-sm font-bold text-blue-600 dark:text-cyan-400 uppercase tracking-wider mb-3">
-                  {t("section3Title")}
+                  03. Approved Budget
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="md:col-span-2">
@@ -1150,7 +1238,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                       {t("budgetLabel")} <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
                         {formData.currency}
                       </span>
                       <input
@@ -1160,7 +1248,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                         placeholder="2500000.00"
                         value={formData.budget}
                         onChange={(e) => setFormData({ ...formData, budget: e.target.value })}
-                        className="w-full pl-12 pr-4 py-2 rounded-xl border text-sm font-mono font-bold dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
+                        className="w-full pl-14 pr-4 py-2 rounded-xl border text-sm font-mono font-bold dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
                       />
                     </div>
                     {formErrors.budget && <p className="text-xs text-red-500 mt-1">{formErrors.budget}</p>}
@@ -1184,28 +1272,30 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                 </div>
               </div>
 
-              {/* Section 4: Project Manager Assignment */}
+              {/* Section 4: Primary PM Assignment */}
               <div className="border-t pt-5 border-slate-200 dark:border-slate-800">
                 <h3 className="text-sm font-bold text-blue-600 dark:text-cyan-400 uppercase tracking-wider mb-3">
-                  {t("section4Title")}
+                  04. Primary Project Manager
                 </h3>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {t("managerFilter")}
+                    Designated Project Manager (Single)
                   </label>
                   <select
                     value={formData.projectManagerId}
                     onChange={(e) => setFormData({ ...formData, projectManagerId: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
+                    className="w-full px-3.5 py-2.5 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
                   >
                     <option value="">{t("unassignedOption")}</option>
                     {projectManagers.map((pm) => (
                       <option key={pm.id} value={pm.id}>
-                        👤 {pm.fullName} ({pm.email})
+                        👔 {pm.fullName} ({pm.employeeId || "EMP"} - {pm.email})
                       </option>
                     ))}
                   </select>
-                  <p className="text-[11px] text-slate-400 mt-1">{t("managerHelp")}</p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Each project requires a designated primary Project Manager for milestone tracking and budget compliance.
+                  </p>
                 </div>
 
                 <div className="mt-4">
@@ -1226,6 +1316,121 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                   </select>
                   <p className="text-[11px] text-slate-400 mt-1">Responsible for field workforce attendance, task logs, and daily materials.</p>
                 </div>
+              </div>
+
+              {/* Section 5: Site Engineers (Assign One or More) */}
+              <div className="border-t pt-5 border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-blue-600 dark:text-cyan-400 uppercase tracking-wider flex items-center gap-2">
+                      <span>05.</span> Site Engineers (Assign One or More)
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Select field execution engineers to monitor on-site work and daily construction activities.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-cyan-300 border border-blue-200 dark:border-blue-800">
+                      {(formData.siteEngineerIds || []).length} Selected
+                    </span>
+                    {siteEngineers.length > 0 && (
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <button
+                          type="button"
+                          onClick={handleSelectAllModalEngineers}
+                          className="font-bold text-blue-600 dark:text-cyan-400 hover:underline px-1 py-0.5"
+                        >
+                          Select All
+                        </button>
+                        <span className="text-slate-300 dark:text-slate-600">|</span>
+                        <button
+                          type="button"
+                          onClick={handleClearAllModalEngineers}
+                          className="font-bold text-slate-500 hover:text-rose-500 px-1 py-0.5"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Search Filter for Engineers */}
+                {siteEngineers.length > 3 && (
+                  <div className="relative">
+                    <input
+                      type="text"
+                      placeholder="Search engineers by name, email, or employee code..."
+                      value={modalEngineerSearch}
+                      onChange={(e) => setModalEngineerSearch(e.target.value)}
+                      className="w-full pl-8 pr-7 py-1.5 rounded-xl border text-xs dark:bg-slate-900 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-1 focus:ring-blue-500 outline-none"
+                    />
+                    <span className="absolute left-2.5 top-2 text-slate-400 text-xs">&#128269;</span>
+                    {modalEngineerSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setModalEngineerSearch("")}
+                        className="absolute right-2.5 top-1.5 text-xs text-slate-400 hover:text-slate-600 font-bold"
+                      >
+                        &#10005;
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Site Engineers Grid */}
+                {siteEngineers.length === 0 ? (
+                  <div className="p-4 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
+                    No active Site Engineers registered yet. You can register engineers in the Employee Management module.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto p-1">
+                    {siteEngineers
+                      .filter((se) => {
+                        if (!modalEngineerSearch.trim()) return true;
+                        const q = modalEngineerSearch.toLowerCase();
+                        return (
+                          se.fullName?.toLowerCase().includes(q) ||
+                          se.email?.toLowerCase().includes(q) ||
+                          se.employeeId?.toLowerCase().includes(q)
+                        );
+                      })
+                      .map((se) => {
+                        const isSelected = (formData.siteEngineerIds || []).includes(se.id);
+                        return (
+                          <div
+                            key={se.id}
+                            onClick={() => handleToggleModalEngineer(se.id)}
+                            className={"cursor-pointer p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 select-none " + (
+                              isSelected
+                                ? "bg-blue-50/80 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700 shadow-xs"
+                                : "bg-white dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+                            )}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => {}}
+                                className="w-4 h-4 text-blue-600 rounded border-slate-300 dark:border-slate-700 focus:ring-blue-500 shrink-0 pointer-events-none"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                  {se.fullName}
+                                </p>
+                                <p className="text-[10px] font-mono text-slate-400 truncate">
+                                  {se.employeeId || "EMP"} &bull; {se.email}
+                                </p>
+                              </div>
+                            </div>
+                            <span className="text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                              {se.assignedProjectsCount ?? 0} active
+                            </span>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
               </div>
 
               {/* Modal footer */}
@@ -1250,14 +1455,17 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
         </div>
       )}
 
-      {/* VIEW PROJECT DETAILS MODAL / DRAWER */}
+      {/* ========================================================
+          VIEW PROJECT DETAILS DRAWER / MODAL
+      ========================================================= */}
       {viewingProject && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div
-            className={`w-full max-w-2xl rounded-2xl border shadow-2xl p-6 sm:p-8 my-8 max-h-[90vh] overflow-y-auto ${
+            className={`w-full max-w-3xl rounded-2xl border shadow-2xl p-6 sm:p-8 my-8 max-h-[92vh] overflow-y-auto ${
               isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-200 text-slate-900"
             }`}
           >
+            {/* Header */}
             <div className="flex items-start justify-between border-b pb-4 border-slate-200 dark:border-slate-800">
               <div>
                 <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-600 dark:text-cyan-300 border border-blue-500/30">
@@ -1276,159 +1484,355 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
               </button>
             </div>
 
-            <div className="mt-6 space-y-6">
-              {/* Status and Budget Banner */}
-              <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
-                <div>
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-                    {t("tableStatus")}
-                  </span>
-                  <div className="mt-1">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
-                      {viewingProject.status}
-                    </span>
-                  </div>
-                </div>
-
-                <div>
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-                    {t("tableBudget")}
-                  </span>
-                  <div className="mt-1 font-mono text-lg font-black text-slate-900 dark:text-white">
-                    {viewingProject.currency || "ETB"} {parseFloat(viewingProject.budget || 0).toLocaleString()}
-                  </div>
-                </div>
-              </div>
-
-              {/* Timeline */}
-              <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                  {t("tableTimeline")}
-                </h4>
-                <div className="grid grid-cols-2 gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-                  <div>
-                    <span className="text-xs text-slate-400">{t("startDateLabel")}</span>
-                    <p className="text-sm font-bold mt-0.5">
-                      {viewingProject.startDate ? new Date(viewingProject.startDate).toLocaleDateString() : "—"}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-xs text-slate-400">{t("endDateLabel")}</span>
-                    <p className="text-sm font-bold mt-0.5">
-                      {viewingProject.endDate ? new Date(viewingProject.endDate).toLocaleDateString() : "Open ended"}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Project Manager Details */}
-              <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                  {t("tableManager")}
-                </h4>
-                {viewingProject.projectManager ? (
-                  <div className="flex items-center gap-3 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold flex items-center justify-center text-sm">
-                      {viewingProject.projectManager.fullName?.charAt(0).toUpperCase()}
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold">{viewingProject.projectManager.fullName}</p>
-                      <p className="text-xs text-slate-400">{viewingProject.projectManager.email}</p>
-                    </div>
-                    <button
-                      onClick={() => {
-                        const proj = viewingProject;
-                        setViewingProject(null);
-                        openAssignModal(proj);
-                      }}
-                      className="ml-auto text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline"
-                    >
-                      {t("assignAction")}
-                    </button>
-                  </div>
-                ) : (
-                  <div className="p-4 rounded-xl border border-dashed border-amber-300 dark:border-amber-800/80 bg-amber-50/50 dark:bg-amber-950/20 flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 text-xs font-semibold">
-                      <span>⚠️</span> {t("noProjectManager")}
-                    </div>
-                    <button
-                      onClick={() => {
-                        const proj = viewingProject;
-                        setViewingProject(null);
-                        openAssignModal(proj);
-                      }}
-                      className="px-3 py-1 text-xs font-bold rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-colors"
-                    >
-                      {t("assignAction")}
-                    </button>
-                  </div>
+            {/* Navigation Tabs in Drawer */}
+            <div className="flex items-center gap-2 mt-4 border-b border-slate-200 dark:border-slate-800 pb-2">
+              <button
+                onClick={() => setViewTab("OVERVIEW")}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  viewTab === "OVERVIEW"
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-slate-500 hover:text-slate-800 dark:hover:text-white"
+                }`}
+              >
+                Overview & Team
+              </button>
+              <button
+                onClick={() => setViewTab("HISTORY")}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  viewTab === "HISTORY"
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-slate-500 hover:text-slate-800 dark:hover:text-white"
+                }`}
+              >
+                Assignment History
+              </button>
+              <button
+                onClick={() => setViewTab("REQUESTS")}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                  viewTab === "REQUESTS"
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-slate-500 hover:text-slate-800 dark:hover:text-white"
+                }`}
+              >
+                <span>Site Engineer Requests</span>
+                {projectStaffRequests.filter((r) => r.status === "PENDING").length > 0 && (
+                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
                 )}
-              </div>
-
-              {/* Site Supervisor Details */}
-              <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                  Site Supervisor
-                </h4>
-                {viewingProject.supervisor ? (
-                  <div className="flex items-center gap-3 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-600 to-orange-600 text-white font-bold flex items-center justify-center text-sm">
-                      {viewingProject.supervisor.fullName?.charAt(0).toUpperCase()}
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold">{viewingProject.supervisor.fullName}</p>
-                      <p className="text-xs text-slate-400">{viewingProject.supervisor.email}</p>
-                    </div>
-                    <button
-                      onClick={() => {
-                        const proj = viewingProject;
-                        setViewingProject(null);
-                        openAssignModal(proj);
-                      }}
-                      className="ml-auto text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline"
-                    >
-                      {t("assignAction")}
-                    </button>
-                  </div>
-                ) : (
-                  <div className="p-4 rounded-xl border border-dashed border-amber-300 dark:border-amber-800/80 bg-amber-50/50 dark:bg-amber-950/20 flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 text-xs font-semibold">
-                      <span>⚠️</span> No Site Supervisor Assigned
-                    </div>
-                    <button
-                      onClick={() => {
-                        const proj = viewingProject;
-                        setViewingProject(null);
-                        openAssignModal(proj);
-                      }}
-                      className="px-3 py-1 text-xs font-bold rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-colors"
-                    >
-                      {t("assignAction")}
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Description */}
-              {viewingProject.description && (
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                    {t("descriptionLabel")}
-                  </h4>
-                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-900/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-                    {viewingProject.description}
-                  </p>
-                </div>
-              )}
-
-              {/* Created By & Timestamps */}
-              <div className="text-[11px] text-slate-400 pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-between">
-                <span>Created by: {viewingProject.createdBy?.fullName || "General Manager"}</span>
-                <span>Created: {new Date(viewingProject.createdAt).toLocaleString()}</span>
-              </div>
+              </button>
             </div>
 
-            <div className="mt-8 flex justify-end gap-2.5">
+            {/* TAB 1: OVERVIEW & TEAM */}
+            {viewTab === "OVERVIEW" && (
+              <div className="mt-5 space-y-5">
+                {/* Status and Budget */}
+                <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+                  <div>
+                    <span className="text-xs font-semibold text-slate-500 uppercase">Status</span>
+                    <div className="mt-1">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
+                        {viewingProject.status}
+                      </span>
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-xs font-semibold text-slate-500 uppercase">Approved Budget</span>
+                    <div className="mt-1 font-mono text-base font-black">
+                      {viewingProject.currency || "ETB"} {parseFloat(viewingProject.budget || 0).toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Primary Project Manager Card */}
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Primary Project Manager
+                    </h4>
+                    <button
+                      onClick={() => {
+                        const proj = viewingProject;
+                        setViewingProject(null);
+                        openAssignModal(proj);
+                      }}
+                      className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline"
+                    >
+                      Manage Assignments →
+                    </button>
+                  </div>
+
+                  {viewingProject.projectManager ? (
+                    <div className="flex items-center gap-3 p-4 rounded-xl border border-blue-200/70 dark:border-blue-900/50 bg-blue-50/30 dark:bg-blue-950/20">
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold flex items-center justify-center text-sm shadow-xs">
+                        {viewingProject.projectManager.fullName?.charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-bold truncate">{viewingProject.projectManager.fullName}</p>
+                          <span className="font-mono text-[11px] font-bold px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200">
+                            {viewingProject.projectManager.employeeId || "EMP-PM"}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-400 mt-0.5">{viewingProject.projectManager.email}</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-4 rounded-xl border border-dashed border-amber-300 bg-amber-50/50 dark:bg-amber-950/20 text-xs text-amber-700 dark:text-amber-400 flex items-center justify-between">
+                      <span>⚠️ No primary Project Manager assigned</span>
+                      <button
+                        onClick={() => {
+                          const proj = viewingProject;
+                          setViewingProject(null);
+                          openAssignModal(proj);
+                        }}
+                        className="px-2.5 py-1 rounded bg-amber-500 text-white text-xs font-bold hover:bg-amber-600"
+                      >
+                        Assign Manager
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Assigned Site Engineers List */}
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                    Assigned Site Engineers ({(viewingProject.siteEngineers || []).length})
+                  </h4>
+
+                  {(viewingProject.siteEngineers || []).length === 0 ? (
+                    <div className="p-4 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-400 text-center">
+                      No Site Engineers currently assigned to this project.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(viewingProject.siteEngineers || []).map((se) => (
+                        <div
+                          key={se.id}
+                          className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40"
+                        >
+                          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 to-orange-500 text-white font-bold flex items-center justify-center text-xs">
+                            {se.fullName?.charAt(0).toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold truncate">{se.fullName}</p>
+                            <span className="font-mono text-[10px] text-slate-400 block truncate">
+                              {se.employeeId || "EMP-SE"} • {se.phone || se.email}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Site Supervisor Details */}
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                    Site Supervisor
+                  </h4>
+                  {viewingProject.supervisor ? (
+                    <div className="flex items-center gap-3 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-600 to-orange-600 text-white font-bold flex items-center justify-center text-sm">
+                        {viewingProject.supervisor.fullName?.charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold">{viewingProject.supervisor.fullName}</p>
+                        <p className="text-xs text-slate-400">{viewingProject.supervisor.email}</p>
+                      </div>
+                      <button
+                        onClick={() => {
+                          const proj = viewingProject;
+                          setViewingProject(null);
+                          openAssignModal(proj);
+                        }}
+                        className="ml-auto text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline"
+                      >
+                        {t("assignAction")}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="p-4 rounded-xl border border-dashed border-amber-300 dark:border-amber-800/80 bg-amber-50/50 dark:bg-amber-950/20 flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 text-xs font-semibold">
+                        <span>⚠️</span> No Site Supervisor Assigned
+                      </div>
+                      <button
+                        onClick={() => {
+                          const proj = viewingProject;
+                          setViewingProject(null);
+                          openAssignModal(proj);
+                        }}
+                        className="px-3 py-1 text-xs font-bold rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-colors"
+                      >
+                        {t("assignAction")}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Scope & Description */}
+                {viewingProject.description && (
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                      Description & Scope
+                    </h4>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-900/50 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800">
+                      {viewingProject.description}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 2: ASSIGNMENT HISTORY */}
+            {viewTab === "HISTORY" && (
+              <div className="mt-5 space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Full Personnel Assignment Log
+                </h4>
+
+                {(!viewingProject.assignmentHistory || viewingProject.assignmentHistory.length === 0) ? (
+                  <p className="text-xs text-slate-400 p-4 border rounded-xl text-center">
+                    No historical assignments recorded yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {viewingProject.assignmentHistory.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`p-3.5 rounded-xl border text-xs flex items-center justify-between ${
+                          item.status === "ACTIVE"
+                            ? "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900 dark:bg-emerald-950/20"
+                            : "border-slate-200 bg-slate-50/40 dark:border-slate-800 dark:bg-slate-900/20"
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-slate-900 dark:text-white">
+                              {item.user?.fullName}
+                            </span>
+                            <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800">
+                              {item.user?.employeeId || item.role}
+                            </span>
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                item.status === "ACTIVE"
+                                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200"
+                                  : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                              }`}
+                            >
+                              {item.status}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            Assigned on {new Date(item.assignedAt).toLocaleString()}
+                            {item.unassignedAt && ` · Removed on ${new Date(item.unassignedAt).toLocaleString()}`}
+                          </p>
+                          {item.notes && (
+                            <p className="text-[11px] text-slate-400 italic mt-0.5">
+                              Note: {item.notes}
+                            </p>
+                          )}
+                        </div>
+
+                        <span className="text-[11px] font-bold text-slate-400">
+                          {item.role === "PROJECT_MANAGER" ? "👔 PM" : "👷 SE"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 3: PM SITE ENGINEER REQUESTS */}
+            {viewTab === "REQUESTS" && (
+              <div className="mt-5 space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Project Manager Requests for Additional Site Engineers
+                </h4>
+
+                {projectStaffRequests.length === 0 ? (
+                  <p className="text-xs text-slate-400 p-6 border rounded-xl text-center">
+                    No Site Engineer requests submitted for this project.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {projectStaffRequests.map((req) => (
+                      <div
+                        key={req.id}
+                        className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 text-xs space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-slate-900 dark:text-white">
+                              Requested {req.numberOfEngineers} Site Engineer(s)
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                req.urgency === "CRITICAL"
+                                  ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
+                                  : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                              }`}
+                            >
+                              {req.urgency} Urgency
+                            </span>
+                          </div>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
+                              req.status === "APPROVED"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : req.status === "REJECTED"
+                                ? "bg-rose-100 text-rose-800"
+                                : "bg-blue-100 text-blue-800"
+                            }`}
+                          >
+                            {req.status}
+                          </span>
+                        </div>
+
+                        <p className="text-slate-600 dark:text-slate-300">
+                          <span className="font-semibold text-slate-500">Reason:</span> {req.reason}
+                        </p>
+
+                        <div className="text-[11px] text-slate-400 flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-800">
+                          <span>By: {req.requestedBy?.fullName} on {new Date(req.createdAt).toLocaleDateString()}</span>
+                          {req.reviewNotes && <span>Note: {req.reviewNotes}</span>}
+                        </div>
+
+                        {req.status === "PENDING" && (
+                          <div className="flex items-center justify-end gap-2 pt-2">
+                            <button
+                              onClick={() => setReviewingRequest({ request: req, decision: "REJECTED", notes: "" })}
+                              className="px-3 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-bold"
+                            >
+                              Reject
+                            </button>
+                            <button
+                              onClick={() => setReviewingRequest({ request: req, decision: "APPROVED", notes: "" })}
+                              className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs"
+                            >
+                              Approve Request
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Drawer Actions */}
+            <div className="mt-8 flex justify-end gap-2.5 border-t pt-4 border-slate-200 dark:border-slate-800">
+              <button
+                onClick={() => {
+                  const p = viewingProject;
+                  setViewingProject(null);
+                  openAssignModal(p);
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 text-white hover:bg-purple-700 transition-colors shadow-xs"
+              >
+                👥 Manage Team
+              </button>
               <button
                 onClick={() => {
                   const p = viewingProject;
@@ -1443,32 +1847,35 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                 onClick={() => setViewingProject(null)}
                 className="px-4 py-2 rounded-xl text-xs font-semibold border hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
-                {t("cancelBtn")}
+                Close
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* QUICK ASSIGN MANAGER MODAL */}
+      {/* ========================================================
+          MANAGE PROJECT TEAM ASSIGNMENTS MODAL
+      ========================================================= */}
       {assigningProject && (
         <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div
-            className={`w-full max-w-md rounded-2xl border shadow-2xl p-6 ${
+            className={`w-full max-w-lg rounded-2xl border shadow-2xl p-6 ${
               isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-200 text-slate-900"
             }`}
           >
             <h3 className="text-lg font-bold flex items-center gap-2">
-              <span>👤</span> {t("assignManagerTitle")}
+              <span>👥</span> Manage Project Team Assignments
             </h3>
             <p className="text-xs text-slate-400 mt-1">
               Project: <span className="font-bold text-slate-700 dark:text-slate-200">{assigningProject.projectName}</span> ({assigningProject.projectCode})
             </p>
 
-            <form onSubmit={handleQuickAssignSubmit} className="mt-5 space-y-4">
+            <form onSubmit={handleTeamAssignSubmit} className="mt-5 space-y-4">
+              {/* Primary PM Selection */}
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-400 mb-1.5">
-                  Select Project Manager
+                  Primary Project Manager (Exactly ONE)
                 </label>
                 <select
                   value={assignManagerId}
@@ -1478,15 +1885,16 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                   <option value="">{t("unassignedOption")}</option>
                   {projectManagers.map((pm) => (
                     <option key={pm.id} value={pm.id}>
-                      👤 {pm.fullName} ({pm.email})
+                      👔 {pm.fullName} ({pm.employeeId || "EMP"} - {pm.email})
                     </option>
                   ))}
                 </select>
               </div>
 
+              {/* Site Supervisor Selection */}
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-400 mb-1.5">
-                  Select Site Supervisor
+                  Site Supervisor
                 </label>
                 <select
                   value={assignSupervisorId}
@@ -1502,6 +1910,59 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                 </select>
               </div>
 
+              {/* Multiple Site Engineers Selection */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold uppercase text-slate-400">
+                    Assign Site Engineers ({assignEngineerIds.length} Selected)
+                  </label>
+                </div>
+
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 max-h-48 overflow-y-auto space-y-2">
+                  {siteEngineers.map((se) => {
+                    const isSelected = assignEngineerIds.includes(se.id);
+                    return (
+                      <div
+                        key={se.id}
+                        onClick={() => handleToggleEngineerInAssignModal(se.id)}
+                        className={`cursor-pointer p-2.5 rounded-lg border text-xs flex items-center justify-between transition-all ${
+                          isSelected
+                            ? "bg-blue-50 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700 font-bold"
+                            : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-slate-300"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => {}}
+                            className="w-4 h-4 text-blue-600 rounded border-slate-300"
+                          />
+                          <span>{se.fullName} ({se.employeeId || "EMP-SE"})</span>
+                        </div>
+                        <span className="text-[10px] text-slate-400">
+                          {se.assignedProjectsCount ?? 0} projects
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Assignment Notes */}
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-400 mb-1.5">
+                  Assignment Note / Reason (Logged to history)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Added additional site engineers per project requirement"
+                  value={assignmentNotes}
+                  onChange={(e) => setAssignmentNotes(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border text-xs sm:text-sm dark:bg-slate-900 dark:border-slate-700 outline-none"
+                />
+              </div>
+
               <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
@@ -1515,10 +1976,60 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                   disabled={formSubmitting}
                   className="px-5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition-all shadow-sm"
                 >
-                  {formSubmitting ? t("saving") : t("saveChangesBtn")}
+                  {formSubmitting ? t("saving") : "Save Team Assignments"}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* REVIEW STAFF REQUEST CONFIRMATION MODAL */}
+      {reviewingRequest && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div
+            className={`w-full max-w-md rounded-2xl border shadow-2xl p-6 ${
+              isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-200 text-slate-900"
+            }`}
+          >
+            <h3 className="text-base font-bold">
+              {reviewingRequest.decision === "APPROVED" ? "Approve Site Engineer Request" : "Reject Site Engineer Request"}
+            </h3>
+            <p className="text-xs text-slate-400 mt-1">
+              {reviewingRequest.decision === "APPROVED"
+                ? "Approval confirms the request. You can now assign additional engineers using the Team Assignment tool."
+                : "Provide a reason for rejecting the request so the Project Manager is informed."}
+            </p>
+
+            <div className="mt-4">
+              <label className="block text-xs font-bold uppercase text-slate-400 mb-1">
+                Review Notes / Justification
+              </label>
+              <textarea
+                rows={3}
+                placeholder="Add comments or instructions for the Project Manager..."
+                value={reviewingRequest.notes}
+                onChange={(e) => setReviewingRequest({ ...reviewingRequest, notes: e.target.value })}
+                className="w-full px-3.5 py-2 rounded-xl border text-xs dark:bg-slate-900 dark:border-slate-700 outline-none"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 mt-4 pt-3 border-t border-slate-200 dark:border-slate-800">
+              <button
+                onClick={() => setReviewingRequest(null)}
+                className="px-3.5 py-1.5 rounded-xl border text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleReviewStaffRequest(reviewingRequest.request.id, reviewingRequest.decision, reviewingRequest.notes)}
+                className={`px-4 py-1.5 rounded-xl text-white text-xs font-bold shadow-xs ${
+                  reviewingRequest.decision === "APPROVED" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-rose-600 hover:bg-rose-700"
+                }`}
+              >
+                Confirm {reviewingRequest.decision}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1540,10 +2051,11 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-3 leading-relaxed">
               {t("confirmArchiveMsg")}
             </p>
-            <div className="mt-3 p-3 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs font-mono">
-              {archivingProject.projectName} ({archivingProject.projectCode})
-            </div>
-            <div className="flex justify-end gap-2.5 mt-6">
+            <p className="text-xs font-bold text-slate-500 mt-2">
+              Project: {archivingProject.projectName} ({archivingProject.projectCode})
+            </p>
+
+            <div className="flex justify-end gap-2.5 mt-6 pt-4 border-t border-slate-200 dark:border-slate-800">
               <button
                 onClick={() => setArchivingProject(null)}
                 className="px-4 py-2 rounded-xl text-xs font-semibold border hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -1572,16 +2084,17 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
             <div className="flex items-center gap-3 text-rose-500 text-2xl">
               <span>🗑️</span>
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                {t("deleteAction")} Project
+                {t("confirmDeleteTitle")}
               </h3>
             </div>
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-3 leading-relaxed">
               {t("confirmDeleteMsg")}
             </p>
-            <div className="mt-3 p-3 rounded-xl bg-red-50 dark:bg-red-950/30 text-xs font-mono text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900">
-              {deletingProject.projectName} ({deletingProject.projectCode})
-            </div>
-            <div className="flex justify-end gap-2.5 mt-6">
+            <p className="text-xs font-bold text-slate-500 mt-2">
+              Project: {deletingProject.projectName} ({deletingProject.projectCode})
+            </p>
+
+            <div className="flex justify-end gap-2.5 mt-6 pt-4 border-t border-slate-200 dark:border-slate-800">
               <button
                 onClick={() => setDeletingProject(null)}
                 className="px-4 py-2 rounded-xl text-xs font-semibold border hover:bg-slate-100 dark:hover:bg-slate-800"

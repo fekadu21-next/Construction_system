@@ -118,6 +118,16 @@ export const usersApi = {
       return { success: false, error: message };
     }
   },
+
+  async getSiteEngineers() {
+    try {
+      const response = await api.get("/api/users/site-engineers");
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to fetch site engineers";
+      return { success: false, error: message };
+    }
+  },
 };
 
 export default usersApi;

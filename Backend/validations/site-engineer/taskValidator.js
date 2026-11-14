@@ -12,7 +12,7 @@ export const validateTaskProgressUpdate = (req, res, next) => {
   }
 
   if (status !== undefined) {
-    const allowedStatuses = ["PENDING", "IN_PROGRESS", "COMPLETED", "BLOCKED"];
+    const allowedStatuses = ["PENDING", "IN_PROGRESS", "UNDER_REVIEW", "COMPLETED", "BLOCKED", "CANCELLED"];
     if (!allowedStatuses.includes(status)) {
       return res.status(400).json({
         success: false,

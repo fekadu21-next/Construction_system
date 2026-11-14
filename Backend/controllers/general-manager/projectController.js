@@ -353,6 +353,121 @@ export const projectController = {
       });
     }
   },
+
+  async assignStaff(req, res, next) {
+    try {
+      const { id } = req.params;
+      const actorId = req.userId;
+      const { projectManagerId, siteEngineerIds, notes } = req.body;
+
+      const project = await projectService.assignStaff(
+        id,
+        { projectManagerId, siteEngineerIds, notes },
+        actorId
+      );
+
+      res.json({
+        success: true,
+        data: project,
+        message: "Project staff assigned successfully",
+      });
+    } catch (error) {
+      console.error("Assign staff error:", error);
+      res.status(400).json({
+        success: false,
+        message: error.message || "Unable to assign project staff.",
+      });
+    }
+  },
+
+  async removeStaffAssignment(req, res, next) {
+    try {
+      const { id, assignmentId } = req.params;
+      const actorId = req.userId;
+
+      const result = await projectService.removeStaffAssignment(id, assignmentId, actorId);
+
+      res.json({
+        success: true,
+        data: result,
+        message: "Staff assignment removed successfully",
+      });
+    } catch (error) {
+      console.error("Remove staff assignment error:", error);
+      res.status(400).json({
+        success: false,
+        message: error.message || "Unable to remove staff assignment.",
+      });
+    }
+  },
+
+  async getProjectAssignments(req, res, next) {
+    try {
+      const { id } = req.params;
+      const assignments = await projectService.getProjectAssignments(id);
+
+      res.json({
+        success: true,
+        data: assignments,
+      });
+    } catch (error) {
+      console.error("Get project assignments error:", error);
+      res.status(500).json({
+        success: false,
+        message: error.message || "Unable to fetch project assignments.",
+      });
+    }
+  },
+
+  async getStaffRequests(req, res, next) {
+    try {
+      const { id } = req.params;
+      const requests = await projectService.getStaffRequests(id);
+      res.json({
+        success: true,
+        data: requests,
+      });
+    } catch (error) {
+      console.error("Get staff requests error:", error);
+      res.status(500).json({
+        success: false,
+        message: error.message || "Unable to fetch staff requests.",
+      });
+    }
+  },
+
+  async reviewStaffRequest(req, res, next) {
+    try {
+      const { requestId } = req.params;
+      const actorId = req.userId;
+      const { status, reviewNotes } = req.body;
+
+      if (!["APPROVED", "REJECTED"].includes(status)) {
+        return res.status(400).json({
+          success: false,
+          message: "Status must be either APPROVED or REJECTED",
+        });
+      }
+
+      const result = await projectService.reviewStaffRequest(
+        requestId,
+        { status, reviewNotes },
+        actorId
+      );
+
+      res.json({
+        success: true,
+        data: result,
+        message: `Staff request ${status.toLowerCase()} successfully`,
+      });
+    } catch (error) {
+      console.error("Review staff request error:", error);
+      res.status(400).json({
+        success: false,
+        message: error.message || "Unable to review staff request.",
+      });
+    }
+  },
 };
 
 export default projectController;

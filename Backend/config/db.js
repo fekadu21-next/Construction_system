@@ -24,7 +24,13 @@ async function ensureSupervisorTables(client) {
   try {
     await client.query(`
       DO $$ BEGIN
-        CREATE TYPE "TaskStatus" AS ENUM ('PENDING', 'IN_PROGRESS', 'COMPLETED', 'BLOCKED', 'CANCELLED');
+        CREATE TYPE "TaskStatus" AS ENUM ('PENDING', 'IN_PROGRESS', 'UNDER_REVIEW', 'COMPLETED', 'BLOCKED', 'CANCELLED');
+      EXCEPTION
+        WHEN duplicate_object THEN null;
+      END $$;
+
+      DO $$ BEGIN
+        ALTER TYPE "TaskStatus" ADD VALUE IF NOT EXISTS 'UNDER_REVIEW';
       EXCEPTION
         WHEN duplicate_object THEN null;
       END $$;
@@ -36,14 +42,94 @@ async function ensureSupervisorTables(client) {
       END $$;
 
       DO $$ BEGIN
-        CREATE TYPE "MaterialRequestStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED', 'FULFILLED', 'CANCELLED');
+        CREATE TYPE "MaterialRequestStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED', 'PROCESSING', 'FULFILLED', 'CANCELLED');
       EXCEPTION
         WHEN duplicate_object THEN null;
       END $$;
 
+      DO $$ BEGIN
+        ALTER TYPE "MaterialRequestStatus" ADD VALUE IF NOT EXISTS 'PROCESSING';
+      EXCEPTION
+        WHEN duplicate_object THEN null;
+      END $$;
+
+      DO $$ BEGIN
+        CREATE TYPE "MilestoneStatus" AS ENUM ('UPCOMING', 'IN_PROGRESS', 'BEHIND_SCHEDULE', 'COMPLETED');
+      EXCEPTION
+        WHEN duplicate_object THEN null;
+      END $$;
+
+      DO $$ BEGIN
+        CREATE TYPE "ReportReviewStatus" AS ENUM ('PENDING_REVIEW', 'REVIEWED', 'FLAGGED');
+      EXCEPTION
+        WHEN duplicate_object THEN null;
+      END $$;
+
+      CREATE TABLE IF NOT EXISTS "milestones" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "milestoneName" TEXT NOT NULL,
+        "description" TEXT,
+        "dueDate" TIMESTAMP(3) NOT NULL,
+        "status" "MilestoneStatus" NOT NULL DEFAULT 'UPCOMING',
+        "progressPercent" INTEGER NOT NULL DEFAULT 0,
+        "assignedEngineerId" TEXT REFERENCES "users"("id"),
+        "createdById" TEXT,
+        "actualCompletionDate" TIMESTAMP(3),
+        "reportedById" TEXT REFERENCES "users"("id"),
+        "reportedAt" TIMESTAMP(3),
+        "reportNotes" TEXT,
+        "verificationStatus" TEXT NOT NULL DEFAULT 'NONE',
+        "verifiedById" TEXT REFERENCES "users"("id"),
+        "verifiedAt" TIMESTAMP(3),
+        "verificationNotes" TEXT,
+        "rejectionReason" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "milestones_projectId_idx" ON "milestones"("projectId");
+      CREATE INDEX IF NOT EXISTS "milestones_dueDate_idx" ON "milestones"("dueDate");
+      CREATE INDEX IF NOT EXISTS "milestones_status_idx" ON "milestones"("status");
+
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "actualCompletionDate" TIMESTAMP(3);
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "reportedById" TEXT REFERENCES "users"("id");
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "reportedAt" TIMESTAMP(3);
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "reportNotes" TEXT;
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "verificationStatus" TEXT NOT NULL DEFAULT 'NONE';
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "verifiedById" TEXT REFERENCES "users"("id");
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "verifiedAt" TIMESTAMP(3);
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "verificationNotes" TEXT;
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "rejectionReason" TEXT;
+      ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "completionCriteria" TEXT;
+
+      CREATE TABLE IF NOT EXISTS "progress_reports" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "siteEngineerId" TEXT NOT NULL REFERENCES "users"("id"),
+        "reportTitle" TEXT NOT NULL,
+        "workCompleted" TEXT NOT NULL,
+        "reportedProgress" TEXT NOT NULL,
+        "issuesOrDelays" TEXT,
+        "weatherConditions" TEXT,
+        "laborCount" INTEGER,
+        "equipmentActive" TEXT,
+        "photosAttached" INTEGER NOT NULL DEFAULT 0,
+        "reviewStatus" "ReportReviewStatus" NOT NULL DEFAULT 'PENDING_REVIEW',
+        "reviewedById" TEXT REFERENCES "users"("id"),
+        "reviewedAt" TIMESTAMP(3),
+        "reviewerNotes" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "progress_reports_projectId_idx" ON "progress_reports"("projectId");
+      CREATE INDEX IF NOT EXISTS "progress_reports_siteEngineerId_idx" ON "progress_reports"("siteEngineerId");
+      CREATE INDEX IF NOT EXISTS "progress_reports_reviewStatus_idx" ON "progress_reports"("reviewStatus");
+
       CREATE TABLE IF NOT EXISTS "tasks" (
         "id" TEXT NOT NULL PRIMARY KEY,
         "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "milestoneId" TEXT REFERENCES "milestones"("id") ON DELETE SET NULL,
+        "assignedToId" TEXT REFERENCES "users"("id"),
         "taskName" TEXT NOT NULL,
         "description" TEXT,
         "priority" TEXT NOT NULL DEFAULT 'MEDIUM',
@@ -54,11 +140,66 @@ async function ensureSupervisorTables(client) {
         "completedAt" TIMESTAMP(3),
         "completionNotes" TEXT,
         "issues" TEXT,
+        "createdById" TEXT,
+        "parentTaskId" TEXT REFERENCES "tasks"("id") ON DELETE CASCADE,
+        "wbsCode" TEXT,
+        "sortOrder" INTEGER NOT NULL DEFAULT 0,
+        "actualStartDate" TIMESTAMP(3),
+        "actualEndDate" TIMESTAMP(3),
         "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
       CREATE INDEX IF NOT EXISTS "tasks_projectId_idx" ON "tasks"("projectId");
+      CREATE INDEX IF NOT EXISTS "tasks_milestoneId_idx" ON "tasks"("milestoneId");
+      CREATE INDEX IF NOT EXISTS "tasks_assignedToId_idx" ON "tasks"("assignedToId");
       CREATE INDEX IF NOT EXISTS "tasks_status_idx" ON "tasks"("status");
+
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "milestoneId" TEXT REFERENCES "milestones"("id") ON DELETE SET NULL;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "assignedToId" TEXT REFERENCES "users"("id");
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "createdById" TEXT;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "parentTaskId" TEXT REFERENCES "tasks"("id") ON DELETE CASCADE;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "wbsCode" TEXT;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "actualStartDate" TIMESTAMP(3);
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "actualEndDate" TIMESTAMP(3);
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "instructions" TEXT;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "estimatedDuration" INTEGER;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "submittedForReviewAt" TIMESTAMP(3);
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "reviewedById" TEXT REFERENCES "users"("id");
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "reviewedAt" TIMESTAMP(3);
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "reviewDecision" TEXT;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "reviewNotes" TEXT;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "attachments" JSONB DEFAULT '[]'::jsonb;
+      ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "reassignmentHistory" JSONB DEFAULT '[]'::jsonb;
+
+      CREATE TABLE IF NOT EXISTS "task_dependencies" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "predecessorId" TEXT NOT NULL REFERENCES "tasks"("id") ON DELETE CASCADE,
+        "successorId" TEXT NOT NULL REFERENCES "tasks"("id") ON DELETE CASCADE,
+        "dependencyType" TEXT NOT NULL DEFAULT 'FS',
+        "lagDays" INTEGER NOT NULL DEFAULT 0,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE("predecessorId", "successorId")
+      );
+      CREATE INDEX IF NOT EXISTS "task_dependencies_predecessorId_idx" ON "task_dependencies"("predecessorId");
+      CREATE INDEX IF NOT EXISTS "task_dependencies_successorId_idx" ON "task_dependencies"("successorId");
+
+      CREATE TABLE IF NOT EXISTS "task_progress_updates" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "taskId" TEXT NOT NULL REFERENCES "tasks"("id") ON DELETE CASCADE,
+        "submittedById" TEXT NOT NULL REFERENCES "users"("id"),
+        "progressPercent" INTEGER NOT NULL,
+        "previousPercent" INTEGER NOT NULL DEFAULT 0,
+        "status" TEXT NOT NULL,
+        "notes" TEXT,
+        "delayReason" TEXT,
+        "issues" TEXT,
+        "photosAttached" INTEGER NOT NULL DEFAULT 0,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "task_progress_updates_taskId_idx" ON "task_progress_updates"("taskId");
+      CREATE INDEX IF NOT EXISTS "task_progress_updates_submittedById_idx" ON "task_progress_updates"("submittedById");
+      CREATE INDEX IF NOT EXISTS "task_progress_updates_createdAt_idx" ON "task_progress_updates"("createdAt");
 
       CREATE TABLE IF NOT EXISTS "material_categories" (
         "id" TEXT NOT NULL PRIMARY KEY,
@@ -94,12 +235,23 @@ async function ensureSupervisorTables(client) {
         "status" "MaterialRequestStatus" NOT NULL DEFAULT 'PENDING',
         "justification" TEXT,
         "deliveryLocation" TEXT,
+        "reviewedById" TEXT REFERENCES "users"("id"),
+        "reviewedAt" TIMESTAMP(3),
+        "reviewNotes" TEXT,
         "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
       CREATE INDEX IF NOT EXISTS "material_requests_projectId_idx" ON "material_requests"("projectId");
       CREATE INDEX IF NOT EXISTS "material_requests_requestedById_idx" ON "material_requests"("requestedById");
       CREATE INDEX IF NOT EXISTS "material_requests_status_idx" ON "material_requests"("status");
+
+      ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "reviewedById" TEXT REFERENCES "users"("id");
+      ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "reviewedAt" TIMESTAMP(3);
+      ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "reviewNotes" TEXT;
+      ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "requiredDate" TIMESTAMP(3);
+      ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "rejectionReason" TEXT;
+      ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "attachments" JSONB DEFAULT '[]'::jsonb;
+      ALTER TABLE "material_requests" ADD COLUMN IF NOT EXISTS "approvalHistory" JSONB DEFAULT '[]'::jsonb;
 
       CREATE TABLE IF NOT EXISTS "material_request_items" (
         "id" TEXT NOT NULL PRIMARY KEY,
@@ -114,7 +266,8 @@ async function ensureSupervisorTables(client) {
       CREATE TABLE IF NOT EXISTS "daily_site_activities" (
         "id" TEXT NOT NULL PRIMARY KEY,
         "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
-        "siteEngineerId" TEXT,
+        "siteEngineerId" TEXT REFERENCES "users"("id"),
+        "taskId" TEXT REFERENCES "tasks"("id") ON DELETE SET NULL,
         "activityDate" DATE NOT NULL,
         "activityDescription" TEXT NOT NULL,
         "workCompleted" TEXT NOT NULL,
@@ -163,6 +316,302 @@ async function ensureSupervisorTables(client) {
       ALTER TABLE "employees" 
         ALTER COLUMN "dailyRate" TYPE DECIMAL(15, 2),
         ALTER COLUMN "monthlySalary" TYPE DECIMAL(15, 2);
+
+      CREATE INDEX IF NOT EXISTS "daily_site_activities_taskId_idx" ON "daily_site_activities"("taskId");
+      CREATE INDEX IF NOT EXISTS "daily_site_activities_siteEngineerId_idx" ON "daily_site_activities"("siteEngineerId");
+
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "taskId" TEXT REFERENCES "tasks"("id") ON DELETE SET NULL;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "siteEngineerId" TEXT REFERENCES "users"("id");
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "scheduleActivityId" TEXT REFERENCES "tasks"("id") ON DELETE SET NULL;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "progressAchieved" INTEGER DEFAULT 0;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "equipmentUsed" TEXT;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "photos" JSONB DEFAULT '[]'::jsonb;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "documents" JSONB DEFAULT '[]'::jsonb;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "delayReason" TEXT;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "status" TEXT DEFAULT 'SUBMITTED';
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "reviewedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL;
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "reviewedAt" TIMESTAMP(3);
+      ALTER TABLE "daily_site_activities" ADD COLUMN IF NOT EXISTS "reviewerNotes" TEXT;
+      CREATE INDEX IF NOT EXISTS "daily_site_activities_scheduleActivityId_idx" ON "daily_site_activities"("scheduleActivityId");
+      CREATE INDEX IF NOT EXISTS "daily_site_activities_status_idx" ON "daily_site_activities"("status");
+      ALTER TABLE "task_progress_updates" ADD COLUMN IF NOT EXISTS "attachments" JSONB DEFAULT '[]'::jsonb;
+
+      ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "siteEngineerId" TEXT REFERENCES "users"("id");
+      CREATE INDEX IF NOT EXISTS "projects_siteEngineerId_idx" ON "projects"("siteEngineerId");
+
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "vendor" TEXT;
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "invoiceNumber" TEXT;
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "status" TEXT DEFAULT 'PENDING';
+
+      CREATE TABLE IF NOT EXISTS "material_deliveries" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "deliveryNumber" TEXT NOT NULL UNIQUE,
+        "materialId" TEXT NOT NULL REFERENCES "materials"("id") ON DELETE CASCADE,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "supplierId" TEXT REFERENCES "suppliers"("id") ON DELETE SET NULL,
+        "supplierName" TEXT NOT NULL,
+        "materialName" TEXT NOT NULL,
+        "unit" TEXT NOT NULL,
+        "orderedQuantity" DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+        "receivedQuantity" DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+        "expectedDeliveryDate" TIMESTAMP(3) NOT NULL,
+        "actualDeliveryDate" TIMESTAMP(3),
+        "deliveryStatus" TEXT NOT NULL DEFAULT 'PENDING',
+        "carrier" TEXT,
+        "trackingNumber" TEXT,
+        "receivedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
+        "receivedByName" TEXT,
+        "notes" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "material_deliveries_projectId_idx" ON "material_deliveries"("projectId");
+      CREATE INDEX IF NOT EXISTS "material_deliveries_materialId_idx" ON "material_deliveries"("materialId");
+      CREATE INDEX IF NOT EXISTS "material_deliveries_deliveryStatus_idx" ON "material_deliveries"("deliveryStatus");
+      CREATE INDEX IF NOT EXISTS "material_deliveries_expectedDeliveryDate_idx" ON "material_deliveries"("expectedDeliveryDate");
+
+      CREATE TABLE IF NOT EXISTS "material_consumptions" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "materialId" TEXT NOT NULL REFERENCES "materials"("id") ON DELETE CASCADE,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "materialName" TEXT NOT NULL,
+        "quantity" DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+        "unit" TEXT NOT NULL,
+        "consumptionDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "recordedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
+        "recordedByName" TEXT,
+        "activityId" TEXT REFERENCES "daily_site_activities"("id") ON DELETE SET NULL,
+        "taskId" TEXT REFERENCES "tasks"("id") ON DELETE SET NULL,
+        "taskName" TEXT,
+        "purpose" TEXT,
+        "isConfirmed" BOOLEAN NOT NULL DEFAULT true,
+        "notes" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "material_consumptions_projectId_idx" ON "material_consumptions"("projectId");
+      CREATE INDEX IF NOT EXISTS "material_consumptions_materialId_idx" ON "material_consumptions"("materialId");
+      CREATE INDEX IF NOT EXISTS "material_consumptions_consumptionDate_idx" ON "material_consumptions"("consumptionDate");
+
+      CREATE TABLE IF NOT EXISTS "material_stock_adjustments" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "materialId" TEXT NOT NULL REFERENCES "materials"("id") ON DELETE CASCADE,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "quantity" DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+        "unit" TEXT NOT NULL,
+        "reason" TEXT NOT NULL,
+        "adjustedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
+        "adjustedByName" TEXT,
+        "adjustmentDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "material_stock_adjustments_projectId_idx" ON "material_stock_adjustments"("projectId");
+      CREATE INDEX IF NOT EXISTS "material_stock_adjustments_materialId_idx" ON "material_stock_adjustments"("materialId");
+
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "spentAmount" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "contingencyReserve" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "materialsBudget" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "laborBudget" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "equipmentBudget" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "transportationBudget" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "overheadBudget" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "subcontractorBudget" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "project_budgets" ADD COLUMN IF NOT EXISTS "fiscalYear" INTEGER DEFAULT 2026;
+
+      CREATE TABLE IF NOT EXISTS "budget_adjustment_requests" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "requestNumber" TEXT NOT NULL UNIQUE,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "projectManagerId" TEXT NOT NULL REFERENCES "users"("id"),
+        "currentBudget" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "requestedAmount" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "proposedBudget" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "reason" TEXT NOT NULL,
+        "categoryAllocations" JSONB DEFAULT '{}'::jsonb,
+        "supportingDocuments" JSONB DEFAULT '[]'::jsonb,
+        "status" TEXT NOT NULL DEFAULT 'PENDING',
+        "reviewedById" TEXT REFERENCES "users"("id"),
+        "reviewedByName" TEXT,
+        "reviewedAt" TIMESTAMP(3),
+        "reviewComment" TEXT,
+        "submissionDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "budget_adjustment_requests_projectId_idx" ON "budget_adjustment_requests"("projectId");
+      CREATE INDEX IF NOT EXISTS "budget_adjustment_requests_projectManagerId_idx" ON "budget_adjustment_requests"("projectManagerId");
+      CREATE INDEX IF NOT EXISTS "budget_adjustment_requests_status_idx" ON "budget_adjustment_requests"("status");
+
+      CREATE TABLE IF NOT EXISTS "budget_revisions" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "previousBudget" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "revisedBudget" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "changeAmount" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "reason" TEXT NOT NULL,
+        "approvedById" TEXT REFERENCES "users"("id"),
+        "approvedByName" TEXT,
+        "adjustmentRequestId" TEXT REFERENCES "budget_adjustment_requests"("id") ON DELETE SET NULL,
+        "revisionDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+            CREATE INDEX IF NOT EXISTS "budget_revisions_projectId_idx" ON "budget_revisions"("projectId");
+      CREATE INDEX IF NOT EXISTS "budget_revisions_revisionDate_idx" ON "budget_revisions"("revisionDate");
+
+      -- User Employee & Profile enhancements
+      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "employeeId" TEXT;
+      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "jobPosition" TEXT;
+      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "department" TEXT;
+      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "address" TEXT;
+      CREATE UNIQUE INDEX IF NOT EXISTS "users_employeeId_unique_idx" ON "users"("employeeId") WHERE "employeeId" IS NOT NULL;
+
+      -- Project Staff Assignments (Multiple SEs, Primary PM, History)
+      CREATE TABLE IF NOT EXISTS "project_staff_assignments" (
+        "id" TEXT PRIMARY KEY,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "userId" TEXT NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+        "role" TEXT NOT NULL,
+        "isPrimary" BOOLEAN NOT NULL DEFAULT true,
+        "status" TEXT NOT NULL DEFAULT 'ACTIVE',
+        "assignedAt" TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+        "unassignedAt" TIMESTAMP WITHOUT TIME ZONE,
+        "assignedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
+        "unassignedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
+        "notes" TEXT,
+        "createdAt" TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+        "updatedAt" TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS "project_staff_assignments_projectId_status_idx" ON "project_staff_assignments"("projectId", "status");
+      CREATE INDEX IF NOT EXISTS "project_staff_assignments_userId_status_idx" ON "project_staff_assignments"("userId", "status");
+      CREATE INDEX IF NOT EXISTS "project_staff_assignments_role_idx" ON "project_staff_assignments"("role");
+
+      -- Staff Requests (PM requests additional SEs from GM)
+      CREATE TABLE IF NOT EXISTS "staff_requests" (
+        "id" TEXT PRIMARY KEY,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "requestedById" TEXT NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+        "roleRequested" TEXT NOT NULL DEFAULT 'SITE_ENGINEER',
+        "numberOfEngineers" INTEGER NOT NULL DEFAULT 1,
+        "reason" TEXT NOT NULL,
+        "urgency" TEXT NOT NULL DEFAULT 'MEDIUM',
+        "status" TEXT NOT NULL DEFAULT 'PENDING',
+        "reviewedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
+        "reviewNotes" TEXT,
+        "createdAt" TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+        "updatedAt" TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS "staff_requests_projectId_idx" ON "staff_requests"("projectId");
+      CREATE INDEX IF NOT EXISTS "staff_requests_status_idx" ON "staff_requests"("status");
+
+      -- Equipment Management
+      DO $$ BEGIN
+        ALTER TYPE "EquipmentStatus" ADD VALUE IF NOT EXISTS 'ASSIGNED';
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      DO $$ BEGIN
+        ALTER TYPE "EquipmentStatus" ADD VALUE IF NOT EXISTS 'UNDER_MAINTENANCE';
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      DO $$ BEGIN
+        ALTER TYPE "EquipmentCondition" ADD VALUE IF NOT EXISTS 'DAMAGED';
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      DO $$ BEGIN
+        ALTER TYPE "EquipmentCondition" ADD VALUE IF NOT EXISTS 'NEEDS_REPAIR';
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      DO $$ BEGIN
+        ALTER TYPE "EquipmentCategory" ADD VALUE IF NOT EXISTS 'COMPACTING';
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      DO $$ BEGIN
+        ALTER TYPE "EquipmentCategory" ADD VALUE IF NOT EXISTS 'OTHER';
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "assignedActivityId" TEXT;
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "assignedActivityName" TEXT;
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "operatorName" TEXT;
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "hourlyRate" DECIMAL(10, 2);
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "operatingHours" DECIMAL(10, 2) DEFAULT 0.00;
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "rentalCostTotal" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "operatingCostTotal" DECIMAL(15, 2) DEFAULT 0.00;
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "arrivalDate" TIMESTAMP(3);
+      ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "initialCondition" TEXT;
+
+      CREATE TABLE IF NOT EXISTS "equipment_requests" (
+        "id" TEXT PRIMARY KEY,
+        "requestNumber" TEXT NOT NULL UNIQUE,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "requestedById" TEXT NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+        "equipmentType" TEXT NOT NULL,
+        "equipmentName" TEXT NOT NULL,
+        "quantity" INTEGER NOT NULL DEFAULT 1,
+        "startDate" TIMESTAMP(3) NOT NULL,
+        "endDate" TIMESTAMP(3) NOT NULL,
+        "location" TEXT,
+        "priority" TEXT NOT NULL DEFAULT 'NORMAL',
+        "ownershipPreference" TEXT NOT NULL DEFAULT 'ANY',
+        "justification" TEXT,
+        "relatedActivityId" TEXT,
+        "relatedActivityName" TEXT,
+        "milestoneId" TEXT,
+        "status" TEXT NOT NULL DEFAULT 'PENDING',
+        "approvalDecision" TEXT,
+        "allocatedEquipmentId" TEXT REFERENCES "equipment"("id") ON DELETE SET NULL,
+        "reviewedById" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
+        "reviewedAt" TIMESTAMP(3),
+        "reviewNotes" TEXT,
+        "approvalHistory" JSONB DEFAULT '[]',
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "equipment_requests_projectId_idx" ON "equipment_requests"("projectId");
+      CREATE INDEX IF NOT EXISTS "equipment_requests_requestedById_idx" ON "equipment_requests"("requestedById");
+      CREATE INDEX IF NOT EXISTS "equipment_requests_status_idx" ON "equipment_requests"("status");
+
+      CREATE TABLE IF NOT EXISTS "equipment_usage_logs" (
+        "id" TEXT PRIMARY KEY,
+        "equipmentId" TEXT NOT NULL REFERENCES "equipment"("id") ON DELETE CASCADE,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "activityDate" DATE NOT NULL,
+        "operatingHours" DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+        "fuelConsumedLiters" DECIMAL(10, 2),
+        "activityId" TEXT,
+        "activityName" TEXT,
+        "operatorName" TEXT,
+        "remarks" TEXT,
+        "loggedById" TEXT NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "equipment_usage_logs_equipmentId_idx" ON "equipment_usage_logs"("equipmentId");
+      CREATE INDEX IF NOT EXISTS "equipment_usage_logs_projectId_idx" ON "equipment_usage_logs"("projectId");
+      CREATE INDEX IF NOT EXISTS "equipment_usage_logs_activityDate_idx" ON "equipment_usage_logs"("activityDate");
+
+      CREATE TABLE IF NOT EXISTS "equipment_maintenances" (
+        "id" TEXT PRIMARY KEY,
+        "maintenanceNumber" TEXT NOT NULL UNIQUE,
+        "equipmentId" TEXT NOT NULL REFERENCES "equipment"("id") ON DELETE CASCADE,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "reportDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "issueType" TEXT NOT NULL DEFAULT 'BREAKDOWN',
+        "severity" TEXT NOT NULL DEFAULT 'MEDIUM',
+        "description" TEXT NOT NULL,
+        "breakdownCause" TEXT,
+        "actionTaken" TEXT,
+        "status" TEXT NOT NULL DEFAULT 'REPORTED',
+        "downtimeHours" DECIMAL(10, 2) DEFAULT 0.00,
+        "estimatedCost" DECIMAL(12, 2),
+        "actualCost" DECIMAL(12, 2),
+        "repairDate" TIMESTAMP(3),
+        "repairedBy" TEXT,
+        "reportedById" TEXT NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+        "notes" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "equipment_maintenances_equipmentId_idx" ON "equipment_maintenances"("equipmentId");
+      CREATE INDEX IF NOT EXISTS "equipment_maintenances_projectId_idx" ON "equipment_maintenances"("projectId");
+      CREATE INDEX IF NOT EXISTS "equipment_maintenances_status_idx" ON "equipment_maintenances"("status");
     `);
     console.log("Supervisor and site operations tables verified successfully.");
   } catch (err) {

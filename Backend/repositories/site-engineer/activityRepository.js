@@ -4,9 +4,9 @@ export const seActivityRepository = {
   /**
    * Find paginated daily activities recorded by or for assigned projects
    */
-  async findActivities(engineerId, { projectId, dateFrom, dateTo, page = 1, limit = 10 }) {
+  async findActivities(engineerId, { projectId, status, taskId, dateFrom, dateTo, search, page = 1, limit = 50 }) {
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 10));
+    const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 50));
     const skip = (pageNum - 1) * limitNum;
 
     const where = {
@@ -14,6 +14,7 @@ export const seActivityRepository = {
         archivedAt: null,
         OR: [
           { siteEngineerId: engineerId },
+          { staffAssignments: { some: { userId: engineerId, status: "ACTIVE" } } },
           { milestones: { some: { assignedEngineerId: engineerId } } },
           { tasks: { some: { assignedToId: engineerId } } },
         ],
@@ -24,10 +25,29 @@ export const seActivityRepository = {
       where.projectId = projectId;
     }
 
+    if (status && status !== "ALL") {
+      where.status = status;
+    }
+
+    if (taskId && taskId !== "ALL") {
+      where.taskId = taskId;
+    }
+
     if (dateFrom || dateTo) {
       where.activityDate = {};
       if (dateFrom) where.activityDate.gte = new Date(dateFrom);
       if (dateTo) where.activityDate.lte = new Date(dateTo);
+    }
+
+    if (search && search.trim()) {
+      const q = search.trim();
+      where.OR = [
+        { activityDescription: { contains: q, mode: "insensitive" } },
+        { workCompleted: { contains: q, mode: "insensitive" } },
+        { materialsUsed: { contains: q, mode: "insensitive" } },
+        { equipmentUsed: { contains: q, mode: "insensitive" } },
+        { issues: { contains: q, mode: "insensitive" } },
+      ];
     }
 
     const [activities, total] = await Promise.all([
@@ -37,9 +57,46 @@ export const seActivityRepository = {
         take: limitNum,
         orderBy: [{ activityDate: "desc" }, { createdAt: "desc" }],
         include: {
-          project: { select: { id: true, projectName: true, projectCode: true } },
-          siteEngineer: { select: { id: true, fullName: true, email: true } },
-          task: { select: { id: true, taskName: true, status: true } },
+          project: {
+            select: {
+              id: true,
+              projectName: true,
+              projectCode: true,
+              projectManagerId: true,
+            },
+          },
+          siteEngineer: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+            },
+          },
+          task: {
+            select: {
+              id: true,
+              taskName: true,
+              status: true,
+              progressPercent: true,
+              priority: true,
+            },
+          },
+          scheduleActivity: {
+            select: {
+              id: true,
+              taskName: true,
+              wbsCode: true,
+              status: true,
+              progressPercent: true,
+            },
+          },
+          reviewedBy: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+            },
+          },
         },
       }),
       prisma.dailySiteActivity.count({ where }),
@@ -61,9 +118,48 @@ export const seActivityRepository = {
     return prisma.dailySiteActivity.findUnique({
       where: { id: activityId },
       include: {
-        project: { select: { id: true, projectName: true, projectCode: true } },
-        siteEngineer: { select: { id: true, fullName: true, email: true } },
-        task: { select: { id: true, taskName: true, status: true } },
+        project: {
+          select: {
+            id: true,
+            projectName: true,
+            projectCode: true,
+            projectManagerId: true,
+          },
+        },
+        siteEngineer: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+          },
+        },
+        task: {
+          select: {
+            id: true,
+            taskName: true,
+            status: true,
+            progressPercent: true,
+            priority: true,
+            milestoneId: true,
+          },
+        },
+        scheduleActivity: {
+          select: {
+            id: true,
+            taskName: true,
+            wbsCode: true,
+            status: true,
+            progressPercent: true,
+            milestoneId: true,
+          },
+        },
+        reviewedBy: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+          },
+        },
       },
     });
   },
@@ -75,9 +171,38 @@ export const seActivityRepository = {
     return prisma.dailySiteActivity.create({
       data,
       include: {
-        project: { select: { id: true, projectName: true, projectCode: true } },
-        siteEngineer: { select: { id: true, fullName: true, email: true } },
-        task: { select: { id: true, taskName: true } },
+        project: {
+          select: {
+            id: true,
+            projectName: true,
+            projectCode: true,
+            projectManagerId: true,
+          },
+        },
+        siteEngineer: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+          },
+        },
+        task: {
+          select: {
+            id: true,
+            taskName: true,
+            status: true,
+            progressPercent: true,
+          },
+        },
+        scheduleActivity: {
+          select: {
+            id: true,
+            taskName: true,
+            wbsCode: true,
+            status: true,
+            progressPercent: true,
+          },
+        },
       },
     });
   },
@@ -90,10 +215,99 @@ export const seActivityRepository = {
       where: { id: activityId },
       data,
       include: {
-        project: { select: { id: true, projectName: true, projectCode: true } },
-        siteEngineer: { select: { id: true, fullName: true, email: true } },
-        task: { select: { id: true, taskName: true } },
+        project: {
+          select: {
+            id: true,
+            projectName: true,
+            projectCode: true,
+            projectManagerId: true,
+          },
+        },
+        siteEngineer: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+          },
+        },
+        task: {
+          select: {
+            id: true,
+            taskName: true,
+            status: true,
+            progressPercent: true,
+          },
+        },
+        scheduleActivity: {
+          select: {
+            id: true,
+            taskName: true,
+            wbsCode: true,
+            status: true,
+            progressPercent: true,
+          },
+        },
+        reviewedBy: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+          },
+        },
       },
+    });
+  },
+
+  /**
+   * Find project schedule activities (for SE dropdown selection)
+   */
+  async findScheduleActivities(projectId) {
+    return prisma.task.findMany({
+      where: {
+        projectId,
+      },
+      select: {
+        id: true,
+        taskName: true,
+        wbsCode: true,
+        status: true,
+        progressPercent: true,
+        priority: true,
+        startDate: true,
+        dueDate: true,
+        milestoneId: true,
+        milestone: {
+          select: {
+            id: true,
+            milestoneName: true,
+          },
+        },
+      },
+      orderBy: [{ sortOrder: "asc" }, { startDate: "asc" }, { taskName: "asc" }],
+    });
+  },
+
+  /**
+   * Find assigned tasks for this engineer on this project
+   */
+  async findAssignedTasksForProject(projectId, engineerId) {
+    return prisma.task.findMany({
+      where: {
+        projectId,
+        assignedToId: engineerId,
+      },
+      select: {
+        id: true,
+        taskName: true,
+        wbsCode: true,
+        status: true,
+        priority: true,
+        progressPercent: true,
+        dueDate: true,
+        milestoneId: true,
+        parentTaskId: true,
+      },
+      orderBy: [{ dueDate: "asc" }, { taskName: "asc" }],
     });
   },
 };

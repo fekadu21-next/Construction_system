@@ -58,6 +58,12 @@ const prisma = new Proxy(client, {
   },
 });
 
+// Backward-compatible aliases for repositories accessing models with plural names
+if (!prisma.employees) prisma.employees = prisma.employee;
+if (!prisma.attendances) prisma.attendances = prisma.attendance;
+if (!prisma.notifications) prisma.notifications = prisma.notification;
+if (!prisma.materials) prisma.materials = prisma.material;
+
 export default prisma;
 
 if (process.env.NODE_ENV !== "production") globalThis.prismaGlobal = client;

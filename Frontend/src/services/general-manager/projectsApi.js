@@ -81,6 +81,56 @@ export const projectsApi = {
     }
   },
 
+  async assignStaff(id, payload) {
+    try {
+      const response = await api.post(`/api/projects/${id}/assignments`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to assign staff";
+      return { success: false, error: message };
+    }
+  },
+
+  async removeStaffAssignment(id, assignmentId) {
+    try {
+      const response = await api.delete(`/api/projects/${id}/assignments/${assignmentId}`);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to remove staff assignment";
+      return { success: false, error: message };
+    }
+  },
+
+  async getProjectAssignments(id) {
+    try {
+      const response = await api.get(`/api/projects/${id}/assignments`);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to fetch project assignments";
+      return { success: false, error: message };
+    }
+  },
+
+  async getStaffRequests(id) {
+    try {
+      const response = await api.get(`/api/projects/${id}/staff-requests`);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to fetch staff requests";
+      return { success: false, error: message };
+    }
+  },
+
+  async reviewStaffRequest(id, requestId, payload) {
+    try {
+      const response = await api.patch(`/api/projects/${id}/staff-requests/${requestId}`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to review staff request";
+      return { success: false, error: message };
+    }
+  },
+
   async updateProjectStatus(id, status) {
     try {
       const response = await api.patch(`/api/projects/${id}/status`, { status });

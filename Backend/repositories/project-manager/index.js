@@ -8,3 +8,5 @@ export { pmTaskRepository } from "./taskRepository.js";
 export { pmWorkforceRepository } from "./workforceRepository.js";
 export { pmAiInsightsRepository } from "./aiInsightsRepository.js";
 export { pmMaterialTrackingRepository } from "./materialTrackingRepository.js";
+export { pmScheduleRepository } from "./scheduleRepository.js";
+export { pmReportRepository } from "./reportRepository.js";

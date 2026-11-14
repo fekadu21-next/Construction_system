@@ -9,3 +9,6 @@ export { pmTaskController } from "./taskController.js";
 export { pmWorkforceController } from "./workforceController.js";
 export { pmAiInsightsController } from "./aiInsightsController.js";
 export { pmMaterialTrackingController } from "./materialTrackingController.js";
+export { pmScheduleController } from "./scheduleController.js";
+export { pmDailyActivityController } from "./dailyActivityController.js";
+export { pmEquipmentController } from "./equipmentController.js";

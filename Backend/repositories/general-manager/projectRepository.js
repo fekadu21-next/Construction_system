@@ -1,29 +1,80 @@
 import prisma from "../../config/prisma.js";
 
+const userSelectFields = {
+  id: true,
+  fullName: true,
+  email: true,
+  phone: true,
+  employeeId: true,
+  jobPosition: true,
+  department: true,
+  profilePhotoUrl: true,
+};
+
 const projectInclude = {
   projectManager: {
-    select: {
-      id: true,
-      fullName: true,
-      email: true,
-      phone: true,
-      profilePhotoUrl: true,
-    },
+    select: userSelectFields,
   },
   supervisor: {
-    select: {
-      id: true,
-      fullName: true,
-      email: true,
-      phone: true,
-      profilePhotoUrl: true,
-    },
+    select: userSelectFields,
+  },
+  siteEngineer: {
+    select: userSelectFields,
   },
   createdBy: {
     select: {
       id: true,
       fullName: true,
       email: true,
+    },
+  },
+  staffAssignments: {
+    where: { status: "ACTIVE" },
+    include: {
+      user: {
+        select: userSelectFields,
+      },
+    },
+  },
+};
+
+const projectDetailedInclude = {
+  projectManager: {
+    select: userSelectFields,
+  },
+  supervisor: {
+    select: userSelectFields,
+  },
+  siteEngineer: {
+    select: userSelectFields,
+  },
+  createdBy: {
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+    },
+  },
+  staffAssignments: {
+    orderBy: { assignedAt: "desc" },
+    include: {
+      user: {
+        select: userSelectFields,
+      },
+      assignedBy: {
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+        },
+      },
+      unassignedBy: {
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+        },
+      },
     },
   },
 };
@@ -46,7 +97,7 @@ export const projectRepository = {
   async findById(id) {
     return prisma.project.findUnique({
       where: { id },
-      include: projectInclude,
+      include: projectDetailedInclude,
     });
   },
 
@@ -59,7 +110,31 @@ export const projectRepository = {
   async create(data) {
     return prisma.project.create({
       data,
-      include: projectInclude,
+      include: {
+        projectManager: {
+          select: userSelectFields,
+        },
+        supervisor: {
+          select: userSelectFields,
+        },
+        siteEngineer: {
+          select: userSelectFields,
+        },
+        createdBy: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+          },
+        },
+        staffAssignments: {
+          include: {
+            user: {
+              select: userSelectFields,
+            },
+          },
+        },
+      },
     });
   },
 
@@ -78,13 +153,6 @@ export const projectRepository = {
     });
   },
 
-  async restore(id) {
-    return prisma.project.update({
-      where: { id },
-      data: { archivedAt: null },
-    });
-  },
-
   async delete(id) {
     return prisma.project.delete({
       where: { id },
@@ -92,48 +160,34 @@ export const projectRepository = {
   },
 
   async getMetrics() {
-    const activeWhere = { archivedAt: null };
-
-    // Group active projects by status in a single query
-    const statusGroups = await prisma.project.groupBy({
-      by: ["status"],
-      _count: { id: true },
-      where: activeWhere,
-    });
-
-    const statusMap = {
-      IN_PROGRESS: 0,
-      COMPLETED: 0,
-      PLANNED: 0,
-      ON_HOLD: 0,
-      CANCELLED: 0,
-    };
-
-    let totalProjects = 0;
-    for (const group of statusGroups) {
-      if (group.status) {
-        statusMap[group.status] = group._count.id;
-        totalProjects += group._count.id;
-      }
-    }
-
-    const unassigned = await prisma.project.count({
-      where: { ...activeWhere, projectManagerId: null },
-    });
-
-    const archived = await prisma.project.count({
-      where: { archivedAt: { not: null } },
-    });
+    const [
+      totalProjects,
+      inProgress,
+      completed,
+      unassigned,
+      planned,
+      onHold,
+      cancelled,
+    ] = await Promise.all([
+      prisma.project.count({ where: { archivedAt: null } }),
+      prisma.project.count({ where: { status: "IN_PROGRESS", archivedAt: null } }),
+      prisma.project.count({ where: { status: "COMPLETED", archivedAt: null } }),
+      prisma.project.count({ where: { projectManagerId: null, archivedAt: null } }),
+      prisma.project.count({ where: { status: "PLANNED", archivedAt: null } }),
+      prisma.project.count({ where: { status: "ON_HOLD", archivedAt: null } }),
+      prisma.project.count({ where: { status: "CANCELLED", archivedAt: null } }),
+    ]);
 
     return {
       totalProjects,
-      inProgress: statusMap["IN_PROGRESS"] || 0,
-      completed: statusMap["COMPLETED"] || 0,
+      inProgress,
+      completed,
       unassigned,
-      planned: statusMap["PLANNED"] || 0,
-      onHold: statusMap["ON_HOLD"] || 0,
-      cancelled: statusMap["CANCELLED"] || 0,
-      archived,
+      planned,
+      onHold,
+      cancelled,
     };
   },
 };
+
+export default projectRepository;

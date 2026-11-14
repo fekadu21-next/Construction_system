@@ -28,10 +28,39 @@ export const seMaterialRequestController = {
   async submitMaterialRequest(req, res, next) {
     try {
       const created = await seMaterialRequestService.submitMaterialRequest(req.userId, req.body);
+      const isDraft = created.status === "DRAFT";
       res.status(201).json({
         success: true,
-        message: `Material requisition ${created.requestNumber} submitted successfully.`,
+        message: isDraft
+          ? `Material requisition draft ${created.requestNumber} saved.`
+          : `Material requisition ${created.requestNumber} submitted successfully.`,
         data: created,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async updateMaterialRequest(req, res, next) {
+    try {
+      const updated = await seMaterialRequestService.updateMaterialRequest(req.params.requestId, req.userId, req.body);
+      res.json({
+        success: true,
+        message: `Material requisition ${updated.requestNumber} updated successfully.`,
+        data: updated,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async cancelMaterialRequest(req, res, next) {
+    try {
+      const cancelled = await seMaterialRequestService.cancelMaterialRequest(req.params.requestId, req.userId, req.body);
+      res.json({
+        success: true,
+        message: `Material requisition ${cancelled.requestNumber} cancelled.`,
+        data: cancelled,
       });
     } catch (error) {
       next(error);

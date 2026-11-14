@@ -4,5 +4,6 @@ export { seActivityService } from "./activityService.js";
 export { seAttendanceService } from "./attendanceService.js";
 export { seProgressReportService } from "./progressReportService.js";
 export { seMaterialRequestService } from "./materialRequestService.js";
+export { seMaterialTrackingService } from "./materialTrackingService.js";
 export { seNotificationService } from "./notificationService.js";
 export { seDashboardService } from "./dashboardService.js";

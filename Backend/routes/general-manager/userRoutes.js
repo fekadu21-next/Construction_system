@@ -15,6 +15,7 @@ const SELECT_LIST_VIEWERS = [USER_ROLES.GENERAL_MANAGER, USER_ROLES.PROJECT_MANA
 // Specific selector endpoints
 router.get("/project-managers", authorize(...SELECT_LIST_VIEWERS), userController.getProjectManagers);
 router.get("/supervisors", authorize(...SELECT_LIST_VIEWERS), userController.getSupervisors);
+router.get("/site-engineers", authorize(...SELECT_LIST_VIEWERS), userController.getSiteEngineers);
 
 // General Manager management endpoints
 router.get("/", authorize(...USER_MANAGERS), userController.getUsers);

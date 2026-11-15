@@ -53,18 +53,33 @@ export const hrService = {
 
   /**
    * Fetch all system users for import preview into the HR workforce roster
+   * Excludes HR_MANAGER and GENERAL_MANAGER (only operational project-assignable roles)
    */
   async getSystemUsersForImport() {
+    const HR_SYSTEM_ROLES = [
+      "PROJECT_MANAGER",
+      "SITE_ENGINEER",
+      "SUPERVISOR",
+      "SUPERVISER",
+      "ACCOUNTANT",
+      "PROCUREMENT_OFFICER",
+    ];
+
     const [users, employees] = await Promise.all([
       prisma.user.findMany({
+        where: {
+          role: {
+            name: { in: HR_SYSTEM_ROLES },
+          },
+        },
         include: {
           role: true,
-          managedProjects: { select: { id: true, projectName: true, projectCode: true, location: true } },
-          supervisedProjects: { select: { id: true, projectName: true, projectCode: true, location: true } },
-          siteEngineerProjects: { select: { id: true, projectName: true, projectCode: true, location: true } },
+          managedProjects: { where: { archivedAt: null }, select: { id: true, projectName: true, projectCode: true, location: true } },
+          supervisedProjects: { where: { archivedAt: null }, select: { id: true, projectName: true, projectCode: true, location: true } },
+          siteEngineerProjects: { where: { archivedAt: null }, select: { id: true, projectName: true, projectCode: true, location: true } },
           staffAssignments: {
             where: { status: "ACTIVE" },
-            include: { project: { select: { id: true, projectName: true, projectCode: true, location: true } } },
+            include: { project: { select: { id: true, projectName: true, projectCode: true, location: true, archivedAt: true } } },
           },
         },
         orderBy: { createdAt: "asc" },
@@ -95,17 +110,25 @@ export const hrService = {
       // Deduplicate all active assigned projects across relations
       const projMap = new Map();
       if (u.managedProjects) {
-        u.managedProjects.forEach((p) => projMap.set(p.id, p));
+        u.managedProjects.forEach((p) => {
+          if (p?.id) projMap.set(p.id, p);
+        });
       }
       if (u.supervisedProjects) {
-        u.supervisedProjects.forEach((p) => projMap.set(p.id, p));
+        u.supervisedProjects.forEach((p) => {
+          if (p?.id) projMap.set(p.id, p);
+        });
       }
       if (u.siteEngineerProjects) {
-        u.siteEngineerProjects.forEach((p) => projMap.set(p.id, p));
+        u.siteEngineerProjects.forEach((p) => {
+          if (p?.id) projMap.set(p.id, p);
+        });
       }
       if (u.staffAssignments) {
         u.staffAssignments.forEach((sa) => {
-          if (sa.project) projMap.set(sa.project.id, sa.project);
+          if (sa.project?.id && !sa.project.archivedAt) {
+            projMap.set(sa.project.id, sa.project);
+          }
         });
       }
       if (matched?.assignedProject) {
@@ -1960,12 +1983,33 @@ export const hrService = {
   },
 
   async getAvailableWorkers() {
+    const SYSTEM_USER_ROLES = [
+      "GENERAL_MANAGER",
+      "PROJECT_MANAGER",
+      "HR_MANAGER",
+      "SITE_ENGINEER",
+      "ACCOUNTANT",
+      "PROCUREMENT_OFFICER",
+      "SUPERVISOR",
+      "SUPERVISER",
+    ];
+
     const workers = await prisma.employee.findMany({
       where: {
-        OR: [
-          { assignedProjectId: null },
-          { status: "ACTIVE", assignedProjectId: null },
-        ],
+        assignedProjectId: null,
+        status: "ACTIVE",
+        trade: { notIn: SYSTEM_USER_ROLES },
+      },
+      select: {
+        id: true,
+        fullName: true,
+        employeeCode: true,
+        trade: true,
+        employmentType: true,
+        phone: true,
+        dailyRate: true,
+        monthlySalary: true,
+        status: true,
       },
       orderBy: { fullName: "asc" },
     });

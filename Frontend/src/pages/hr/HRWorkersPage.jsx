@@ -126,7 +126,6 @@ const BLANK_WORKER_FORM = {
   taskScope: "",
   workShift: "DAY",
   workTeam: "Structure Crew",
-  assignedProjectId: "",
   nationalId: "",
   emergencyContactName: "",
   emergencyContactPhone: "",
@@ -358,13 +357,28 @@ export default function HRWorkersPage() {
     });
   }, [workers, SYSTEM_USER_ROLES]);
 
-  /* ── Filtered System Users (Normalized role spellings) ── */
+  // Strictly 5 authorized operational roles for HR-managed system accounts
+  const ALLOWED_SYSTEM_ROLES = useMemo(() => [
+    "PROJECT_MANAGER",
+    "SITE_ENGINEER",
+    "SUPERVISOR",
+    "ACCOUNTANT",
+    "PROCUREMENT_OFFICER",
+  ], []);
+
+  /* ── Filtered System Users (Strict 5 roles, deduplicated, no GM/HR) ── */
   const filteredSysUsers = useMemo(() => {
-    let list = sysUsers.map((u) => {
+    const userMap = new Map();
+    sysUsers.forEach((u) => {
+      if (!u || !u.id) return;
       const rawRole = (u.role || "").toUpperCase();
       const normRole = rawRole === "SUPERVISER" ? "SUPERVISOR" : rawRole;
-      return { ...u, role: normRole };
+      if (ALLOWED_SYSTEM_ROLES.includes(normRole)) {
+        userMap.set(u.id, { ...u, role: normRole });
+      }
     });
+
+    let list = Array.from(userMap.values());
     if (uSearch.trim()) {
       const q = uSearch.toLowerCase();
       list = list.filter(
@@ -378,7 +392,7 @@ export default function HRWorkersPage() {
       list = list.filter((u) => u.role === uRoleFilter);
     }
     return list;
-  }, [sysUsers, uSearch, uRoleFilter]);
+  }, [sysUsers, uSearch, uRoleFilter, ALLOWED_SYSTEM_ROLES]);
 
   /* ── Worker Modal Openers & Submit ── */
   const openAddWorker = async () => {
@@ -408,13 +422,12 @@ export default function HRWorkersPage() {
       employmentType: isPerm ? "PERMANENT" : "CONTRACT",
       monthlySalary: worker.monthlySalary || 12000,
       probationMonths: worker.probationMonths || "3",
-      contractAmount: worker.contractAmount || worker.dailyRate || 25000,
+      contractAmount: worker.dailyRate || worker.contractAmount || worker.monthlySalary || 25000,
       startDate: worker.hireDate ? new Date(worker.hireDate).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
       endDate: worker.endDate ? new Date(worker.endDate).toISOString().split("T")[0] : "",
       taskScope: worker.taskScope || "",
       workShift: worker.workShift || "DAY",
       workTeam: worker.workTeam || "Structure Crew",
-      assignedProjectId: worker.assignedProjectId || "",
       nationalId: worker.nationalId || "",
       emergencyContactName: worker.emergencyContactName || "",
       emergencyContactPhone: worker.emergencyContactPhone || "",
@@ -449,7 +462,6 @@ export default function HRWorkersPage() {
         emergencyContactName: workerForm.emergencyContactName.trim() || undefined,
         emergencyContactPhone: workerForm.emergencyContactPhone.trim() || undefined,
         workTeam: workerForm.workTeam.trim() || undefined,
-        assignedProjectId: workerForm.assignedProjectId || undefined,
         status: "ACTIVE", // Direct HR registration has immediate active status (no approval queue)
       };
 
@@ -832,7 +844,6 @@ export default function HRWorkersPage() {
                       <th className="py-3 px-4">Worker &amp; Code</th>
                       <th className="py-3 px-4">Category</th>
                       <th className="py-3 px-4">Trade / Specialization</th>
-                      <th className="py-3 px-4">Assigned Project</th>
                       <th className="py-3 px-4">Contact</th>
                       <th className="py-3 px-4">Compensation</th>
                       <th className="py-3 px-4">Status</th>
@@ -841,8 +852,11 @@ export default function HRWorkersPage() {
                   </thead>
                   <tbody className={`divide-y ${isDark ? "divide-slate-800/80" : "divide-slate-100"}`}>
                     {filteredWorkers.map((w) => {
-                      const proj = projects.find((p) => p.id === w.assignedProjectId) || w.assignedProject;
                       const isPerm = (w.employmentType || "").toUpperCase() === "PERMANENT" || (w.employmentType || "").toUpperCase() === "FULL_TIME";
+                      const compValue = isPerm
+                        ? (w.monthlySalary ?? w.dailyRate)
+                        : (w.dailyRate ?? w.contractAmount ?? w.monthlySalary);
+                      const compNum = Number(compValue);
                       return (
                         <tr key={w.id} className={`transition-colors ${isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50/80"}`}>
                           <td className="py-3 px-4">
@@ -863,36 +877,23 @@ export default function HRWorkersPage() {
                             {TRADE_LABELS[w.trade] || w.trade || "—"}
                           </td>
                           <td className="py-3 px-4">
-                            {proj ? (
-                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
-                                <Building2 className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate max-w-[140px]">{proj.projectName}</span>
-                              </span>
-                            ) : (
-                              <span className="text-xs text-slate-400 italic">Unassigned</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4">
                             <div className="text-xs space-y-0.5">
                               <p className="font-medium text-slate-800 dark:text-slate-200">{w.phone || "—"}</p>
                               {w.email && <p className="text-slate-400 text-[11px] truncate max-w-[130px]">{w.email}</p>}
                             </div>
                           </td>
                           <td className="py-3 px-4">
-                            {isPerm ? (
+                            {!isNaN(compNum) && compNum > 0 ? (
                               <div>
-                                <span className="text-xs font-bold text-slate-900 dark:text-white">
-                                  {w.monthlySalary ? `${Number(w.monthlySalary).toLocaleString()} ETB` : "—"}
+                                <span className={`text-xs font-bold ${isPerm ? "text-slate-900 dark:text-white" : "text-purple-600 dark:text-purple-400"}`}>
+                                  {compNum.toLocaleString()} ETB
                                 </span>
-                                <span className="block text-[10px] text-slate-400">Monthly gross</span>
+                                <span className="block text-[10px] text-slate-400">
+                                  {isPerm ? "Monthly gross" : "Contract rate"}
+                                </span>
                               </div>
                             ) : (
-                              <div>
-                                <span className="text-xs font-bold text-purple-600 dark:text-purple-400">
-                                  {w.dailyRate || w.contractAmount ? `${Number(w.dailyRate || w.contractAmount).toLocaleString()} ETB` : "—"}
-                                </span>
-                                <span className="block text-[10px] text-slate-400">Contract sum</span>
-                              </div>
+                              <span className="text-xs text-slate-400 italic">Not set</span>
                             )}
                           </td>
                           <td className="py-3 px-4">
@@ -1076,8 +1077,8 @@ export default function HRWorkersPage() {
             </div>
           ) : uViewMode === "table" ? (
             <div className={`rounded-2xl border overflow-hidden ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm border-collapse">
+              <div className="overflow-x-auto w-full">
+                <table className="w-full text-left text-sm border-collapse min-w-[700px]">
                   <thead>
                     <tr className={`border-b text-[11px] font-bold uppercase tracking-wider ${
                       isDark ? "border-slate-800 bg-slate-900/60 text-slate-400" : "border-slate-100 bg-slate-50/70 text-slate-500"
@@ -1101,7 +1102,7 @@ export default function HRWorkersPage() {
                               <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs shrink-0 ${meta.bg} ${meta.color} border ${meta.border}`}>
                                 {u.fullName?.charAt(0) || "U"}
                               </div>
-                              <div className="min-w-0">
+                              <div className="min-w-0 max-w-[200px]">
                                 <p className="font-bold text-slate-900 dark:text-slate-100 truncate">{u.fullName}</p>
                                 <p className="text-xs text-slate-400 truncate">{u.email}</p>
                               </div>
@@ -1114,31 +1115,40 @@ export default function HRWorkersPage() {
                               </span>
                               {meta.multi && (
                                 <span className="text-[9px] font-bold text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-500/20">
-                                  Multi-Project
+                                  Multi
                                 </span>
                               )}
                             </div>
                           </td>
-                          <td className="py-3 px-4 text-xs font-medium text-slate-800 dark:text-slate-200">
+                          <td className="py-3 px-4 text-xs font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
                             {u.phone || "—"}
                           </td>
                           <td className="py-3 px-4">
                             {assigned.length > 0 ? (
-                              <div className="flex flex-wrap gap-1">
-                                {assigned.map((p) => (
+                              <div className="flex flex-wrap gap-1 max-w-[240px]">
+                                {assigned.slice(0, 2).map((p) => (
                                   <span
                                     key={p.id}
-                                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border flex items-center gap-1 ${
+                                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border flex items-center gap-1 max-w-[140px] truncate ${
                                       isDark ? "bg-slate-800 border-slate-700 text-slate-300" : "bg-slate-50 border-slate-200 text-slate-700"
                                     }`}
+                                    title={`${p.projectName} (${p.projectCode || p.location || ""})`}
                                   >
-                                    <Building2 className="w-3 h-3 text-blue-500" />
-                                    <span className="truncate max-w-[120px]">{p.projectName}</span>
+                                    <Building2 className="w-3 h-3 text-blue-500 shrink-0" />
+                                    <span className="truncate">{p.projectName}</span>
                                   </span>
                                 ))}
+                                {assigned.length > 2 && (
+                                  <span
+                                    className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-indigo-500/30 bg-indigo-500/10 text-indigo-400"
+                                    title={assigned.slice(2).map((p) => p.projectName).join(", ")}
+                                  >
+                                    +{assigned.length - 2} more
+                                  </span>
+                                )}
                               </div>
                             ) : (
-                              <span className="text-xs text-slate-400 italic">No project assigned</span>
+                              <span className="text-xs text-slate-400 italic">Unassigned</span>
                             )}
                           </td>
                           <td className="py-3 px-4">
@@ -1151,11 +1161,11 @@ export default function HRWorkersPage() {
                             <div className="flex items-center justify-end gap-1.5">
                               <button
                                 onClick={() => openAssignProjects(u)}
-                                className="flex items-center gap-1 py-1 px-2.5 rounded-lg text-xs font-bold bg-teal-600/10 hover:bg-teal-600/20 text-teal-600 dark:text-teal-400 border border-teal-500/20 transition-all"
+                                className="flex items-center gap-1 py-1.5 px-2.5 rounded-lg text-xs font-bold bg-teal-600/10 hover:bg-teal-600/20 text-teal-600 dark:text-teal-400 border border-teal-500/20 transition-all"
                                 title="Assign projects"
                               >
                                 <Layers className="w-3.5 h-3.5" />
-                                <span>Assign Projects</span>
+                                <span>Assign</span>
                               </button>
                               <button
                                 onClick={() => openEditUser(u)}
@@ -1488,22 +1498,7 @@ export default function HRWorkersPage() {
               )}
 
               {/* 5. Operational Placement & Shift */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <Field label="Assigned Project">
-                  <Select
-                    isDark={isDark}
-                    value={workerForm.assignedProjectId}
-                    onChange={(e) => setWorkerForm({ ...workerForm, assignedProjectId: e.target.value })}
-                  >
-                    <option value="">No Project Assigned (Bench)</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.projectName} {p.projectCode ? `(${p.projectCode})` : ""}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Field label="Work Team / Crew">
                   <Input
                     isDark={isDark}

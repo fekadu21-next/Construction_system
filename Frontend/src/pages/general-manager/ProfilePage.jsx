@@ -189,15 +189,6 @@ export default function ProfilePage() {
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
-      {/* Page Header */}
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-          My Profile
-        </h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-          Manage your personal identity, contact information, and security credentials.
-        </p>
-      </div>
 
       {/* Main Profile Summary Card */}
       <div

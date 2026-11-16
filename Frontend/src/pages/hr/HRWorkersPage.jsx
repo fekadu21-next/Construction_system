@@ -97,7 +97,7 @@ const getRoleMeta = (role) =>
     policyText: "Standard assignment policy",
   };
 
-// Employment types that HR manages in Worker Records (Permanent & Contract only)
+// Employment types that HR manages in Worker Records
 const HR_WORKER_CATEGORIES = [
   {
     value: "PERMANENT",
@@ -108,6 +108,11 @@ const HR_WORKER_CATEGORIES = [
     value: "CONTRACT",
     label: "Contract Worker (Piece-Rate / Fixed Task)",
     desc: "Fixed-scope milestone contract with agreed deliverables and specified duration.",
+  },
+  {
+    value: "DAILY_LABORER",
+    label: "Daily Laborer (Site Day Worker)",
+    desc: "On-site physical worker engaged on daily wage rate.",
   },
 ];
 
@@ -167,16 +172,38 @@ const WorkerStatusBadge = ({ status }) => {
 };
 
 const CategoryBadge = ({ type }) => {
-  const isPerm = (type || "").toUpperCase() === "PERMANENT" || (type || "").toUpperCase() === "FULL_TIME";
+  const norm = (type || "").toUpperCase();
+  if (norm === "PERMANENT" || norm === "FULL_TIME") {
+    return (
+      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md border bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20">
+        Permanent
+      </span>
+    );
+  }
+  if (norm === "CONTRACT") {
+    return (
+      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md border bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20">
+        Contract
+      </span>
+    );
+  }
+  if (norm.includes("DAILY")) {
+    return (
+      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md border bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20">
+        Daily Laborer
+      </span>
+    );
+  }
+  if (norm === "INTERN") {
+    return (
+      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md border bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/20">
+        Intern
+      </span>
+    );
+  }
   return (
-    <span
-      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-md border ${
-        isPerm
-          ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20"
-          : "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20"
-      }`}
-    >
-      {isPerm ? "Permanent" : "Contract"}
+    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md border bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20">
+      {type || "Worker"}
     </span>
   );
 };
@@ -296,7 +323,7 @@ export default function HRWorkersPage() {
     try {
       const res = await hrApi.getEmployees({
         page: wPage,
-        limit: 15,
+        limit: 50,
         search: wSearch,
         employmentType: wType,
         trade: wTrade,
@@ -346,14 +373,13 @@ export default function HRWorkersPage() {
     "SUPERVISER",
   ], []);
 
-  /* ── Filtered Worker Records: Physical Construction Workers Only (Permanent & Contract) ── */
+  /* ── Filtered Worker Records: All Physical Construction Workers in the System ── */
   const filteredWorkers = useMemo(() => {
     return workers.filter((w) => {
       const tr = (w.trade || "").toUpperCase();
       // Exclude any staff members whose trade is an administrative system role
       if (SYSTEM_USER_ROLES.includes(tr)) return false;
-      const t = (w.employmentType || w.type || "").toUpperCase();
-      return t === "PERMANENT" || t === "CONTRACT" || t === "FULL_TIME";
+      return true; // Displays all workforce records across all employment types
     });
   }, [workers, SYSTEM_USER_ROLES]);
 
@@ -412,14 +438,17 @@ export default function HRWorkersPage() {
   };
 
   const openEditWorker = (worker) => {
-    const isPerm = (worker.employmentType || "").toUpperCase() === "PERMANENT" || (worker.employmentType || "").toUpperCase() === "FULL_TIME";
+    const rawType = (worker.employmentType || "").toUpperCase();
+    const isPerm = rawType === "PERMANENT" || rawType === "FULL_TIME";
+    const isDaily = rawType.includes("DAILY");
+    const normalizedType = isPerm ? "PERMANENT" : isDaily ? "DAILY_LABORER" : "CONTRACT";
     setWorkerForm({
       fullName: worker.fullName || "",
       phone: worker.phone || "",
       email: worker.email || "",
       address: worker.address || "",
       trade: worker.trade || "GENERAL_LABORER",
-      employmentType: isPerm ? "PERMANENT" : "CONTRACT",
+      employmentType: normalizedType,
       monthlySalary: worker.monthlySalary || 12000,
       probationMonths: worker.probationMonths || "3",
       contractAmount: worker.dailyRate || worker.contractAmount || worker.monthlySalary || 25000,
@@ -635,7 +664,7 @@ export default function HRWorkersPage() {
     }
   };
 
-  // Quick stats
+  // Quick stats across all worker categories
   const permCount = useMemo(
     () => filteredWorkers.filter((w) => ["PERMANENT", "FULL_TIME"].includes((w.employmentType || "").toUpperCase())).length,
     [filteredWorkers]
@@ -644,43 +673,30 @@ export default function HRWorkersPage() {
     () => filteredWorkers.filter((w) => (w.employmentType || "").toUpperCase() === "CONTRACT").length,
     [filteredWorkers]
   );
+  const dailyCount = useMemo(
+    () => filteredWorkers.filter((w) => (w.employmentType || "").toUpperCase().includes("DAILY")).length,
+    [filteredWorkers]
+  );
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-5">
 
-      {/* ── Top Header & Tab Switcher ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2.5 rounded-xl bg-blue-600/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-              <HardHat className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-                Workforce & System Users
-              </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Manage construction site worker records and authorized system staff credentials
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Tab Switcher Pills */}
-        <div className={`p-1.5 rounded-2xl border flex items-center gap-1 self-start sm:self-auto ${
-          isDark ? "bg-[#0a1628] border-slate-800" : "bg-white border-slate-200 shadow-sm"
+      {/* ── Tab Switcher ── */}
+      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div className={`p-1.5 rounded-2xl border flex items-center gap-1.5 ${
+          isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-xs"
         }`}>
           <button
             onClick={() => setActiveTab("workers")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
               activeTab === "workers"
-                ? "bg-blue-600 text-white shadow-md shadow-blue-600/25"
+                ? "bg-[#2563eb] text-white shadow-md shadow-blue-600/25"
                 : isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"
             }`}
           >
             <Users className="w-4 h-4" />
             <span>Worker Records</span>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+            <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
               activeTab === "workers" ? "bg-white/20 text-white" : isDark ? "bg-slate-800 text-slate-300" : "bg-slate-100 text-slate-600"
             }`}>
               {filteredWorkers.length}
@@ -689,15 +705,15 @@ export default function HRWorkersPage() {
 
           <button
             onClick={() => setActiveTab("system-users")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
               activeTab === "system-users"
-                ? "bg-teal-600 text-white shadow-md shadow-teal-600/25"
+                ? "bg-[#2daebf] text-white shadow-md shadow-cyan-600/25"
                 : isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"
             }`}
           >
             <Shield className="w-4 h-4" />
             <span>System Users</span>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+            <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
               activeTab === "system-users" ? "bg-white/20 text-white" : isDark ? "bg-slate-800 text-slate-300" : "bg-slate-100 text-slate-600"
             }`}>
               {filteredSysUsers.length}
@@ -720,7 +736,7 @@ export default function HRWorkersPage() {
       )}
 
       {/* ══════════════════════════════════════════════════════════════
-          TAB 1: WORKER RECORDS (PERMANENT & CONTRACT ONLY)
+          TAB 1: WORKER RECORDS (ALL WORKERS IN SYSTEM)
       ══════════════════════════════════════════════════════════════ */}
       {activeTab === "workers" && (
         <div className="space-y-5">
@@ -729,7 +745,7 @@ export default function HRWorkersPage() {
             <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Registered</p>
               <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">{filteredWorkers.length}</p>
-              <p className="text-[10px] text-slate-500 mt-0.5">Permanent &amp; Contract</p>
+              <p className="text-[10px] text-slate-500 mt-0.5">All system workforce</p>
             </div>
             <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
               <p className="text-[11px] font-bold uppercase tracking-wider text-blue-500">Permanent Employees</p>
@@ -742,9 +758,9 @@ export default function HRWorkersPage() {
               <p className="text-[10px] text-slate-500 mt-0.5">Piece-rate / Fixed task</p>
             </div>
             <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-500">Instant Authorization</p>
-              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">100%</p>
-              <p className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 mt-0.5">Active upon registration</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-500">Daily Laborers</p>
+              <p className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">{dailyCount}</p>
+              <p className="text-[10px] text-amber-600/80 dark:text-amber-400/80 mt-0.5">On-site daily wage labor</p>
             </div>
           </div>
 
@@ -775,9 +791,11 @@ export default function HRWorkersPage() {
                   isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-900"
                 }`}
               >
-                <option value="">All Categories (Permanent &amp; Contract)</option>
+                <option value="">All Categories ({filteredWorkers.length})</option>
                 <option value="PERMANENT">Permanent Only</option>
                 <option value="CONTRACT">Contract Only</option>
+                <option value="DAILY_LABORER">Daily Laborers</option>
+                <option value="INTERN">Interns</option>
               </select>
 
               {/* Trade Filter */}
@@ -808,7 +826,7 @@ export default function HRWorkersPage() {
 
               <button
                 onClick={openAddWorker}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-blue-600/25 transition-all hover:scale-[1.02]"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#22c55e] text-white text-xs sm:text-sm font-bold transition-all shadow-md shadow-green-600/25 cursor-pointer hover:scale-[1.02]"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>Register Worker</span>
@@ -831,11 +849,12 @@ export default function HRWorkersPage() {
             ) : filteredWorkers.length === 0 ? (
               <div className="py-20 text-center text-slate-400">
                 <HardHat className="w-10 h-10 mx-auto mb-2 opacity-30" />
-                <p className="text-sm font-semibold">No permanent or contract worker records found</p>
+                <p className="text-sm font-semibold">No worker records found</p>
                 <p className="text-xs text-slate-500 mt-1">Register new workers directly above or adjust filters.</p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+                <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm border-collapse">
                   <thead>
                     <tr className={`border-b text-[11px] font-bold uppercase tracking-wider ${
@@ -853,6 +872,7 @@ export default function HRWorkersPage() {
                   <tbody className={`divide-y ${isDark ? "divide-slate-800/80" : "divide-slate-100"}`}>
                     {filteredWorkers.map((w) => {
                       const isPerm = (w.employmentType || "").toUpperCase() === "PERMANENT" || (w.employmentType || "").toUpperCase() === "FULL_TIME";
+                      const isDaily = (w.employmentType || "").toUpperCase().includes("DAILY");
                       const compValue = isPerm
                         ? (w.monthlySalary ?? w.dailyRate)
                         : (w.dailyRate ?? w.contractAmount ?? w.monthlySalary);
@@ -885,11 +905,17 @@ export default function HRWorkersPage() {
                           <td className="py-3 px-4">
                             {!isNaN(compNum) && compNum > 0 ? (
                               <div>
-                                <span className={`text-xs font-bold ${isPerm ? "text-slate-900 dark:text-white" : "text-purple-600 dark:text-purple-400"}`}>
+                                <span className={`text-xs font-bold ${
+                                  isPerm
+                                    ? "text-blue-600 dark:text-blue-400"
+                                    : isDaily
+                                    ? "text-amber-600 dark:text-amber-400"
+                                    : "text-purple-600 dark:text-purple-400"
+                                }`}>
                                   {compNum.toLocaleString()} ETB
                                 </span>
                                 <span className="block text-[10px] text-slate-400">
-                                  {isPerm ? "Monthly gross" : "Contract rate"}
+                                  {isPerm ? "Monthly gross" : isDaily ? "Daily wage rate" : "Contract rate"}
                                 </span>
                               </div>
                             ) : (
@@ -934,6 +960,35 @@ export default function HRWorkersPage() {
                   </tbody>
                 </table>
               </div>
+
+              {/* Pagination Controls */}
+              {wTotal > 50 && (
+                <div className={`p-3 border-t flex items-center justify-between text-xs ${
+                  isDark ? "border-slate-800 bg-slate-900/40 text-slate-400" : "border-slate-100 bg-slate-50 text-slate-600"
+                }`}>
+                  <span>
+                    Showing Page <strong className="text-slate-900 dark:text-white">{wPage}</strong> of{" "}
+                    <strong className="text-slate-900 dark:text-white">{Math.ceil(wTotal / 50) || 1}</strong> ({wTotal} total workers)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      disabled={wPage <= 1}
+                      onClick={() => setWPage((prev) => Math.max(1, prev - 1))}
+                      className="px-3 py-1.5 rounded-lg border text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      disabled={wPage >= Math.ceil(wTotal / 50)}
+                      onClick={() => setWPage((prev) => prev + 1)}
+                      className="px-3 py-1.5 rounded-lg border text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+              </>
             )}
           </div>
         </div>
@@ -1376,6 +1431,8 @@ export default function HRWorkersPage() {
                 <p className="text-[11px] text-slate-400 mt-1.5">
                   {workerForm.employmentType === "PERMANENT"
                     ? "Official full-time company employee paid on regular monthly payroll with probation terms."
+                    : workerForm.employmentType === "DAILY_LABORER"
+                    ? "On-site physical worker engaged on daily attendance wage rate."
                     : "Fixed-task contractor engaged for specific project deliverables with milestone amount."}
                 </p>
               </div>
@@ -1456,7 +1513,7 @@ export default function HRWorkersPage() {
               ) : (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <Field label="Contract Amount (ETB)" required>
+                    <Field label={workerForm.employmentType === "DAILY_LABORER" ? "Daily Wage Rate (ETB)" : "Contract Amount (ETB)"} required>
                       <Input
                         isDark={isDark}
                         type="number"

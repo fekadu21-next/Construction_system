@@ -147,18 +147,11 @@ export default function SupervisorProfilePage() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-          {language === "am" ? "መገለጫ" : "Profile"}
-        </h1>
-      </div>
 
       {/* Profile Overview Card with Photo Upload */}
       <div
-        className={`p-6 rounded-2xl border transition-all ${
-          isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-        }`}
+        className={`p-6 rounded-2xl border transition-all ${isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-xs"
+          }`}
       >
         <div className="flex flex-col sm:flex-row items-center sm:items-start justify-between gap-6">
           <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
@@ -191,7 +184,7 @@ export default function SupervisorProfilePage() {
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-1 font-medium">{user?.email || "supervisor@buildmanage.com"}</p>
-              
+
               {/* Photo Upload Buttons */}
               <div className="flex items-center gap-2 mt-3 justify-center sm:justify-start">
                 <input
@@ -238,9 +231,8 @@ export default function SupervisorProfilePage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Personal Details Form */}
         <div
-          className={`p-6 rounded-2xl border ${
-            isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-          }`}
+          className={`p-6 rounded-2xl border ${isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-xs"
+            }`}
         >
           <div className="flex items-center gap-2 mb-4">
             <span className="text-lg">👤</span>
@@ -256,11 +248,10 @@ export default function SupervisorProfilePage() {
 
           {profileMsg.text && (
             <div
-              className={`p-3 rounded-xl border text-xs font-semibold mb-4 ${
-                profileMsg.type === "success"
+              className={`p-3 rounded-xl border text-xs font-semibold mb-4 ${profileMsg.type === "success"
                   ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-500"
                   : "bg-rose-500/10 border-rose-500/30 text-rose-500"
-              }`}
+                }`}
             >
               {profileMsg.text}
             </div>
@@ -276,9 +267,8 @@ export default function SupervisorProfilePage() {
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${
-                  isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
-                }`}
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                  }`}
               />
             </div>
 
@@ -291,9 +281,8 @@ export default function SupervisorProfilePage() {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+251 911 000 000"
-                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${
-                  isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
-                }`}
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                  }`}
               />
             </div>
 
@@ -305,9 +294,8 @@ export default function SupervisorProfilePage() {
                 type="email"
                 disabled
                 value={user?.email || ""}
-                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-medium border opacity-70 cursor-not-allowed ${
-                  isDark ? "bg-slate-900 border-slate-800 text-slate-400" : "bg-slate-100 border-slate-200 text-slate-500"
-                }`}
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-medium border opacity-70 cursor-not-allowed ${isDark ? "bg-slate-900 border-slate-800 text-slate-400" : "bg-slate-100 border-slate-200 text-slate-500"
+                  }`}
               />
             </div>
 
@@ -326,9 +314,8 @@ export default function SupervisorProfilePage() {
 
         {/* Change Password Form */}
         <div
-          className={`p-6 rounded-2xl border ${
-            isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-          }`}
+          className={`p-6 rounded-2xl border ${isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-xs"
+            }`}
         >
           <div className="flex items-center gap-2 mb-4">
             <span className="text-lg">🔒</span>
@@ -344,11 +331,10 @@ export default function SupervisorProfilePage() {
 
           {passwordMsg.text && (
             <div
-              className={`p-3 rounded-xl border text-xs font-semibold mb-4 ${
-                passwordMsg.type === "success"
+              className={`p-3 rounded-xl border text-xs font-semibold mb-4 ${passwordMsg.type === "success"
                   ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-500"
                   : "bg-rose-500/10 border-rose-500/30 text-rose-500"
-              }`}
+                }`}
             >
               {passwordMsg.text}
             </div>
@@ -364,9 +350,8 @@ export default function SupervisorProfilePage() {
                 required
                 value={passwordData.currentPassword}
                 onChange={(e) => setPasswordData({ ...passwordData, currentPassword: e.target.value })}
-                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${
-                  isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
-                }`}
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                  }`}
               />
             </div>
 
@@ -379,9 +364,8 @@ export default function SupervisorProfilePage() {
                 required
                 value={passwordData.newPassword}
                 onChange={(e) => setPasswordData({ ...passwordData, newPassword: e.target.value })}
-                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${
-                  isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
-                }`}
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                  }`}
               />
             </div>
 
@@ -394,9 +378,8 @@ export default function SupervisorProfilePage() {
                 required
                 value={passwordData.confirmPassword}
                 onChange={(e) => setPasswordData({ ...passwordData, confirmPassword: e.target.value })}
-                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${
-                  isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
-                }`}
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                  }`}
               />
             </div>
 

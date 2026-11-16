@@ -595,11 +595,14 @@ export const authService = {
     }
   },
 
-  async updateProfile(userId, { fullName, phone, profilePhotoUrl }) {
+  async updateProfile(userId, { fullName, phone, profilePhotoUrl, jobPosition, department, address }) {
     const data = {};
     if (fullName !== undefined) data.fullName = fullName ? fullName.trim() : "";
     if (phone !== undefined) data.phone = phone ? phone.trim() : null;
     if (profilePhotoUrl !== undefined) data.profilePhotoUrl = profilePhotoUrl;
+    if (jobPosition !== undefined) data.jobPosition = jobPosition ? jobPosition.trim() : null;
+    if (department !== undefined) data.department = department ? department.trim() : null;
+    if (address !== undefined) data.address = address ? address.trim() : null;
 
     const updatedUser = await prisma.user.update({
       where: { id: userId },
@@ -609,6 +612,9 @@ export const authService = {
         fullName: true,
         email: true,
         phone: true,
+        jobPosition: true,
+        department: true,
+        address: true,
         profilePhotoUrl: true,
         isActive: true,
         role: {

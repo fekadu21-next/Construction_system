@@ -10,7 +10,7 @@ const router = express.Router();
 router.use(authenticate);
 
 const USER_MANAGERS = [USER_ROLES.GENERAL_MANAGER, USER_ROLES.HR_MANAGER, "ADMIN"];
-const SELECT_LIST_VIEWERS = [USER_ROLES.GENERAL_MANAGER, USER_ROLES.PROJECT_MANAGER, "ADMIN"];
+const SELECT_LIST_VIEWERS = [USER_ROLES.GENERAL_MANAGER, USER_ROLES.PROJECT_MANAGER, USER_ROLES.HR_MANAGER, "ADMIN"];
 
 // Specific selector endpoints
 router.get("/project-managers", authorize(...SELECT_LIST_VIEWERS), userController.getProjectManagers);

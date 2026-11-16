@@ -326,12 +326,15 @@ export const authController = {
   async updateProfile(req, res, next) {
     try {
       const userId = req.userId;
-      const { fullName, phone, profilePhotoUrl } = req.body;
+      const { fullName, phone, profilePhotoUrl, jobPosition, department, address } = req.body;
 
       const updatedUser = await authService.updateProfile(userId, {
         fullName,
         phone,
         profilePhotoUrl,
+        jobPosition,
+        department,
+        address,
       });
 
       res.json({

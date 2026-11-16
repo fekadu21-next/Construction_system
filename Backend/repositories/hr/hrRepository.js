@@ -206,6 +206,14 @@ export const hrRepository = {
             projectCode: true,
           },
         },
+        recordedBy: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            role: { select: { name: true } },
+          },
+        },
       },
     });
   },
@@ -235,6 +243,14 @@ export const hrRepository = {
             id: true,
             projectName: true,
             projectCode: true,
+          },
+        },
+        recordedBy: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            role: { select: { name: true } },
           },
         },
       },

@@ -141,62 +141,51 @@ export default function HRDashboardPage() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-10">
-      {/* 1. Header Section */}
+      {/* Top Bar with Live Date Pill & Action */}
       <div
-        className={`p-6 sm:p-7 rounded-2xl border transition-all ${
+        className={`p-4 rounded-2xl border transition-all flex flex-wrap items-center justify-between gap-3 ${
           isDark
-            ? "bg-gradient-to-r from-[#0d1f3d] via-[#09172e] to-[#071326] border-slate-800/80 shadow-md"
-            : "bg-gradient-to-r from-blue-50/80 via-indigo-50/30 to-white border-blue-100/80 shadow-sm"
+            ? "bg-[#0b172d] border-slate-800"
+            : "bg-white border-slate-200 shadow-xs"
         }`}
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-                {isAmharic ? "የሰው ኃይል ሥራ አስኪያጅ አጠቃላይ እይታ" : "HR Manager Overview"}
-              </h1>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
-                {isAmharic ? "እይታ ብቻ" : "View only"}
-              </span>
-            </div>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium">
-              {isAmharic
-                ? "የሰው ኃይል አስተዳደር ዳሽቦርድ · ኩባንያ-አቀፍ አጠቃላይ እይታ"
-                : "Workforce Management Dashboard · Company-wide overview"}
-            </p>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            {isAmharic ? "የቀጥታ ስራ ሁኔታ" : "Live Status"}
+          </span>
+          <span className="w-2 h-2 rounded-full bg-slate-400 dark:bg-slate-500" />
+        </div>
+
+        {/* Right Header Controls: Live Calendar Date Pill & Actions */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+            <Calendar className="w-3.5 h-3.5 opacity-70 shrink-0" />
+            <span>{formatSiteDate(new Date(), calendarType, language)}</span>
+            <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold uppercase">
+              {calendarType === "ethiopian" ? (isAmharic ? "ዓ.ም" : "E.C.") : "G.C."}
+            </span>
           </div>
 
-          {/* Right Header Controls: Live Calendar Date Pill & Actions */}
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 shadow-xs">
-              <Calendar className="w-4 h-4 text-blue-500 dark:text-cyan-400 shrink-0" />
-              <span>{formatSiteDate(new Date(), calendarType, language)}</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-cyan-400 font-bold uppercase">
-                {calendarType === "ethiopian" ? (isAmharic ? "ዓ.ም" : "E.C.") : "G.C."}
-              </span>
-            </div>
+          <button
+            onClick={() => fetchOverview(true)}
+            disabled={refreshing || loading}
+            className={`p-2 rounded-xl border text-xs font-medium transition-all ${
+              isDark
+                ? "bg-slate-800/80 border-slate-700 text-slate-200 hover:bg-slate-700"
+                : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-xs"
+            }`}
+            title={isAmharic ? "አድስ" : "Refresh"}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-slate-400" : ""}`} />
+          </button>
 
-            <button
-              onClick={() => fetchOverview(true)}
-              disabled={refreshing || loading}
-              className={`p-2.5 rounded-xl border text-xs font-bold transition-all ${
-                isDark
-                  ? "bg-slate-800/80 border-slate-700 text-slate-200 hover:bg-slate-700"
-                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-xs"
-              }`}
-              title={isAmharic ? "አድስ" : "Refresh"}
-            >
-              <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin text-blue-500" : ""}`} />
-            </button>
-
-            <Link
-              to="/hr/workers"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider shadow-sm transition-all hover:scale-[1.02]"
-            >
-              <span>{isAmharic ? "ሠራተኞች" : "Workers"}</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
+          <Link
+            to="/hr/workers"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-medium text-xs shadow-xs transition-all cursor-pointer"
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>{isAmharic ? "ሰራተኞች" : "Workers"}</span>
+          </Link>
         </div>
       </div>
 

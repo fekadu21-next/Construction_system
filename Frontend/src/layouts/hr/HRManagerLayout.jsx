@@ -14,6 +14,7 @@ import {
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { hrApi } from "../../services/hr/hrApi.js";
 
 export default function HRManagerLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -24,6 +25,35 @@ export default function HRManagerLayout() {
   const { isDark } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
+
+  // Real-time pending approvals badge counter
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchPendingCount = async () => {
+      try {
+        const res = await hrApi.getTemporaryRequests({ status: "PENDING_APPROVAL", limit: 1 });
+        if (isMounted && res.success && res.data) {
+          const count = res.data.counts?.pending ?? (res.data.pagination?.total ?? 0);
+          setPendingApprovalsCount(count);
+        }
+      } catch {
+        // silently fallback
+      }
+    };
+
+    fetchPendingCount();
+    const interval = setInterval(fetchPendingCount, 25000);
+    const handleUpdated = () => fetchPendingCount();
+    window.addEventListener("approvals-updated", handleUpdated);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+      window.removeEventListener("approvals-updated", handleUpdated);
+    };
+  }, [location.pathname]);
 
   // Close profile dropdown when clicking outside
   useEffect(() => {
@@ -53,6 +83,20 @@ export default function HRManagerLayout() {
     { label: t("settings") || "Settings", path: "/hr/settings", icon: SettingsIcon },
     { label: t("myProfile") || "My Profile", path: "/hr/profile", icon: UserIcon },
   ];
+
+  // Clean one-line, 1-2 words page title for top left
+  const getPageTitle = (pathname) => {
+    if (pathname.includes("/hr/profile")) return "Profile";
+    if (pathname.includes("/hr/workers")) return "Workers";
+    if (pathname.includes("/hr/approvals")) return "Approvals";
+    if (pathname.includes("/hr/assignments")) return "Assignments";
+    if (pathname.includes("/hr/attendance")) return "Attendance";
+    if (pathname.includes("/hr/availability")) return "Workforce Availability";
+    if (pathname.includes("/hr/settings")) return "Settings";
+    return "Overview";
+  };
+
+  const pageTitle = getPageTitle(location.pathname);
 
   return (
     <div className={`h-screen overflow-hidden flex ${isDark ? "bg-[#0b1329] text-slate-100" : "bg-slate-50 text-slate-900"} transition-colors duration-200`}>
@@ -94,8 +138,8 @@ export default function HRManagerLayout() {
           </div>
         </div>
 
-        {/* Clean, Scrollable Sidebar Nav List */}
-        <nav className="flex-1 min-h-0 px-3.5 py-3.5 overflow-y-auto space-y-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        {/* Full-height Sidebar Nav — Electric Blue Active & High-Impact Amber Badges */}
+        <nav className="flex-1 min-h-0 px-3.5 py-4 flex flex-col gap-1.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden overflow-y-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname === item.path || (item.path !== "/hr/dashboard" && location.pathname.startsWith(item.path));
@@ -104,29 +148,37 @@ export default function HRManagerLayout() {
                 key={item.path}
                 to={item.path}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3.5 px-4 py-2.5 rounded-xl text-[15px] font-semibold transition-all duration-150 group ${
+                className={`flex items-center gap-4 px-4 py-3 rounded-xl text-[15px] font-semibold transition-all duration-150 group ${
                   isActive
-                    ? "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-sm shadow-blue-600/30 font-bold"
+                    ? "bg-[#2563eb] text-white shadow-md shadow-blue-600/30 scale-[1.01]"
                     : "text-blue-100/80 hover:bg-white/10 hover:text-white"
                 }`}
               >
-                <Icon className="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform" />
+                <Icon className="w-5 h-5 shrink-0 opacity-90 group-hover:opacity-100 transition-opacity" />
                 <span className="whitespace-nowrap tracking-wide">{item.label}</span>
-                {isActive && (
+                {item.path === "/hr/approvals" && pendingApprovalsCount > 0 && (
+                  <span className="ml-auto px-2 py-0.5 rounded-full text-[11px] font-black bg-[#ff5c00] text-white shadow-xs animate-pulse">
+                    {pendingApprovalsCount}
+                  </span>
+                )}
+                {isActive && (item.path !== "/hr/approvals" || pendingApprovalsCount === 0) && (
                   <span className="ml-auto w-2 h-2 rounded-full bg-cyan-300 shadow-xs shadow-cyan-300 shrink-0" />
                 )}
               </NavLink>
             );
           })}
+
+          {/* Spacer that pushes logout flush against the bottom */}
+          <div className="flex-1" />
         </nav>
 
         {/* Pinned Bottom Logout */}
         <div className="shrink-0 border-t border-white/10 p-0">
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-3.5 px-4 py-3 text-[15px] font-semibold text-rose-300 hover:bg-rose-500/20 hover:text-rose-100 transition-all duration-150 text-left group"
+            className="w-full flex items-center gap-4 px-4 py-3.5 text-[15px] font-medium text-slate-300 hover:bg-white/5 hover:text-rose-300 transition-all duration-150 text-left group"
           >
-            <LogOut className="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform" />
+            <LogOut className="w-5 h-5 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity" />
             <span className="whitespace-nowrap tracking-wide">{t("logout") || "Logout"}</span>
           </button>
         </div>
@@ -134,7 +186,7 @@ export default function HRManagerLayout() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-        {/* Top Navigation Bar: Clean, Minimalist Matching General Manager */}
+        {/* Top Header: Simple One-Line Two-Words Title Left + User Profile Right */}
         <header
           className={`sticky top-0 z-30 border-b backdrop-blur-md transition-colors duration-200 ${
             isDark
@@ -142,23 +194,27 @@ export default function HRManagerLayout() {
               : "bg-white/95 border-slate-200/80 text-slate-900 shadow-xs"
           }`}
         >
-          <div className="px-4 sm:px-6 lg:px-8 py-2.5">
-            <div className="flex items-center justify-between">
-              {/* Left: Mobile hamburger */}
-              <div className="flex items-center gap-2">
+          <div className="px-4 sm:px-6 lg:px-8 py-3">
+            <div className="flex items-center justify-between gap-4">
+              {/* Left: Mobile hamburger + Clean Short Page Title */}
+              <div className="flex items-center gap-3 min-w-0">
                 <button
                   onClick={() => setSidebarOpen(true)}
                   aria-label="Open navigation menu"
-                  className="lg:hidden p-2 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-300 transition-colors"
+                  className="lg:hidden p-2 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-300 transition-colors shrink-0"
                 >
-                  <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
                   </svg>
                 </button>
+
+                <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
+                  {pageTitle}
+                </h1>
               </div>
 
               {/* Right: User Avatar & Profile Dropdown */}
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 shrink-0">
                 <div className="relative" ref={profileMenuRef}>
                   <button
                     onClick={() => setProfileMenuOpen(!profileMenuOpen)}

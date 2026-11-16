@@ -1083,11 +1083,223 @@ export const hrService = {
     };
   },
 
+  /**
+   * Retrieves comprehensive list of site supervisors across all sites and assignments
+   */
+  async getComprehensiveSupervisorsList() {
+    try {
+      const [supervisorUsers, allProjects, staffAssignments, attendanceRecorders, supervisorEmployees] = await Promise.all([
+        // 1. All users with role SUPERVISOR or SUPERVISER
+        prisma.user.findMany({
+          where: {
+            role: { name: { in: ["SUPERVISOR", "SUPERVISER"] } },
+            isActive: true,
+          },
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            phone: true,
+            supervisedProjects: {
+              where: { archivedAt: null },
+              select: { id: true, projectName: true, projectCode: true },
+            },
+            staffAssignments: {
+              select: {
+                projectId: true,
+                project: { select: { id: true, projectName: true, projectCode: true, archivedAt: true } },
+              },
+            },
+          },
+          orderBy: { fullName: "asc" },
+        }),
+        // 2. All active projects with direct supervisorId
+        prisma.project.findMany({
+          where: { archivedAt: null },
+          select: {
+            id: true,
+            projectName: true,
+            projectCode: true,
+            supervisorId: true,
+            supervisor: {
+              select: { id: true, fullName: true, email: true, phone: true },
+            },
+          },
+          orderBy: { projectName: "asc" },
+        }),
+        // 3. Project staff assignments
+        prisma.projectStaffAssignment.findMany({
+          where: {
+            role: { in: ["SUPERVISOR", "SUPERVISER"] },
+          },
+          include: {
+            user: { select: { id: true, fullName: true, email: true, phone: true } },
+            project: { select: { id: true, projectName: true, projectCode: true } },
+          },
+        }),
+        // 4. Any distinct recordedBy from attendance records
+        prisma.attendance.findMany({
+          where: { recordedById: { not: null } },
+          select: {
+            recordedById: true,
+            recordedBy: {
+              select: {
+                id: true,
+                fullName: true,
+                email: true,
+                phone: true,
+                role: { select: { name: true } },
+              },
+            },
+            projectId: true,
+            project: { select: { id: true, projectName: true, projectCode: true } },
+          },
+          distinct: ["recordedById", "projectId"],
+        }),
+        // 5. Synced employee profiles with trade SUPERVISOR
+        prisma.employee.findMany({
+          where: {
+            trade: { in: ["SUPERVISOR", "SUPERVISER"] },
+          },
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            assignedProjectId: true,
+            assignedProject: { select: { id: true, projectName: true, projectCode: true } },
+          },
+        }).catch(() => []),
+      ]);
+
+      const projectsMap = new Map();
+      allProjects.forEach((p) => projectsMap.set(p.id, p));
+
+      const empByEmail = new Map();
+      const empByName = new Map();
+      (supervisorEmployees || []).forEach((emp) => {
+        if (emp.email) empByEmail.set(emp.email.toLowerCase().trim(), emp);
+        if (emp.fullName) empByName.set(emp.fullName.toLowerCase().trim(), emp);
+      });
+
+      const supervisorsList = [];
+      const seenUserIds = new Set();
+
+      // Process each registered supervisor user
+      for (const u of supervisorUsers) {
+        seenUserIds.add(u.id);
+        const projectIdsSet = new Set();
+        const projectNames = [];
+
+        // Check direct supervisedProjects
+        (u.supervisedProjects || []).forEach((p) => {
+          if (p?.id) {
+            projectIdsSet.add(p.id);
+            if (p.projectName) projectNames.push(p.projectName);
+          }
+        });
+
+        // Check projects where project.supervisorId === u.id
+        allProjects.forEach((p) => {
+          if (p.supervisorId === u.id) {
+            projectIdsSet.add(p.id);
+            if (p.projectName) projectNames.push(p.projectName);
+          }
+        });
+
+        // Check staffAssignments
+        (u.staffAssignments || []).forEach((sa) => {
+          if (sa.project?.id && !sa.project.archivedAt) {
+            projectIdsSet.add(sa.project.id);
+            if (sa.project.projectName) projectNames.push(sa.project.projectName);
+          }
+        });
+
+        // Check matching employee profile
+        const matchedEmp = (u.email ? empByEmail.get(u.email.toLowerCase().trim()) : null) ||
+                           (u.fullName ? empByName.get(u.fullName.toLowerCase().trim()) : null);
+        if (matchedEmp?.assignedProjectId) {
+          projectIdsSet.add(matchedEmp.assignedProjectId);
+          if (matchedEmp.assignedProject?.projectName) {
+            projectNames.push(matchedEmp.assignedProject.projectName);
+          }
+          // Synchronize project.supervisorId if null
+          const targetProj = projectsMap.get(matchedEmp.assignedProjectId);
+          if (targetProj && !targetProj.supervisorId) {
+            prisma.project.update({
+              where: { id: matchedEmp.assignedProjectId },
+              data: { supervisorId: u.id },
+            }).catch(() => {});
+          }
+        }
+
+        // Check attendance records where this user recorded
+        attendanceRecorders.forEach((ar) => {
+          if (ar.recordedById === u.id && ar.projectId) {
+            projectIdsSet.add(ar.projectId);
+            if (ar.project?.projectName) projectNames.push(ar.project.projectName);
+          }
+        });
+
+        const projectIds = Array.from(projectIdsSet).filter(Boolean);
+        const primaryProjectId = projectIds[0] || null;
+        const primaryProject = primaryProjectId ? projectsMap.get(primaryProjectId) : null;
+        const projectName = primaryProject?.projectName || projectNames[0] || (projectIds.length > 0 ? "Assigned Site" : "General / Site");
+        const projectCode = primaryProject?.projectCode || "";
+
+        supervisorsList.push({
+          id: u.id,
+          fullName: u.fullName,
+          email: u.email,
+          phone: u.phone,
+          projectIds,
+          projectId: primaryProjectId,
+          projectName,
+          projectCode,
+          label: `${projectName} — ${u.fullName}`,
+        });
+      }
+
+      // Also ensure any supervisor linked in projects but not in supervisorUsers is included
+      allProjects.forEach((p) => {
+        if (p.supervisor && !seenUserIds.has(p.supervisor.id)) {
+          seenUserIds.add(p.supervisor.id);
+          supervisorsList.push({
+            id: p.supervisor.id,
+            fullName: p.supervisor.fullName,
+            email: p.supervisor.email,
+            phone: p.supervisor.phone,
+            projectIds: [p.id],
+            projectId: p.id,
+            projectName: p.projectName || "Site",
+            projectCode: p.projectCode || "",
+            label: `${p.projectName || "Site"} — ${p.supervisor.fullName}`,
+          });
+        }
+      });
+
+      return supervisorsList;
+    } catch (err) {
+      console.warn("Error getting comprehensive supervisors list:", err.message);
+      return [];
+    }
+  },
+
   async getDailyAttendance(date, projectId) {
-    // 1. Fetch all site workers including workers pending HR approval (excluding supervisors from attendance roster)
+    // Strictly site workers only (excluding the 7 administrative system user roles)
+    const SYSTEM_USER_ROLES = [
+      "GENERAL_MANAGER",
+      "PROJECT_MANAGER",
+      "HR_MANAGER",
+      "SITE_ENGINEER",
+      "ACCOUNTANT",
+      "PROCUREMENT_OFFICER",
+      "SUPERVISOR",
+      "SUPERVISER",
+    ];
+
     const empWhere = {
       status: { in: ["ACTIVE", "ON_LEAVE", "PENDING_APPROVAL"] },
-      trade: { notIn: ["SUPERVISOR", "SUPERVISER"] },
+      trade: { notIn: SYSTEM_USER_ROLES },
     };
     if (projectId && projectId !== "all") {
       empWhere.assignedProjectId = projectId;
@@ -1098,7 +1310,7 @@ export const hrService = {
     const targetDateEnd = new Date(date);
     targetDateEnd.setUTCHours(23, 59, 59, 999);
 
-    const [employees, activeLeaves, attendanceLogs] = await Promise.all([
+    const [employees, activeLeaves, attendanceLogs, supervisorsList] = await Promise.all([
       prisma.employee.findMany({
         where: empWhere,
         orderBy: { fullName: "asc" },
@@ -1138,7 +1350,17 @@ export const hrService = {
         date,
         projectId: projectId && projectId !== "all" ? projectId : undefined,
       }),
+      this.getComprehensiveSupervisorsList(),
     ]);
+
+    const projectSupervisorMap = new Map();
+    supervisorsList.forEach((s) => {
+      (s.projectIds || (s.projectId ? [s.projectId] : [])).forEach((pid) => {
+        if (pid && !projectSupervisorMap.has(pid)) {
+          projectSupervisorMap.set(pid, { id: s.id, fullName: s.fullName, email: s.email });
+        }
+      });
+    });
 
     const leaveMap = new Map();
     activeLeaves.forEach((l) => leaveMap.set(l.employeeId, l));
@@ -1162,6 +1384,7 @@ export const hrService = {
       const overtimeHours = log ? Number(log.overtimeHours) : 0;
       const notes = log ? (log.notes || "") : (leave ? `On approved ${leave.leaveType.toLowerCase()} leave` : "");
       const approvalStatus = log ? (log.approvalStatus || "APPROVED") : "DRAFT";
+      const supervisor = log?.recordedBy || (emp.assignedProjectId ? projectSupervisorMap.get(emp.assignedProjectId) : null) || null;
 
       return {
         id: log ? log.id : null,
@@ -1183,7 +1406,10 @@ export const hrService = {
         overtimeHours,
         notes,
         approvalStatus,
-        recordedById: log?.recordedById || null,
+        supervisorId: supervisor?.id || log?.recordedById || null,
+        recordedById: log?.recordedById || supervisor?.id || null,
+        recordedBy: log?.recordedBy || supervisor || null,
+        supervisorName: log?.recordedBy?.fullName || supervisor?.fullName || "Site Supervisor",
         reviewedById: log?.reviewedById || null,
         correctionReason: log?.correctionReason || null,
         submittedAt: log?.submittedAt || null,
@@ -1217,6 +1443,7 @@ export const hrService = {
     return {
       date,
       projectId: projectId || "all",
+      supervisors: supervisorsList,
       totalWorkers: employees.length,
       loggedCount: attendanceLogs.length,
       approvalStatus: sheetStatus,
@@ -1515,6 +1742,7 @@ export const hrService = {
     limit = 20,
     search = "",
     projectId = "",
+    supervisorId = "",
     startDate = "",
     endDate = "",
     status = "",
@@ -1526,17 +1754,56 @@ export const hrService = {
     const limitNum = Math.max(1, Math.min(100, parseInt(limit) || 20));
     const skip = (pageNum - 1) * limitNum;
 
+    const SYSTEM_USER_ROLES = [
+      "GENERAL_MANAGER",
+      "PROJECT_MANAGER",
+      "HR_MANAGER",
+      "SITE_ENGINEER",
+      "ACCOUNTANT",
+      "PROCUREMENT_OFFICER",
+      "SUPERVISOR",
+      "SUPERVISER",
+    ];
+
     const where = {};
+    where.employee = {
+      trade: { notIn: SYSTEM_USER_ROLES },
+    };
+
+    const supervisorsList = await this.getComprehensiveSupervisorsList();
+
     if (projectId && projectId !== "all") {
       where.projectId = projectId;
     }
     if (status && status !== "all") {
       where.status = status;
     }
+    if (supervisorId && supervisorId !== "all") {
+      const targetSup = supervisorsList.find((s) => s.id === supervisorId);
+      const supProjectIds = targetSup?.projectIds || (targetSup?.projectId ? [targetSup.projectId] : []);
+
+      where.OR = [
+        { recordedById: supervisorId },
+        { project: { supervisorId: supervisorId } },
+        { project: { staffAssignments: { some: { userId: supervisorId, role: { in: ["SUPERVISOR", "SUPERVISER"] } } } } },
+        ...(supProjectIds.length > 0 ? [
+          { projectId: { in: supProjectIds } },
+          { employee: { assignedProjectId: { in: supProjectIds } } },
+        ] : []),
+      ];
+    }
     if (startDate || endDate) {
       where.date = {};
-      if (startDate) where.date.gte = new Date(startDate);
-      if (endDate) where.date.lte = new Date(endDate);
+      if (startDate) {
+        const sd = new Date(startDate);
+        sd.setUTCHours(0, 0, 0, 0);
+        where.date.gte = sd;
+      }
+      if (endDate) {
+        const ed = new Date(endDate);
+        ed.setUTCHours(23, 59, 59, 999);
+        where.date.lte = ed;
+      }
     }
     if (employmentType && employmentType !== "all") {
       where.employee = { ...(where.employee || {}), employmentType };
@@ -1567,8 +1834,32 @@ export const hrService = {
       hrRepository.countAttendance({ where }),
     ]);
 
+    const projectSupervisorMap = new Map();
+    supervisorsList.forEach((s) => {
+      (s.projectIds || (s.projectId ? [s.projectId] : [])).forEach((pid) => {
+        if (pid && !projectSupervisorMap.has(pid)) {
+          projectSupervisorMap.set(pid, { id: s.id, fullName: s.fullName, email: s.email });
+        }
+      });
+    });
+
+    const enrichedRecords = records.map((r) => {
+      const effectiveProjectId = r.projectId || r.employee?.assignedProjectId;
+      const fallbackSup = effectiveProjectId ? projectSupervisorMap.get(effectiveProjectId) : null;
+      const supObj = r.recordedBy || fallbackSup || null;
+      return {
+        ...r,
+        projectId: effectiveProjectId || r.projectId,
+        projectName: r.project?.projectName || r.employee?.assignedProject?.projectName || "Site",
+        supervisorId: supObj?.id || null,
+        supervisorName: supObj?.fullName || "Site Supervisor",
+        recordedBy: supObj,
+      };
+    });
+
     return {
-      records,
+      records: enrichedRecords,
+      supervisors: supervisorsList,
       pagination: {
         page: pageNum,
         limit: limitNum,
@@ -2282,6 +2573,16 @@ export const hrService = {
           assignedProject: {
             select: { id: true, projectName: true, projectCode: true, location: true },
           },
+          projectAssignments: {
+            take: 1,
+            orderBy: { createdAt: "desc" },
+            select: {
+              id: true,
+              assignedById: true,
+              notes: true,
+              createdAt: true,
+            },
+          },
         },
         orderBy: { createdAt: "desc" },
       }),
@@ -2297,6 +2598,56 @@ export const hrService = {
         _count: true,
       }),
     ]);
+
+    // Resolve creator / submitter information (Assigned user or Site Supervisor)
+    const assignedByIds = [...new Set(requests.map((r) => r.projectAssignments?.[0]?.assignedById).filter(Boolean))];
+    const projectIds = [...new Set(requests.map((r) => r.assignedProjectId).filter(Boolean))];
+
+    const [submitterUsers, projectSupervisors] = await Promise.all([
+      assignedByIds.length > 0
+        ? prisma.user.findMany({
+            where: { id: { in: assignedByIds } },
+            select: { id: true, fullName: true, role: { select: { name: true } } },
+          })
+        : [],
+      projectIds.length > 0
+        ? prisma.projectStaffAssignment.findMany({
+            where: {
+              projectId: { in: projectIds },
+              role: { in: ["SUPERVISOR", "SUPERVISER", "SITE_ENGINEER"] },
+              status: "ACTIVE",
+            },
+            include: {
+              user: { select: { id: true, fullName: true, role: { select: { name: true } } } },
+            },
+            orderBy: { isPrimary: "desc" },
+          })
+        : [],
+    ]);
+
+    const userMap = new Map(submitterUsers.map((u) => [u.id, u]));
+    const projectSupMap = new Map();
+    projectSupervisors.forEach((ps) => {
+      if (ps.user && !projectSupMap.has(ps.projectId)) {
+        projectSupMap.set(ps.projectId, ps.user);
+      }
+    });
+
+    // Pinned sort: Pending requests ALWAYS at the top, then returned, then active, then rejected
+    const statusPriority = {
+      PENDING_APPROVAL: 1,
+      PENDING: 1,
+      RETURNED: 2,
+      ACTIVE: 3,
+      APPROVED: 3,
+      REJECTED: 4,
+    };
+    const sortedRequests = [...requests].sort((a, b) => {
+      const pA = statusPriority[a.status] || 99;
+      const pB = statusPriority[b.status] || 99;
+      if (pA !== pB) return pA - pB;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
 
     const counts = {
       pending: 0,
@@ -2315,26 +2666,43 @@ export const hrService = {
     });
 
     return {
-      requests: requests.map((r) => ({
-        id: r.id,
-        employeeCode: r.employeeCode,
-        fullName: r.fullName,
-        phone: r.phone,
-        trade: r.trade,
-        employmentType: r.employmentType,
-        dailyRate: r.dailyRate ? Number(r.dailyRate) : 400,
-        currency: r.currency || "ETB",
-        workTeam: r.workTeam || "Site Crew",
-        nationalId: r.nationalId,
-        emergencyContactName: r.emergencyContactName,
-        emergencyContactPhone: r.emergencyContactPhone,
-        status: r.status,
-        projectId: r.assignedProjectId,
-        projectName: r.assignedProject?.projectName || "Unassigned Site",
-        projectCode: r.assignedProject?.projectCode || "",
-        projectLocation: r.assignedProject?.location || "Site Location",
-        createdAt: r.createdAt,
-      })),
+      requests: sortedRequests.map((r) => {
+        const assignment = r.projectAssignments?.[0];
+        const creatorUser = assignment?.assignedById ? userMap.get(assignment.assignedById) : null;
+        const supUser = r.assignedProjectId ? projectSupMap.get(r.assignedProjectId) : null;
+
+        const submitterName = creatorUser?.fullName || supUser?.fullName || "Site Supervisor";
+        const submitterRole = creatorUser?.role?.name || supUser?.role?.name || "SUPERVISOR";
+        const submissionNotes = assignment?.notes || "On-site daily worker registration";
+        const submittedAt = assignment?.createdAt || r.createdAt;
+
+        return {
+          id: r.id,
+          employeeCode: r.employeeCode,
+          fullName: r.fullName,
+          phone: r.phone,
+          trade: r.trade,
+          employmentType: r.employmentType,
+          dailyRate: r.dailyRate ? Number(r.dailyRate) : 400,
+          currency: r.currency || "ETB",
+          workTeam: r.workTeam || "Site Crew",
+          nationalId: r.nationalId,
+          emergencyContactName: r.emergencyContactName,
+          emergencyContactPhone: r.emergencyContactPhone,
+          status: r.status,
+          projectId: r.assignedProjectId,
+          projectName: r.assignedProject?.projectName || "Unassigned Site",
+          projectCode: r.assignedProject?.projectCode || "",
+          projectLocation: r.assignedProject?.location || "Site Location",
+          createdAt: r.createdAt,
+          submittedBy: {
+            name: submitterName,
+            role: submitterRole,
+            notes: submissionNotes,
+            submittedAt,
+          },
+        };
+      }),
       counts,
       pagination: {
         page: pageNum,
@@ -2834,26 +3202,61 @@ export const hrService = {
   /**
    * Workforce Availability Overview (Available, Assigned, On Leave, Unavailable)
    */
-  async getWorkforceAvailability({ search = "", trade = "", category = "ALL" }) {
+  /**
+   * Workforce & System Users Availability Overview (Workers & Operational Personnel)
+   */
+  async getWorkforceAvailability({ search = "", trade = "", category = "ALL", projectId = "", employmentType = "" } = {}) {
     const today = new Date();
     today.setUTCHours(0, 0, 0, 0);
 
-    const where = {};
+    const SYSTEM_USER_ROLES = [
+      "GENERAL_MANAGER",
+      "PROJECT_MANAGER",
+      "HR_MANAGER",
+      "SITE_ENGINEER",
+      "ACCOUNTANT",
+      "PROCUREMENT_OFFICER",
+      "SUPERVISOR",
+      "SUPERVISER",
+    ];
+
+    const empWhere = {
+      trade: { notIn: SYSTEM_USER_ROLES },
+    };
+
     if (search && search.trim()) {
       const q = search.trim();
-      where.OR = [
+      empWhere.OR = [
         { fullName: { contains: q, mode: "insensitive" } },
         { employeeCode: { contains: q, mode: "insensitive" } },
         { phone: { contains: q, mode: "insensitive" } },
       ];
     }
     if (trade && trade !== "ALL") {
-      where.trade = trade;
+      empWhere.trade = trade;
+    }
+    if (projectId && projectId !== "ALL") {
+      if (projectId === "UNASSIGNED") {
+        empWhere.assignedProjectId = null;
+      } else {
+        empWhere.assignedProjectId = projectId;
+      }
+    }
+    if (employmentType && employmentType !== "ALL") {
+      if (employmentType === "PERMANENT") {
+        empWhere.employmentType = { in: ["PERMANENT", "FULL_TIME"] };
+      } else if (employmentType === "CONTRACT") {
+        empWhere.employmentType = "CONTRACT";
+      } else if (employmentType === "DAILY") {
+        empWhere.employmentType = { in: ["DAILY_LABORER", "DAILY", "CASUAL"] };
+      } else {
+        empWhere.employmentType = employmentType;
+      }
     }
 
-    const [allEmployees, activeLeaves, activeProjects] = await Promise.all([
+    const [allEmployees, activeLeaves, activeProjects, allUsers] = await Promise.all([
       prisma.employee.findMany({
-        where,
+        where: empWhere,
         include: {
           assignedProject: { select: { id: true, projectName: true, projectCode: true, location: true } },
           projectAssignments: {
@@ -2875,35 +3278,119 @@ export const hrService = {
       }),
       prisma.project.findMany({
         where: { archivedAt: null },
-        include: { _count: { select: { employees: true } } },
+        include: {
+          _count: { select: { employees: true } },
+          projectManager: { select: { id: true, fullName: true, email: true, phone: true } },
+          supervisor: { select: { id: true, fullName: true, email: true, phone: true } },
+          siteEngineer: { select: { id: true, fullName: true, email: true, phone: true } },
+        },
+        orderBy: { projectName: "asc" },
+      }),
+      prisma.user.findMany({
+        include: {
+          role: true,
+          managedProjects: { where: { archivedAt: null }, select: { id: true, projectName: true, projectCode: true, location: true } },
+          supervisedProjects: { where: { archivedAt: null }, select: { id: true, projectName: true, projectCode: true, location: true } },
+          siteEngineerProjects: { where: { archivedAt: null }, select: { id: true, projectName: true, projectCode: true, location: true } },
+          staffAssignments: {
+            where: { status: "ACTIVE" },
+            include: {
+              project: { select: { id: true, projectName: true, projectCode: true, location: true, archivedAt: true } },
+            },
+          },
+        },
+        orderBy: { fullName: "asc" },
       }),
     ]);
 
     const leaveByEmployee = new Map();
     activeLeaves.forEach((l) => leaveByEmployee.set(l.employeeId, l));
 
+    // 1. Process Physical Site Workers
     const categorized = {
       available: [],
       assigned: [],
       onLeave: [],
       unavailable: [],
+      all: [],
     };
+
+    let permanentCount = 0;
+    let contractCount = 0;
+    let dailyCount = 0;
+
+    const projectWorkerMap = new Map();
+    activeProjects.forEach((p) => {
+      projectWorkerMap.set(p.id, {
+        projectId: p.id,
+        projectName: p.projectName,
+        projectCode: p.projectCode,
+        location: p.location,
+        assignedCount: 0,
+        permanentCount: 0,
+        contractCount: 0,
+        dailyCount: 0,
+        permanentWorkers: [],
+        contractWorkers: [],
+        dailyWorkers: [],
+        tradeMap: new Map(),
+        workers: [],
+        systemUsers: [],
+        systemUsersByRoleMap: new Map(),
+      });
+    });
+
+    const unassignedPool = {
+      projectId: "UNASSIGNED",
+      projectName: "Unassigned Talent Pool",
+      projectCode: "POOL",
+      location: "Available for Assignment",
+      assignedCount: 0,
+      permanentCount: 0,
+      contractCount: 0,
+      dailyCount: 0,
+      permanentWorkers: [],
+      contractWorkers: [],
+      dailyWorkers: [],
+      tradeMap: new Map(),
+      workers: [],
+    };
+
+    let unassignedWorkerCount = 0;
+    const tradeStatMap = new Map();
 
     allEmployees.forEach((emp) => {
       const activeAssignment = emp.projectAssignments?.[0];
       const activeLeave = leaveByEmployee.get(emp.id);
+      const assignedProj = emp.assignedProject || activeAssignment?.project || null;
+
+      // Normalize employment type
+      const rawEt = (emp.employmentType || "").toUpperCase();
+      let normEt = "DAILY";
+      if (rawEt === "PERMANENT" || rawEt === "FULL_TIME") {
+        normEt = "PERMANENT";
+        permanentCount++;
+      } else if (rawEt === "CONTRACT") {
+        normEt = "CONTRACT";
+        contractCount++;
+      } else {
+        dailyCount++;
+      }
 
       const workerCard = {
         id: emp.id,
         fullName: emp.fullName,
         employeeCode: emp.employeeCode,
-        trade: emp.trade,
-        phone: emp.phone,
+        trade: emp.trade || "GENERAL_LABORER",
+        phone: emp.phone || "—",
         status: emp.status,
-        employmentType: emp.employmentType,
+        employmentType: normEt,
+        rawEmploymentType: emp.employmentType,
         dailyRate: emp.dailyRate ? Number(emp.dailyRate) : 400,
+        monthlySalary: emp.monthlySalary ? Number(emp.monthlySalary) : null,
         workTeam: emp.workTeam || "Main Team",
-        assignedProject: emp.assignedProject || activeAssignment?.project || null,
+        assignedProject: assignedProj,
+        assignedProjectId: assignedProj?.id || null,
         assignmentStartDate: activeAssignment?.startDate || null,
         assignmentEndDate: activeAssignment?.endDate || null,
         activeLeave: activeLeave
@@ -2915,16 +3402,318 @@ export const hrService = {
           : null,
       };
 
+      // Determine availability category
+      let categoryType = "available";
       if (emp.status !== "ACTIVE") {
+        categoryType = "unavailable";
         categorized.unavailable.push(workerCard);
       } else if (activeLeave) {
+        categoryType = "onLeave";
         categorized.onLeave.push(workerCard);
-      } else if (activeAssignment || emp.assignedProjectId) {
+      } else if (assignedProj) {
+        categoryType = "assigned";
         categorized.assigned.push(workerCard);
       } else {
+        categoryType = "available";
         categorized.available.push(workerCard);
       }
+      workerCard.category = categoryType;
+      categorized.all.push(workerCard);
+
+      // Track project stats
+      const trKey = (emp.trade || "GENERAL_LABORER").toUpperCase();
+      const trLabel = trKey.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+      if (assignedProj?.id && projectWorkerMap.has(assignedProj.id)) {
+        const pObj = projectWorkerMap.get(assignedProj.id);
+        pObj.assignedCount++;
+        pObj.workers.push(workerCard);
+
+        if (normEt === "PERMANENT") {
+          pObj.permanentCount++;
+          pObj.permanentWorkers.push(workerCard);
+        } else if (normEt === "CONTRACT") {
+          pObj.contractCount++;
+          pObj.contractWorkers.push(workerCard);
+        } else {
+          pObj.dailyCount++;
+          pObj.dailyWorkers.push(workerCard);
+        }
+
+        if (!pObj.tradeMap.has(trKey)) {
+          pObj.tradeMap.set(trKey, { trade: trKey, tradeLabel: trLabel, count: 0, workers: [] });
+        }
+        const pTr = pObj.tradeMap.get(trKey);
+        pTr.count++;
+        pTr.workers.push(workerCard);
+      } else {
+        unassignedWorkerCount++;
+        unassignedPool.assignedCount++;
+        unassignedPool.workers.push(workerCard);
+
+        if (normEt === "PERMANENT") {
+          unassignedPool.permanentCount++;
+          unassignedPool.permanentWorkers.push(workerCard);
+        } else if (normEt === "CONTRACT") {
+          unassignedPool.contractCount++;
+          unassignedPool.contractWorkers.push(workerCard);
+        } else {
+          unassignedPool.dailyCount++;
+          unassignedPool.dailyWorkers.push(workerCard);
+        }
+
+        if (!unassignedPool.tradeMap.has(trKey)) {
+          unassignedPool.tradeMap.set(trKey, { trade: trKey, tradeLabel: trLabel, count: 0, workers: [] });
+        }
+        const uTr = unassignedPool.tradeMap.get(trKey);
+        uTr.count++;
+        uTr.workers.push(workerCard);
+      }
+
+      // Track company-wide trade stats
+      if (!tradeStatMap.has(trKey)) {
+        tradeStatMap.set(trKey, {
+          trade: trKey,
+          tradeLabel: trLabel,
+          totalCount: 0,
+          availableCount: 0,
+          assignedCount: 0,
+          onLeaveCount: 0,
+          unavailableCount: 0,
+          workers: [],
+        });
+      }
+      const tStat = tradeStatMap.get(trKey);
+      tStat.totalCount++;
+      tStat.workers.push(workerCard);
+      if (categoryType === "available") tStat.availableCount++;
+      else if (categoryType === "assigned") tStat.assignedCount++;
+      else if (categoryType === "onLeave") tStat.onLeaveCount++;
+      else if (categoryType === "unavailable") tStat.unavailableCount++;
     });
+
+    const byTrade = Array.from(tradeStatMap.values()).sort((a, b) => b.totalCount - a.totalCount);
+
+    // 2. Process System Administrative Users & Staff
+    const systemUserCards = [];
+    const roleStatsMap = new Map();
+    const projectStaffMap = new Map();
+
+    activeProjects.forEach((p) => {
+      projectStaffMap.set(p.id, {
+        projectId: p.id,
+        projectName: p.projectName,
+        projectCode: p.projectCode,
+        location: p.location,
+        staffCount: 0,
+        staff: [],
+        byRoleMap: new Map(),
+      });
+    });
+
+    allUsers.forEach((u) => {
+      const assignedProjectsMap = new Map();
+
+      // Check managedProjects (Project Manager)
+      (u.managedProjects || []).forEach((p) => {
+        if (p?.id) {
+          assignedProjectsMap.set(p.id, {
+            id: p.id,
+            projectName: p.projectName,
+            projectCode: p.projectCode,
+            location: p.location,
+            roleInProject: "Project Manager",
+          });
+        }
+      });
+
+      // Check supervisedProjects (Supervisor)
+      (u.supervisedProjects || []).forEach((p) => {
+        if (p?.id) {
+          assignedProjectsMap.set(p.id, {
+            id: p.id,
+            projectName: p.projectName,
+            projectCode: p.projectCode,
+            location: p.location,
+            roleInProject: "Site Supervisor",
+          });
+        }
+      });
+
+      // Check siteEngineerProjects (Site Engineer)
+      (u.siteEngineerProjects || []).forEach((p) => {
+        if (p?.id) {
+          assignedProjectsMap.set(p.id, {
+            id: p.id,
+            projectName: p.projectName,
+            projectCode: p.projectCode,
+            location: p.location,
+            roleInProject: "Site Engineer",
+          });
+        }
+      });
+
+      // Check staffAssignments
+      (u.staffAssignments || []).forEach((sa) => {
+        if (sa.project?.id && !sa.project.archivedAt && sa.status === "ACTIVE") {
+          const roleLabel = sa.role
+            ? sa.role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+            : u.role?.name?.replace(/_/g, " ") || "Assigned Staff";
+          assignedProjectsMap.set(sa.project.id, {
+            id: sa.project.id,
+            projectName: sa.project.projectName,
+            projectCode: sa.project.projectCode,
+            location: sa.project.location,
+            roleInProject: roleLabel,
+          });
+        }
+      });
+
+      const assignedProjectsList = Array.from(assignedProjectsMap.values());
+      const isAssigned = assignedProjectsList.length > 0;
+      const availabilityStatus = !u.isActive
+        ? "INACTIVE"
+        : isAssigned
+        ? "ASSIGNED"
+        : "AVAILABLE";
+
+      const roleKey = u.role?.name || "STAFF";
+      const roleLabel = roleKey.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+      const userCard = {
+        id: u.id,
+        fullName: u.fullName,
+        email: u.email,
+        phone: u.phone || "—",
+        roleName: roleKey,
+        roleLabel,
+        jobPosition: u.jobPosition || roleLabel,
+        department: u.department || "Operations",
+        profilePhotoUrl: u.profilePhotoUrl || null,
+        isActive: u.isActive,
+        isAssigned,
+        availabilityStatus,
+        assignedProjects: assignedProjectsList,
+      };
+
+      systemUserCards.push(userCard);
+
+      // Track by role company-wide
+      if (!roleStatsMap.has(roleKey)) {
+        roleStatsMap.set(roleKey, {
+          role: roleKey,
+          roleLabel,
+          totalCount: 0,
+          assignedCount: 0,
+          availableCount: 0,
+          inactiveCount: 0,
+          users: [],
+          assignedUsers: [],
+          availableUsers: [],
+        });
+      }
+      const rStat = roleStatsMap.get(roleKey);
+      rStat.totalCount++;
+      rStat.users.push(userCard);
+      if (!u.isActive) rStat.inactiveCount++;
+      else if (isAssigned) {
+        rStat.assignedCount++;
+        rStat.assignedUsers.push(userCard);
+      } else {
+        rStat.availableCount++;
+        rStat.availableUsers.push(userCard);
+      }
+
+      // Track by project
+      assignedProjectsList.forEach((p) => {
+        const staffObj = {
+          id: u.id,
+          fullName: u.fullName,
+          email: u.email,
+          phone: u.phone,
+          roleName: roleKey,
+          roleLabel,
+          roleInProject: p.roleInProject,
+          profilePhotoUrl: u.profilePhotoUrl,
+        };
+
+        if (projectStaffMap.has(p.id)) {
+          const pStaff = projectStaffMap.get(p.id);
+          pStaff.staffCount++;
+          pStaff.staff.push(staffObj);
+
+          if (!pStaff.byRoleMap.has(p.roleInProject)) {
+            pStaff.byRoleMap.set(p.roleInProject, {
+              roleInProject: p.roleInProject,
+              count: 0,
+              users: [],
+            });
+          }
+          const prObj = pStaff.byRoleMap.get(p.roleInProject);
+          prObj.count++;
+          prObj.users.push(staffObj);
+        }
+
+        // Also add to projectWorkerMap's systemUsers
+        if (projectWorkerMap.has(p.id)) {
+          const pWork = projectWorkerMap.get(p.id);
+          pWork.systemUsers.push(staffObj);
+
+          if (!pWork.systemUsersByRoleMap.has(p.roleInProject)) {
+            pWork.systemUsersByRoleMap.set(p.roleInProject, {
+              roleInProject: p.roleInProject,
+              count: 0,
+              users: [],
+            });
+          }
+          const prWork = pWork.systemUsersByRoleMap.get(p.roleInProject);
+          prWork.count++;
+          prWork.users.push(staffObj);
+        }
+      });
+    });
+
+    // Format byProject list with deep trade and contract arrays
+    const byProject = Array.from(projectWorkerMap.values()).map((p) => ({
+      ...p,
+      byTrade: Array.from(p.tradeMap.values()).sort((a, b) => b.count - a.count),
+      systemUsersByRole: Array.from(p.systemUsersByRoleMap.values()).sort((a, b) => b.count - a.count),
+      percentage: categorized.assigned.length > 0
+        ? Math.round((p.assignedCount / categorized.assigned.length) * 100)
+        : 0,
+    }));
+
+    unassignedPool.byTrade = Array.from(unassignedPool.tradeMap.values()).sort((a, b) => b.count - a.count);
+
+    const systemUserCounts = {
+      total: systemUserCards.length,
+      assigned: systemUserCards.filter((u) => u.availabilityStatus === "ASSIGNED").length,
+      available: systemUserCards.filter((u) => u.availabilityStatus === "AVAILABLE").length,
+      inactive: systemUserCards.filter((u) => u.availabilityStatus === "INACTIVE").length,
+    };
+
+    const systemUsersByRole = Array.from(roleStatsMap.values()).sort((a, b) => b.totalCount - a.totalCount);
+    const systemUsersByProject = Array.from(projectStaffMap.values()).map((p) => ({
+      ...p,
+      byRole: Array.from(p.byRoleMap.values()).sort((a, b) => b.count - a.count),
+    }));
+
+    const unassignedStaffList = systemUserCards.filter((u) => u.availabilityStatus === "AVAILABLE");
+    const unassignedStaffByRoleMap = new Map();
+    unassignedStaffList.forEach((u) => {
+      if (!unassignedStaffByRoleMap.has(u.roleName)) {
+        unassignedStaffByRoleMap.set(u.roleName, {
+          role: u.roleName,
+          roleLabel: u.roleLabel,
+          count: 0,
+          users: [],
+        });
+      }
+      const obj = unassignedStaffByRoleMap.get(u.roleName);
+      obj.count++;
+      obj.users.push(u);
+    });
+    const unassignedStaffByRole = Array.from(unassignedStaffByRoleMap.values()).sort((a, b) => b.count - a.count);
 
     // Recommendations for projects with low workforce
     const projectShortages = activeProjects
@@ -2949,6 +3738,9 @@ export const hrService = {
       assigned: categorized.assigned.length,
       onLeave: categorized.onLeave.length,
       unavailable: categorized.unavailable.length,
+      permanent: permanentCount,
+      contract: contractCount,
+      daily: dailyCount,
     };
 
     return {
@@ -2956,8 +3748,35 @@ export const hrService = {
       counts,
       workers: categorized,
       categories: categorized,
+      byProject,
+      unassignedPool,
+      unassignedWorkerCount,
+      byEmploymentType: {
+        permanent: permanentCount,
+        contract: contractCount,
+        daily: dailyCount,
+      },
+      byTrade,
+      systemUsers: {
+        users: systemUserCards,
+        counts: systemUserCounts,
+        byRole: systemUsersByRole,
+        byProject: systemUsersByProject,
+        unassignedStaff: unassignedStaffList,
+        unassignedByRole: unassignedStaffByRole,
+      },
       projectShortages,
       shortages: projectShortages,
+      projects: activeProjects.map((p) => ({
+        id: p.id,
+        projectName: p.projectName,
+        projectCode: p.projectCode,
+        location: p.location,
+        employeeCount: p._count?.employees || 0,
+        projectManager: p.projectManager,
+        supervisor: p.supervisor,
+        siteEngineer: p.siteEngineer,
+      })),
     };
   },
 

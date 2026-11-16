@@ -51,6 +51,7 @@ import PayrollPage from "./pages/hr/PayrollPage.jsx";
 import HRProfilePage from "./pages/hr/HRProfilePage.jsx";
 import HRNotificationsPage from "./pages/hr/HRNotificationsPage.jsx";
 import HRSettingsPage from "./pages/hr/HRSettingsPage.jsx";
+import { HRSettingsProvider } from "./contexts/HRSettingsContext.jsx";
 
 // Site Supervisor Module
 import SupervisorLayout from "./layouts/supervisor/SupervisorLayout.jsx";
@@ -149,7 +150,9 @@ function AppRoutes() {
         path="/hr"
         element={
           <RoleProtectedRoute allowedRoles={[USER_ROLES.HR_MANAGER, USER_ROLES.GENERAL_MANAGER]}>
-            <HRManagerLayout />
+            <HRSettingsProvider>
+              <HRManagerLayout />
+            </HRSettingsProvider>
           </RoleProtectedRoute>
         }
       >

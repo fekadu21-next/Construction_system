@@ -66,6 +66,108 @@ export default function GeneralManagerLayout() {
     { label: t("profile") || "My Profile", path: "/general-manager/profile", icon: User },
   ];
 
+  // Dynamic Page Title & Badge for Header
+  const getPageInfo = (pathname) => {
+    if (pathname.includes("/general-manager/profile")) {
+      return {
+        badge: "Identity & Security",
+        title: "General Manager Profile & Account Settings",
+        subtitle: "Manage your personal profile photo, official contact credentials, and account authentication.",
+      };
+    }
+    if (pathname.includes("/general-manager/notifications")) {
+      return {
+        badge: "Alerts & Updates",
+        title: "Executive Notifications",
+        subtitle: "Real-time system alerts, approval requests, and urgent site updates.",
+      };
+    }
+    if (pathname.includes("/general-manager/projects")) {
+      return {
+        badge: "Project Portfolio",
+        title: "Projects & Construction Portfolio",
+        subtitle: "Monitor project milestones, timelines, budgets, and operational health.",
+      };
+    }
+    if (pathname.includes("/general-manager/tasks")) {
+      return {
+        badge: "Operations Tracking",
+        title: "Tasks & Operational Progress",
+        subtitle: "Track construction site tasks, deliverables, and field progress.",
+      };
+    }
+    if (pathname.includes("/general-manager/users")) {
+      return {
+        badge: "Access Control",
+        title: "System User Management",
+        subtitle: "Manage user credentials, operational roles, and platform permissions.",
+      };
+    }
+    if (pathname.includes("/general-manager/workforce")) {
+      return {
+        badge: "Human Resources",
+        title: "Enterprise Workforce",
+        subtitle: "Company-wide labor statistics, site allocations, and headcounts.",
+      };
+    }
+    if (pathname.includes("/general-manager/inventory")) {
+      return {
+        badge: "Supply Chain",
+        title: "Materials & Inventory Overview",
+        subtitle: "Track warehouse stock levels, material consumption, and warehouse balances.",
+      };
+    }
+    if (pathname.includes("/general-manager/procurement")) {
+      return {
+        badge: "Purchasing",
+        title: "Procurement & Suppliers",
+        subtitle: "Purchase orders, vendor contracts, and supplier performance tracking.",
+      };
+    }
+    if (pathname.includes("/general-manager/finance")) {
+      return {
+        badge: "Financial Management",
+        title: "Finance & Expense Tracking",
+        subtitle: "Project expenditures, cash flow, operational budgets, and financial audits.",
+      };
+    }
+    if (pathname.includes("/general-manager/ai-insights")) {
+      return {
+        badge: "AI Intelligence",
+        title: "AI Predictive Analytics & Insights",
+        subtitle: "Automated risk analysis, schedule forecasting, and cost optimization.",
+      };
+    }
+    if (pathname.includes("/general-manager/reports")) {
+      return {
+        badge: "Analytics & Export",
+        title: "Executive Reports & Analytics",
+        subtitle: "Comprehensive reports on workforce, budget, project progress, and procurement.",
+      };
+    }
+    if (pathname.includes("/general-manager/audit-logs")) {
+      return {
+        badge: "Compliance & Security",
+        title: "System Audit Logs",
+        subtitle: "Complete historical trail of user activities, data modifications, and approvals.",
+      };
+    }
+    if (pathname.includes("/general-manager/settings")) {
+      return {
+        badge: "System Configuration",
+        title: "Enterprise Settings",
+        subtitle: "System-wide preferences, security rules, and global configurations.",
+      };
+    }
+    return {
+      badge: "Executive Dashboard",
+      title: "General Manager Executive Overview",
+      subtitle: "High-level performance metrics, cross-project status, and enterprise KPIs.",
+    };
+  };
+
+  const pageInfo = getPageInfo(location.pathname);
+
   return (
     <div className={`h-screen overflow-hidden flex ${isDark ? "bg-[#0b1329] text-slate-100" : "bg-slate-50 text-slate-900"} transition-colors duration-200`}>
       {/* Mobile sidebar backdrop */}
@@ -106,8 +208,8 @@ export default function GeneralManagerLayout() {
           </div>
         </div>
 
-        {/* Clean, Scrollable Sidebar Nav List with Increased Font Size and Comfortable Gaps */}
-        <nav className="flex-1 min-h-0 px-3.5 py-3.5 overflow-y-auto space-y-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        {/* Full-height Sidebar Nav — items distributed top-to-bottom */}
+        <nav className="flex-1 min-h-0 px-3.5 py-4 flex flex-col gap-1.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden overflow-y-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname === item.path || (item.path !== "/general-manager/dashboard" && location.pathname.startsWith(item.path));
@@ -116,13 +218,13 @@ export default function GeneralManagerLayout() {
                 key={item.path}
                 to={item.path}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3.5 px-4 py-2.5 rounded-xl text-[15px] font-semibold transition-all duration-150 group ${
+                className={`flex items-center gap-4 px-4 py-3 rounded-xl text-[15px] font-semibold transition-all duration-150 group ${
                   isActive
                     ? "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-sm shadow-blue-600/30 font-bold"
                     : "text-blue-100/80 hover:bg-white/10 hover:text-white"
                 }`}
               >
-                <Icon className="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform" />
+                <Icon className="w-[21px] h-[21px] shrink-0 group-hover:scale-110 transition-transform" />
                 <span className="whitespace-nowrap tracking-wide">{item.label}</span>
                 {isActive && (
                   <span className="ml-auto w-2 h-2 rounded-full bg-cyan-300 shadow-xs shadow-cyan-300 shrink-0" />
@@ -130,15 +232,18 @@ export default function GeneralManagerLayout() {
               </NavLink>
             );
           })}
+
+          {/* Spacer that pushes logout flush against the bottom */}
+          <div className="flex-1" />
         </nav>
 
         {/* Pinned Bottom Logout without any padding bottom */}
         <div className="shrink-0 border-t border-white/10 p-0">
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-3.5 px-4 py-3 text-[15px] font-semibold text-rose-300 hover:bg-rose-500/20 hover:text-rose-100 transition-all duration-150 text-left group"
+            className="w-full flex items-center gap-4 px-4 py-4 text-[15px] font-semibold text-rose-300 hover:bg-rose-500/20 hover:text-rose-100 transition-all duration-150 text-left group"
           >
-            <LogOut className="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform" />
+            <LogOut className="w-[21px] h-[21px] shrink-0 group-hover:scale-110 transition-transform" />
             <span className="whitespace-nowrap tracking-wide">{t("logout") || "Logout"}</span>
           </button>
         </div>
@@ -146,7 +251,7 @@ export default function GeneralManagerLayout() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-        {/* Top Navigation Bar: Clean, Minimalist (Workspace Title, Language, Theme removed) */}
+        {/* Top Navigation Bar: Dynamic Page Title on Left + User Profile on Right */}
         <header
           className={`sticky top-0 z-30 border-b backdrop-blur-md transition-colors duration-200 ${
             isDark
@@ -155,22 +260,36 @@ export default function GeneralManagerLayout() {
           }`}
         >
           <div className="px-4 sm:px-6 lg:px-8 py-2.5">
-            <div className="flex items-center justify-between">
-              {/* Left: Mobile hamburger only */}
-              <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-4">
+              {/* Left: Mobile hamburger + Dynamic Page Title, Badge & Subtitle */}
+              <div className="flex items-center gap-3 min-w-0">
                 <button
                   onClick={() => setSidebarOpen(true)}
                   aria-label="Open navigation menu"
-                  className="lg:hidden p-2 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-300 transition-colors"
+                  className="lg:hidden p-2 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-300 transition-colors shrink-0"
                 >
-                  <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
                   </svg>
                 </button>
+
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-cyan-400 border border-blue-500/20 shrink-0">
+                      {pageInfo.badge}
+                    </span>
+                    <h1 className="text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-white truncate">
+                      {pageInfo.title}
+                    </h1>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden md:block mt-0.5">
+                    {pageInfo.subtitle}
+                  </p>
+                </div>
               </div>
 
               {/* Right: GM Name & Profile Avatar with 3-item dropdown only */}
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 shrink-0">
                 <div className="relative" ref={profileMenuRef}>
                   <button
                     onClick={() => setProfileMenuOpen(!profileMenuOpen)}

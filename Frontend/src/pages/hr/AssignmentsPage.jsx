@@ -149,6 +149,14 @@ export default function AssignmentsPage() {
   const [modalSelectedProjectIds, setModalSelectedProjectIds] = useState([]);
   const [uSubmitting, setUSubmitting] = useState(false);
 
+  // System User Transfer Modal
+  const [transferUserModal, setTransferUserModal] = useState({ open: false, user: null });
+  const [transferUserForm, setTransferUserForm] = useState({
+    toProjectId: "",
+    effectiveDate: new Date().toISOString().split("T")[0],
+    reason: "",
+  });
+
   /* ─────────────────────────────────────────────────────────────
      DATA LOADERS
   ───────────────────────────────────────────────────────────── */
@@ -263,7 +271,7 @@ export default function AssignmentsPage() {
         employeeId: createWorkerForm.workerId,
         projectId: createWorkerForm.projectId,
         jobRole: createWorkerForm.jobRole || "Site Worker",
-        workTeam: createWorkerForm.workTeam || "Main Team",
+        workTeam: createWorkerForm.workTeam || "Structure Crew",
         startDate: createWorkerForm.startDate,
         endDate: createWorkerForm.endDate || undefined,
         notes: createWorkerForm.notes || undefined,
@@ -366,30 +374,23 @@ export default function AssignmentsPage() {
   /* ─────────────────────────────────────────────────────────────
      SYSTEM USERS ASSIGNMENT HANDLERS
   ───────────────────────────────────────────────────────────── */
-  // Unassigned system users (those with 0 assigned projects)
+  // Unassigned system users (strictly 0 assigned projects)
   const unassignedSysUsers = useMemo(() => {
     return sysUsers.filter((u) => !u.assignedProjects || u.assignedProjects.length === 0);
   }, [sysUsers]);
 
-  // Open modal from top button: pre-select first unassigned user if available
+  // Open modal from top button: pre-select first unassigned user
   const openAssignUserModalFromButton = () => {
-    const firstUnassigned = unassignedSysUsers[0] || sysUsers[0] || null;
+    const firstUnassigned = unassignedSysUsers[0] || null;
     setSelectedUserForModal(firstUnassigned?.id || "");
-    setModalSelectedProjectIds(firstUnassigned ? (firstUnassigned.assignedProjects || []).map((p) => p.id) : []);
+    setModalSelectedProjectIds([]);
     setAssignUserModal({ open: true, user: firstUnassigned });
-  };
-
-  // Open modal for a specific user from row action
-  const openAssignModalForSpecificUser = (user) => {
-    setSelectedUserForModal(user.id);
-    setModalSelectedProjectIds((user.assignedProjects || []).map((p) => p.id));
-    setAssignUserModal({ open: true, user });
   };
 
   // When changing the user dropdown inside the modal
   const handleModalUserChange = (userId) => {
     setSelectedUserForModal(userId);
-    const targetUser = sysUsers.find((u) => u.id === userId);
+    const targetUser = unassignedSysUsers.find((u) => u.id === userId) || sysUsers.find((u) => u.id === userId);
     setAssignUserModal((prev) => ({ ...prev, user: targetUser }));
     setModalSelectedProjectIds(targetUser ? (targetUser.assignedProjects || []).map((p) => p.id) : []);
   };
@@ -415,7 +416,11 @@ export default function AssignmentsPage() {
   const handleSaveUserAssignment = async (e) => {
     e.preventDefault();
     if (!selectedUserForModal) {
-      setStatusMsg({ text: "Please select a system user to assign.", type: "error" });
+      setStatusMsg({ text: "Please select an unassigned system user to assign.", type: "error" });
+      return;
+    }
+    if (modalSelectedProjectIds.length === 0) {
+      setStatusMsg({ text: "Please select at least one target project for this user.", type: "error" });
       return;
     }
 
@@ -433,6 +438,36 @@ export default function AssignmentsPage() {
       }
     } catch (err) {
       setStatusMsg({ text: err.message || "Failed to update project assignment", type: "error" });
+    } finally {
+      setUSubmitting(false);
+    }
+  };
+
+  // Transfer System User to another project
+  const handleTransferUser = async (e) => {
+    e.preventDefault();
+    if (!transferUserForm.toProjectId) {
+      setStatusMsg({ text: "Please select a destination project site.", type: "error" });
+      return;
+    }
+    setUSubmitting(true);
+    setStatusMsg({ text: "", type: "" });
+    try {
+      const u = transferUserModal.user;
+      const targetProjectId = transferUserForm.toProjectId;
+      const res = await hrApi.assignProjectsToSystemUser(u.id, [targetProjectId]);
+      if (res.success) {
+        setStatusMsg({
+          text: `System user ${u.fullName} transferred to destination project successfully.`,
+          type: "success",
+        });
+        setTransferUserModal({ open: false, user: null });
+        await loadSystemUsers();
+      } else {
+        setStatusMsg({ text: res.error || "Failed to transfer system user", type: "error" });
+      }
+    } catch (err) {
+      setStatusMsg({ text: err.message || "Failed to transfer system user", type: "error" });
     } finally {
       setUSubmitting(false);
     }
@@ -487,39 +522,23 @@ export default function AssignmentsPage() {
   return (
     <div className="w-full space-y-6">
 
-      {/* ── Top Header & Section Switcher ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2.5 rounded-xl bg-blue-600/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-              <Briefcase className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-                Project &amp; Site Assignments
-              </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Deploy physical site workers and assign system staff (PM, Site Engineer, Supervisor, Accountant) to construction projects
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Section Tabs Switcher */}
-        <div className={`p-1.5 rounded-2xl border flex items-center gap-1 self-start sm:self-auto ${
-          isDark ? "bg-[#0a1628] border-slate-800" : "bg-white border-slate-200 shadow-sm"
+      {/* ── Section Switcher ── */}
+      <div className="w-full flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div className={`p-1.5 rounded-2xl border flex items-center gap-1.5 ${
+          isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-xs"
         }`}>
           <button
+            type="button"
             onClick={() => setActiveSection("workers")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
               activeSection === "workers"
-                ? "bg-blue-600 text-white shadow-md shadow-blue-600/25"
+                ? "bg-[#2563eb] text-white shadow-md shadow-blue-600/25"
                 : isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"
             }`}
           >
             <HardHat className="w-4 h-4" />
-            <span>Site Workers Assignment</span>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+            <span>Site Workers</span>
+            <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
               activeSection === "workers"
                 ? "bg-white/20 text-white"
                 : isDark ? "bg-slate-800 text-slate-300" : "bg-slate-100 text-slate-600"
@@ -529,16 +548,17 @@ export default function AssignmentsPage() {
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveSection("system-users")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
               activeSection === "system-users"
-                ? "bg-teal-600 text-white shadow-md shadow-teal-600/25"
+                ? "bg-[#2daebf] text-white shadow-md shadow-cyan-600/25"
                 : isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"
             }`}
           >
             <Shield className="w-4 h-4" />
-            <span>System Users Assignment</span>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+            <span>System Users</span>
+            <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
               activeSection === "system-users"
                 ? "bg-white/20 text-white"
                 : isDark ? "bg-slate-800 text-slate-300" : "bg-slate-100 text-slate-600"
@@ -670,10 +690,10 @@ export default function AssignmentsPage() {
               <button
                 type="button"
                 onClick={() => setAssignWorkerModal(true)}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-blue-600/25 transition-all hover:scale-[1.02]"
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs sm:text-sm font-medium shadow-xs transition-all cursor-pointer"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>Assign Worker to Project</span>
+                <span>Assign Worker</span>
               </button>
             </div>
           </div>
@@ -1026,16 +1046,47 @@ export default function AssignmentsPage() {
                           </td>
                           <td className="py-3 px-4 text-right">
                             <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                onClick={() => openAssignModalForSpecificUser(u)}
-                                className="flex items-center gap-1 py-1.5 px-2.5 rounded-lg text-xs font-bold bg-teal-600/10 hover:bg-teal-600/20 text-teal-600 dark:text-teal-400 border border-teal-500/20 transition-all"
-                                title="Assign or reassign projects"
-                              >
-                                <Layers className="w-3.5 h-3.5" />
-                                <span>{isAssigned ? "Reassign" : "Assign Project"}</span>
-                              </button>
+                              {/* Assign action for unassigned system users */}
+                              {!isAssigned && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedUserForModal(u.id);
+                                    setModalSelectedProjectIds([]);
+                                    setAssignUserModal({ open: true, user: u });
+                                  }}
+                                  className="flex items-center gap-1 py-1.5 px-2.5 rounded-lg text-xs font-bold bg-teal-500/10 hover:bg-teal-500/20 text-teal-600 dark:text-teal-400 border border-teal-500/20 transition-all"
+                                  title="Assign to project"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                  <span>Assign</span>
+                                </button>
+                              )}
+
+                              {/* Transfer action for assigned system users */}
                               {isAssigned && (
                                 <button
+                                  type="button"
+                                  onClick={() => {
+                                    setTransferUserModal({ open: true, user: u });
+                                    setTransferUserForm({
+                                      toProjectId: "",
+                                      effectiveDate: new Date().toISOString().split("T")[0],
+                                      reason: "",
+                                    });
+                                  }}
+                                  className="flex items-center gap-1 py-1.5 px-2.5 rounded-lg text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20 transition-all"
+                                  title="Transfer user to another project"
+                                >
+                                  <ArrowRightLeft className="w-3.5 h-3.5" />
+                                  <span>Transfer</span>
+                                </button>
+                              )}
+
+                              {/* Unassign button */}
+                              {isAssigned && (
+                                <button
+                                  type="button"
                                   onClick={() => handleQuickUnassignUser(u)}
                                   className="p-1.5 rounded-lg border border-rose-500/20 text-rose-500 hover:bg-rose-500/10 transition-all text-xs"
                                   title="Unassign from all projects"
@@ -1072,7 +1123,7 @@ export default function AssignmentsPage() {
                 </div>
                 <div>
                   <h3 className="font-bold text-base">Assign Worker to Project</h3>
-                  <p className="text-xs text-slate-400">Deploy an unassigned worker to an active construction site</p>
+                  <p className="text-xs text-slate-400">Deploy an available unassigned worker to an active construction site</p>
                 </div>
               </div>
               <button onClick={() => setAssignWorkerModal(false)} className="p-1.5 rounded-lg text-slate-400 hover:text-white">
@@ -1104,11 +1155,15 @@ export default function AssignmentsPage() {
                   }`}
                 >
                   <option value="">-- Choose an available unassigned worker ({unassignedWorkers.length} available) --</option>
-                  {unassignedWorkers.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.fullName} ({w.employeeCode || "No Code"}) — {w.trade} [{w.employmentType || "Worker"}]
-                    </option>
-                  ))}
+                  {unassignedWorkers.length === 0 ? (
+                    <option value="" disabled>All workers are currently deployed (none available)</option>
+                  ) : (
+                    unassignedWorkers.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.fullName} ({w.employeeCode || "No Code"}) — {w.trade} [{w.employmentType || "Worker"}]
+                      </option>
+                    ))
+                  )}
                 </select>
                 {unassignedWorkers.length === 0 && (
                   <p className="text-[11px] text-amber-500 mt-1">
@@ -1258,7 +1313,7 @@ export default function AssignmentsPage() {
                 </div>
                 <div>
                   <h3 className="font-bold text-base">Assign System User</h3>
-                  <p className="text-xs text-slate-400">Assign project scope to authorized administrative staff accounts</p>
+                  <p className="text-xs text-slate-400">Assign project scope to unassigned administrative staff accounts</p>
                 </div>
               </div>
               <button onClick={() => setAssignUserModal({ open: false, user: null })} className="p-1.5 rounded-lg text-slate-400 hover:text-white">
@@ -1268,10 +1323,10 @@ export default function AssignmentsPage() {
 
             {/* Form */}
             <form onSubmit={handleSaveUserAssignment} className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
-              {/* User Selection */}
+              {/* User Selection: ONLY UNASSIGNED USERS IN THE DROPDOWN */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                  Select System User <span className="text-rose-500">*</span>
+                  Select Unassigned Staff User <span className="text-rose-500">*</span>
                 </label>
                 <select
                   required
@@ -1281,28 +1336,22 @@ export default function AssignmentsPage() {
                     isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
                   }`}
                 >
-                  <option value="">-- Choose system user to assign --</option>
-                  {/* First list unassigned users prominently */}
-                  {unassignedSysUsers.length > 0 && (
-                    <optgroup label="⚠️ Unassigned Staff Users (Needs Project)">
-                      {unassignedSysUsers.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.fullName} — {getRoleMeta(u.role).label} [No Projects Assigned]
-                        </option>
-                      ))}
-                    </optgroup>
+                  <option value="">-- Choose unassigned staff ({unassignedSysUsers.length} available) --</option>
+                  {unassignedSysUsers.length === 0 ? (
+                    <option value="" disabled>All system users are currently assigned to projects</option>
+                  ) : (
+                    unassignedSysUsers.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.fullName} — {getRoleMeta(u.role).label} [Unassigned]
+                      </option>
+                    ))
                   )}
-                  {/* Then list already assigned users who can be reassigned */}
-                  <optgroup label="✓ Currently Assigned Staff (Reassign Scope)">
-                    {sysUsers
-                      .filter((u) => (u.assignedProjects || []).length > 0)
-                      .map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.fullName} — {getRoleMeta(u.role).label} (Assigned to {u.assignedProjects.length} project{u.assignedProjects.length > 1 ? "s" : ""})
-                        </option>
-                      ))}
-                  </optgroup>
                 </select>
+                {unassignedSysUsers.length === 0 && (
+                  <p className="text-[11px] text-amber-500 mt-1">
+                    All system users are already assigned to active projects. To reassign a user, use the "Transfer" button in the table.
+                  </p>
+                )}
               </div>
 
               {/* Role Policy Banner */}
@@ -1396,7 +1445,7 @@ export default function AssignmentsPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={uSubmitting || !selectedUserForModal}
+                  disabled={uSubmitting || !selectedUserForModal || unassignedSysUsers.length === 0}
                   className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs shadow-md shadow-teal-600/25 transition-all disabled:opacity-50"
                 >
                   {uSubmitting ? "Saving Assignments..." : "Save Project Assignments"}
@@ -1408,7 +1457,121 @@ export default function AssignmentsPage() {
       )}
 
       {/* ══════════════════════════════════════════════════════════════
-          MODAL 3: TRANSFER WORKER MODAL
+          MODAL 3: TRANSFER SYSTEM USER (NEW FEATURE)
+      ══════════════════════════════════════════════════════════════ */}
+      {transferUserModal.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className={`w-full max-w-md rounded-2xl border shadow-2xl p-6 space-y-4 ${
+            isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
+          }`}>
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-base flex items-center gap-2 text-amber-500">
+                <ArrowRightLeft className="w-5 h-5" />
+                <span>Transfer System User to Site</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setTransferUserModal({ open: false, user: null })}
+                className="p-1 text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className={`p-3 rounded-xl border text-xs ${
+              isDark ? "bg-slate-800/40 border-slate-700" : "bg-slate-50 border-slate-200"
+            }`}>
+              <p className="font-bold text-sm text-slate-900 dark:text-white">
+                {transferUserModal.user?.fullName}
+              </p>
+              <p className="text-slate-400 mt-0.5">
+                Role: <span className="font-semibold text-teal-400">{getRoleMeta(transferUserModal.user?.role).label}</span>
+              </p>
+              <div className="mt-2 text-[11px] text-slate-400">
+                <span>Current Project Scope: </span>
+                <span className="font-semibold text-blue-400">
+                  {(transferUserModal.user?.assignedProjects || []).map((p) => p.projectName).join(", ") || "None"}
+                </span>
+              </div>
+            </div>
+
+            <form onSubmit={handleTransferUser} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  Destination Project Site <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  required
+                  value={transferUserForm.toProjectId}
+                  onChange={(e) => setTransferUserForm({ ...transferUserForm, toProjectId: e.target.value })}
+                  className={`w-full px-3 py-2.5 rounded-xl border text-sm ${
+                    isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                  }`}
+                >
+                  <option value="">-- Choose destination project site --</option>
+                  {projects
+                    .filter((p) => !(transferUserModal.user?.assignedProjects || []).some((ap) => ap.id === p.id))
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.projectName} {p.projectCode ? `(${p.projectCode})` : ""} — {p.location || "Site"}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  Effective Transfer Date <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={transferUserForm.effectiveDate}
+                  onChange={(e) => setTransferUserForm({ ...transferUserForm, effectiveDate: e.target.value })}
+                  className={`w-full px-3 py-2 rounded-xl border text-sm ${
+                    isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                  }`}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  Transfer Justification / Reason
+                </label>
+                <textarea
+                  rows={2}
+                  value={transferUserForm.reason}
+                  onChange={(e) => setTransferUserForm({ ...transferUserForm, reason: e.target.value })}
+                  placeholder="e.g. Reassigned to manage new project construction phase"
+                  className={`w-full px-3 py-2 rounded-xl border text-sm ${
+                    isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                  }`}
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTransferUserModal({ open: false, user: null })}
+                  className="px-4 py-2 rounded-xl border text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={uSubmitting}
+                  className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs"
+                >
+                  {uSubmitting ? "Transferring..." : "Confirm Transfer"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════
+          MODAL 4: TRANSFER WORKER MODAL
       ══════════════════════════════════════════════════════════════ */}
       {transferModal.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
@@ -1506,7 +1669,7 @@ export default function AssignmentsPage() {
       )}
 
       {/* ══════════════════════════════════════════════════════════════
-          MODAL 4: END ASSIGNMENT MODAL
+          MODAL 5: END WORKER ASSIGNMENT MODAL
       ══════════════════════════════════════════════════════════════ */}
       {endModal.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
@@ -1580,7 +1743,7 @@ export default function AssignmentsPage() {
       )}
 
       {/* ══════════════════════════════════════════════════════════════
-          MODAL 5: ASSIGNMENT HISTORY MODAL
+          MODAL 6: ASSIGNMENT HISTORY MODAL
       ══════════════════════════════════════════════════════════════ */}
       {historyModal.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">

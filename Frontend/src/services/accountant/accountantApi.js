@@ -73,13 +73,18 @@ export const accountantApi = {
     }
   },
 
-  async getEligibleLaborCosts(projectId) {
+  async getEligibleLaborCosts(params = {}) {
     try {
-      const response = await api.get("/api/accountant/labor-costs", { params: { projectId } });
+      const queryParams = typeof params === "string" ? { projectId: params } : params;
+      const response = await api.get("/api/accountant/labor-costs", { params: queryParams });
       return { success: true, data: response.data.data };
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to load eligible labor costs" };
     }
+  },
+
+  async getLaborCosts(params = {}) {
+    return this.getEligibleLaborCosts(params);
   },
 
   async postLaborCost(data) {
@@ -88,6 +93,78 @@ export const accountantApi = {
       return { success: true, data: response.data.data };
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to post labor cost" };
+    }
+  },
+
+  async getEligibleLaborPaymentWorkers(params = {}) {
+    try {
+      const response = await api.get("/api/accountant/labor-payments/eligible", { params });
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load eligible worker payments" };
+    }
+  },
+
+  async confirmLaborPayment(data) {
+    try {
+      const response = await api.post("/api/accountant/labor-payments/confirm", data);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to record labor payment" };
+    }
+  },
+
+  async getLaborPaymentHistory(params = {}) {
+    try {
+      const response = await api.get("/api/accountant/labor-payments/history", { params });
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load payment history" };
+    }
+  },
+
+  async getLaborPaymentById(id) {
+    try {
+      const response = await api.get(`/api/accountant/labor-payments/history/${id}`);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load payment details" };
+    }
+  },
+
+  async exportPermanentWorkersCSV(params = {}) {
+    try {
+      const response = await api.get("/api/accountant/labor-payments/export/permanent", {
+        params,
+        responseType: "blob",
+      });
+      return { success: true, data: response.data, headers: response.headers };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to export Permanent Workers CSV" };
+    }
+  },
+
+  async exportDailyWorkersCSV(params = {}) {
+    try {
+      const response = await api.get("/api/accountant/labor-payments/export/daily", {
+        params,
+        responseType: "blob",
+      });
+      return { success: true, data: response.data, headers: response.headers };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to export Daily Workers CSV" };
+    }
+  },
+
+  async exportContractualWorkersCSV(params = {}) {
+    try {
+      const response = await api.get("/api/accountant/labor-payments/export/contractual", {
+        params,
+        responseType: "blob",
+      });
+      return { success: true, data: response.data, headers: response.headers };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to export Contractual Workers CSV" };
     }
   },
 

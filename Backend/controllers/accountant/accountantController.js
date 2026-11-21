@@ -80,8 +80,7 @@ export const accountantController = {
 
   async getEligibleLaborCosts(req, res, next) {
     try {
-      const { projectId } = req.query;
-      const data = await accountantService.getEligibleAttendanceSheets(projectId);
+      const data = await accountantService.getEligibleAttendanceSheets(req.query);
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -92,6 +91,75 @@ export const accountantController = {
     try {
       const data = await accountantService.postLaborCost(req.body, req.userId);
       res.status(201).json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async getEligibleLaborPaymentWorkers(req, res, next) {
+    try {
+      const data = await accountantService.getEligibleLaborPaymentWorkers(req.query);
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async confirmLaborPayment(req, res, next) {
+    try {
+      const data = await accountantService.confirmLaborPayment(req.body, req.userId);
+      res.status(201).json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async getLaborPaymentHistory(req, res, next) {
+    try {
+      const data = await accountantService.getLaborPaymentHistory(req.query);
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async getLaborPaymentById(req, res, next) {
+    try {
+      const data = await accountantService.getLaborPaymentById(req.params.id);
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async exportPermanentWorkersCSV(req, res, next) {
+    try {
+      const { filename, csvContent } = await accountantService.generateLaborPaymentCSV("PERMANENT", req.query);
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      return res.status(200).send(csvContent);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async exportDailyWorkersCSV(req, res, next) {
+    try {
+      const { filename, csvContent } = await accountantService.generateLaborPaymentCSV("DAILY", req.query);
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      return res.status(200).send(csvContent);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async exportContractualWorkersCSV(req, res, next) {
+    try {
+      const { filename, csvContent } = await accountantService.generateLaborPaymentCSV("CONTRACTUAL", req.query);
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      return res.status(200).send(csvContent);
     } catch (err) {
       next(err);
     }

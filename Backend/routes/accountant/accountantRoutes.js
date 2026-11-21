@@ -33,6 +33,15 @@ router.patch("/expenses/:id/payment", accountantController.recordPayment);
 router.get("/labor-costs", accountantController.getEligibleLaborCosts);
 router.post("/labor-costs/post", accountantController.postLaborCost);
 
+// Worker Payment Management & History
+router.get("/labor-payments/eligible", accountantController.getEligibleLaborPaymentWorkers);
+router.post("/labor-payments/confirm", accountantController.confirmLaborPayment);
+router.get("/labor-payments/history", accountantController.getLaborPaymentHistory);
+router.get("/labor-payments/history/:id", accountantController.getLaborPaymentById);
+router.get("/labor-payments/export/permanent", accountantController.exportPermanentWorkersCSV);
+router.get("/labor-payments/export/daily", accountantController.exportDailyWorkersCSV);
+router.get("/labor-payments/export/contractual", accountantController.exportContractualWorkersCSV);
+
 // Invoices & payments
 router.get("/invoices", accountantController.getInvoices);
 router.post("/invoices", accountantController.createInvoice);

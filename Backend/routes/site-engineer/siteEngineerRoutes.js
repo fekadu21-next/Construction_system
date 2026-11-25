@@ -63,6 +63,7 @@ router.patch("/attendance/:attendanceId", validateUpdateAttendance, seAttendance
 
 // 6. Progress Reports
 router.get("/progress-reports", seProgressReportController.getProgressReports);
+router.get("/progress-reports/summary", seProgressReportController.getReportSummary);
 router.post("/progress-reports", validateCreateProgressReport, seProgressReportController.submitProgressReport);
 router.get("/progress-reports/:reportId", seProgressReportController.getProgressReportById);
 

@@ -53,8 +53,7 @@ export default function SiteEngineerLayout() {
     { label: "Overview", path: "/site-engineer/dashboard", icon: LayoutDashboard },
     { label: "My Projects", path: "/site-engineer/projects", icon: HardHat },
     { label: "My Tasks", path: "/site-engineer/tasks", icon: ListChecks },
-    { label: "Daily Site Activities", path: "/site-engineer/activities", icon: ClipboardList },
-    { label: "Progress Reports", path: "/site-engineer/progress-reports", icon: FileText },
+    { label: "Site Reports", path: "/site-engineer/reports", icon: ClipboardList },
     { label: "Material Requests", path: "/site-engineer/material-requests", icon: Package },
     { label: "Material Tracking", path: "/site-engineer/material-tracking", icon: Boxes },
     { label: "Equipment Management", path: "/site-engineer/equipment", icon: Truck },
@@ -114,7 +113,15 @@ export default function SiteEngineerLayout() {
         {/* Scrollable Sidebar Nav List */}
         <nav className="flex-1 min-h-0 px-3.5 py-3.5 overflow-y-auto space-y-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
           {navItems.map((item) => {
+            const isReportsItem = item.path === "/site-engineer/reports";
+            const isReportsActive =
+              isReportsItem &&
+              (location.pathname.startsWith("/site-engineer/reports") ||
+                location.pathname.startsWith("/site-engineer/activities") ||
+                location.pathname.startsWith("/site-engineer/progress-reports"));
+
             const isActive =
+              isReportsActive ||
               location.pathname === item.path ||
               (item.path !== "/site-engineer/dashboard" && location.pathname.startsWith(item.path));
             const Icon = item.icon;

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, useNavigate } from "react-router-dom";
 import {
   Calendar,
   Clock,
@@ -14,6 +14,14 @@ import {
   ShieldCheck,
   AlertCircle,
   TrendingUp,
+  Layers,
+  CheckSquare,
+  FileText,
+  Search,
+  Filter,
+  ArrowRight,
+  ListFilter,
+  X,
 } from "lucide-react";
 import {
   DataTable,
@@ -28,12 +36,12 @@ import {
 import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
 
 export default function PMScheduleMilestonesPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const initialProjectId = searchParams.get("projectId") || "";
 
-  // Navigation tab between the 3 simple sections
-  // "activities" | "milestones" | "monitoring"
-  const [activeSection, setActiveSection] = useState("activities");
+  // Two main tabs: "activities" | "milestones"
+  const [activeTab, setActiveTab] = useState("activities");
 
   // Project selector
   const [projects, setProjects] = useState([]);
@@ -42,16 +50,26 @@ export default function PMScheduleMilestonesPage() {
   // Data states
   const [activities, setActivities] = useState([]);
   const [milestones, setMilestones] = useState([]);
-  const [monitoringData, setMonitoringData] = useState([]);
-  const [assignees, setAssignees] = useState([]);
+  const [allProjectTasks, setAllProjectTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Interaction Modals & Drawers
-  const [selectedActivity, setSelectedActivity] = useState(null);
-  const [selectedMilestone, setSelectedMilestone] = useState(null);
+  // Filters for Activities
+  const [activitySearch, setActivitySearch] = useState("");
+  const [activityStatusFilter, setActivityStatusFilter] = useState("ALL");
+  const [activityMilestoneFilter, setActivityMilestoneFilter] = useState("ALL");
+  const [activityPriorityFilter, setActivityPriorityFilter] = useState("ALL");
 
-  // Create / Edit Activity Modal
+  // Filters for Milestones
+  const [milestoneSearch, setMilestoneSearch] = useState("");
+  const [milestoneStatusFilter, setMilestoneStatusFilter] = useState("ALL");
+  const [milestonePriorityFilter, setMilestonePriorityFilter] = useState("ALL");
+
+  // Interaction Modals
+  const [viewActivity, setViewActivity] = useState(null);
+  const [viewMilestone, setViewMilestone] = useState(null);
+
+  // Create / Edit Schedule Activity Modal (Strict: NO Site Engineer assignment here)
   const [activityModal, setActivityModal] = useState({
     isOpen: false,
     isEdit: false,
@@ -59,14 +77,15 @@ export default function PMScheduleMilestonesPage() {
     taskName: "",
     projectId: "",
     milestoneId: "",
-    assignedToId: "",
     description: "",
     startDate: "",
     dueDate: "",
     priority: "MEDIUM",
     instructions: "",
+    predecessorId: "",
   });
   const [submittingActivity, setSubmittingActivity] = useState(false);
+  const [activityFormError, setActivityFormError] = useState("");
 
   // Create / Edit Milestone Modal
   const [milestoneModal, setMilestoneModal] = useState({
@@ -81,6 +100,16 @@ export default function PMScheduleMilestonesPage() {
     completionCriteria: "",
   });
   const [submittingMilestone, setSubmittingMilestone] = useState(false);
+  const [milestoneFormError, setMilestoneFormError] = useState("");
+
+  // Milestone Completion Verification Modal
+  const [verifyModal, setVerifyModal] = useState({
+    isOpen: false,
+    milestone: null,
+    decision: "VERIFIED", // "VERIFIED" | "REJECTED"
+    inspectionNotes: "",
+  });
+  const [submittingVerification, setSubmittingVerification] = useState(false);
 
   // Delete Confirm Dialog
   const [deleteConfirm, setDeleteConfirm] = useState({
@@ -99,31 +128,31 @@ export default function PMScheduleMilestonesPage() {
     setTimeout(() => setFeedback(null), 5000);
   };
 
-  // 1. Initial Load of Projects and Assignees
+  // 1. Initial Load of Projects
   useEffect(() => {
-    const loadProjectsAndAssignees = async () => {
+    const loadProjects = async () => {
       try {
-        const [projRes, assRes] = await Promise.all([
-          projectManagerService.getProjects(),
-          projectManagerService.getAssignees(),
-        ]);
-
+        const projRes = await projectManagerService.getProjects();
         if (projRes && projRes.success) {
-          const list = projRes.data.projects || [];
+          const list = projRes.data?.projects || projRes.data || [];
           setProjects(list);
           if (!selectedProjectId && list.length > 0) {
             setSelectedProjectId(list[0].id);
           }
         }
-        if (assRes && assRes.success) {
-          setAssignees(assRes.data || []);
-        }
       } catch (err) {
-        console.error("Initial load error:", err);
+        console.error("Initial projects load error:", err);
       }
     };
-    loadProjectsAndAssignees();
+    loadProjects();
   }, []);
+
+  // Sync URL search params when project changes
+  useEffect(() => {
+    if (selectedProjectId) {
+      setSearchParams({ projectId: selectedProjectId });
+    }
+  }, [selectedProjectId]);
 
   // 2. Fetch Data when selected project changes
   const fetchScheduleData = async () => {
@@ -135,9 +164,9 @@ export default function PMScheduleMilestonesPage() {
     setLoading(true);
     setError(null);
     try {
-      const [schedRes, monRes] = await Promise.all([
+      const [schedRes, tasksRes] = await Promise.all([
         projectManagerService.getProjectSchedule(selectedProjectId),
-        projectManagerService.getScheduleMonitoring(selectedProjectId),
+        projectManagerService.getTasks({ projectId: selectedProjectId, limit: 100 }),
       ]);
 
       if (schedRes && schedRes.success && schedRes.data) {
@@ -148,10 +177,10 @@ export default function PMScheduleMilestonesPage() {
         setMilestones([]);
       }
 
-      if (monRes && monRes.success && monRes.data) {
-        setMonitoringData(monRes.data.activities || monRes.data || []);
+      if (tasksRes && tasksRes.success && tasksRes.data) {
+        setAllProjectTasks(tasksRes.data.tasks || tasksRes.data || []);
       } else {
-        setMonitoringData([]);
+        setAllProjectTasks([]);
       }
     } catch {
       setError("Failed to load project schedule records.");
@@ -169,17 +198,128 @@ export default function PMScheduleMilestonesPage() {
     return projects.find((p) => p.id === selectedProjectId) || null;
   }, [projects, selectedProjectId]);
 
+  // Computed summary metrics
+  const summaryKpis = useMemo(() => {
+    const now = new Date();
+    const totalActivities = activities.length;
+    const completedActivities = activities.filter((a) => a.status === "COMPLETED").length;
+    const inProgressActivities = activities.filter(
+      (a) => a.status === "IN_PROGRESS" || a.status === "UNDER_REVIEW"
+    ).length;
+    const delayedActivities = activities.filter((a) => {
+      if (a.status === "COMPLETED") return false;
+      if (a.status === "DELAYED") return true;
+      if (a.dueDate && new Date(a.dueDate) < now) return true;
+      return false;
+    }).length;
+    const totalMilestones = milestones.length;
+
+    return {
+      totalActivities,
+      completedActivities,
+      inProgressActivities,
+      delayedActivities,
+      totalMilestones,
+    };
+  }, [activities, milestones]);
+
+  // Filtered Activities
+  const filteredActivities = useMemo(() => {
+    const now = new Date();
+    return activities.filter((act) => {
+      // Search
+      if (activitySearch.trim()) {
+        const q = activitySearch.toLowerCase();
+        const name = (act.taskName || act.name || "").toLowerCase();
+        const desc = (act.description || "").toLowerCase();
+        const code = (act.wbsCode || act.id || "").toLowerCase();
+        if (!name.includes(q) && !desc.includes(q) && !code.includes(q)) return false;
+      }
+      // Status
+      if (activityStatusFilter !== "ALL") {
+        if (activityStatusFilter === "DELAYED") {
+          const isDelayed =
+            act.status === "DELAYED" ||
+            (act.dueDate && new Date(act.dueDate) < now && act.status !== "COMPLETED");
+          if (!isDelayed) return false;
+        } else if (activityStatusFilter === "NOT_STARTED") {
+          if (act.status !== "PENDING" && act.status !== "NOT_STARTED") return false;
+        } else {
+          if (act.status !== activityStatusFilter) return false;
+        }
+      }
+      // Milestone
+      if (activityMilestoneFilter !== "ALL") {
+        if (act.milestoneId !== activityMilestoneFilter) return false;
+      }
+      // Priority
+      if (activityPriorityFilter !== "ALL") {
+        if (act.priority !== activityPriorityFilter) return false;
+      }
+      return true;
+    });
+  }, [activities, activitySearch, activityStatusFilter, activityMilestoneFilter, activityPriorityFilter]);
+
+  // Filtered Milestones
+  const filteredMilestones = useMemo(() => {
+    const now = new Date();
+    return milestones.filter((ms) => {
+      if (milestoneSearch.trim()) {
+        const q = milestoneSearch.toLowerCase();
+        const name = (ms.milestoneName || "").toLowerCase();
+        const desc = (ms.description || "").toLowerCase();
+        const crit = (ms.completionCriteria || "").toLowerCase();
+        if (!name.includes(q) && !desc.includes(q) && !crit.includes(q)) return false;
+      }
+      if (milestoneStatusFilter !== "ALL") {
+        if (milestoneStatusFilter === "DELAYED") {
+          const isDelayed =
+            ms.status === "BEHIND_SCHEDULE" ||
+            (ms.dueDate && new Date(ms.dueDate) < now && ms.status !== "COMPLETED");
+          if (!isDelayed) return false;
+        } else {
+          if (ms.status !== milestoneStatusFilter) return false;
+        }
+      }
+      if (milestonePriorityFilter !== "ALL") {
+        if (ms.priority !== milestonePriorityFilter) return false;
+      }
+      return true;
+    });
+  }, [milestones, milestoneSearch, milestoneStatusFilter, milestonePriorityFilter]);
+
   // Handle Save Activity
   const handleSaveActivity = async () => {
-    const { isEdit, id, taskName, projectId, milestoneId, assignedToId, description, startDate, dueDate, priority, instructions } = activityModal;
+    setActivityFormError("");
+    const {
+      isEdit,
+      id,
+      taskName,
+      projectId,
+      milestoneId,
+      description,
+      startDate,
+      dueDate,
+      priority,
+      instructions,
+      predecessorId,
+    } = activityModal;
 
     if (!taskName.trim()) {
-      showFeedback("error", "Activity name is required.");
+      setActivityFormError("Activity name is required.");
       return;
     }
     const targetProjId = projectId || selectedProjectId;
     if (!targetProjId) {
-      showFeedback("error", "Please select a project.");
+      setActivityFormError("Please select a valid project.");
+      return;
+    }
+    if (!startDate || !dueDate) {
+      setActivityFormError("Both planned start date and planned end date are required.");
+      return;
+    }
+    if (new Date(dueDate) < new Date(startDate)) {
+      setActivityFormError("Planned end date cannot be earlier than planned start date.");
       return;
     }
 
@@ -189,10 +329,9 @@ export default function PMScheduleMilestonesPage() {
         taskName: taskName.trim(),
         projectId: targetProjId,
         milestoneId: milestoneId || null,
-        assignedToId: assignedToId || null,
         description: description.trim() || null,
-        startDate: startDate || null,
-        dueDate: dueDate || null,
+        startDate,
+        dueDate,
         priority,
         instructions: instructions.trim() || null,
       };
@@ -205,14 +344,26 @@ export default function PMScheduleMilestonesPage() {
       }
 
       if (res && res.success) {
-        showFeedback("success", isEdit ? "Activity updated." : "Activity created successfully.");
+        // If predecessor dependency was specified and created
+        if (predecessorId && res.data?.id) {
+          try {
+            await projectManagerService.addActivityDependency(res.data.id, {
+              predecessorId,
+              dependencyType: "FS",
+            });
+          } catch (depErr) {
+            console.warn("Dependency attachment warning:", depErr.message);
+          }
+        }
+
+        showFeedback("success", isEdit ? "Schedule activity updated." : "Schedule activity created successfully.");
         setActivityModal((prev) => ({ ...prev, isOpen: false }));
         await fetchScheduleData();
       } else {
-        showFeedback("error", res?.error || "Failed to save activity.");
+        setActivityFormError(res?.error || "Failed to save schedule activity.");
       }
     } catch {
-      showFeedback("error", "An error occurred while saving activity.");
+      setActivityFormError("An error occurred while saving schedule activity.");
     } finally {
       setSubmittingActivity(false);
     }
@@ -220,15 +371,20 @@ export default function PMScheduleMilestonesPage() {
 
   // Handle Save Milestone
   const handleSaveMilestone = async () => {
+    setMilestoneFormError("");
     const { isEdit, id, milestoneName, projectId, description, dueDate, priority, completionCriteria } = milestoneModal;
 
-    if (!milestoneName.trim() || !dueDate) {
-      showFeedback("error", "Milestone name and target date are required.");
+    if (!milestoneName.trim()) {
+      setMilestoneFormError("Milestone name is required.");
+      return;
+    }
+    if (!dueDate) {
+      setMilestoneFormError("Target completion date is required.");
       return;
     }
     const targetProjId = projectId || selectedProjectId;
     if (!targetProjId) {
-      showFeedback("error", "Please select a project.");
+      setMilestoneFormError("Please select a valid project.");
       return;
     }
 
@@ -255,12 +411,46 @@ export default function PMScheduleMilestonesPage() {
         setMilestoneModal((prev) => ({ ...prev, isOpen: false }));
         await fetchScheduleData();
       } else {
-        showFeedback("error", res?.error || "Failed to save milestone.");
+        setMilestoneFormError(res?.error || "Failed to save milestone.");
       }
     } catch {
-      showFeedback("error", "An error occurred while saving milestone.");
+      setMilestoneFormError("An error occurred while saving milestone.");
     } finally {
       setSubmittingMilestone(false);
+    }
+  };
+
+  // Handle Milestone Completion Verification
+  const handleVerifyMilestone = async () => {
+    if (!verifyModal.milestone) return;
+    if (!verifyModal.inspectionNotes.trim()) {
+      showFeedback("error", "Inspection and verification notes are mandatory.");
+      return;
+    }
+
+    setSubmittingVerification(true);
+    try {
+      const res = await projectManagerService.verifyMilestone(verifyModal.milestone.id, {
+        decision: verifyModal.decision,
+        notes: verifyModal.inspectionNotes.trim(),
+      });
+
+      if (res && res.success) {
+        showFeedback(
+          "success",
+          verifyModal.decision === "VERIFIED"
+            ? "Milestone verified and marked completed!"
+            : "Milestone completion rejected; returned for further work."
+        );
+        setVerifyModal({ isOpen: false, milestone: null, decision: "VERIFIED", inspectionNotes: "" });
+        await fetchScheduleData();
+      } else {
+        showFeedback("error", res?.error || "Failed to process milestone verification.");
+      }
+    } catch {
+      showFeedback("error", "An error occurred while verifying milestone.");
+    } finally {
+      setSubmittingVerification(false);
     }
   };
 
@@ -279,7 +469,7 @@ export default function PMScheduleMilestonesPage() {
       }
 
       if (res && res.success) {
-        showFeedback("success", `${type === "ACTIVITY" ? "Activity" : "Milestone"} deleted.`);
+        showFeedback("success", `${type === "ACTIVITY" ? "Schedule activity" : "Milestone"} deleted.`);
         setDeleteConfirm({ isOpen: false, type: "ACTIVITY", id: null, name: "" });
         await fetchScheduleData();
       } else {
@@ -292,30 +482,29 @@ export default function PMScheduleMilestonesPage() {
     }
   };
 
-  // 1. Project Activities Table Columns
+  // Helper: check if activity is delayed
+  const getActivityScheduleStatus = (act) => {
+    if (act.status === "COMPLETED") return "COMPLETED";
+    if (act.status === "ON_HOLD") return "ON_HOLD";
+    const now = new Date();
+    if (act.dueDate && new Date(act.dueDate) < now) return "DELAYED";
+    if (act.status === "IN_PROGRESS") return "IN_PROGRESS";
+    return "PENDING";
+  };
+
+  // 1. Schedule Activities Table Columns
   const activityColumns = [
     {
-      key: "code",
-      label: "Activity ID",
-      sortable: true,
-      render: (row) => (
-        <span className="font-mono text-xs font-bold text-blue-600 dark:text-cyan-400">
-          {row.wbsCode || (row.id ? row.id.substring(0, 8).toUpperCase() : "—")}
-        </span>
-      ),
-    },
-    {
-      key: "name",
+      key: "taskName",
       label: "Activity Name",
       sortable: true,
-      sortKey: "taskName",
       render: (row) => (
-        <div>
-          <div className="font-bold text-slate-900 dark:text-white">
-            {row.taskName || row.name}
+        <div className="max-w-xs">
+          <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+            <span>{row.taskName || row.name}</span>
           </div>
           {row.description && (
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-xs">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
               {row.description}
             </div>
           )}
@@ -337,26 +526,16 @@ export default function PMScheduleMilestonesPage() {
       render: (row) => {
         const ms = milestones.find((m) => m.id === row.milestoneId);
         return (
-          <span className="text-xs text-slate-600 dark:text-slate-300">
-            {ms?.milestoneName || row.milestone?.milestoneName || "—"}
+          <span className="text-xs text-slate-700 dark:text-slate-300">
+            {ms?.milestoneName || row.milestone?.milestoneName || <span className="text-slate-400">—</span>}
           </span>
         );
       },
     },
     {
-      key: "siteEngineer",
-      label: "Assigned Site Engineer",
-      render: (row) => (
-        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-          {row.assignedTo?.fullName || "Unassigned"}
-        </span>
-      ),
-    },
-    {
-      key: "plannedStart",
+      key: "startDate",
       label: "Planned Start",
       sortable: true,
-      sortKey: "startDate",
       render: (row) => (
         <span className="text-xs text-slate-600 dark:text-slate-400">
           {row.startDate ? String(row.startDate).split("T")[0] : "—"}
@@ -364,18 +543,25 @@ export default function PMScheduleMilestonesPage() {
       ),
     },
     {
-      key: "plannedEnd",
+      key: "dueDate",
       label: "Planned End",
       sortable: true,
-      sortKey: "dueDate",
-      render: (row) => (
-        <span className="text-xs text-slate-600 dark:text-slate-400">
-          {row.dueDate ? String(row.dueDate).split("T")[0] : "—"}
-        </span>
-      ),
+      render: (row) => {
+        const now = new Date();
+        const isPastDue = row.dueDate && new Date(row.dueDate) < now && row.status !== "COMPLETED";
+        return (
+          <span
+            className={`text-xs font-medium ${
+              isPastDue ? "text-rose-600 dark:text-rose-400 font-bold" : "text-slate-600 dark:text-slate-400"
+            }`}
+          >
+            {row.dueDate ? String(row.dueDate).split("T")[0] : "—"}
+          </span>
+        );
+      },
     },
     {
-      key: "actualStart",
+      key: "actualStartDate",
       label: "Actual Start",
       render: (row) => (
         <span className="text-xs text-slate-600 dark:text-slate-400">
@@ -384,38 +570,51 @@ export default function PMScheduleMilestonesPage() {
       ),
     },
     {
-      key: "actualEnd",
+      key: "actualEndDate",
       label: "Actual End",
       render: (row) => (
         <span className="text-xs text-slate-600 dark:text-slate-400">
-          {row.actualEndDate || row.completedAt ? String(row.actualEndDate || row.completedAt).split("T")[0] : "—"}
+          {row.actualEndDate || row.completedAt
+            ? String(row.actualEndDate || row.completedAt).split("T")[0]
+            : "—"}
         </span>
       ),
     },
     {
-      key: "progress",
+      key: "progressPercent",
       label: "Progress",
       sortable: true,
-      sortKey: "progressPercent",
-      render: (row) => (
-        <div className="w-20 space-y-1">
-          <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-            {row.progressPercent ?? 0}%
+      render: (row) => {
+        const pct = row.progressPercent ?? 0;
+        return (
+          <div className="w-20 space-y-1">
+            <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">{pct}%</div>
+            <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full ${
+                  pct >= 100 ? "bg-emerald-500" : pct > 0 ? "bg-blue-600" : "bg-slate-300"
+                }`}
+                style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+              />
+            </div>
           </div>
-          <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-blue-600 rounded-full"
-              style={{ width: `${Math.min(100, Math.max(0, row.progressPercent || 0))}%` }}
-            />
-          </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: "status",
       label: "Status",
       sortable: true,
-      render: (row) => <StatusBadge status={row.status} />,
+      render: (row) => {
+        const effectiveStatus = getActivityScheduleStatus(row);
+        return <StatusBadge status={effectiveStatus} />;
+      },
+    },
+    {
+      key: "priority",
+      label: "Priority",
+      sortable: true,
+      render: (row) => <StatusBadge status={row.priority || "MEDIUM"} size="sm" />,
     },
     {
       key: "actions",
@@ -424,9 +623,9 @@ export default function PMScheduleMilestonesPage() {
       render: (row) => (
         <div className="flex items-center justify-end gap-1">
           <button
-            onClick={() => setSelectedActivity(row)}
+            onClick={() => setViewActivity(row)}
             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            title="View Details"
+            title="View Details & Tasks"
           >
             <Eye className="w-3.5 h-3.5" />
           </button>
@@ -439,16 +638,16 @@ export default function PMScheduleMilestonesPage() {
                 taskName: row.taskName || "",
                 projectId: row.projectId || selectedProjectId,
                 milestoneId: row.milestoneId || "",
-                assignedToId: row.assignedToId || "",
                 description: row.description || "",
                 startDate: row.startDate ? String(row.startDate).split("T")[0] : "",
                 dueDate: row.dueDate ? String(row.dueDate).split("T")[0] : "",
                 priority: row.priority || "MEDIUM",
                 instructions: row.instructions || "",
+                predecessorId: "",
               })
             }
             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            title="Edit Activity"
+            title="Edit Schedule Activity"
           >
             <Edit2 className="w-3.5 h-3.5" />
           </button>
@@ -462,7 +661,7 @@ export default function PMScheduleMilestonesPage() {
               })
             }
             className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-            title="Delete Activity"
+            title="Delete Schedule Activity"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -474,28 +673,14 @@ export default function PMScheduleMilestonesPage() {
   // 2. Project Milestones Table Columns
   const milestoneColumns = [
     {
-      key: "id",
-      label: "Milestone ID",
-      render: (row) => (
-        <span className="font-mono text-xs font-bold text-blue-600 dark:text-cyan-400">
-          {row.id ? row.id.substring(0, 8).toUpperCase() : "—"}
-        </span>
-      ),
-    },
-    {
-      key: "name",
+      key: "milestoneName",
       label: "Milestone Name",
       sortable: true,
-      sortKey: "milestoneName",
       render: (row) => (
-        <div>
-          <div className="font-bold text-slate-900 dark:text-white">
-            {row.milestoneName}
-          </div>
+        <div className="max-w-xs">
+          <div className="font-bold text-slate-900 dark:text-white">{row.milestoneName}</div>
           {row.description && (
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-xs">
-              {row.description}
-            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{row.description}</div>
           )}
         </div>
       ),
@@ -510,19 +695,26 @@ export default function PMScheduleMilestonesPage() {
       ),
     },
     {
-      key: "targetDate",
+      key: "dueDate",
       label: "Target Date",
       sortable: true,
-      sortKey: "dueDate",
-      render: (row) => (
-        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-          {row.dueDate ? String(row.dueDate).split("T")[0] : "—"}
-        </span>
-      ),
+      render: (row) => {
+        const now = new Date();
+        const isPastDue = row.dueDate && new Date(row.dueDate) < now && row.status !== "COMPLETED";
+        return (
+          <span
+            className={`text-xs font-medium ${
+              isPastDue ? "text-rose-600 dark:text-rose-400 font-bold" : "text-slate-700 dark:text-slate-300"
+            }`}
+          >
+            {row.dueDate ? String(row.dueDate).split("T")[0] : "—"}
+          </span>
+        );
+      },
     },
     {
       key: "actualCompletionDate",
-      label: "Actual Completion Date",
+      label: "Completion Date",
       render: (row) => (
         <span className="text-xs text-slate-600 dark:text-slate-400">
           {row.actualCompletionDate ? String(row.actualCompletionDate).split("T")[0] : "—"}
@@ -534,19 +726,40 @@ export default function PMScheduleMilestonesPage() {
       label: "Completion Criteria",
       render: (row) => (
         <span className="text-xs text-slate-600 dark:text-slate-400 truncate max-w-xs block">
-          {row.completionCriteria || "Standard QA/QC approval"}
+          {row.completionCriteria || "Standard project completion criteria"}
         </span>
       ),
     },
     {
-      key: "relatedActivities",
-      label: "Related Activities",
+      key: "linkedActivities",
+      label: "Linked Activities",
       render: (row) => {
         const count = activities.filter((a) => a.milestoneId === row.id).length;
         return (
-          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+          <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
             {count} {count === 1 ? "Activity" : "Activities"}
           </span>
+        );
+      },
+    },
+    {
+      key: "progressPercent",
+      label: "Progress",
+      sortable: true,
+      render: (row) => {
+        const pct = row.progressPercent ?? 0;
+        return (
+          <div className="w-20 space-y-1">
+            <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">{pct}%</div>
+            <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full ${
+                  pct >= 100 ? "bg-emerald-500" : pct > 0 ? "bg-blue-600" : "bg-slate-300"
+                }`}
+                style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+              />
+            </div>
+          </div>
         );
       },
     },
@@ -554,7 +767,22 @@ export default function PMScheduleMilestonesPage() {
       key: "status",
       label: "Status",
       sortable: true,
-      render: (row) => <StatusBadge status={row.status} />,
+      render: (row) => {
+        const now = new Date();
+        const effectiveStatus =
+          row.status === "COMPLETED"
+            ? "COMPLETED"
+            : row.dueDate && new Date(row.dueDate) < now
+            ? "BEHIND_SCHEDULE"
+            : row.status;
+        return <StatusBadge status={effectiveStatus} />;
+      },
+    },
+    {
+      key: "priority",
+      label: "Priority",
+      sortable: true,
+      render: (row) => <StatusBadge status={row.priority || "MEDIUM"} size="sm" />,
     },
     {
       key: "actions",
@@ -563,9 +791,9 @@ export default function PMScheduleMilestonesPage() {
       render: (row) => (
         <div className="flex items-center justify-end gap-1">
           <button
-            onClick={() => setSelectedMilestone(row)}
+            onClick={() => setViewMilestone(row)}
             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            title="View Details"
+            title="View Milestone Details"
           >
             <Eye className="w-3.5 h-3.5" />
           </button>
@@ -590,6 +818,20 @@ export default function PMScheduleMilestonesPage() {
           </button>
           <button
             onClick={() =>
+              setVerifyModal({
+                isOpen: true,
+                milestone: row,
+                decision: "VERIFIED",
+                inspectionNotes: "",
+              })
+            }
+            className="p-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors"
+            title="Verify & Complete Milestone"
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() =>
               setDeleteConfirm({
                 isOpen: true,
                 type: "MILESTONE",
@@ -607,145 +849,14 @@ export default function PMScheduleMilestonesPage() {
     },
   ];
 
-  // 3. Schedule Monitoring Table Columns
-  const monitoringColumns = [
-    {
-      key: "activity",
-      label: "Activity",
-      sortable: true,
-      sortKey: "taskName",
-      render: (row) => (
-        <div>
-          <div className="font-bold text-slate-900 dark:text-white">
-            {row.taskName || row.name || "Activity"}
-          </div>
-          <div className="font-mono text-[11px] text-slate-400">
-            {row.wbsCode || row.id?.substring(0, 8).toUpperCase()}
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: "project",
-      label: "Project",
-      render: () => (
-        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-          {currentProject?.projectName || "Selected Project"}
-        </span>
-      ),
-    },
-    {
-      key: "plannedStart",
-      label: "Planned Start",
-      render: (row) => (
-        <span className="text-xs text-slate-600 dark:text-slate-400">
-          {row.plannedStartDate || (row.startDate ? String(row.startDate).split("T")[0] : "—")}
-        </span>
-      ),
-    },
-    {
-      key: "plannedFinish",
-      label: "Planned Finish",
-      render: (row) => (
-        <span className="text-xs text-slate-600 dark:text-slate-400">
-          {row.plannedEndDate || (row.dueDate ? String(row.dueDate).split("T")[0] : "—")}
-        </span>
-      ),
-    },
-    {
-      key: "actualStart",
-      label: "Actual Start",
-      render: (row) => (
-        <span className="text-xs text-slate-600 dark:text-slate-400">
-          {row.actualStartDate ? String(row.actualStartDate).split("T")[0] : "—"}
-        </span>
-      ),
-    },
-    {
-      key: "actualFinish",
-      label: "Actual Finish",
-      render: (row) => (
-        <span className="text-xs text-slate-600 dark:text-slate-400">
-          {row.actualEndDate || row.completedAt ? String(row.actualEndDate || row.completedAt).split("T")[0] : "—"}
-        </span>
-      ),
-    },
-    {
-      key: "progress",
-      label: "Current Progress",
-      sortable: true,
-      sortKey: "progressPercent",
-      render: (row) => {
-        const pct = row.progressPercent ?? 0;
-        return (
-          <div className="w-20 space-y-1">
-            <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-              {pct}%
-            </div>
-            <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full ${
-                  pct >= 100 ? "bg-emerald-500" : pct >= 50 ? "bg-blue-600" : "bg-amber-500"
-                }`}
-                style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
-              />
-            </div>
-          </div>
-        );
-      },
-    },
-    {
-      key: "scheduleStatus",
-      label: "Schedule Status",
-      render: (row) => {
-        const st = row.scheduleStatus || (row.isDelayed ? "DELAYED" : row.status === "COMPLETED" ? "COMPLETED" : "ON_TRACK");
-        return <StatusBadge status={st} />;
-      },
-    },
-    {
-      key: "delayDuration",
-      label: "Delay Duration",
-      render: (row) => {
-        const days = row.delayDays || row.lagDays || 0;
-        if (days > 0) {
-          return (
-            <span className="text-xs font-bold text-rose-600 dark:text-rose-400">
-              +{days} Days Behind
-            </span>
-          );
-        }
-        return <span className="text-xs text-slate-400">On Schedule</span>;
-      },
-    },
-    {
-      key: "actions",
-      label: "Actions",
-      align: "right",
-      render: (row) => (
-        <button
-          onClick={() => setSelectedActivity(row)}
-          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          title="Review Cause / Details"
-        >
-          <Eye className="w-3.5 h-3.5" />
-        </button>
-      ),
-    },
-  ];
-
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
       {/* Page Header */}
       <PageHeader
-        title="Project Schedule & Milestones"
-        subtitle="Table-based construction activity planning, milestone criteria, and delay monitoring"
-        badge={
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-cyan-400 border border-blue-200 dark:border-blue-900/60 font-bold">
-            Table Planning Architecture
-          </span>
-        }
+        title="Schedule"
+        subtitle="Master schedule planning, activity timeline tracking, and milestone completion management"
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             {/* Project Selector */}
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 hidden sm:inline">
@@ -764,9 +875,10 @@ export default function PMScheduleMilestonesPage() {
               </select>
             </div>
 
-            {activeSection === "activities" && (
+            {activeTab === "activities" && (
               <button
-                onClick={() =>
+                onClick={() => {
+                  setActivityFormError("");
                   setActivityModal({
                     isOpen: true,
                     isEdit: false,
@@ -774,24 +886,25 @@ export default function PMScheduleMilestonesPage() {
                     taskName: "",
                     projectId: selectedProjectId,
                     milestoneId: "",
-                    assignedToId: "",
                     description: "",
                     startDate: "",
                     dueDate: "",
                     priority: "MEDIUM",
                     instructions: "",
-                  })
-                }
+                    predecessorId: "",
+                  });
+                }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-all shadow-xs"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Create Activity</span>
+                <span>Add Activity</span>
               </button>
             )}
 
-            {activeSection === "milestones" && (
+            {activeTab === "milestones" && (
               <button
-                onClick={() =>
+                onClick={() => {
+                  setMilestoneFormError("");
                   setMilestoneModal({
                     isOpen: true,
                     isEdit: false,
@@ -802,12 +915,12 @@ export default function PMScheduleMilestonesPage() {
                     dueDate: "",
                     priority: "MEDIUM",
                     completionCriteria: "",
-                  })
-                }
+                  });
+                }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-all shadow-xs"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Create Milestone</span>
+                <span>Add Milestone</span>
               </button>
             )}
           </div>
@@ -830,174 +943,306 @@ export default function PMScheduleMilestonesPage() {
         </div>
       )}
 
-      {/* 3 Section Navigation Tabs */}
+      {/* Summary Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+        <StatisticsCard
+          title="Total Activities"
+          value={summaryKpis.totalActivities}
+          icon={Layers}
+          variant="default"
+        />
+        <StatisticsCard
+          title="Completed Activities"
+          value={summaryKpis.completedActivities}
+          icon={CheckCircle2}
+          variant="success"
+        />
+        <StatisticsCard
+          title="In-Progress Activities"
+          value={summaryKpis.inProgressActivities}
+          icon={Clock}
+          variant="primary"
+        />
+        <StatisticsCard
+          title="Delayed Activities"
+          value={summaryKpis.delayedActivities}
+          icon={AlertTriangle}
+          variant="danger"
+        />
+        <StatisticsCard
+          title="Total Milestones"
+          value={summaryKpis.totalMilestones}
+          icon={ShieldCheck}
+          variant="info"
+        />
+      </div>
+
+      {/* Tabs */}
       <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800">
         <button
-          onClick={() => setActiveSection("activities")}
+          onClick={() => setActiveTab("activities")}
           className={`pb-3 px-3 text-xs font-bold tracking-tight transition-all border-b-2 ${
-            activeSection === "activities"
+            activeTab === "activities"
               ? "border-blue-600 text-blue-600 dark:text-cyan-400"
               : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
           }`}
         >
-          1. Project Activities ({activities.length})
+          Schedule Activities ({activities.length})
         </button>
         <button
-          onClick={() => setActiveSection("milestones")}
+          onClick={() => setActiveTab("milestones")}
           className={`pb-3 px-3 text-xs font-bold tracking-tight transition-all border-b-2 ${
-            activeSection === "milestones"
+            activeTab === "milestones"
               ? "border-blue-600 text-blue-600 dark:text-cyan-400"
               : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
           }`}
         >
-          2. Project Milestones ({milestones.length})
-        </button>
-        <button
-          onClick={() => setActiveSection("monitoring")}
-          className={`pb-3 px-3 text-xs font-bold tracking-tight transition-all border-b-2 ${
-            activeSection === "monitoring"
-              ? "border-blue-600 text-blue-600 dark:text-cyan-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-          }`}
-        >
-          3. Schedule Monitoring ({monitoringData.length})
+          Milestones ({milestones.length})
         </button>
       </div>
 
-      {/* SECTION 1: Project Activities Table */}
-      {activeSection === "activities" && (
-        <DataTable
-          title="Project Activities"
-          subtitle={`Scheduled construction activities for ${currentProject?.projectName || "Selected Project"}`}
-          columns={activityColumns}
-          data={activities}
-          loading={loading}
-          error={error}
-          onRetry={fetchScheduleData}
-          searchPlaceholder="Search activities by name or code..."
-          searchFields={["taskName", "wbsCode", "description"]}
-        />
+      {/* TAB 1: Schedule Activities */}
+      {activeTab === "activities" && (
+        <div className="space-y-4">
+          {/* Filters Bar */}
+          <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={activitySearch}
+                onChange={(e) => setActivitySearch(e.target.value)}
+                placeholder="Search activities..."
+                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-200"
+              />
+            </div>
+
+            {/* Status Filter */}
+            <select
+              value={activityStatusFilter}
+              onChange={(e) => setActivityStatusFilter(e.target.value)}
+              className="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-medium"
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="NOT_STARTED">Not Started</option>
+              <option value="IN_PROGRESS">In Progress</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="DELAYED">Delayed</option>
+              <option value="ON_HOLD">On Hold</option>
+            </select>
+
+            {/* Milestone Filter */}
+            <select
+              value={activityMilestoneFilter}
+              onChange={(e) => setActivityMilestoneFilter(e.target.value)}
+              className="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-medium max-w-[180px]"
+            >
+              <option value="ALL">All Milestones</option>
+              {milestones.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.milestoneName}
+                </option>
+              ))}
+            </select>
+
+            {/* Priority Filter */}
+            <select
+              value={activityPriorityFilter}
+              onChange={(e) => setActivityPriorityFilter(e.target.value)}
+              className="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-medium"
+            >
+              <option value="ALL">All Priorities</option>
+              <option value="LOW">Low</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="HIGH">High</option>
+              <option value="URGENT">Urgent</option>
+            </select>
+
+            {(activitySearch ||
+              activityStatusFilter !== "ALL" ||
+              activityMilestoneFilter !== "ALL" ||
+              activityPriorityFilter !== "ALL") && (
+              <button
+                onClick={() => {
+                  setActivitySearch("");
+                  setActivityStatusFilter("ALL");
+                  setActivityMilestoneFilter("ALL");
+                  setActivityPriorityFilter("ALL");
+                }}
+                className="text-xs px-2 py-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-medium flex items-center gap-1"
+              >
+                <X className="w-3 h-3" />
+                Reset
+              </button>
+            )}
+          </div>
+
+          <DataTable
+            title="Schedule Activities"
+            subtitle={`Planned schedule timeline for ${currentProject?.projectName || "Selected Project"}`}
+            columns={activityColumns}
+            data={filteredActivities}
+            loading={loading}
+            error={error}
+            onRetry={fetchScheduleData}
+          />
+        </div>
       )}
 
-      {/* SECTION 2: Project Milestones Table */}
-      {activeSection === "milestones" && (
-        <DataTable
-          title="Project Milestones"
-          subtitle={`Key contractual and engineering completion milestones`}
-          columns={milestoneColumns}
-          data={milestones}
-          loading={loading}
-          error={error}
-          onRetry={fetchScheduleData}
-          searchPlaceholder="Search milestones by name..."
-          searchFields={["milestoneName", "description"]}
-        />
+      {/* TAB 2: Milestones */}
+      {activeTab === "milestones" && (
+        <div className="space-y-4">
+          {/* Filters Bar */}
+          <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={milestoneSearch}
+                onChange={(e) => setMilestoneSearch(e.target.value)}
+                placeholder="Search milestones..."
+                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-200"
+              />
+            </div>
+
+            {/* Status Filter */}
+            <select
+              value={milestoneStatusFilter}
+              onChange={(e) => setMilestoneStatusFilter(e.target.value)}
+              className="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-medium"
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="UPCOMING">Upcoming</option>
+              <option value="IN_PROGRESS">In Progress</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="DELAYED">Delayed</option>
+            </select>
+
+            {/* Priority Filter */}
+            <select
+              value={milestonePriorityFilter}
+              onChange={(e) => setMilestonePriorityFilter(e.target.value)}
+              className="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-medium"
+            >
+              <option value="ALL">All Priorities</option>
+              <option value="LOW">Low</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="HIGH">High</option>
+              <option value="URGENT">Urgent</option>
+            </select>
+
+            {(milestoneSearch || milestoneStatusFilter !== "ALL" || milestonePriorityFilter !== "ALL") && (
+              <button
+                onClick={() => {
+                  setMilestoneSearch("");
+                  setMilestoneStatusFilter("ALL");
+                  setMilestonePriorityFilter("ALL");
+                }}
+                className="text-xs px-2 py-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-medium flex items-center gap-1"
+              >
+                <X className="w-3 h-3" />
+                Reset
+              </button>
+            )}
+          </div>
+
+          <DataTable
+            title="Contractual & Engineering Milestones"
+            subtitle="Key stage completions, verification status, and quality sign-offs"
+            columns={milestoneColumns}
+            data={filteredMilestones}
+            loading={loading}
+            error={error}
+            onRetry={fetchScheduleData}
+          />
+        </div>
       )}
 
-      {/* SECTION 3: Schedule Monitoring Table */}
-      {activeSection === "monitoring" && (
-        <DataTable
-          title="Schedule Monitoring & Variance Analysis"
-          subtitle="Identify delayed activities, track schedule slips, and assess root causes without graphical complexity"
-          columns={monitoringColumns}
-          data={monitoringData.length > 0 ? monitoringData : activities}
-          loading={loading}
-          error={error}
-          onRetry={fetchScheduleData}
-          searchPlaceholder="Search delayed or monitored activities..."
-          searchFields={["taskName", "wbsCode"]}
-        />
-      )}
-
-      {/* Create / Edit Activity Modal */}
+      {/* Add / Edit Schedule Activity Modal */}
       <CreateEditModal
         isOpen={activityModal.isOpen}
         onClose={() => setActivityModal((prev) => ({ ...prev, isOpen: false }))}
-        title={activityModal.isEdit ? "Edit Activity Schedule" : "Create New Activity"}
-        subtitle={`Project: ${currentProject?.projectName || "Construction Project"}`}
+        title={activityModal.isEdit ? "Edit Schedule Activity" : "Add Schedule Activity"}
+        subtitle={`Planning work for: ${currentProject?.projectName || "Construction Project"}`}
         submitLabel={activityModal.isEdit ? "Update Activity" : "Create Activity"}
         submitting={submittingActivity}
         onSubmit={handleSaveActivity}
       >
         <div className="space-y-4">
+          {activityFormError && (
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-semibold">
+              {activityFormError}
+            </div>
+          )}
+
+          {/* Project */}
+          <FormField label="Project" required>
+            <select
+              value={activityModal.projectId || selectedProjectId}
+              onChange={(e) => setActivityModal((prev) => ({ ...prev, projectId: e.target.value }))}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+            >
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.projectName} ({p.projectCode})
+                </option>
+              ))}
+            </select>
+          </FormField>
+
+          {/* Activity Name */}
           <FormField label="Activity Name" required>
             <input
               type="text"
               value={activityModal.taskName}
-              onChange={(e) =>
-                setActivityModal((prev) => ({ ...prev, taskName: e.target.value }))
-              }
+              onChange={(e) => setActivityModal((prev) => ({ ...prev, taskName: e.target.value }))}
               placeholder="e.g. Substructure Excavation & Footing Pour"
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
             />
           </FormField>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <FormField label="Related Milestone">
-              <select
-                value={activityModal.milestoneId}
-                onChange={(e) =>
-                  setActivityModal((prev) => ({ ...prev, milestoneId: e.target.value }))
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-              >
-                <option value="">None (Standalone Activity)</option>
-                {milestones.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.milestoneName}
-                  </option>
-                ))}
-              </select>
-            </FormField>
+          {/* Related Milestone */}
+          <FormField label="Related Milestone (Optional)">
+            <select
+              value={activityModal.milestoneId}
+              onChange={(e) => setActivityModal((prev) => ({ ...prev, milestoneId: e.target.value }))}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+            >
+              <option value="">None (Independent Activity)</option>
+              {milestones.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.milestoneName}
+                </option>
+              ))}
+            </select>
+          </FormField>
 
-            <FormField label="Assigned Site Engineer">
-              <select
-                value={activityModal.assignedToId}
-                onChange={(e) =>
-                  setActivityModal((prev) => ({ ...prev, assignedToId: e.target.value }))
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-              >
-                <option value="">Select Site Engineer</option>
-                {assignees.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.fullName} ({a.email})
-                  </option>
-                ))}
-              </select>
-            </FormField>
-          </div>
-
+          {/* Planned Dates */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <FormField label="Planned Start Date">
+            <FormField label="Planned Start Date" required>
               <input
                 type="date"
                 value={activityModal.startDate}
-                onChange={(e) =>
-                  setActivityModal((prev) => ({ ...prev, startDate: e.target.value }))
-                }
+                onChange={(e) => setActivityModal((prev) => ({ ...prev, startDate: e.target.value }))}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
               />
             </FormField>
 
-            <FormField label="Planned End Date">
+            <FormField label="Planned End Date" required>
               <input
                 type="date"
                 value={activityModal.dueDate}
-                onChange={(e) =>
-                  setActivityModal((prev) => ({ ...prev, dueDate: e.target.value }))
-                }
+                onChange={(e) => setActivityModal((prev) => ({ ...prev, dueDate: e.target.value }))}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
               />
             </FormField>
           </div>
 
+          {/* Priority */}
           <FormField label="Priority">
             <select
               value={activityModal.priority}
-              onChange={(e) =>
-                setActivityModal((prev) => ({ ...prev, priority: e.target.value }))
-              }
+              onChange={(e) => setActivityModal((prev) => ({ ...prev, priority: e.target.value }))}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
             >
               <option value="LOW">Low</option>
@@ -1007,63 +1252,380 @@ export default function PMScheduleMilestonesPage() {
             </select>
           </FormField>
 
-          <FormField label="Activity Description">
+          {/* Predecessor Activity */}
+          <FormField label="Predecessor Dependency (Optional)">
+            <select
+              value={activityModal.predecessorId}
+              onChange={(e) => setActivityModal((prev) => ({ ...prev, predecessorId: e.target.value }))}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+            >
+              <option value="">None (Can start immediately)</option>
+              {activities
+                .filter((a) => a.id !== activityModal.id)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.taskName || a.name}
+                  </option>
+                ))}
+            </select>
+          </FormField>
+
+          {/* Description */}
+          <FormField label="Description">
             <textarea
               rows={2}
               value={activityModal.description}
-              onChange={(e) =>
-                setActivityModal((prev) => ({ ...prev, description: e.target.value }))
-              }
-              placeholder="Scope and technical specs for this activity..."
+              onChange={(e) => setActivityModal((prev) => ({ ...prev, description: e.target.value }))}
+              placeholder="Scope of work and technical objectives..."
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
             />
           </FormField>
 
-          <FormField label="Execution Instructions">
+          {/* Technical Notes */}
+          <FormField label="Technical Instructions / Notes">
             <textarea
               rows={2}
               value={activityModal.instructions}
-              onChange={(e) =>
-                setActivityModal((prev) => ({ ...prev, instructions: e.target.value }))
-              }
-              placeholder="Direct instructions or safety guidelines for the Site Engineer..."
+              onChange={(e) => setActivityModal((prev) => ({ ...prev, instructions: e.target.value }))}
+              placeholder="Engineering guidance, QA requirements, or site specifications..."
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
             />
           </FormField>
+
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-slate-500 text-[11px]">
+            <span className="font-bold text-slate-700 dark:text-slate-300">Note:</span> Schedule activities define
+            the project baseline timeline. Individual work assignments and task allocations to Site Engineers are
+            managed separately on the <strong>Tasks & Assignments</strong> page.
+          </div>
         </div>
       </CreateEditModal>
 
-      {/* Create / Edit Milestone Modal */}
+      {/* View Schedule Activity Modal */}
+      {viewActivity && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  {viewActivity.taskName || viewActivity.name}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Project: {currentProject?.projectName || "Selected Project"}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <StatusBadge status={getActivityScheduleStatus(viewActivity)} />
+                <button
+                  onClick={() => setViewActivity(null)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Body */}
+            <div className="p-6 space-y-4">
+              {/* Progress & Priority Bar */}
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    Progress: {viewActivity.progressPercent ?? 0}%
+                  </span>
+                  <StatusBadge status={viewActivity.priority || "MEDIUM"} size="sm" />
+                </div>
+                <div className="h-2 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-blue-600 rounded-full"
+                    style={{ width: `${Math.min(100, Math.max(0, viewActivity.progressPercent || 0))}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Dates Grid */}
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
+                  <span className="text-slate-400 block mb-0.5 text-[11px]">Planned Start</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {viewActivity.startDate ? String(viewActivity.startDate).split("T")[0] : "—"}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
+                  <span className="text-slate-400 block mb-0.5 text-[11px]">Planned End</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {viewActivity.dueDate ? String(viewActivity.dueDate).split("T")[0] : "—"}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
+                  <span className="text-slate-400 block mb-0.5 text-[11px]">Actual Start</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {viewActivity.actualStartDate ? String(viewActivity.actualStartDate).split("T")[0] : "—"}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
+                  <span className="text-slate-400 block mb-0.5 text-[11px]">Actual Completion</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {viewActivity.actualEndDate || viewActivity.completedAt
+                      ? String(viewActivity.actualEndDate || viewActivity.completedAt).split("T")[0]
+                      : "—"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Description & Technical Notes */}
+              {viewActivity.description && (
+                <div>
+                  <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                    Activity Description
+                  </h4>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
+                    {viewActivity.description}
+                  </p>
+                </div>
+              )}
+
+              {viewActivity.instructions && (
+                <div>
+                  <h4 className="text-xs font-bold text-blue-700 dark:text-cyan-400 uppercase tracking-wider mb-1">
+                    Technical Instructions
+                  </h4>
+                  <p className="text-xs text-blue-900 dark:text-blue-200 bg-blue-50/60 dark:bg-blue-950/30 p-3 rounded-xl border border-blue-100 dark:border-blue-900/40">
+                    {viewActivity.instructions}
+                  </p>
+                </div>
+              )}
+
+              {/* Related Tasks Section */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                    Associated Actionable Tasks
+                  </h4>
+                  <button
+                    onClick={() => {
+                      setViewActivity(null);
+                      navigate(`/project-manager/tasks?projectId=${selectedProjectId}&activityId=${viewActivity.id}`);
+                    }}
+                    className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                  >
+                    <span>Manage in Tasks & Assignments</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {(() => {
+                  const linked = allProjectTasks.filter(
+                    (t) => t.parentTaskId === viewActivity.id || t.id === viewActivity.id
+                  );
+                  if (linked.length === 0) {
+                    return (
+                      <div className="p-3 text-center rounded-xl bg-slate-50 dark:bg-slate-800/30 border border-dashed border-slate-200 dark:border-slate-700 text-xs text-slate-500">
+                        No individual tasks converted from this activity yet.
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="space-y-2">
+                      {linked.map((t) => (
+                        <div
+                          key={t.id}
+                          className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs"
+                        >
+                          <div>
+                            <span className="font-semibold text-slate-900 dark:text-white block">
+                              {t.taskName}
+                            </span>
+                            <span className="text-[11px] text-slate-500">
+                              Assigned: {t.assignedTo?.fullName || "Unassigned"}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-slate-700 dark:text-slate-300">
+                              {t.progressPercent}%
+                            </span>
+                            <StatusBadge status={t.status} size="sm" />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+              <button
+                onClick={() => setViewActivity(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* View Milestone Modal */}
+      {viewMilestone && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-xl max-h-[90vh] overflow-y-auto">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  {viewMilestone.milestoneName}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Target Due: {viewMilestone.dueDate ? String(viewMilestone.dueDate).split("T")[0] : "—"}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <StatusBadge status={viewMilestone.status} />
+                <button
+                  onClick={() => setViewMilestone(null)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Body */}
+            <div className="p-6 space-y-4">
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
+                  Completion Criteria
+                </span>
+                <p className="text-xs font-medium text-slate-800 dark:text-slate-200 leading-relaxed">
+                  {viewMilestone.completionCriteria || "Standard project completion criteria."}
+                </p>
+              </div>
+
+              {viewMilestone.description && (
+                <div>
+                  <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                    Description
+                  </h4>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    {viewMilestone.description}
+                  </p>
+                </div>
+              )}
+
+              {/* Linked Activities */}
+              <div>
+                <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">
+                  Linked Schedule Activities
+                </h4>
+                {(() => {
+                  const linked = activities.filter((a) => a.milestoneId === viewMilestone.id);
+                  if (linked.length === 0) {
+                    return (
+                      <p className="text-xs text-slate-400">No schedule activities linked to this milestone.</p>
+                    );
+                  }
+                  return (
+                    <div className="space-y-2">
+                      {linked.map((a) => (
+                        <div
+                          key={a.id}
+                          className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs"
+                        >
+                          <span className="font-semibold text-slate-800 dark:text-slate-200">
+                            {a.taskName || a.name}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-slate-700 dark:text-slate-300">
+                              {a.progressPercent}%
+                            </span>
+                            <StatusBadge status={a.status} size="sm" />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Verification Info if Completed or Verified */}
+              {viewMilestone.verificationStatus === "VERIFIED" && (
+                <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs">
+                  <div className="flex items-center gap-1.5 font-bold text-emerald-800 dark:text-emerald-200 mb-1">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Verified by Project Manager</span>
+                  </div>
+                  <p className="text-emerald-700 dark:text-emerald-300 text-[11px]">
+                    {viewMilestone.verificationNotes || "Milestone confirmed completed against criteria."}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <button
+                onClick={() => {
+                  const ms = viewMilestone;
+                  setViewMilestone(null);
+                  setVerifyModal({
+                    isOpen: true,
+                    milestone: ms,
+                    decision: "VERIFIED",
+                    inspectionNotes: "",
+                  });
+                }}
+                className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-colors flex items-center gap-1.5"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Verify Completion</span>
+              </button>
+
+              <button
+                onClick={() => setViewMilestone(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Milestone Modal */}
       <CreateEditModal
         isOpen={milestoneModal.isOpen}
         onClose={() => setMilestoneModal((prev) => ({ ...prev, isOpen: false }))}
-        title={milestoneModal.isEdit ? "Edit Milestone" : "Create Milestone"}
-        subtitle={`Target Project: ${currentProject?.projectName}`}
+        title={milestoneModal.isEdit ? "Edit Milestone" : "Add Milestone"}
+        subtitle={`Project: ${currentProject?.projectName}`}
         submitLabel={milestoneModal.isEdit ? "Update Milestone" : "Create Milestone"}
         submitting={submittingMilestone}
         onSubmit={handleSaveMilestone}
       >
         <div className="space-y-4">
+          {milestoneFormError && (
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-semibold">
+              {milestoneFormError}
+            </div>
+          )}
+
           <FormField label="Milestone Name" required>
             <input
               type="text"
               value={milestoneModal.milestoneName}
-              onChange={(e) =>
-                setMilestoneModal((prev) => ({ ...prev, milestoneName: e.target.value }))
-              }
+              onChange={(e) => setMilestoneModal((prev) => ({ ...prev, milestoneName: e.target.value }))}
               placeholder="e.g. Substructure 100% Complete & Cured"
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
             />
           </FormField>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <FormField label="Target Due Date" required>
+            <FormField label="Target Completion Date" required>
               <input
                 type="date"
                 value={milestoneModal.dueDate}
-                onChange={(e) =>
-                  setMilestoneModal((prev) => ({ ...prev, dueDate: e.target.value }))
-                }
+                onChange={(e) => setMilestoneModal((prev) => ({ ...prev, dueDate: e.target.value }))}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
               />
             </FormField>
@@ -1071,9 +1633,7 @@ export default function PMScheduleMilestonesPage() {
             <FormField label="Priority">
               <select
                 value={milestoneModal.priority}
-                onChange={(e) =>
-                  setMilestoneModal((prev) => ({ ...prev, priority: e.target.value }))
-                }
+                onChange={(e) => setMilestoneModal((prev) => ({ ...prev, priority: e.target.value }))}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
               >
                 <option value="LOW">Low</option>
@@ -1084,17 +1644,12 @@ export default function PMScheduleMilestonesPage() {
             </FormField>
           </div>
 
-          <FormField label="Completion Criteria">
+          <FormField label="Completion Criteria" required>
             <textarea
               rows={3}
               value={milestoneModal.completionCriteria}
-              onChange={(e) =>
-                setMilestoneModal((prev) => ({
-                  ...prev,
-                  completionCriteria: e.target.value,
-                }))
-              }
-              placeholder="Define criteria required to mark this milestone verified (e.g. Lab concrete break tests >= 30MPa, structural signoff)..."
+              onChange={(e) => setMilestoneModal((prev) => ({ ...prev, completionCriteria: e.target.value }))}
+              placeholder="Define exact engineering verification criteria (e.g. Lab concrete break tests >= 30MPa, structural engineer signoff)..."
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
             />
           </FormField>
@@ -1103,9 +1658,7 @@ export default function PMScheduleMilestonesPage() {
             <textarea
               rows={2}
               value={milestoneModal.description}
-              onChange={(e) =>
-                setMilestoneModal((prev) => ({ ...prev, description: e.target.value }))
-              }
+              onChange={(e) => setMilestoneModal((prev) => ({ ...prev, description: e.target.value }))}
               placeholder="Context or deliverables for this milestone..."
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
             />
@@ -1113,100 +1666,114 @@ export default function PMScheduleMilestonesPage() {
         </div>
       </CreateEditModal>
 
-      {/* Activity Details Drawer */}
-      <DetailDrawer
-        isOpen={Boolean(selectedActivity)}
-        onClose={() => setSelectedActivity(null)}
-        title={selectedActivity?.taskName || selectedActivity?.name || "Activity Details"}
-        subtitle={`WBS Code: ${selectedActivity?.wbsCode || selectedActivity?.id?.substring(0, 8)}`}
-        badge={<StatusBadge status={selectedActivity?.status} />}
-      >
-        {selectedActivity && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-              <div>
-                <span className="text-[11px] text-slate-400 block">Assigned Site Engineer</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
-                  {selectedActivity.assignedTo?.fullName || "Unassigned"}
-                </span>
+      {/* Milestone Completion Verification Modal */}
+      {verifyModal.isOpen && verifyModal.milestone && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-lg">
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Milestone Verification Decision
+                </h3>
               </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Progress</span>
-                <span className="font-bold text-blue-600 dark:text-cyan-400">
-                  {selectedActivity.progressPercent ?? 0}%
-                </span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Planned Schedule</span>
-                <span className="text-xs text-slate-700 dark:text-slate-300">
-                  {selectedActivity.startDate ? String(selectedActivity.startDate).split("T")[0] : "—"} to{" "}
-                  {selectedActivity.dueDate ? String(selectedActivity.dueDate).split("T")[0] : "—"}
-                </span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Priority</span>
-                <StatusBadge status={selectedActivity.priority} size="sm" />
-              </div>
+              <button
+                onClick={() =>
+                  setVerifyModal({ isOpen: false, milestone: null, decision: "VERIFIED", inspectionNotes: "" })
+                }
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
-            {selectedActivity.description && (
-              <div>
-                <h5 className="font-bold text-slate-900 dark:text-white mb-1">Description</h5>
-                <p className="text-slate-600 dark:text-slate-400 leading-relaxed text-xs">
-                  {selectedActivity.description}
-                </p>
+            <div className="p-6 space-y-4">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5">
+                <div className="font-bold text-slate-900 dark:text-white">
+                  {verifyModal.milestone.milestoneName}
+                </div>
+                <div className="text-slate-500">
+                  Target Date: {verifyModal.milestone.dueDate ? String(verifyModal.milestone.dueDate).split("T")[0] : "—"}
+                </div>
+                <div className="text-slate-700 dark:text-slate-300 font-medium pt-1">
+                  <strong>Criteria:</strong>{" "}
+                  {verifyModal.milestone.completionCriteria || "Standard QA/QC completion"}
+                </div>
               </div>
-            )}
 
-            {selectedActivity.instructions && (
-              <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40">
-                <h5 className="font-bold text-blue-900 dark:text-blue-300 mb-1 text-xs">
-                  Instructions for Site Engineer
-                </h5>
-                <p className="text-blue-800 dark:text-blue-300 text-xs">
-                  {selectedActivity.instructions}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-      </DetailDrawer>
+              <FormField label="Verification Decision" required>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setVerifyModal((prev) => ({ ...prev, decision: "VERIFIED" }))}
+                    className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all text-center ${
+                      verifyModal.decision === "VERIFIED"
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200 shadow-xs"
+                        : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
+                    }`}
+                  >
+                    ✓ Verify & Complete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVerifyModal((prev) => ({ ...prev, decision: "REJECTED" }))}
+                    className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all text-center ${
+                      verifyModal.decision === "REJECTED"
+                        ? "border-rose-500 bg-rose-50 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200 shadow-xs"
+                        : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
+                    }`}
+                  >
+                    ✕ Reject / Request Work
+                  </button>
+                </div>
+              </FormField>
 
-      {/* Milestone Details Drawer */}
-      <DetailDrawer
-        isOpen={Boolean(selectedMilestone)}
-        onClose={() => setSelectedMilestone(null)}
-        title={selectedMilestone?.milestoneName || "Milestone Details"}
-        subtitle={`Target Date: ${selectedMilestone?.dueDate ? String(selectedMilestone.dueDate).split("T")[0] : "—"}`}
-        badge={<StatusBadge status={selectedMilestone?.status} />}
-      >
-        {selectedMilestone && (
-          <div className="space-y-4">
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2">
-              <span className="text-[11px] text-slate-400 block">Completion Criteria</span>
-              <p className="font-medium text-slate-800 dark:text-slate-200 text-xs">
-                {selectedMilestone.completionCriteria || "Standard project delivery specifications."}
-              </p>
+              <FormField label="Inspection & Verification Notes" required>
+                <textarea
+                  rows={3}
+                  value={verifyModal.inspectionNotes}
+                  onChange={(e) =>
+                    setVerifyModal((prev) => ({ ...prev, inspectionNotes: e.target.value }))
+                  }
+                  placeholder="Record site inspection observations, test results, or reasons for rejection..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium"
+                />
+              </FormField>
             </div>
 
-            {selectedMilestone.description && (
-              <div>
-                <h5 className="font-bold text-slate-900 dark:text-white mb-1 text-xs">Description</h5>
-                <p className="text-slate-600 dark:text-slate-400 text-xs">
-                  {selectedMilestone.description}
-                </p>
-              </div>
-            )}
+            <div className="px-6 py-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setVerifyModal({ isOpen: false, milestone: null, decision: "VERIFIED", inspectionNotes: "" })
+                }
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={submittingVerification}
+                onClick={handleVerifyMilestone}
+                className={`px-4 py-2 rounded-xl text-xs font-bold text-white transition-all shadow-xs ${
+                  verifyModal.decision === "VERIFIED"
+                    ? "bg-emerald-600 hover:bg-emerald-700"
+                    : "bg-rose-600 hover:bg-rose-700"
+                }`}
+              >
+                {submittingVerification ? "Processing..." : "Submit Decision"}
+              </button>
+            </div>
           </div>
-        )}
-      </DetailDrawer>
+        </div>
+      )}
 
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog
         isOpen={deleteConfirm.isOpen}
         onClose={() => setDeleteConfirm((prev) => ({ ...prev, isOpen: false }))}
         onConfirm={handleConfirmDelete}
-        title={`Delete ${deleteConfirm.type === "ACTIVITY" ? "Activity" : "Milestone"}`}
+        title={`Delete ${deleteConfirm.type === "ACTIVITY" ? "Schedule Activity" : "Milestone"}`}
         message={`Are you sure you want to delete "${deleteConfirm.name}"? This action cannot be undone.`}
         confirmLabel="Delete"
         type="danger"

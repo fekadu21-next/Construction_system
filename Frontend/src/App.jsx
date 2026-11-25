@@ -98,6 +98,7 @@ import SiteEngineerLayout from "./layouts/site-engineer/SiteEngineerLayout.jsx";
 import SEDashboardPage from "./pages/site-engineer/DashboardPage.jsx";
 import SEMyProjectsPage from "./pages/site-engineer/MyProjectsPage.jsx";
 import SEMyTasksPage from "./pages/site-engineer/MyTasksPage.jsx";
+import SESiteReportsPage from "./pages/site-engineer/SiteReportsPage.jsx";
 import SEDailyActivitiesPage from "./pages/site-engineer/DailyActivitiesPage.jsx";
 import SEProgressReportsPage from "./pages/site-engineer/ProgressReportsPage.jsx";
 import SEMaterialRequestsPage from "./pages/site-engineer/MaterialRequestsPage.jsx";
@@ -255,8 +256,9 @@ function AppRoutes() {
         <Route path="dashboard" element={<SEDashboardPage />} />
         <Route path="projects" element={<SEMyProjectsPage />} />
         <Route path="tasks" element={<SEMyTasksPage />} />
-        <Route path="activities" element={<SEDailyActivitiesPage />} />
-        <Route path="progress-reports" element={<SEProgressReportsPage />} />
+        <Route path="reports" element={<SESiteReportsPage />} />
+        <Route path="activities" element={<Navigate to="/site-engineer/reports?tab=daily" replace />} />
+        <Route path="progress-reports" element={<Navigate to="/site-engineer/reports?tab=weekly" replace />} />
         <Route path="material-requests" element={<SEMaterialRequestsPage />} />
         <Route path="material-tracking" element={<SEMaterialTrackingPage />} />
         <Route path="equipment" element={<SEEquipmentManagementPage />} />

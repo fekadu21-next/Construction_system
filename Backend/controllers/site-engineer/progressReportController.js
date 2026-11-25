@@ -13,6 +13,18 @@ export const seProgressReportController = {
     }
   },
 
+  async getReportSummary(req, res, next) {
+    try {
+      const result = await seProgressReportService.generateSummary(req.userId, req.query);
+      res.json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   async getProgressReportById(req, res, next) {
     try {
       const report = await seProgressReportService.getReportById(req.params.reportId, req.userId);

@@ -10,6 +10,13 @@ export const seProgressReportService = {
   },
 
   /**
+   * Generate summarized report data from daily site activities and tasks
+   */
+  async generateSummary(engineerId, query) {
+    return seProgressReportRepository.generateSummary(engineerId, query);
+  },
+
+  /**
    * Get report details
    */
   async getReportById(reportId, engineerId) {

@@ -342,6 +342,25 @@ export const siteEngineerService = {
   },
 
   /**
+   * Auto-generate synthesized summary from daily activities and task progress
+   * GET /api/site-engineer/progress-reports/summary
+   */
+  async getProgressReportSummary(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/progress-reports/summary", { params });
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to generate report summary from site records",
+      };
+    }
+  },
+
+  /**
    * Submit progress report
    * POST /api/site-engineer/progress-reports
    */

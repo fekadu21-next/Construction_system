@@ -32,6 +32,7 @@ import {
   FormField,
 } from "../../components/common/index.js";
 import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
+import PMViewProjectModal from "../../components/project/PMViewProjectModal.jsx";
 
 export default function PMDashboardPage() {
   const navigate = useNavigate();
@@ -1009,71 +1010,12 @@ export default function PMDashboardPage() {
         </div>
       </CreateEditModal>
 
-      {/* Project Details Drawer */}
-      <DetailDrawer
+      {/* Centered View Project Modal */}
+      <PMViewProjectModal
         isOpen={Boolean(selectedProject)}
         onClose={() => setSelectedProject(null)}
-        title={selectedProject?.projectName || selectedProject?.name || "Project Details"}
-        subtitle={`Code: ${selectedProject?.projectCode || selectedProject?.code || "—"}`}
-        badge={<StatusBadge status={selectedProject?.status} />}
-        actions={
-          <button
-            onClick={() => {
-              const pId = selectedProject?.id;
-              setSelectedProject(null);
-              navigate(`/project-manager/schedule?projectId=${pId}`);
-            }}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-xs"
-          >
-            Open Project Schedule
-          </button>
-        }
-      >
-        {selectedProject && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-              <div>
-                <span className="text-[11px] text-slate-400 block">Site Location</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200">
-                  {selectedProject.location || "—"}
-                </span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Lead Site Engineer</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200">
-                  {selectedProject.siteEngineer?.fullName || "Unassigned"}
-                </span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Start Date</span>
-                <span className="font-semibold text-slate-700 dark:text-slate-300">
-                  {selectedProject.startDate || "—"}
-                </span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Target Completion</span>
-                <span className="font-semibold text-slate-700 dark:text-slate-300">
-                  {selectedProject.expectedEndDate || selectedProject.endDate || "—"}
-                </span>
-              </div>
-            </div>
-
-            <div>
-              <h5 className="font-bold text-slate-900 dark:text-white text-xs mb-1">Scope & Description</h5>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                {selectedProject.description || "No project description provided."}
-              </p>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-              <span className="text-[11px] text-slate-400 block mb-1">Allocated Budget</span>
-              <span className="text-base font-black text-slate-900 dark:text-white font-mono">
-                ETB {Number(selectedProject.plannedBudget || selectedProject.budget || 0).toLocaleString()}
-              </span>
-            </div>
-          </div>
-        )}
-      </DetailDrawer>
+        project={selectedProject}
+      />
 
       {/* Progress Report Details Drawer */}
       <DetailDrawer

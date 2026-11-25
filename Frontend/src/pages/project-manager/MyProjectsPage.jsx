@@ -27,6 +27,7 @@ import {
   FormField,
 } from "../../components/common/index.js";
 import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
+import PMViewProjectModal from "../../components/project/PMViewProjectModal.jsx";
 import api from "../../services/api.js";
 
 export default function PMMyProjectsPage() {
@@ -472,6 +473,7 @@ export default function PMMyProjectsPage() {
               { value: "ALL", label: "All Statuses" },
               { value: "PLANNED", label: "Planned" },
               { value: "IN_PROGRESS", label: "In Progress" },
+              { value: "DELAYED", label: "Delayed" },
               { value: "ON_HOLD", label: "On Hold" },
               { value: "COMPLETED", label: "Completed" },
             ],
@@ -480,167 +482,16 @@ export default function PMMyProjectsPage() {
         ]}
       />
 
-      {/* Comprehensive Project Details Drawer (10 Key Dimensions) */}
-      <DetailDrawer
+      {/* Centered View Project Modal */}
+      <PMViewProjectModal
         isOpen={Boolean(selectedProject)}
         onClose={() => {
           setSelectedProject(null);
           setDetailedProject(null);
         }}
-        title={currentDisplayProject?.projectName || currentDisplayProject?.name || "Project Details"}
-        subtitle={`Project Code: ${currentDisplayProject?.projectCode || currentDisplayProject?.code || "—"}`}
-        badge={<StatusBadge status={currentDisplayProject?.status} />}
-        actions={
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                const id = currentDisplayProject?.id;
-                setSelectedProject(null);
-                setDetailedProject(null);
-                navigate(`/project-manager/tasks?projectId=${id}`);
-              }}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 transition-colors"
-            >
-              View Tasks
-            </button>
-            <button
-              onClick={() => {
-                const id = currentDisplayProject?.id;
-                setSelectedProject(null);
-                setDetailedProject(null);
-                navigate(`/project-manager/schedule?projectId=${id}`);
-              }}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors"
-            >
-              View Schedule
-            </button>
-          </div>
-        }
-      >
-        {loadingDetails ? (
-          <div className="py-12 text-center text-xs text-slate-500 animate-pulse">
-            Loading comprehensive project details...
-          </div>
-        ) : currentDisplayProject ? (
-          <div className="space-y-6">
-            {/* 1. General Project Information & 2. Site Engineer */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-3">
-              <h5 className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px]">
-                1. Project Information & Assignment
-              </h5>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <span className="text-[11px] text-slate-400 block">Site Location</span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    {currentDisplayProject.location || "—"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] text-slate-400 block">Assigned Site Engineer</span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    {currentDisplayProject.siteEngineer?.fullName || "Unassigned"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] text-slate-400 block">Engineer Email</span>
-                  <span className="font-mono text-slate-700 dark:text-slate-300 text-[11px]">
-                    {currentDisplayProject.siteEngineer?.email || "—"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] text-slate-400 block">Engineer Phone</span>
-                  <span className="font-mono text-slate-700 dark:text-slate-300 text-[11px]">
-                    {currentDisplayProject.siteEngineer?.phone || "—"}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* 3. Dates & 4. Status & 5. Progress */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-3">
-              <h5 className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px]">
-                2. Timeline, Budget & Progress
-              </h5>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <span className="text-[11px] text-slate-400 block">Start Date</span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    {currentDisplayProject.startDate ? String(currentDisplayProject.startDate).split("T")[0] : "—"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] text-slate-400 block">Planned Completion</span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    {currentDisplayProject.expectedEndDate || (currentDisplayProject.endDate ? String(currentDisplayProject.endDate).split("T")[0] : "—")}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] text-slate-400 block">Planned Budget</span>
-                  <span className="font-mono font-bold text-slate-900 dark:text-white">
-                    ETB {Number(currentDisplayProject.plannedBudget || currentDisplayProject.budget || 0).toLocaleString()}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] text-slate-400 block">Overall Progress</span>
-                  <span className="font-mono font-bold text-blue-600 dark:text-cyan-400">
-                    {currentDisplayProject.completionPercent ?? currentDisplayProject.completionPercentage ?? 0}%
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Scope / Description */}
-            <div>
-              <h5 className="font-bold text-slate-900 dark:text-white text-xs mb-1">
-                Project Scope & Description
-              </h5>
-              <p className="text-slate-600 dark:text-slate-400 leading-relaxed text-xs">
-                {currentDisplayProject.description || "No specific scope description recorded."}
-              </p>
-            </div>
-
-            {/* 6. Milestones Overview */}
-            {currentDisplayProject.milestones && currentDisplayProject.milestones.length > 0 && (
-              <div>
-                <h5 className="font-bold text-slate-900 dark:text-white text-xs mb-2">
-                  Key Milestones ({currentDisplayProject.milestones.length})
-                </h5>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 border rounded-xl overflow-hidden">
-                  {currentDisplayProject.milestones.slice(0, 5).map((m) => (
-                    <div key={m.id} className="p-2.5 flex items-center justify-between text-xs">
-                      <div>
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">{m.milestoneName}</span>
-                        <div className="text-[11px] text-slate-400">Due: {String(m.dueDate).split("T")[0]}</div>
-                      </div>
-                      <StatusBadge status={m.status} size="sm" />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* 7. Recent Progress Reports */}
-            {currentDisplayProject.progressReports && currentDisplayProject.progressReports.length > 0 && (
-              <div>
-                <h5 className="font-bold text-slate-900 dark:text-white text-xs mb-2">
-                  Recent Progress Reports ({currentDisplayProject.progressReports.length})
-                </h5>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 border rounded-xl overflow-hidden">
-                  {currentDisplayProject.progressReports.slice(0, 3).map((r) => (
-                    <div key={r.id} className="p-2.5 text-xs space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">{r.reportTitle}</span>
-                        <StatusBadge status={r.reviewStatus} size="sm" />
-                      </div>
-                      <p className="text-[11px] text-slate-500 truncate">{r.workCompleted}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        ) : null}
-      </DetailDrawer>
+        project={currentDisplayProject}
+        loading={loadingDetails}
+      />
 
       {/* Update Project Status Modal */}
       <CreateEditModal

@@ -22,6 +22,7 @@ import {
   DetailDrawer,
 } from "../../components/common/index.js";
 import { siteEngineerService } from "../../services/site-engineer/siteEngineerService.js";
+import SEViewProjectModal from "../../components/project/SEViewProjectModal.jsx";
 
 export default function SEMyProjectsPage() {
   const navigate = useNavigate();
@@ -310,6 +311,7 @@ export default function SEMyProjectsPage() {
             options: [
               { value: "ALL", label: "All Statuses" },
               { value: "IN_PROGRESS", label: "In Progress" },
+              { value: "DELAYED", label: "Delayed" },
               { value: "PLANNED", label: "Planned" },
               { value: "ON_HOLD", label: "On Hold" },
               { value: "COMPLETED", label: "Completed" },
@@ -319,107 +321,16 @@ export default function SEMyProjectsPage() {
         ]}
       />
 
-      {/* Project Details Drawer (Part 3.C) */}
-      <DetailDrawer
+      {/* Centered View Project Modal */}
+      <SEViewProjectModal
         isOpen={Boolean(selectedProjectId)}
         onClose={() => {
           setSelectedProjectId(null);
           setProjectDetails(null);
         }}
-        title={projectDetails?.projectName || "Project Site Details"}
-        subtitle={`Code: ${projectDetails?.projectCode || "—"}`}
-        badge={<StatusBadge status={projectDetails?.status} />}
-        actions={
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                const id = selectedProjectId;
-                setSelectedProjectId(null);
-                navigate(`/site-engineer/tasks?projectId=${id}`);
-              }}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors"
-            >
-              Open Tasks
-            </button>
-            <button
-              onClick={() => {
-                const id = selectedProjectId;
-                setSelectedProjectId(null);
-                navigate(`/site-engineer/activities?projectId=${id}`);
-              }}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 transition-colors"
-            >
-              Daily Logs
-            </button>
-          </div>
-        }
-      >
-        {detailsLoading ? (
-          <div className="py-12 text-center text-xs text-slate-500 animate-pulse">
-            Loading site details and operational milestones...
-          </div>
-        ) : projectDetails ? (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-              <div>
-                <span className="text-[11px] text-slate-400 block">Project Manager</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
-                  {projectDetails.projectManager?.fullName || "Assigned PM"}
-                </span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Site Location</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
-                  {projectDetails.location || "—"}
-                </span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Start Date</span>
-                <span className="text-xs text-slate-700 dark:text-slate-300">
-                  {projectDetails.startDate ? String(projectDetails.startDate).split("T")[0] : "—"}
-                </span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Expected End Date</span>
-                <span className="text-xs text-slate-700 dark:text-slate-300">
-                  {projectDetails.expectedEndDate || (projectDetails.endDate ? String(projectDetails.endDate).split("T")[0] : "—")}
-                </span>
-              </div>
-            </div>
-
-            {projectDetails.description && (
-              <div>
-                <h5 className="font-bold text-slate-900 dark:text-white text-xs mb-1">
-                  Scope of Work
-                </h5>
-                <p className="text-slate-600 dark:text-slate-400 text-xs leading-relaxed">
-                  {projectDetails.description}
-                </p>
-              </div>
-            )}
-
-            {/* Milestones Overview */}
-            {projectDetails.milestones && projectDetails.milestones.length > 0 && (
-              <div>
-                <h5 className="font-bold text-slate-900 dark:text-white text-xs mb-2">
-                  Project Milestones ({projectDetails.milestones.length})
-                </h5>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 border rounded-xl overflow-hidden">
-                  {projectDetails.milestones.map((m) => (
-                    <div key={m.id} className="p-2.5 text-xs flex justify-between items-center">
-                      <div>
-                        <div className="font-semibold text-slate-800 dark:text-slate-200">{m.milestoneName}</div>
-                        <div className="text-[11px] text-slate-400">Due: {String(m.dueDate).split("T")[0]}</div>
-                      </div>
-                      <StatusBadge status={m.status} size="sm" />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        ) : null}
-      </DetailDrawer>
+        project={projectDetails}
+        loading={detailsLoading}
+      />
     </div>
   );
 }

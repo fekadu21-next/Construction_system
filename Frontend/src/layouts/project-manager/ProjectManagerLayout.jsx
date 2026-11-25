@@ -58,7 +58,7 @@ export default function ProjectManagerLayout() {
   const navItems = [
     { label: "Overview", path: "/project-manager/dashboard", icon: LayoutDashboard },
     { label: "My Projects", path: "/project-manager/projects", icon: Building2 },
-    { label: "Project Schedule and Milestones", path: "/project-manager/schedule", icon: Calendar },
+    { label: "Project Schedule & Milestones", path: "/project-manager/schedule", icon: Calendar },
     { label: "Tasks & Assignments", path: "/project-manager/tasks", icon: CheckSquare },
     { label: "Material Requests", path: "/project-manager/material-requests", icon: Package },
     { label: "Material Tracking", path: "/project-manager/material-tracking", icon: Boxes },
@@ -66,8 +66,8 @@ export default function ProjectManagerLayout() {
     { label: "Workforce Overview", path: "/project-manager/workforce", icon: Users },
     { label: "Budget & Expenses", path: "/project-manager/budget-expenses", icon: DollarSign },
     { label: "AI Insights & Risk", path: "/project-manager/ai-insights", icon: BrainCircuit },
-    { label: "Reports & Analytics", path: "/project-manager/reports", icon: TrendingUp },
     { label: "Notifications", path: "/project-manager/notifications", icon: Bell },
+    { label: "Profile", path: "/project-manager/profile", icon: UserIcon },
   ];
 
   return (

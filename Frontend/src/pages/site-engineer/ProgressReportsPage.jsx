@@ -1,34 +1,69 @@
-import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { Plus, ArrowLeft, FileText, CheckCircle2, AlertTriangle, MessageSquare, Sun, Users, Wrench, Camera, X } from "lucide-react";
-import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { useState, useEffect, useMemo } from "react";
+import {
+  FileText,
+  Plus,
+  Calendar,
+  Building2,
+  CheckCircle2,
+  Clock,
+  AlertTriangle,
+  Send,
+  Eye,
+  Sun,
+  Users,
+  Wrench,
+  Camera,
+  RefreshCw,
+  TrendingUp,
+  AlertCircle,
+  FileCheck2,
+} from "lucide-react";
 import { siteEngineerService } from "../../services/site-engineer/siteEngineerService.js";
-
-const REVIEW_BADGES = {
-  PENDING_REVIEW: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300",
-  REVIEWED: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300",
-  FLAGGED: "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300",
-};
+import {
+  PageHeader,
+  StatisticsCard,
+  DataTable,
+  StatusBadge,
+  CreateEditModal,
+  DetailDrawer,
+  FormField,
+} from "../../components/common/index.js";
 
 export default function ProgressReportsPage() {
-  const { isDark } = useTheme();
   const [reports, setReports] = useState([]);
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [toastMessage, setToastMessage] = useState(null);
+
+  // Filters
+  const [filterProject, setFilterProject] = useState("ALL");
   const [filterReview, setFilterReview] = useState("ALL");
+
+  // Modals & Drawers
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedReport, setSelectedReport] = useState(null);
+  const [isDetailDrawerOpen, setIsDetailDrawerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // Form State
+  // Form State (6 logical groups)
+  const [activeTab, setActiveTab] = useState("reportInfo"); // 'reportInfo' | 'progress' | 'issues' | 'resources' | 'evidence' | 'additional'
   const [formProject, setFormProject] = useState("");
   const [formTitle, setFormTitle] = useState("");
+  const [formDate, setFormDate] = useState(new Date().toISOString().split("T")[0]);
   const [formWork, setFormWork] = useState("");
   const [formProgress, setFormProgress] = useState("");
   const [formIssues, setFormIssues] = useState("");
-  const [formWeather, setFormWeather] = useState("Dry (24°C)");
+  const [formWeather, setFormWeather] = useState("Dry, 25°C");
   const [formLabor, setFormLabor] = useState("");
-  const [formEquipment, setFormEquipment] = useState("Tower Crane #1, Concrete Pump, Mobile Mixer");
-  const [formPhotos, setFormPhotos] = useState(2);
+  const [formEquipment, setFormEquipment] = useState("");
+  const [formPhotos, setFormPhotos] = useState(1);
+  const [formNotes, setFormNotes] = useState("");
+
+  const showToast = (msg, type = "success") => {
+    setToastMessage({ msg, type });
+    setTimeout(() => setToastMessage(null), 4000);
+  };
 
   useEffect(() => {
     loadData();
@@ -45,24 +80,82 @@ export default function ProgressReportsPage() {
       ]);
 
       if (projRes.success) {
-        setProjects(projRes.data.projects || []);
-        if (!formProject && projRes.data.projects?.length > 0) {
-          setFormProject(projRes.data.projects[0].id);
+        const pList = projRes.data?.projects || projRes.data || [];
+        setProjects(pList);
+        if (!formProject && pList.length > 0) {
+          setFormProject(pList[0].id);
         }
       }
 
       if (repRes.success) {
-        setReports(repRes.data.reports || []);
+        setReports(repRes.data?.reports || repRes.data || []);
       }
     } finally {
       setLoading(false);
     }
   };
 
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const repRes = await siteEngineerService.getProgressReports({
+        reviewStatus: filterReview === "ALL" ? "" : filterReview,
+      });
+      if (repRes.success) {
+        setReports(repRes.data?.reports || repRes.data || []);
+        showToast("Progress reports synchronized.");
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  // KPIs
+  const kpis = useMemo(() => {
+    const total = reports.length;
+    const drafts = reports.filter((r) => r.reviewStatus === "DRAFT").length;
+    const submitted = reports.filter(
+      (r) => r.reviewStatus === "PENDING_REVIEW" || r.reviewStatus === "SUBMITTED"
+    ).length;
+    const underReview = reports.filter((r) => r.reviewStatus === "UNDER_REVIEW").length;
+    const approved = reports.filter(
+      (r) => r.reviewStatus === "REVIEWED" || r.reviewStatus === "APPROVED"
+    ).length;
+    const requiresRevision = reports.filter(
+      (r) => r.reviewStatus === "FLAGGED" || r.reviewStatus === "REVISION_REQUESTED"
+    ).length;
+
+    return { total, drafts, submitted, underReview, approved, requiresRevision };
+  }, [reports]);
+
+  // Filtered reports
+  const filteredReports = useMemo(() => {
+    if (filterProject === "ALL") return reports;
+    return reports.filter((r) => r.projectId === filterProject);
+  }, [reports, filterProject]);
+
+  const handleOpenCreateModal = () => {
+    setActiveTab("reportInfo");
+    if (!formProject && projects.length > 0) {
+      setFormProject(projects[0].id);
+    }
+    setFormTitle("");
+    setFormDate(new Date().toISOString().split("T")[0]);
+    setFormWork("");
+    setFormProgress("");
+    setFormIssues("");
+    setFormWeather("Dry, 25°C");
+    setFormLabor("");
+    setFormEquipment("");
+    setFormPhotos(1);
+    setFormNotes("");
+    setIsModalOpen(true);
+  };
+
   const handleSubmitReport = async (e) => {
     e.preventDefault();
     if (!formProject || !formTitle || !formWork || !formProgress) {
-      alert("Please fill in the project, report title, work completed, and progress details.");
+      showToast("Please fill in the project, report title, work completed, and progress details.", "error");
       return;
     }
 
@@ -73,330 +166,612 @@ export default function ProgressReportsPage() {
         reportTitle: formTitle,
         workCompleted: formWork,
         reportedProgress: formProgress,
-        issuesOrDelays: formIssues,
-        weatherConditions: formWeather,
+        issuesOrDelays: formIssues || null,
+        weatherConditions: formWeather || null,
         laborCount: formLabor ? parseInt(formLabor, 10) : null,
-        equipmentActive: formEquipment,
+        equipmentActive: formEquipment || null,
         photosAttached: formPhotos ? parseInt(formPhotos, 10) : 0,
       });
 
       if (res.success) {
+        showToast("Progress report submitted to Project Manager!");
         setIsModalOpen(false);
-        setFormTitle("");
-        setFormWork("");
-        setFormProgress("");
-        setFormIssues("");
         await loadData();
       } else {
-        alert(res.error || "Failed to submit progress report");
+        showToast(res.error || "Failed to submit progress report", "error");
       }
+    } catch (err) {
+      showToast(err.message || "Error submitting report", "error");
     } finally {
       setSubmitting(false);
     }
   };
 
-  return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  // Open Details Drawer
+  const handleOpenDetails = (report) => {
+    setSelectedReport(report);
+    setIsDetailDrawerOpen(true);
+  };
+
+  // Table Columns Definition
+  const reportColumns = [
+    {
+      header: "Report ID & Title",
+      accessor: "reportTitle",
+      render: (rep) => (
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-              Field Progress Reports
-            </h1>
-            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-300 dark:border-blue-700">
-              {reports.length} Reports Filed
+            <span className="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400">
+              #{rep.id?.slice(-5) || "REP"}
+            </span>
+            <span className="font-medium text-slate-900 dark:text-white">
+              {rep.reportTitle}
             </span>
           </div>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Submit weekly/daily milestone reports, progress percentages, and structural inspection notes to Project Managers.
-          </p>
+          {rep.workCompleted && (
+            <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
+              {rep.workCompleted}
+            </p>
+          )}
         </div>
-
-        <div className="flex items-center gap-2.5">
+      ),
+    },
+    {
+      header: "Project",
+      accessor: "project",
+      render: (rep) => (
+        <div className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-300">
+          <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <span className="font-medium truncate max-w-[150px]">
+            {rep.project?.projectName || "Assigned Project"}
+          </span>
+        </div>
+      ),
+    },
+    {
+      header: "Reporting Period / Date",
+      accessor: "createdAt",
+      render: (rep) => (
+        <span className="text-xs text-slate-600 dark:text-slate-400">
+          {rep.createdAt ? new Date(rep.createdAt).toLocaleDateString() : "-"}
+        </span>
+      ),
+    },
+    {
+      header: "Reported Progress",
+      accessor: "reportedProgress",
+      render: (rep) => (
+        <span className="text-xs font-semibold text-blue-600 dark:text-blue-400">
+          {rep.reportedProgress || "Progress Logged"}
+        </span>
+      ),
+    },
+    {
+      header: "Review Status",
+      accessor: "reviewStatus",
+      render: (rep) => <StatusBadge status={rep.reviewStatus} type="report" />,
+    },
+    {
+      header: "Actions",
+      align: "right",
+      render: (rep) => (
+        <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
           <button
-            onClick={() => setIsModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold uppercase tracking-wider shadow-md shadow-blue-500/20 transition-all hover:scale-[1.02]"
+            onClick={() => handleOpenDetails(rep)}
+            title="View Details"
+            className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800 rounded-lg transition-colors"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Submit Progress Report</span>
+            <Eye className="w-4 h-4" />
           </button>
-          <Link
-            to="/site-engineer/dashboard"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition-colors shadow-xs"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back</span>
-          </Link>
         </div>
-      </div>
+      ),
+    },
+  ];
 
-      {/* Filter Tabs */}
-      <div className={`p-4 rounded-2xl border flex items-center justify-between gap-3 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
-        <div className="flex items-center gap-2 overflow-x-auto">
-          {["ALL", "PENDING_REVIEW", "REVIEWED", "FLAGGED"].map((st) => (
-            <button
-              key={st}
-              onClick={() => setFilterReview(st)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
-                filterReview === st
-                  ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-600/30"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              }`}
-            >
-              {st.replace("_", " ")}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Reports Feed */}
-      {loading ? (
-        <div className="text-center py-16 text-slate-500">
-          <div className="w-8 h-8 border-3 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-          <p className="text-xs font-semibold">Loading progress reports...</p>
-        </div>
-      ) : reports.length === 0 ? (
-        <div className="text-center py-16 text-slate-400 bg-white dark:bg-[#0d1c33] rounded-2xl border border-dashed border-slate-300 dark:border-slate-800">
-          <FileText className="w-10 h-10 text-slate-400 mx-auto mb-2" />
-          <p className="text-sm font-bold text-slate-700 dark:text-slate-300 mt-2">No progress reports found</p>
-          <p className="text-xs text-slate-500 mt-0.5">Click "Submit Progress Report" above to file your first field report.</p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {reports.map((report) => (
-            <div
-              key={report.id}
-              className={`p-5 rounded-2xl border transition-all ${
-                isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
-              }`}
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80 pb-3 mb-3">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${REVIEW_BADGES[report.reviewStatus] || "bg-slate-100"}`}>
-                      {report.reviewStatus.replace("_", " ")}
-                    </span>
-                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                      {report.project?.projectName} ({report.project?.projectCode})
-                    </span>
-                  </div>
-                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                    {report.reportTitle}
-                  </h3>
-                </div>
-
-                <div className="text-right text-xs">
-                  <span className="text-[11px] text-slate-400 block">
-                    Submitted: {report.createdAt ? new Date(report.createdAt).toLocaleDateString() : ""}
-                  </span>
-                  <span className="font-extrabold text-blue-600 dark:text-cyan-400">
-                    {report.reportedProgress}
-                  </span>
-                </div>
-              </div>
-
-              <div className="space-y-3 text-xs">
-                <div>
-                  <h4 className="font-bold text-slate-400 uppercase text-[10px] mb-1">Completed Execution</h4>
-                  <p className="text-slate-700 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-                    {report.workCompleted}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                  <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Labor Force</span>
-                    <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center justify-center gap-1 mt-0.5">
-                      <Users className="w-3.5 h-3.5 text-blue-500" /> {report.laborCount || "—"}
-                    </span>
-                  </div>
-                  <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Weather</span>
-                    <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center justify-center gap-1 mt-0.5">
-                      <Sun className="w-3.5 h-3.5 text-amber-500" /> {report.weatherConditions || "Clear"}
-                    </span>
-                  </div>
-                  <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Equipment Active</span>
-                    <span className="font-bold text-slate-800 dark:text-slate-200 truncate flex items-center justify-center gap-1 mt-0.5">
-                      <Wrench className="w-3.5 h-3.5 text-indigo-500" /> {report.equipmentActive || "Active"}
-                    </span>
-                  </div>
-                  <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Photos Attached</span>
-                    <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center justify-center gap-1 mt-0.5">
-                      <Camera className="w-3.5 h-3.5 text-emerald-500" /> {report.photosAttached}
-                    </span>
-                  </div>
-                </div>
-
-                {report.issuesOrDelays && (
-                  <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-300 flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-                    <div>
-                      <span className="font-bold">Site Delays / Issues: </span>
-                      {report.issuesOrDelays}
-                    </div>
-                  </div>
-                )}
-
-                {/* Project Manager Feedback Box */}
-                {report.reviewerNotes && (
-                  <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 text-blue-900 dark:text-blue-200">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-extrabold flex items-center gap-1.5 text-[11px]">
-                        <MessageSquare className="w-3.5 h-3.5 text-blue-500" />
-                        <span>Project Manager Review Feedback ({report.reviewedBy?.fullName || "Dawit"})</span>
-                      </span>
-                      {report.reviewedAt && (
-                        <span className="text-[10px] text-blue-600 dark:text-blue-300 font-semibold">
-                          {new Date(report.reviewedAt).toLocaleDateString()}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs font-medium leading-relaxed">{report.reviewerNotes}</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
+  return (
+    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+      {/* Toast Alert */}
+      {toastMessage && (
+        <div
+          className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-lg border text-sm flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 ${
+            toastMessage.type === "error"
+              ? "bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-950/90 dark:border-rose-800 dark:text-rose-200"
+              : "bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/90 dark:border-emerald-800 dark:text-emerald-200"
+          }`}
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{toastMessage.msg}</span>
         </div>
       )}
 
-      {/* Submit Report Modal */}
+      {/* Header */}
+      <PageHeader
+        breadcrumb="Site Engineer / Reports"
+        title="Weekly & Period Progress Reports"
+        subtitle="Formal construction progress reports compiled and submitted for Project Manager sign-off."
+        primaryAction={
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="flex items-center gap-2 px-3 py-2 text-sm font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 shadow-sm transition-colors"
+            >
+              <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+            <button
+              onClick={handleOpenCreateModal}
+              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              Create Progress Report
+            </button>
+          </div>
+        }
+      />
+
+      {/* 6 Statistics Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+        <StatisticsCard
+          title="Total Reports"
+          value={kpis.total}
+          icon={FileText}
+          color="blue"
+          onClick={() => setFilterReview("ALL")}
+          selected={filterReview === "ALL"}
+        />
+        <StatisticsCard
+          title="Drafts"
+          value={kpis.drafts}
+          icon={FileText}
+          color="slate"
+          onClick={() => setFilterReview("DRAFT")}
+          selected={filterReview === "DRAFT"}
+        />
+        <StatisticsCard
+          title="Submitted"
+          value={kpis.submitted}
+          icon={Clock}
+          color="amber"
+          onClick={() => setFilterReview("PENDING_REVIEW")}
+          selected={filterReview === "PENDING_REVIEW"}
+        />
+        <StatisticsCard
+          title="Under Review"
+          value={kpis.underReview}
+          icon={Clock}
+          color="purple"
+          onClick={() => setFilterReview("UNDER_REVIEW")}
+          selected={filterReview === "UNDER_REVIEW"}
+        />
+        <StatisticsCard
+          title="Approved"
+          value={kpis.approved}
+          icon={CheckCircle2}
+          color="emerald"
+          onClick={() => setFilterReview("REVIEWED")}
+          selected={filterReview === "REVIEWED"}
+        />
+        <StatisticsCard
+          title="Revision Req."
+          value={kpis.requiresRevision}
+          icon={AlertTriangle}
+          color="rose"
+          onClick={() => setFilterReview("FLAGGED")}
+          selected={filterReview === "FLAGGED"}
+        />
+      </div>
+
+      {/* Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-white dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <select
+            value={filterProject}
+            onChange={(e) => setFilterProject(e.target.value)}
+            className="px-3 py-2 text-xs font-medium bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="ALL">All Projects</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.projectName}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="text-xs text-slate-500 dark:text-slate-400">
+          Showing <span className="font-semibold text-slate-900 dark:text-white">{filteredReports.length}</span> progress reports
+        </div>
+      </div>
+
+      {/* Progress Reports Table */}
+      <DataTable
+        columns={reportColumns}
+        data={filteredReports}
+        loading={loading}
+        searchable={true}
+        searchPlaceholder="Search report title, work completed..."
+        onRowClick={(rep) => handleOpenDetails(rep)}
+        emptyMessage="No progress reports found."
+      />
+
+      {/* MODAL: Create Progress Report (6 Logical Groups) */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-          <div className={`w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl p-6 shadow-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"}`}>
-            <div className="flex items-center justify-between mb-4 border-b border-slate-200 dark:border-slate-800 pb-3">
-              <h3 className="text-base font-extrabold flex items-center gap-2">
-                <span>📑</span> Prepare Field Progress Report
-              </h3>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 text-lg font-bold"
-              >
-                ✕
-              </button>
+        <CreateEditModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          title="Create Construction Progress Report"
+          subtitle="Compile physical milestones, deployed resources, and site challenges for PM sign-off."
+          onSubmit={handleSubmitReport}
+          submitLabel="Submit Report to PM"
+          loading={submitting}
+          width="max-w-3xl"
+        >
+          <div className="space-y-4">
+            {/* 6 Tab Headers */}
+            <div className="flex border-b border-slate-200 dark:border-slate-700 gap-1 overflow-x-auto pb-1">
+              {[
+                { id: "reportInfo", label: "1. Report Info", icon: Building2 },
+                { id: "progress", label: "2. Work Progress", icon: TrendingUp },
+                { id: "issues", label: "3. Issues & Delays", icon: AlertTriangle },
+                { id: "resources", label: "4. Resources", icon: Wrench },
+                { id: "evidence", label: "5. Evidence", icon: Camera },
+                { id: "additional", label: "6. Additional", icon: Sun },
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-colors ${
+                      active
+                        ? "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-semibold"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
 
-            <form onSubmit={handleSubmitReport} className="space-y-4 text-xs font-semibold">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-700 dark:text-slate-300 mb-1">Project Site *</label>
-                  <select
-                    value={formProject}
-                    onChange={(e) => setFormProject(e.target.value)}
-                    required
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold"
-                  >
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>{p.projectName}</option>
-                    ))}
-                  </select>
+            {/* TAB 1: REPORT INFORMATION */}
+            {activeTab === "reportInfo" && (
+              <div className="space-y-4 animate-in fade-in duration-200">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <FormField label="Project Site" required>
+                    <select
+                      value={formProject}
+                      onChange={(e) => setFormProject(e.target.value)}
+                      required
+                      className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.projectName}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+
+                  <FormField label="Reporting Date" required>
+                    <input
+                      type="date"
+                      value={formDate}
+                      onChange={(e) => setFormDate(e.target.value)}
+                      required
+                      className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </FormField>
                 </div>
 
-                <div>
-                  <label className="block text-slate-700 dark:text-slate-300 mb-1">Reported Progress Metric *</label>
+                <FormField label="Report Title / Reference" required>
+                  <input
+                    type="text"
+                    value={formTitle}
+                    onChange={(e) => setFormTitle(e.target.value)}
+                    placeholder="e.g. Week 14 Structural Execution & Concrete Pouring"
+                    required
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </FormField>
+
+                <div className="flex justify-end pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("progress")}
+                    className="px-4 py-2 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+                  >
+                    Next: Work Progress →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: WORK PROGRESS */}
+            {activeTab === "progress" && (
+              <div className="space-y-4 animate-in fade-in duration-200">
+                <FormField label="Physical Work Completed During Period" required>
+                  <textarea
+                    value={formWork}
+                    onChange={(e) => setFormWork(e.target.value)}
+                    placeholder="Detail specific milestones achieved, structures built, and quality checks passed..."
+                    rows={4}
+                    required
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </FormField>
+
+                <FormField label="Overall Reported Progress Description / %" required>
                   <input
                     type="text"
                     value={formProgress}
                     onChange={(e) => setFormProgress(e.target.value)}
-                    placeholder="e.g. +7.5% Slab 10 Cast & Cured"
+                    placeholder="e.g. 78% Overall or Level 3 Concrete Poured (100% of Milestone 2)"
                     required
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold"
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
+                </FormField>
+
+                <div className="flex justify-between pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("reportInfo")}
+                    className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-800"
+                  >
+                    ← Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("issues")}
+                    className="px-4 py-2 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+                  >
+                    Next: Technical Issues →
+                  </button>
                 </div>
               </div>
+            )}
 
-              <div>
-                <label className="block text-slate-700 dark:text-slate-300 mb-1">Report Title *</label>
-                <input
-                  type="text"
-                  value={formTitle}
-                  onChange={(e) => setFormTitle(e.target.value)}
-                  placeholder="e.g. Weekly Structural Concrete & Rebar Inspection Report"
-                  required
-                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold"
-                />
+            {/* TAB 3: TECHNICAL ISSUES / DELAYS */}
+            {activeTab === "issues" && (
+              <div className="space-y-4 animate-in fade-in duration-200">
+                <FormField label="Technical Challenges, Roadblocks, or Delays Encountered">
+                  <textarea
+                    value={formIssues}
+                    onChange={(e) => setFormIssues(e.target.value)}
+                    placeholder="Document any vendor delays, design discrepancies, or weather impacts..."
+                    rows={4}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </FormField>
+
+                <div className="flex justify-between pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("progress")}
+                    className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-800"
+                  >
+                    ← Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("resources")}
+                    className="px-4 py-2 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+                  >
+                    Next: Resources →
+                  </button>
+                </div>
               </div>
+            )}
 
-              <div>
-                <label className="block text-slate-700 dark:text-slate-300 mb-1">Detailed Work Completed *</label>
-                <textarea
-                  rows="3"
-                  value={formWork}
-                  onChange={(e) => setFormWork(e.target.value)}
-                  placeholder="Detail activities completed, concrete batch numbers, test compression breaks..."
-                  required
-                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200"
-                />
-              </div>
+            {/* TAB 4: RESOURCES */}
+            {activeTab === "resources" && (
+              <div className="space-y-4 animate-in fade-in duration-200">
+                <FormField label="Active Heavy Equipment on Site">
+                  <input
+                    type="text"
+                    value={formEquipment}
+                    onChange={(e) => setFormEquipment(e.target.value)}
+                    placeholder="e.g. Tower Crane #1, Concrete Pump #2, Mobile Excavator"
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </FormField>
 
-              <div>
-                <label className="block text-slate-700 dark:text-slate-300 mb-1">Site Issues / Delays (If Any)</label>
-                <input
-                  type="text"
-                  value={formIssues}
-                  onChange={(e) => setFormIssues(e.target.value)}
-                  placeholder="e.g. Minor delay due to rain; pumps cleared runoff."
-                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-slate-700 dark:text-slate-300 mb-1">Labor Force</label>
+                <FormField label="Approximate Peak Daily Labor Workforce (Headcount)">
                   <input
                     type="number"
-                    min="0"
+                    min={0}
                     value={formLabor}
                     onChange={(e) => setFormLabor(e.target.value)}
-                    placeholder="e.g. 42"
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200"
+                    placeholder="e.g. 45"
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
+                </FormField>
+
+                <div className="flex justify-between pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("issues")}
+                    className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-800"
+                  >
+                    ← Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("evidence")}
+                    className="px-4 py-2 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+                  >
+                    Next: Evidence →
+                  </button>
                 </div>
-                <div>
-                  <label className="block text-slate-700 dark:text-slate-300 mb-1">Weather</label>
+              </div>
+            )}
+
+            {/* TAB 5: EVIDENCE / PHOTOS */}
+            {activeTab === "evidence" && (
+              <div className="space-y-4 animate-in fade-in duration-200">
+                <FormField label="Number of Attached Verification Photos">
+                  <input
+                    type="number"
+                    min={0}
+                    max={25}
+                    value={formPhotos}
+                    onChange={(e) => setFormPhotos(Number(e.target.value))}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </FormField>
+
+                <div className="flex justify-between pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("resources")}
+                    className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-800"
+                  >
+                    ← Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("additional")}
+                    className="px-4 py-2 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+                  >
+                    Next: Additional Info →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 6: ADDITIONAL INFORMATION */}
+            {activeTab === "additional" && (
+              <div className="space-y-4 animate-in fade-in duration-200">
+                <FormField label="Dominant Weather Conditions">
                   <input
                     type="text"
                     value={formWeather}
                     onChange={(e) => setFormWeather(e.target.value)}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200"
+                    placeholder="e.g. Dry, Sunny (25°C), zero rain disruption"
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
-                </div>
-                <div>
-                  <label className="block text-slate-700 dark:text-slate-300 mb-1">Photos Count</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={formPhotos}
-                    onChange={(e) => setFormPhotos(Number(e.target.value))}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200"
-                  />
-                </div>
-              </div>
+                </FormField>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs uppercase tracking-wider shadow-md shadow-blue-500/20 transition-all hover:scale-[1.02] disabled:opacity-50"
-                >
-                  {submitting ? "Submitting..." : "Submit to Project Manager"}
-                </button>
+                <FormField label="Site Engineer Concluding Remarks">
+                  <textarea
+                    value={formNotes}
+                    onChange={(e) => setFormNotes(e.target.value)}
+                    placeholder="Any specific requests or schedule projections for next reporting period..."
+                    rows={3}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </FormField>
+
+                <div className="flex justify-between pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("evidence")}
+                    className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-800"
+                  >
+                    ← Back
+                  </button>
+                </div>
               </div>
-            </form>
+            )}
           </div>
-        </div>
+        </CreateEditModal>
       )}
+
+      {/* Progress Report Details Drawer */}
+      <DetailDrawer
+        isOpen={isDetailDrawerOpen}
+        onClose={() => setIsDetailDrawerOpen(false)}
+        title={selectedReport ? selectedReport.reportTitle : "Progress Report"}
+        subtitle={selectedReport?.project?.projectName || "Construction Progress Report"}
+        width="max-w-2xl"
+      >
+        {selectedReport && (
+          <div className="space-y-6">
+            {/* Status & Review Header */}
+            <div className="flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700">
+              <div>
+                <span className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Review Status</span>
+                <StatusBadge status={selectedReport.reviewStatus} type="report" />
+              </div>
+              <div>
+                <span className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Submitted Date</span>
+                <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                  {selectedReport.createdAt ? new Date(selectedReport.createdAt).toLocaleDateString() : "-"}
+                </span>
+              </div>
+              <div className="text-right">
+                <span className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Reported Progress</span>
+                <span className="font-bold text-sm text-blue-600 dark:text-blue-400">
+                  {selectedReport.reportedProgress || "In Progress"}
+                </span>
+              </div>
+            </div>
+
+            {/* Scope & Detailed Work */}
+            <div className="p-4 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+              <h4 className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                Work Execution & Milestones
+              </h4>
+              <p className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap">
+                {selectedReport.workCompleted}
+              </p>
+            </div>
+
+            {/* Resources Logged */}
+            <div className="p-4 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+              <h4 className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                Resources Active During Period
+              </h4>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="p-3 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-200 dark:border-slate-700">
+                  <span className="text-slate-400 flex items-center gap-1 mb-1">
+                    <Users className="w-3.5 h-3.5 text-blue-500" /> Peak Labor Count
+                  </span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {selectedReport.laborCount ? `${selectedReport.laborCount} Workers` : "Not specified"}
+                  </span>
+                </div>
+                <div className="p-3 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-200 dark:border-slate-700">
+                  <span className="text-slate-400 flex items-center gap-1 mb-1">
+                    <Wrench className="w-3.5 h-3.5 text-amber-500" /> Active Heavy Equipment
+                  </span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">
+                    {selectedReport.equipmentActive || "Not specified"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Technical Issues */}
+            {selectedReport.issuesOrDelays && (
+              <div className="p-4 bg-rose-50 dark:bg-rose-950/40 rounded-xl border border-rose-200 dark:border-rose-800 text-xs">
+                <h4 className="font-semibold text-rose-800 dark:text-rose-300 flex items-center gap-1.5 mb-1">
+                  <AlertTriangle className="w-4 h-4 text-rose-600" /> Reported Site Obstacles
+                </h4>
+                <p className="text-rose-700 dark:text-rose-200">
+                  {selectedReport.issuesOrDelays}
+                </p>
+              </div>
+            )}
+
+            {/* PM Review Notes */}
+            {selectedReport.reviewNotes && (
+              <div className="p-4 bg-purple-50 dark:bg-purple-950/40 rounded-xl border border-purple-200 dark:border-purple-800 text-xs">
+                <h4 className="font-semibold text-purple-800 dark:text-purple-300 flex items-center gap-1.5 mb-1">
+                  <FileCheck2 className="w-4 h-4 text-purple-600" /> Project Manager Review Comments
+                </h4>
+                <p className="text-purple-900 dark:text-purple-200">
+                  {selectedReport.reviewNotes}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </DetailDrawer>
     </div>
   );
 }

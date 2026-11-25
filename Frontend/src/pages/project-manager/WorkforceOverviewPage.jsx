@@ -1,487 +1,501 @@
-import { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   Users,
-  Search,
-  Filter,
-  Building2,
   HardHat,
-  Briefcase,
-  Phone,
-  Mail,
   Clock,
-  Calendar,
-  CheckCircle,
-  AlertCircle,
-  XCircle,
   UserCheck,
-  RefreshCw,
-  Loader2,
-  Award,
+  UserX,
+  AlertTriangle,
+  Eye,
+  Calendar,
+  Building2,
+  Phone,
+  ShieldCheck,
 } from "lucide-react";
+import {
+  DataTable,
+  StatusBadge,
+  StatisticsCard,
+  PageHeader,
+  DetailDrawer,
+} from "../../components/common/index.js";
 import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
-import { useTheme } from "../../contexts/ThemeContext.jsx";
 
-export default function WorkforceOverviewPage() {
-  const { isDark } = useTheme();
-
-  // State
+export default function PMWorkforceOverviewPage() {
   const [workers, setWorkers] = useState([]);
-  const [summary, setSummary] = useState({
-    totalWorkers: 0,
-    activeOnSiteToday: 0,
-    onLeaveToday: 0,
-    availableOffDuty: 0,
-    tradesCount: 0,
-    tradeBreakdown: {},
-  });
+  const [summary, setSummary] = useState({});
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   // Filters
-  const [selectedProject, setSelectedProject] = useState("ALL");
+  const [selectedProjectId, setSelectedProjectId] = useState("ALL");
   const [selectedTrade, setSelectedTrade] = useState("ALL");
   const [selectedAvailability, setSelectedAvailability] = useState("ALL");
-  const [searchQuery, setSearchQuery] = useState("");
 
-  const fetchData = async () => {
+  // Worker Detail Drawer (Read-only)
+  const [selectedWorker, setSelectedWorker] = useState(null);
+  const [activeDrawerTab, setActiveDrawerTab] = useState("details"); // "details" | "attendance" | "allocation"
+
+  const fetchWorkforce = async () => {
+    setLoading(true);
+    setError(null);
     try {
-      setLoading(true);
-      setError(null);
-      const res = await projectManagerService.getWorkforce({
-        projectId: selectedProject !== "ALL" ? selectedProject : undefined,
-      });
+      const params = {};
+      if (selectedProjectId && selectedProjectId !== "ALL") params.projectId = selectedProjectId;
 
-      if (res?.success && res.data) {
+      const res = await projectManagerService.getWorkforce(params);
+      if (res && res.success && res.data) {
         setWorkers(res.data.workers || []);
         setSummary(res.data.summary || {});
         setProjects(res.data.projects || []);
+      } else {
+        setError(res?.error || "Failed to load workforce allocation records.");
       }
-    } catch (err) {
-      console.error("Failed to load workforce:", err);
-      setError("Unable to load workforce records.");
+    } catch {
+      setError("Failed to communicate with workforce service.");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchData();
-  }, [selectedProject]);
+    fetchWorkforce();
+  }, [selectedProjectId]);
 
-  // Unique trades
+  // Unique trades list
   const uniqueTrades = useMemo(() => {
-    const set = new Set();
+    const s = new Set();
     workers.forEach((w) => {
-      if (w.trade) set.add(w.trade);
+      if (w.trade) s.add(w.trade);
     });
-    return Array.from(set).sort();
+    return Array.from(s).sort();
   }, [workers]);
 
-  // Filtered workers
+  // Filtered workers list
   const filteredWorkers = useMemo(() => {
     return workers.filter((w) => {
       const matchTrade = selectedTrade === "ALL" || w.trade === selectedTrade;
-      const matchAvailability =
-        selectedAvailability === "ALL" || w.availability === selectedAvailability;
-      const matchSearch =
-        !searchQuery ||
-        w.fullName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        w.employeeCode?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        w.trade?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        w.project?.projectName?.toLowerCase().includes(searchQuery.toLowerCase());
-
-      return matchTrade && matchAvailability && matchSearch;
+      const matchAvail = selectedAvailability === "ALL" || w.availability === selectedAvailability;
+      return matchTrade && matchAvail;
     });
-  }, [workers, selectedTrade, selectedAvailability, searchQuery]);
+  }, [workers, selectedTrade, selectedAvailability]);
 
-  // Availability badge helper
-  const getAvailabilityBadge = (availability) => {
-    switch (availability) {
-      case "ACTIVE_ON_SITE":
-        return {
-          label: "Active On Site",
-          className: "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30",
-          icon: <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />,
-        };
-      case "ON_LEAVE":
-        return {
-          label: "On Approved Leave",
-          className: "bg-amber-500/15 text-amber-400 border border-amber-500/30",
-          icon: <AlertCircle className="w-3.5 h-3.5 text-amber-400" />,
-        };
-      case "ABSENT":
-        return {
-          label: "Absent",
-          className: "bg-rose-500/15 text-rose-400 border border-rose-500/30",
-          icon: <XCircle className="w-3.5 h-3.5 text-rose-400" />,
-        };
-      case "AVAILABLE":
-      default:
-        return {
-          label: "Available / Off Duty",
-          className: "bg-blue-500/15 text-blue-400 border border-blue-500/30",
-          icon: <UserCheck className="w-3.5 h-3.5 text-blue-400" />,
-        };
-    }
-  };
+  // Statistics from Verified Supervisor Attendance Records (Part 2.I)
+  const statistics = useMemo(() => {
+    const totalAssigned = summary.totalWorkers ?? workers.length;
+    const presentToday = summary.activeOnSiteToday ?? workers.filter((w) => w.todayAttendance?.status === "PRESENT" || w.availability === "ON_SITE").length;
+    const onLeaveToday = summary.onLeaveToday ?? workers.filter((w) => w.availability === "ON_LEAVE").length;
+    const absentToday = Math.max(0, totalAssigned - presentToday - onLeaveToday);
+
+    return {
+      totalAssigned,
+      presentToday,
+      absentToday,
+      onLeaveToday,
+    };
+  }, [summary, workers]);
+
+  // Columns Definition matching Part 2.I
+  // Worker ID, Worker Name, Trade/Profession, Assigned Project, Supervisor, Availability Status, Attendance Summary (read-only), Actions
+  const columns = [
+    {
+      key: "code",
+      label: "Worker ID",
+      sortable: true,
+      render: (row) => (
+        <span className="font-mono text-xs font-bold text-blue-600 dark:text-cyan-400">
+          {row.employeeCode || (row.id ? row.id.substring(0, 8).toUpperCase() : "—")}
+        </span>
+      ),
+    },
+    {
+      key: "name",
+      label: "Worker Name",
+      sortable: true,
+      sortKey: "fullName",
+      render: (row) => (
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-cyan-300 font-bold text-xs flex items-center justify-center shrink-0">
+            {row.fullName ? row.fullName.charAt(0).toUpperCase() : "W"}
+          </div>
+          <div>
+            <div className="font-bold text-slate-900 dark:text-white">
+              {row.fullName}
+            </div>
+            {row.phone && (
+              <div className="text-[11px] text-slate-400 font-mono">{row.phone}</div>
+            )}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "trade",
+      label: "Trade / Profession",
+      sortable: true,
+      render: (row) => (
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200">
+          <HardHat className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+          <span>{row.trade || "General Laborer"}</span>
+        </div>
+      ),
+    },
+    {
+      key: "project",
+      label: "Assigned Project",
+      sortable: true,
+      sortKey: "project.projectName",
+      render: (row) => (
+        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+          {row.project?.projectName || "Central Pool"}
+        </span>
+      ),
+    },
+    {
+      key: "supervisor",
+      label: "Supervisor",
+      render: (row) => (
+        <span className="text-xs text-slate-700 dark:text-slate-300 font-medium">
+          {row.project?.supervisor?.fullName || "Site Supervisor"}
+        </span>
+      ),
+    },
+    {
+      key: "availability",
+      label: "Availability Status",
+      sortable: true,
+      render: (row) => {
+        const avail = row.availability || (row.todayAttendance ? "ON_SITE" : "AVAILABLE");
+        return (
+          <StatusBadge
+            status={avail === "ON_SITE" ? "ACTIVE" : avail === "ON_LEAVE" ? "ON_HOLD" : "AVAILABLE"}
+            label={avail === "ON_SITE" ? "On Site" : avail === "ON_LEAVE" ? "On Leave" : "Available"}
+          />
+        );
+      },
+    },
+    {
+      key: "attendanceSummary",
+      label: "Attendance Summary (Read-Only)",
+      render: (row) => {
+        if (row.todayAttendance) {
+          return (
+            <div className="text-xs">
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                Present ({row.todayAttendance.workHours || 8} hrs)
+              </span>
+              {row.todayAttendance.checkInTime && (
+                <div className="text-[11px] text-slate-400">
+                  In: {row.todayAttendance.checkInTime}
+                </div>
+              )}
+            </div>
+          );
+        }
+        if (row.availability === "ON_LEAVE") {
+          return (
+            <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+              Approved Leave
+            </span>
+          );
+        }
+        return (
+          <span className="text-xs text-slate-400 italic">No record today</span>
+        );
+      },
+    },
+    {
+      key: "actions",
+      label: "Actions",
+      align: "right",
+      render: (row) => (
+        <div className="flex items-center justify-end gap-1">
+          <button
+            onClick={() => {
+              setSelectedWorker(row);
+              setActiveDrawerTab("details");
+            }}
+            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            title="View Worker Details"
+          >
+            <Eye className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => {
+              setSelectedWorker(row);
+              setActiveDrawerTab("attendance");
+            }}
+            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            title="View Attendance History (Read-Only)"
+          >
+            <Clock className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => {
+              setSelectedWorker(row);
+              setActiveDrawerTab("allocation");
+            }}
+            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            title="View Project Allocation"
+          >
+            <Building2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ),
+    },
+  ];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25">
-              <Users className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">Workforce Overview</h1>
-              <p className="text-sm text-slate-400">
-                Track assigned workers, roles, live site attendance, and team availability across projects.
-              </p>
-            </div>
-          </div>
-        </div>
+    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+      {/* Page Header */}
+      <PageHeader
+        title="Workforce Overview"
+        subtitle="Monitor field worker allocation, trade distribution, and verified supervisor attendance records"
+        badge={
+          <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-cyan-400 border border-blue-200 dark:border-blue-900/60 font-bold">
+            Supervisor Verified Records
+          </span>
+        }
+        actions={
+          <button
+            onClick={fetchWorkforce}
+            disabled={loading}
+            className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 transition-colors shadow-xs"
+          >
+            Refresh Workforce
+          </button>
+        }
+      />
 
-        <button
-          onClick={fetchData}
-          disabled={loading}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition-all cursor-pointer ${
-            isDark
-              ? "bg-[#0d1c33] border-slate-700 text-slate-200 hover:bg-[#122544]"
-              : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50 shadow-xs"
-          }`}
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-blue-400" : ""}`} />
-          Refresh Status
-        </button>
+      {/* Role Notice Banner */}
+      <div className="p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 flex items-center justify-between text-xs text-blue-900 dark:text-blue-300">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-cyan-400 shrink-0" />
+          <span>
+            <strong>Read-Only Attendance Governance:</strong> Site Supervisors record and maintain daily worker attendance at construction sites. Project Managers monitor workforce deployment and attendance summaries without direct attendance modification.
+          </span>
+        </div>
       </div>
 
-      {/* KPI Cards */}
+      {/* Top 4 Statistics Cards (Part 2.I) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div
-          className={`p-4 rounded-xl border ${
-            isDark ? "bg-[#0d1c33]/70 border-slate-800/80" : "bg-white border-slate-200 shadow-sm"
-          }`}
-        >
-          <div className="flex items-center justify-between text-slate-400 text-xs mb-1.5">
-            <span>Total Assigned Workforce</span>
-            <Users className="w-4 h-4 text-blue-400" />
-          </div>
-          <div className="text-2xl font-bold">{summary.totalWorkers || 0}</div>
-          <div className="text-xs text-slate-400 mt-1">Across assigned projects</div>
-        </div>
-
-        <div
-          className={`p-4 rounded-xl border ${
-            isDark ? "bg-[#0d1c33]/70 border-slate-800/80" : "bg-white border-slate-200 shadow-sm"
-          }`}
-        >
-          <div className="flex items-center justify-between text-slate-400 text-xs mb-1.5">
-            <span>Active On Site Today</span>
-            <span className="flex h-2.5 w-2.5 relative">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
-            </span>
-          </div>
-          <div className="text-2xl font-bold text-emerald-400">{summary.activeOnSiteToday || 0}</div>
-          <div className="text-xs text-slate-400 mt-1">Verified via attendance logs</div>
-        </div>
-
-        <div
-          className={`p-4 rounded-xl border ${
-            isDark ? "bg-[#0d1c33]/70 border-slate-800/80" : "bg-white border-slate-200 shadow-sm"
-          }`}
-        >
-          <div className="flex items-center justify-between text-slate-400 text-xs mb-1.5">
-            <span>Available / Off Duty</span>
-            <UserCheck className="w-4 h-4 text-cyan-400" />
-          </div>
-          <div className="text-2xl font-bold text-cyan-400">{summary.availableOffDuty || 0}</div>
-          <div className="text-xs text-slate-400 mt-1">Ready for assignment</div>
-        </div>
-
-        <div
-          className={`p-4 rounded-xl border ${
-            isDark ? "bg-[#0d1c33]/70 border-slate-800/80" : "bg-white border-slate-200 shadow-sm"
-          }`}
-        >
-          <div className="flex items-center justify-between text-slate-400 text-xs mb-1.5">
-            <span>On Approved Leave</span>
-            <AlertCircle className="w-4 h-4 text-amber-400" />
-          </div>
-          <div className="text-2xl font-bold text-amber-400">{summary.onLeaveToday || 0}</div>
-          <div className="text-xs text-slate-400 mt-1">Temporary site absence</div>
-        </div>
+        <StatisticsCard
+          title="Total Assigned Workers"
+          value={statistics.totalAssigned}
+          subtitle="Across assigned projects"
+          icon={Users}
+          color="blue"
+        />
+        <StatisticsCard
+          title="Present Today"
+          value={statistics.presentToday}
+          subtitle="Active on site today"
+          icon={UserCheck}
+          color="emerald"
+        />
+        <StatisticsCard
+          title="Absent Today"
+          value={statistics.absentToday}
+          subtitle="Unreported / off duty"
+          icon={UserX}
+          color={statistics.absentToday > 0 ? "rose" : "slate"}
+        />
+        <StatisticsCard
+          title="On Approved Leave"
+          value={statistics.onLeaveToday}
+          subtitle="Authorized absence"
+          icon={Calendar}
+          color="amber"
+        />
       </div>
 
-      {/* Trade Breakdown Chips */}
-      {summary.tradeBreakdown && Object.keys(summary.tradeBreakdown).length > 0 && (
-        <div
-          className={`p-4 rounded-xl border space-y-2.5 ${
-            isDark ? "bg-[#0d1c33]/50 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs font-semibold uppercase text-slate-400">
-            <span>Trade Allocation Breakdown</span>
-            <span>{Object.keys(summary.tradeBreakdown).length} Specialist Trades</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {Object.entries(summary.tradeBreakdown).map(([trade, count]) => (
-              <button
-                key={trade}
-                onClick={() => setSelectedTrade(selectedTrade === trade ? "ALL" : trade)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 border transition-all cursor-pointer ${
-                  selectedTrade === trade
-                    ? "bg-blue-600 text-white border-blue-500 shadow-sm"
-                    : isDark
-                    ? "bg-[#08182e] border-slate-700/80 text-slate-300 hover:border-slate-600"
-                    : "bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300"
-                }`}
-              >
-                <span>{trade}</span>
-                <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                    selectedTrade === trade ? "bg-white/20 text-white" : "bg-slate-700/40 text-blue-400"
-                  }`}
-                >
-                  {count}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Workforce Data Table */}
+      <DataTable
+        title="Workforce Allocation & Field Roster"
+        subtitle="Complete registry of assigned trade laborers with live attendance status recorded by Site Supervisors"
+        columns={columns}
+        data={filteredWorkers}
+        loading={loading}
+        error={error}
+        onRetry={fetchWorkforce}
+        searchPlaceholder="Search workers by name, trade, ID, or project..."
+        searchFields={["fullName", "employeeCode", "trade", "project.projectName"]}
+        filters={[
+          {
+            id: "project",
+            label: "Filter Project",
+            value: selectedProjectId,
+            options: [
+              { value: "ALL", label: "All Projects" },
+              ...projects.map((p) => ({ value: p.id, label: p.projectName })),
+            ],
+            onChange: (val) => setSelectedProjectId(val),
+          },
+          {
+            id: "trade",
+            label: "Filter Trade",
+            value: selectedTrade,
+            options: [
+              { value: "ALL", label: "All Trades" },
+              ...uniqueTrades.map((t) => ({ value: t, label: t })),
+            ],
+            onChange: (val) => setSelectedTrade(val),
+          },
+          {
+            id: "availability",
+            label: "Filter Availability",
+            value: selectedAvailability,
+            options: [
+              { value: "ALL", label: "All Availability" },
+              { value: "ON_SITE", label: "On Site" },
+              { value: "AVAILABLE", label: "Available" },
+              { value: "ON_LEAVE", label: "On Leave" },
+            ],
+            onChange: (val) => setSelectedAvailability(val),
+          },
+        ]}
+      />
 
-      {/* Filters Bar */}
-      <div
-        className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
-          isDark ? "bg-[#0d1c33]/60 border-slate-800" : "bg-white border-slate-200 shadow-sm"
-        }`}
+      {/* Worker Detail Drawer (Read-Only) */}
+      <DetailDrawer
+        isOpen={Boolean(selectedWorker)}
+        onClose={() => setSelectedWorker(null)}
+        title={selectedWorker?.fullName || "Worker Profile"}
+        subtitle={`Employee ID: ${selectedWorker?.employeeCode || "—"}`}
+        badge={<StatusBadge status={selectedWorker?.availability === "ON_SITE" ? "ACTIVE" : "AVAILABLE"} />}
       >
-        <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
-          {/* Search */}
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search by worker name, ID code, or trade..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className={`w-full pl-9 pr-3 py-2 text-sm rounded-lg border outline-none transition-all ${
-                isDark
-                  ? "bg-[#08182e] border-slate-700/80 text-white placeholder-slate-500 focus:border-blue-500"
-                  : "bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-blue-500"
-              }`}
-            />
-          </div>
-
-          {/* Project Filter */}
-          <select
-            value={selectedProject}
-            onChange={(e) => setSelectedProject(e.target.value)}
-            className={`px-3 py-2 text-sm rounded-lg border outline-none ${
-              isDark ? "bg-[#08182e] border-slate-700 text-slate-200" : "bg-slate-50 border-slate-300 text-slate-800"
-            }`}
-          >
-            <option value="ALL">All Projects ({projects.length})</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.projectName}
-              </option>
-            ))}
-          </select>
-
-          {/* Trade Filter */}
-          <select
-            value={selectedTrade}
-            onChange={(e) => setSelectedTrade(e.target.value)}
-            className={`px-3 py-2 text-sm rounded-lg border outline-none ${
-              isDark ? "bg-[#08182e] border-slate-700 text-slate-200" : "bg-slate-50 border-slate-300 text-slate-800"
-            }`}
-          >
-            <option value="ALL">All Trades</option>
-            {uniqueTrades.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-
-          {/* Availability Filter */}
-          <select
-            value={selectedAvailability}
-            onChange={(e) => setSelectedAvailability(e.target.value)}
-            className={`px-3 py-2 text-sm rounded-lg border outline-none ${
-              isDark ? "bg-[#08182e] border-slate-700 text-slate-200" : "bg-slate-50 border-slate-300 text-slate-800"
-            }`}
-          >
-            <option value="ALL">All Availability Statuses</option>
-            <option value="ACTIVE_ON_SITE">Active On Site</option>
-            <option value="AVAILABLE">Available / Off Duty</option>
-            <option value="ON_LEAVE">On Leave</option>
-            <option value="ABSENT">Absent</option>
-          </select>
-        </div>
-
-        <div className="text-xs text-slate-400">
-          Showing <span className="font-semibold text-blue-400">{filteredWorkers.length}</span> of {workers.length} workers
-        </div>
-      </div>
-
-      {/* Workers Table */}
-      {loading ? (
-        <div className="p-16 flex flex-col items-center justify-center gap-3">
-          <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
-          <p className="text-sm text-slate-400">Loading project workforce and live attendance...</p>
-        </div>
-      ) : filteredWorkers.length === 0 ? (
-        <div
-          className={`p-16 rounded-2xl border text-center ${
-            isDark ? "bg-[#0d1c33]/40 border-slate-800" : "bg-white border-slate-200"
-          }`}
-        >
-          <div className="h-12 w-12 rounded-xl bg-blue-500/10 text-blue-400 mx-auto flex items-center justify-center mb-3">
-            <Users className="w-6 h-6" />
-          </div>
-          <h3 className="text-lg font-semibold mb-1">No workers found</h3>
-          <p className="text-sm text-slate-400 max-w-sm mx-auto">
-            Try adjusting your search criteria or filter options to view workforce allocations.
-          </p>
-        </div>
-      ) : (
-        <div
-          className={`rounded-2xl border overflow-hidden ${
-            isDark ? "bg-[#0d1c33]/80 border-slate-800" : "bg-white border-slate-200 shadow-sm"
-          }`}
-        >
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead
-                className={`text-xs uppercase tracking-wider border-b ${
-                  isDark ? "bg-[#091527] border-slate-800 text-slate-400" : "bg-slate-50 border-slate-200 text-slate-600"
+        {selectedWorker && (
+          <div className="space-y-4">
+            {/* Drawer Tabs */}
+            <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+              <button
+                onClick={() => setActiveDrawerTab("details")}
+                className={`text-xs font-bold px-2.5 py-1 rounded-lg transition-colors ${
+                  activeDrawerTab === "details"
+                    ? "bg-blue-600 text-white"
+                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                 }`}
               >
-                <tr>
-                  <th className="py-3 px-4 font-semibold">Worker Details</th>
-                  <th className="py-3 px-4 font-semibold">Trade / Specialization</th>
-                  <th className="py-3 px-4 font-semibold">Assigned Project</th>
-                  <th className="py-3 px-4 font-semibold">Today's Availability</th>
-                  <th className="py-3 px-4 font-semibold">Shift Hours</th>
-                  <th className="py-3 px-4 font-semibold">Employment</th>
-                  <th className="py-3 px-4 font-semibold">Contact</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/50">
-                {filteredWorkers.map((w) => {
-                  const badge = getAvailabilityBadge(w.availability);
+                Profile & Trade
+              </button>
+              <button
+                onClick={() => setActiveDrawerTab("attendance")}
+                className={`text-xs font-bold px-2.5 py-1 rounded-lg transition-colors ${
+                  activeDrawerTab === "attendance"
+                    ? "bg-blue-600 text-white"
+                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                }`}
+              >
+                Attendance History
+              </button>
+              <button
+                onClick={() => setActiveDrawerTab("allocation")}
+                className={`text-xs font-bold px-2.5 py-1 rounded-lg transition-colors ${
+                  activeDrawerTab === "allocation"
+                    ? "bg-blue-600 text-white"
+                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                }`}
+              >
+                Project Allocation
+              </button>
+            </div>
 
-                  return (
-                    <tr
-                      key={w.id}
-                      className={`transition-colors ${
-                        isDark ? "hover:bg-[#08182e]/60" : "hover:bg-slate-50/80"
-                      }`}
-                    >
-                      {/* Name & Code */}
-                      <td className="py-3.5 px-4 font-medium">
-                        <div className="flex items-center gap-2.5">
-                          <div className="h-8 w-8 rounded-full bg-blue-600/20 text-blue-400 font-bold text-xs flex items-center justify-center shrink-0">
-                            {w.fullName
-                              ? w.fullName
-                                  .split(" ")
-                                  .map((n) => n[0])
-                                  .join("")
-                                  .slice(0, 2)
-                                  .toUpperCase()
-                              : "W"}
-                          </div>
-                          <div>
-                            <div className="font-semibold text-slate-100">{w.fullName}</div>
-                            <div className="text-xs text-slate-400 font-mono">{w.employeeCode}</div>
-                          </div>
-                        </div>
-                      </td>
+            {/* Tab 1: Profile & Trade */}
+            {activeDrawerTab === "details" && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                  <div>
+                    <span className="text-[11px] text-slate-400 block">Trade / Profession</span>
+                    <span className="font-bold text-slate-800 dark:text-slate-200">
+                      {selectedWorker.trade || "General Laborer"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-slate-400 block">Employment Type</span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      {selectedWorker.employmentType ? selectedWorker.employmentType.replace(/_/g, " ") : "DAILY LABORER"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-slate-400 block">Phone</span>
+                    <span className="font-mono text-slate-700 dark:text-slate-300">
+                      {selectedWorker.phone || "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-slate-400 block">Assigned Site</span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      {selectedWorker.project?.projectName || "Central Pool"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
 
-                      {/* Trade */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-                          <HardHat className="w-3.5 h-3.5 text-blue-400" />
-                          <span>{w.trade}</span>
-                        </div>
-                      </td>
-
-                      {/* Assigned Project */}
-                      <td className="py-3.5 px-4">
-                        {w.project ? (
-                          <div className="text-xs">
-                            <span className="font-semibold text-blue-400">{w.project.projectName}</span>
-                            <div className="text-[10px] text-slate-400 font-mono">{w.project.projectCode}</div>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-500 italic">Unassigned</span>
-                        )}
-                      </td>
-
-                      {/* Availability Badge */}
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ${badge.className}`}
-                        >
-                          {badge.icon}
-                          <span>{badge.label}</span>
+            {/* Tab 2: Attendance History (Read-Only) */}
+            {activeDrawerTab === "attendance" && (
+              <div className="space-y-3">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                    Today's Verified Attendance
+                  </span>
+                  {selectedWorker.todayAttendance ? (
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <span className="text-slate-400 block">Status</span>
+                        <span className="font-bold text-emerald-600">
+                          {selectedWorker.todayAttendance.status}
                         </span>
-                      </td>
-
-                      {/* Shift Hours / Check-in */}
-                      <td className="py-3.5 px-4 text-xs text-slate-300">
-                        {w.todayAttendance ? (
-                          <div>
-                            <div className="font-semibold flex items-center gap-1">
-                              <Clock className="w-3 h-3 text-emerald-400" />
-                              <span>{w.todayAttendance.workHours} hrs</span>
-                              {w.todayAttendance.overtimeHours > 0 && (
-                                <span className="text-amber-400 text-[10px]">
-                                  (+{w.todayAttendance.overtimeHours} OT)
-                                </span>
-                              )}
-                            </div>
-                            {w.todayAttendance.checkInTime && (
-                              <div className="text-[10px] text-slate-400">
-                                In: {w.todayAttendance.checkInTime}
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-slate-500">—</span>
-                        )}
-                      </td>
-
-                      {/* Employment Type */}
-                      <td className="py-3.5 px-4 text-xs text-slate-300">
-                        <span className="px-2 py-0.5 rounded-md bg-slate-800 text-[11px] font-semibold">
-                          {w.employmentType ? w.employmentType.replace("_", " ") : "DAILY LABORER"}
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Hours Worked</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-200">
+                          {selectedWorker.todayAttendance.workHours} hrs
                         </span>
-                      </td>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Check In Time</span>
+                        <span className="font-mono text-slate-700 dark:text-slate-300">
+                          {selectedWorker.todayAttendance.checkInTime || "—"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Recorded By</span>
+                        <span className="text-slate-700 dark:text-slate-300 font-semibold">
+                          Site Supervisor
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500 italic">
+                      No attendance record verified for today yet.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
 
-                      {/* Contact */}
-                      <td className="py-3.5 px-4 text-xs text-slate-400">
-                        {w.phone && (
-                          <div className="flex items-center gap-1">
-                            <Phone className="w-3 h-3 text-slate-500" />
-                            <span>{w.phone}</span>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            {/* Tab 3: Project Allocation */}
+            {activeDrawerTab === "allocation" && (
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2 text-xs">
+                <div>
+                  <span className="text-slate-400 block text-[11px]">Primary Project</span>
+                  <span className="font-bold text-slate-900 dark:text-white text-sm">
+                    {selectedWorker.project?.projectName || "Unassigned"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[11px]">Responsible Site Supervisor</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {selectedWorker.project?.supervisor?.fullName || "Assigned Site Supervisor"}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        )}
+      </DetailDrawer>
     </div>
   );
 }

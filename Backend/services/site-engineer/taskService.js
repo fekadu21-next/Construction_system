@@ -44,4 +44,32 @@ export const seTaskService = {
     await this.getTaskById(taskId, engineerId);
     return seTaskRepository.getProgressHistory(taskId);
   },
+
+  /**
+   * SE accepts assigned activity
+   */
+  async acceptTask(taskId, engineerId) {
+    return seTaskRepository.acceptTask(taskId, engineerId);
+  },
+
+  /**
+   * SE rejects assigned activity with reason
+   */
+  async rejectTask(taskId, engineerId, data) {
+    return seTaskRepository.rejectTask(taskId, engineerId, data || {});
+  },
+
+  /**
+   * SE starts activity
+   */
+  async startTask(taskId, engineerId) {
+    return seTaskRepository.startTask(taskId, engineerId);
+  },
+
+  /**
+   * SE resumes work on revision requested activity
+   */
+  async continueTask(taskId, engineerId) {
+    return seTaskRepository.continueTask(taskId, engineerId);
+  },
 };

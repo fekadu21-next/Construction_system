@@ -306,4 +306,185 @@ export const seTaskRepository = {
       },
     });
   },
+
+  /**
+   * SE accepts an assigned activity
+   */
+  async acceptTask(taskId, engineerId) {
+    const task = await this.findById(taskId, engineerId);
+    if (!task) {
+      const err = new Error("Activity not found or not assigned to you.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.task.update({
+        where: { id: taskId },
+        data: {
+          reviewDecision: "ACCEPTED",
+        },
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true, projectManagerId: true } },
+          milestone: { select: { id: true, milestoneName: true } },
+        },
+      });
+
+      await tx.taskProgressUpdate.create({
+        data: {
+          taskId,
+          submittedById: engineerId,
+          progressPercent: task.progressPercent,
+          previousPercent: task.progressPercent,
+          status: task.status,
+          notes: "Activity accepted by Site Engineer",
+        },
+      });
+
+      return updated;
+    });
+  },
+
+  /**
+   * SE rejects an assigned activity with reason
+   */
+  async rejectTask(taskId, engineerId, { reason }) {
+    if (!reason || !reason.trim()) {
+      const err = new Error("A reason is required when rejecting an assigned activity.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const task = await this.findById(taskId, engineerId);
+    if (!task) {
+      const err = new Error("Activity not found or not assigned to you.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.task.update({
+        where: { id: taskId },
+        data: {
+          reviewDecision: "REJECTED",
+          reviewNotes: reason.trim(),
+        },
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true, projectManagerId: true } },
+          milestone: { select: { id: true, milestoneName: true } },
+        },
+      });
+
+      await tx.taskProgressUpdate.create({
+        data: {
+          taskId,
+          submittedById: engineerId,
+          progressPercent: task.progressPercent,
+          previousPercent: task.progressPercent,
+          status: task.status,
+          notes: `Activity rejected by Site Engineer. Reason: ${reason.trim()}`,
+          delayReason: reason.trim(),
+        },
+      });
+
+      const pmId = task.project?.projectManagerId;
+      if (pmId) {
+        try {
+          await seNotificationRepository.createNotification({
+            recipientUserId: pmId,
+            recipientRole: "PROJECT_MANAGER",
+            title: "Activity Assignment Rejected",
+            message: `Site Engineer rejected activity "${task.taskName}" on "${task.project.projectName}". Reason: ${reason.trim()}`,
+            type: "WARNING",
+            category: "TASK_REJECTED",
+            link: "/project-manager/schedule?tab=activities",
+          });
+        } catch (notifErr) {
+          console.warn("Failed to notify PM of activity rejection:", notifErr.message);
+        }
+      }
+
+      return updated;
+    });
+  },
+
+  /**
+   * SE starts an activity (records actual start date)
+   */
+  async startTask(taskId, engineerId) {
+    const task = await this.findById(taskId, engineerId);
+    if (!task) {
+      const err = new Error("Activity not found or not assigned to you.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const updated = await tx.task.update({
+        where: { id: taskId },
+        data: {
+          status: "IN_PROGRESS",
+          reviewDecision: "ACCEPTED",
+          actualStartDate: task.actualStartDate || now,
+        },
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true, projectManagerId: true } },
+          milestone: { select: { id: true, milestoneName: true } },
+        },
+      });
+
+      await tx.taskProgressUpdate.create({
+        data: {
+          taskId,
+          submittedById: engineerId,
+          progressPercent: task.progressPercent,
+          previousPercent: task.progressPercent,
+          status: "IN_PROGRESS",
+          notes: "Activity started on site by Site Engineer",
+        },
+      });
+
+      return updated;
+    });
+  },
+
+  /**
+   * SE resumes work on revision requested activity
+   */
+  async continueTask(taskId, engineerId) {
+    const task = await this.findById(taskId, engineerId);
+    if (!task) {
+      const err = new Error("Activity not found or not assigned to you.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.task.update({
+        where: { id: taskId },
+        data: {
+          status: "IN_PROGRESS",
+          reviewDecision: "ACCEPTED",
+        },
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true, projectManagerId: true } },
+          milestone: { select: { id: true, milestoneName: true } },
+        },
+      });
+
+      await tx.taskProgressUpdate.create({
+        data: {
+          taskId,
+          submittedById: engineerId,
+          progressPercent: task.progressPercent,
+          previousPercent: task.progressPercent,
+          status: "IN_PROGRESS",
+          notes: "Site Engineer acknowledged revision request and resumed activity work",
+        },
+      });
+
+      return updated;
+    });
+  },
 };

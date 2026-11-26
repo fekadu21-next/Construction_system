@@ -44,6 +44,10 @@ router.get("/projects/:projectId/tasks", seActivityController.getProjectTasks);
 router.get("/tasks", seTaskController.getTasks);
 router.get("/tasks/:taskId", seTaskController.getTaskById);
 router.patch("/tasks/:taskId/progress", validateTaskProgressUpdate, seTaskController.updateProgress);
+router.patch("/tasks/:taskId/accept", seTaskController.acceptTask);
+router.patch("/tasks/:taskId/reject", seTaskController.rejectTask);
+router.patch("/tasks/:taskId/start", seTaskController.startTask);
+router.patch("/tasks/:taskId/continue", seTaskController.continueTask);
 router.get("/tasks/:taskId/progress", seTaskController.getProgressHistory);
 router.get("/tasks/:taskId/history", seTaskController.getProgressHistory);
 

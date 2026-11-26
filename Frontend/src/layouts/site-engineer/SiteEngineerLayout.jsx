@@ -52,7 +52,7 @@ export default function SiteEngineerLayout() {
   const navItems = [
     { label: "Overview", path: "/site-engineer/dashboard", icon: LayoutDashboard },
     { label: "My Projects", path: "/site-engineer/projects", icon: HardHat },
-    { label: "My Tasks", path: "/site-engineer/tasks", icon: ListChecks },
+    { label: "My Activities", path: "/site-engineer/activities", icon: ListChecks },
     { label: "Site Reports", path: "/site-engineer/reports", icon: ClipboardList },
     { label: "Material Requests", path: "/site-engineer/material-requests", icon: Package },
     { label: "Material Tracking", path: "/site-engineer/material-tracking", icon: Boxes },

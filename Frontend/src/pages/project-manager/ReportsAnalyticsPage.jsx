@@ -39,6 +39,7 @@ import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
 import { reportExportHelper } from "../../utils/reportExportHelper.js";
+import { Tabs } from "../../components/common/index.js";
 
 export default function ReportsAnalyticsPage() {
   const { isDark } = useTheme();
@@ -325,14 +326,11 @@ export default function ReportsAnalyticsPage() {
       {/* ========================================================= */}
       {/* 1. PAGE HEADER & TOP FILTERS                              */}
       {/* ========================================================= */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200/80 dark:border-slate-800">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
             Reports & Analytics
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Analyze project performance, track key metrics, and generate detailed reports.
-          </p>
         </div>
 
         {/* Filters: Date Range & Project Selection */}
@@ -463,40 +461,19 @@ export default function ReportsAnalyticsPage() {
         </div>
       </div>
 
-      {/* ========================================================= */}
-      {/* 2. NAVIGATION TABS (6 TABS)                               */}
-      {/* ========================================================= */}
-      <div
-        className={`flex items-center gap-1.5 p-1 rounded-2xl border overflow-x-auto scrollbar-none ${
-          isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
-        }`}
-      >
-        {[
-          { key: "overview", label: "Analytics Overview", icon: BarChart3 },
-          { key: "progress", label: "Project Progress", icon: TrendingUp },
-          { key: "materials", label: "Material Reports", icon: Package },
-          { key: "workforce", label: "Workforce Reports", icon: Users },
-          { key: "financial", label: "Financial Reports", icon: DollarSign },
-          { key: "generated", label: "Generated Reports", icon: FileText },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              onClick={() => setActiveTab(tab.key)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all shrink-0 ${
-                isActive
-                  ? "bg-blue-600 text-white shadow-sm shadow-blue-600/30 font-bold"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60"
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* 2. NAVIGATION TABS */}
+      <Tabs
+        tabs={[
+          { id: "overview", label: "Overview", icon: BarChart3 },
+          { id: "progress", label: "Progress", icon: TrendingUp },
+          { id: "materials", label: "Materials", icon: Package },
+          { id: "workforce", label: "Workforce", icon: Users },
+          { id: "financial", label: "Financial", icon: DollarSign },
+          { id: "generated", label: "Generated", icon: FileText },
+        ]}
+        activeTab={activeTab}
+        onChange={setActiveTab}
+      />
 
       {/* Loading state indicator */}
       {loading ? (

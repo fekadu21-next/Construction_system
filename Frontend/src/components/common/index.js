@@ -6,3 +6,4 @@ export { default as CreateEditModal } from "./CreateEditModal.jsx";
 export { default as DetailDrawer } from "./DetailDrawer.jsx";
 export { default as ConfirmDialog } from "./ConfirmDialog.jsx";
 export { default as FormField } from "./FormField.jsx";
+export { default as Tabs } from "./Tabs.jsx";

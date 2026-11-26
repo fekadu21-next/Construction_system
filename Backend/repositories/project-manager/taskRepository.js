@@ -377,6 +377,12 @@ export const pmTaskRepository = {
       throw err;
     }
 
+    if (!milestoneId) {
+      const err = new Error("Milestone is required. Every activity must belong to one milestone.");
+      err.statusCode = 400;
+      throw err;
+    }
+
     if (!assignedToId) {
       const err = new Error("Site Engineer assignment is required.");
       err.statusCode = 400;
@@ -419,7 +425,17 @@ export const pmTaskRepository = {
       throw err;
     }
 
-    // Verify assigned user exists
+    // Verify milestone belongs to the same project
+    const milestone = await prisma.milestone.findUnique({
+      where: { id: milestoneId },
+    });
+    if (!milestone || milestone.projectId !== projectId) {
+      const err = new Error("Selected milestone does not belong to this project.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    // Verify assigned user exists and is assigned to this project by GM
     const assignee = await prisma.user.findUnique({
       where: { id: assignedToId },
       include: { role: true },
@@ -428,6 +444,21 @@ export const pmTaskRepository = {
     if (!assignee) {
       const err = new Error("Assigned Site Engineer not found.");
       err.statusCode = 404;
+      throw err;
+    }
+
+    const isPrimarySE = project.siteEngineerId === assignedToId;
+    const isStaffAssigned = await prisma.projectStaffAssignment.findFirst({
+      where: {
+        projectId,
+        userId: assignedToId,
+        status: "ACTIVE",
+      },
+    });
+
+    if (!isPrimarySE && !isStaffAssigned) {
+      const err = new Error("Activities can only be assigned to Site Engineers assigned to this project by the General Manager.");
+      err.statusCode = 400;
       throw err;
     }
 
@@ -913,6 +944,15 @@ export const pmTaskRepository = {
     if (managerId && existing.project.projectManagerId && existing.project.projectManagerId !== managerId) {
       const err = new Error("Unauthorized to delete tasks for this project.");
       err.statusCode = 403;
+      throw err;
+    }
+
+    // Business rule: Do not allow deletion of activities that have dependent historical records
+    const updatesCount = await prisma.taskProgressUpdate.count({ where: { taskId } });
+    const dailyActivitiesCount = await prisma.dailySiteActivity.count({ where: { taskId } });
+    if (existing.status === "COMPLETED" || updatesCount > 1 || dailyActivitiesCount > 0 || existing.progressPercent > 0) {
+      const err = new Error("Cannot delete an activity that has recorded site progress or execution history. You may cancel the activity instead.");
+      err.statusCode = 400;
       throw err;
     }
 

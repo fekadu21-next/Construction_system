@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Search, FileText, CheckCircle2, AlertTriangle, TrendingUp, Sun, Users, Camera, Eye, Check, X } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
+import { PageHeader } from "../../components/common/index.js";
 
 export default function ProgressReportsPage() {
   const { isDark } = useTheme();
@@ -68,50 +69,29 @@ export default function ProgressReportsPage() {
       )}
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+      <PageHeader
+        title="Site Progress Reports"
+        actions={
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-              Site Progress Reports
-            </h1>
-            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-cyan-300 border border-blue-200 dark:border-blue-800">
-              {reports.length} Reports Filed
-            </span>
+            <div className="relative w-48 sm:w-64">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 w-3.5 h-3.5" />
+              <input
+                type="text"
+                placeholder="Search reports..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-8 pr-3 py-1.5 rounded-lg border text-xs bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              />
+            </div>
+            <Link
+              to="/project-manager/dashboard"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-xs hover:bg-slate-50"
+            >
+              Back
+            </Link>
           </div>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Real-time field updates from Site Engineers detailing daily labor, concrete pours, weather, and risks.
-          </p>
-        </div>
-
-        <Link
-          to="/project-manager/dashboard"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-xs hover:bg-slate-50"
-        >
-          <span>← Back to Overview</span>
-        </Link>
-      </div>
-
-      {/* Search Input */}
-      <div
-        className={`p-4 rounded-2xl border ${
-          isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
-        }`}
-      >
-        <div className="relative w-full sm:w-80">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-3.5 h-3.5" />
-          <input
-            type="text"
-            placeholder="Search report title, engineer, project..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className={`w-full pl-8 pr-3 py-2 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
-              isDark
-                ? "bg-slate-900/80 border-slate-700 text-white placeholder-slate-500"
-                : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400"
-            }`}
-          />
-        </div>
-      </div>
+        }
+      />
 
       {/* Reports Grid */}
       {loading ? (

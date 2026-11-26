@@ -228,8 +228,8 @@ function AppRoutes() {
         <Route path="dashboard" element={<PMDashboardPage />} />
         <Route path="notifications" element={<PMNotificationsPage />} />
         <Route path="projects" element={<PMMyProjectsPage />} />
-        <Route path="tasks" element={<PMTasksAssignmentsPage />} />
-        <Route path="milestones-tasks" element={<PMTasksAssignmentsPage />} />
+        <Route path="tasks" element={<Navigate to="/project-manager/schedule?tab=activities" replace />} />
+        <Route path="milestones-tasks" element={<Navigate to="/project-manager/schedule?tab=activities" replace />} />
         <Route path="workforce" element={<PMWorkforceOverviewPage />} />
         <Route path="ai-insights" element={<PMAiInsightsPage />} />
         <Route path="material-tracking" element={<PMMaterialTrackingPage />} />
@@ -255,9 +255,9 @@ function AppRoutes() {
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<SEDashboardPage />} />
         <Route path="projects" element={<SEMyProjectsPage />} />
-        <Route path="tasks" element={<SEMyTasksPage />} />
+        <Route path="activities" element={<SEMyTasksPage />} />
+        <Route path="tasks" element={<Navigate to="/site-engineer/activities" replace />} />
         <Route path="reports" element={<SESiteReportsPage />} />
-        <Route path="activities" element={<Navigate to="/site-engineer/reports?tab=daily" replace />} />
         <Route path="progress-reports" element={<Navigate to="/site-engineer/reports?tab=weekly" replace />} />
         <Route path="material-requests" element={<SEMaterialRequestsPage />} />
         <Route path="material-tracking" element={<SEMaterialTrackingPage />} />

@@ -211,14 +211,9 @@ export default function PMMyProjectsPage() {
       sortable: true,
       sortKey: "projectName",
       render: (row) => (
-        <div>
-          <div className="font-bold text-slate-900 dark:text-white truncate max-w-xs">
-            {row.projectName || row.name}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-            {row.description || "Construction Project"}
-          </div>
-        </div>
+        <span className="font-bold text-slate-900 dark:text-white truncate max-w-xs block">
+          {row.projectName || row.name}
+        </span>
       ),
     },
     {
@@ -234,10 +229,10 @@ export default function PMMyProjectsPage() {
     },
     {
       key: "client",
-      label: "Client / Organization",
+      label: "Client",
       render: (row) => (
         <span className="text-xs text-slate-600 dark:text-slate-400">
-          {row.client || "Client Organization"}
+          {row.client || "—"}
         </span>
       ),
     },
@@ -375,23 +370,17 @@ export default function PMMyProjectsPage() {
   const currentDisplayProject = detailedProject || selectedProject;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+    <div className="space-y-4 max-w-7xl mx-auto pb-12">
       {/* Page Header */}
       <PageHeader
         title="My Projects"
-        subtitle="Manage and monitor assigned construction projects, staffing, schedules, and deliverables"
-        badge={
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-cyan-400 border border-blue-200 dark:border-blue-900/60 font-bold">
-            Project Portfolio
-          </span>
-        }
         actions={
           <button
             onClick={fetchProjects}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/80 transition-colors shadow-xs"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/80 transition-colors"
           >
-            <span>Refresh Projects</span>
+            Refresh
           </button>
         }
       />
@@ -399,7 +388,7 @@ export default function PMMyProjectsPage() {
       {/* Feedback Toast */}
       {feedback && (
         <div
-          className={`p-3.5 rounded-xl border text-xs font-bold flex items-center justify-between ${
+          className={`p-3 rounded-lg border text-xs font-semibold flex items-center justify-between ${
             feedback.type === "success"
               ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800"
               : "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800"
@@ -413,11 +402,10 @@ export default function PMMyProjectsPage() {
       )}
 
       {/* Top 4 Statistics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatisticsCard
           title="Total Projects"
           value={statistics.total}
-          subtitle="Assigned contracts"
           icon={Building2}
           color="blue"
           onClick={() => setStatusFilter("ALL")}
@@ -426,7 +414,6 @@ export default function PMMyProjectsPage() {
         <StatisticsCard
           title="Active Projects"
           value={statistics.active}
-          subtitle="Currently active"
           icon={Clock}
           color="emerald"
           onClick={() => setStatusFilter("IN_PROGRESS")}
@@ -435,7 +422,6 @@ export default function PMMyProjectsPage() {
         <StatisticsCard
           title="Delayed Projects"
           value={statistics.delayed}
-          subtitle="Behind milestone target"
           icon={AlertTriangle}
           color={statistics.delayed > 0 ? "rose" : "slate"}
           onClick={() => setStatusFilter("DELAYED")}
@@ -444,7 +430,6 @@ export default function PMMyProjectsPage() {
         <StatisticsCard
           title="Completed Projects"
           value={statistics.completed}
-          subtitle="Handed over contracts"
           icon={CheckCircle2}
           color="purple"
           onClick={() => setStatusFilter("COMPLETED")}
@@ -454,8 +439,7 @@ export default function PMMyProjectsPage() {
 
       {/* Projects Data Table */}
       <DataTable
-        title="Assigned Construction Projects"
-        subtitle="Full registry of assigned projects with execution progress and site management access"
+        title="Projects"
         columns={columns}
         data={projects}
         loading={loading}
@@ -497,20 +481,19 @@ export default function PMMyProjectsPage() {
       <CreateEditModal
         isOpen={editStatusModal.isOpen}
         onClose={() => setEditStatusModal({ isOpen: false, project: null, status: "IN_PROGRESS", reason: "" })}
-        title="Update Project Status"
-        subtitle={`Update lifecycle status for ${editStatusModal.project?.projectName}`}
-        submitLabel="Save Status"
+        title="Update Status"
+        submitLabel="Save"
         submitting={submittingStatus}
         onSubmit={handleUpdateStatus}
       >
-        <div className="space-y-4">
-          <FormField label="Project Status" required>
+        <div className="space-y-3">
+          <FormField label="Status" required>
             <select
               value={editStatusModal.status}
               onChange={(e) =>
                 setEditStatusModal((prev) => ({ ...prev, status: e.target.value }))
               }
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold text-xs"
+              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold text-xs"
             >
               <option value="PLANNED">PLANNED</option>
               <option value="IN_PROGRESS">IN_PROGRESS</option>
@@ -520,15 +503,15 @@ export default function PMMyProjectsPage() {
             </select>
           </FormField>
 
-          <FormField label="Status Change Justification">
+          <FormField label="Reason">
             <textarea
-              rows={3}
+              rows={2}
               value={editStatusModal.reason}
               onChange={(e) =>
                 setEditStatusModal((prev) => ({ ...prev, reason: e.target.value }))
               }
-              placeholder="Provide reason for changing the project operational status..."
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              placeholder="Reason for status change..."
+              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
             />
           </FormField>
         </div>
@@ -546,14 +529,13 @@ export default function PMMyProjectsPage() {
             urgency: "MEDIUM",
           })
         }
-        title="Request Site Engineer Staffing"
-        subtitle={`Request additional technical engineering staff for ${staffRequestModal.project?.projectName}`}
-        submitLabel="Submit Request to GM"
+        title="Request Site Engineer"
+        submitLabel="Submit Request"
         submitting={submittingStaffRequest}
         onSubmit={handleRequestSiteEngineer}
       >
-        <div className="space-y-4">
-          <FormField label="Number of Engineers Needed" required>
+        <div className="space-y-3">
+          <FormField label="Engineers Needed" required>
             <input
               type="number"
               min="1"
@@ -565,7 +547,7 @@ export default function PMMyProjectsPage() {
                   numberOfEngineers: e.target.value,
                 }))
               }
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs"
+              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs"
             />
           </FormField>
 
@@ -575,7 +557,7 @@ export default function PMMyProjectsPage() {
               onChange={(e) =>
                 setStaffRequestModal((prev) => ({ ...prev, urgency: e.target.value }))
               }
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold text-xs"
+              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold text-xs"
             >
               <option value="LOW">Low</option>
               <option value="MEDIUM">Medium</option>
@@ -584,15 +566,15 @@ export default function PMMyProjectsPage() {
             </select>
           </FormField>
 
-          <FormField label="Staffing Justification & Scope" required>
+          <FormField label="Reason" required>
             <textarea
-              rows={4}
+              rows={2}
               value={staffRequestModal.reason}
               onChange={(e) =>
                 setStaffRequestModal((prev) => ({ ...prev, reason: e.target.value }))
               }
-              placeholder="State why additional Site Engineers are required (e.g. intensified concrete pours, second shift supervision, MEP specialized oversight)..."
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              placeholder="Reason for additional staffing..."
+              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
             />
           </FormField>
         </div>

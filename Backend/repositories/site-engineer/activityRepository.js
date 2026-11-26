@@ -288,13 +288,15 @@ export const seActivityRepository = {
   },
 
   /**
-   * Find assigned tasks for this engineer on this project
+   * Find assigned tasks for this engineer on this project that are accepted or in progress
    */
   async findAssignedTasksForProject(projectId, engineerId) {
     return prisma.task.findMany({
       where: {
         projectId,
         assignedToId: engineerId,
+        status: { in: ["PENDING", "IN_PROGRESS"] },
+        NOT: { reviewDecision: "REJECTED" },
       },
       select: {
         id: true,

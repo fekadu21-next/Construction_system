@@ -325,23 +325,17 @@ export default function PMMaterialRequestsPage() {
   ];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+    <div className="space-y-4 max-w-7xl mx-auto pb-12">
       {/* Page Header */}
       <PageHeader
         title="Material Requests"
-        subtitle="Review, approve, modify, and authorize material requisitions submitted by Site Engineers"
-        badge={
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-cyan-400 border border-blue-200 dark:border-blue-900/60 font-bold">
-            Approval Authority
-          </span>
-        }
         actions={
           <button
             onClick={fetchRequests}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 transition-colors shadow-xs"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 transition-colors shadow-xs"
           >
-            <span>Refresh Requests</span>
+            <span>Refresh</span>
           </button>
         }
       />
@@ -349,7 +343,7 @@ export default function PMMaterialRequestsPage() {
       {/* Feedback Banner */}
       {feedback && (
         <div
-          className={`p-3.5 rounded-xl border text-xs font-bold flex items-center justify-between ${
+          className={`p-3 rounded-lg border text-xs font-semibold flex items-center justify-between ${
             feedback.type === "success"
               ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800"
               : "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800"
@@ -362,12 +356,11 @@ export default function PMMaterialRequestsPage() {
         </div>
       )}
 
-      {/* Top 4 Statistics Cards (Part 2.F) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      {/* Top 4 Statistics Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <StatisticsCard
           title="Total Requests"
           value={statistics.total}
-          subtitle="All requisitions"
           icon={Package}
           color="blue"
           onClick={() => setStatusFilter("ALL")}
@@ -376,7 +369,6 @@ export default function PMMaterialRequestsPage() {
         <StatisticsCard
           title="Pending Approval"
           value={statistics.pending}
-          subtitle="Awaiting PM review"
           icon={Clock}
           color={statistics.pending > 0 ? "amber" : "slate"}
           onClick={() => setStatusFilter("PENDING")}
@@ -385,7 +377,6 @@ export default function PMMaterialRequestsPage() {
         <StatisticsCard
           title="Approved"
           value={statistics.approved}
-          subtitle="Authorized for site"
           icon={CheckCircle2}
           color="emerald"
           onClick={() => setStatusFilter("APPROVED")}
@@ -394,7 +385,6 @@ export default function PMMaterialRequestsPage() {
         <StatisticsCard
           title="Rejected"
           value={statistics.rejected}
-          subtitle="Declined requests"
           icon={XCircle}
           color={statistics.rejected > 0 ? "rose" : "slate"}
           onClick={() => setStatusFilter("REJECTED")}
@@ -404,14 +394,13 @@ export default function PMMaterialRequestsPage() {
 
       {/* Material Requests Table */}
       <DataTable
-        title="Material Requisitions Ledger"
-        subtitle="Manage materials requested from active construction sites with decision tracking"
+        title="Material Requests"
         columns={columns}
         data={requests}
         loading={loading}
         error={error}
         onRetry={fetchRequests}
-        searchPlaceholder="Search by request ID, material name, or engineer..."
+        searchPlaceholder="Search requests..."
         searchFields={["requestNumber", "requestedMaterials", "requestedBy.fullName"]}
         filters={[
           {

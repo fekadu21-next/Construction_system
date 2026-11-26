@@ -18,6 +18,7 @@ import {
   StatisticsCard,
   PageHeader,
   DetailDrawer,
+  Tabs,
 } from "../../components/common/index.js";
 import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
 
@@ -247,64 +248,44 @@ export default function PMWorkforceOverviewPage() {
   ];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+    <div className="space-y-4 max-w-7xl mx-auto pb-12">
       {/* Page Header */}
       <PageHeader
         title="Workforce Overview"
-        subtitle="Monitor field worker allocation, trade distribution, and verified supervisor attendance records"
-        badge={
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-cyan-400 border border-blue-200 dark:border-blue-900/60 font-bold">
-            Supervisor Verified Records
-          </span>
-        }
         actions={
           <button
             onClick={fetchWorkforce}
             disabled={loading}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 transition-colors shadow-xs"
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 transition-colors shadow-xs"
           >
-            Refresh Workforce
+            Refresh
           </button>
         }
       />
 
-      {/* Role Notice Banner */}
-      <div className="p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 flex items-center justify-between text-xs text-blue-900 dark:text-blue-300">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-cyan-400 shrink-0" />
-          <span>
-            <strong>Read-Only Attendance Governance:</strong> Site Supervisors record and maintain daily worker attendance at construction sites. Project Managers monitor workforce deployment and attendance summaries without direct attendance modification.
-          </span>
-        </div>
-      </div>
-
-      {/* Top 4 Statistics Cards (Part 2.I) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      {/* Top 4 Statistics Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <StatisticsCard
-          title="Total Assigned Workers"
+          title="Assigned Workers"
           value={statistics.totalAssigned}
-          subtitle="Across assigned projects"
           icon={Users}
           color="blue"
         />
         <StatisticsCard
           title="Present Today"
           value={statistics.presentToday}
-          subtitle="Active on site today"
           icon={UserCheck}
           color="emerald"
         />
         <StatisticsCard
           title="Absent Today"
           value={statistics.absentToday}
-          subtitle="Unreported / off duty"
           icon={UserX}
           color={statistics.absentToday > 0 ? "rose" : "slate"}
         />
         <StatisticsCard
-          title="On Approved Leave"
+          title="On Leave"
           value={statistics.onLeaveToday}
-          subtitle="Authorized absence"
           icon={Calendar}
           color="amber"
         />
@@ -312,14 +293,13 @@ export default function PMWorkforceOverviewPage() {
 
       {/* Workforce Data Table */}
       <DataTable
-        title="Workforce Allocation & Field Roster"
-        subtitle="Complete registry of assigned trade laborers with live attendance status recorded by Site Supervisors"
+        title="Workforce"
         columns={columns}
         data={filteredWorkers}
         loading={loading}
         error={error}
         onRetry={fetchWorkforce}
-        searchPlaceholder="Search workers by name, trade, ID, or project..."
+        searchPlaceholder="Search workers..."
         searchFields={["fullName", "employeeCode", "trade", "project.projectName"]}
         filters={[
           {
@@ -368,38 +348,16 @@ export default function PMWorkforceOverviewPage() {
         {selectedWorker && (
           <div className="space-y-4">
             {/* Drawer Tabs */}
-            <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
-              <button
-                onClick={() => setActiveDrawerTab("details")}
-                className={`text-xs font-bold px-2.5 py-1 rounded-lg transition-colors ${
-                  activeDrawerTab === "details"
-                    ? "bg-blue-600 text-white"
-                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-                }`}
-              >
-                Profile & Trade
-              </button>
-              <button
-                onClick={() => setActiveDrawerTab("attendance")}
-                className={`text-xs font-bold px-2.5 py-1 rounded-lg transition-colors ${
-                  activeDrawerTab === "attendance"
-                    ? "bg-blue-600 text-white"
-                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-                }`}
-              >
-                Attendance History
-              </button>
-              <button
-                onClick={() => setActiveDrawerTab("allocation")}
-                className={`text-xs font-bold px-2.5 py-1 rounded-lg transition-colors ${
-                  activeDrawerTab === "allocation"
-                    ? "bg-blue-600 text-white"
-                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-                }`}
-              >
-                Project Allocation
-              </button>
-            </div>
+            <Tabs
+              tabs={[
+                { id: "details", label: "Profile & Trade" },
+                { id: "attendance", label: "Attendance" },
+                { id: "allocation", label: "Project Allocation" },
+              ]}
+              activeTab={activeDrawerTab}
+              onChange={setActiveDrawerTab}
+              size="sm"
+            />
 
             {/* Tab 1: Profile & Trade */}
             {activeDrawerTab === "details" && (

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   ClipboardList,
@@ -6,21 +6,10 @@ import {
   Calendar,
   Building2,
   Layers,
-  CheckSquare,
-  AlertTriangle,
-  Clock,
   CheckCircle2,
+  Clock,
   FileText,
   Eye,
-  Trash2,
-  Send,
-  Save,
-  Sun,
-  ShieldCheck,
-  Wrench,
-  Package,
-  Users,
-  Image as ImageIcon,
   Edit2,
   RefreshCw,
   Search,
@@ -28,9 +17,13 @@ import {
   X,
   FileCheck2,
   TrendingUp,
-  Download,
-  Printer,
   Sparkles,
+  AlertTriangle,
+  Send,
+  Users,
+  Wrench,
+  Package,
+  ShieldAlert,
 } from "lucide-react";
 import { siteEngineerService } from "../../services/site-engineer/siteEngineerService.js";
 import {
@@ -39,17 +32,22 @@ import {
   DataTable,
   StatusBadge,
   CreateEditModal,
+  DetailDrawer,
   FormField,
+  Tabs,
 } from "../../components/common/index.js";
 
 export default function SiteReportsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get("tab") || "daily"; // "daily" | "weekly" | "monthly"
 
-  const [activeTab, setActiveTab] = useState(initialTab);
+  const [activeTab, setActiveTab] = useState(
+    initialTab === "weekly" || initialTab === "monthly" ? initialTab : "daily"
+  );
   const [projects, setProjects] = useState([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
 
   // TAB 1: Daily Activities States
@@ -57,16 +55,15 @@ export default function SiteReportsPage() {
   const [dailyStatusFilter, setDailyStatusFilter] = useState("ALL");
   const [dailySearchQuery, setDailySearchQuery] = useState("");
   const [isDailyModalOpen, setIsDailyModalOpen] = useState(false);
-  const [isViewDailyModalOpen, setIsViewDailyModalOpen] = useState(false);
   const [viewingActivity, setViewingActivity] = useState(null);
   const [editingActivityId, setEditingActivityId] = useState(null);
   const [submittingDaily, setSubmittingDaily] = useState(false);
+  const [dailyFormError, setDailyFormError] = useState("");
 
-  // Daily Form (5 Clean Sections)
-  const [dailyFormTab, setDailyFormTab] = useState("general"); // 'general' | 'work' | 'resources' | 'conditions' | 'notes'
+  // Daily Form State
   const [dailyForm, setDailyForm] = useState({
+    projectId: "",
     activityDate: new Date().toISOString().split("T")[0],
-    scheduleActivityId: "",
     taskId: "",
     activityDescription: "",
     workCompleted: "",
@@ -74,16 +71,15 @@ export default function SiteReportsPage() {
     laborCount: "",
     equipmentUsed: "",
     materialsUsed: "",
-    weatherConditions: "Clear, normal site temperature",
-    safetyObservations: "Full PPE observed, zero incidents",
+    weatherConditions: "Clear, 24°C",
+    safetyObservations: "Full PPE compliance observed, zero incidents",
     issues: "",
     delayReason: "",
     notes: "",
   });
-  const [dailyFormDropdowns, setDailyFormDropdowns] = useState({
-    scheduleActivities: [],
-    tasks: [],
-  });
+
+  // Eligible activities for dropdown (only accepted/in progress for this SE on selected project)
+  const [eligibleActivities, setEligibleActivities] = useState([]);
 
   // TAB 2 & 3: Progress Reports (Weekly & Monthly)
   const [reports, setReports] = useState([]);
@@ -93,6 +89,7 @@ export default function SiteReportsPage() {
   const [viewingReport, setViewingReport] = useState(null);
   const [generatingSummary, setGeneratingSummary] = useState(false);
   const [submittingReport, setSubmittingReport] = useState(false);
+  const [generateFormError, setGenerateFormError] = useState("");
 
   // Report Generator Form
   const [reportDateRange, setReportDateRange] = useState({
@@ -109,8 +106,6 @@ export default function SiteReportsPage() {
     equipmentActive: "",
     photosAttached: 0,
   });
-  const [reportStatsSummary, setReportStatsSummary] = useState(null);
-  const [isPreviewActive, setIsPreviewActive] = useState(false);
 
   const showToast = (msg, type = "success") => {
     setToastMessage({ msg, type });
@@ -122,16 +117,17 @@ export default function SiteReportsPage() {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.set("tab", activeTab);
+      if (selectedProjectId) next.set("projectId", selectedProjectId);
       return next;
     });
-  }, [activeTab]);
+  }, [activeTab, selectedProjectId, setSearchParams]);
 
   // Initial Load of Projects
   useEffect(() => {
     const loadProjects = async () => {
       try {
         const projRes = await siteEngineerService.getProjects();
-        if (projRes.success) {
+        if (projRes && projRes.success) {
           const list = projRes.data?.projects || projRes.data || [];
           setProjects(list);
           if (!selectedProjectId && list.length > 0) {
@@ -146,61 +142,91 @@ export default function SiteReportsPage() {
   }, []);
 
   // Fetch Data based on active tab and selected project
-  const fetchData = async () => {
-    if (!selectedProjectId) {
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    try {
-      if (activeTab === "daily") {
-        const res = await siteEngineerService.getActivities({
-          projectId: selectedProjectId,
-          status: dailyStatusFilter === "ALL" ? "" : dailyStatusFilter,
-          search: dailySearchQuery,
-        });
-        if (res.success) {
-          setActivities(res.data?.activities || res.data || []);
-        } else {
-          setActivities([]);
-        }
-      } else {
-        // Weekly or Monthly Reports
-        const res = await siteEngineerService.getProgressReports({
-          projectId: selectedProjectId,
-          reviewStatus: reportReviewFilter === "ALL" ? "" : reportReviewFilter,
-        });
-        if (res.success) {
-          setReports(res.data?.reports || res.data || []);
-        } else {
-          setReports([]);
-        }
+  const fetchData = useCallback(
+    async (isInitial = false) => {
+      if (!selectedProjectId) {
+        setLoading(false);
+        return;
       }
-    } finally {
-      setLoading(false);
-    }
-  };
+
+      if (isInitial) setLoading(true);
+      else setRefreshing(true);
+
+      try {
+        if (activeTab === "daily") {
+          const res = await siteEngineerService.getActivities({
+            projectId: selectedProjectId,
+            status: dailyStatusFilter === "ALL" ? "" : dailyStatusFilter,
+            search: dailySearchQuery,
+          });
+          if (res && res.success) {
+            setActivities(res.data?.activities || res.data || []);
+          } else {
+            setActivities([]);
+          }
+        } else {
+          // Weekly or Monthly Reports
+          const res = await siteEngineerService.getProgressReports({
+            projectId: selectedProjectId,
+            reviewStatus: reportReviewFilter === "ALL" ? "" : reportReviewFilter,
+          });
+          if (res && res.success) {
+            setReports(res.data?.reports || res.data || []);
+          } else {
+            setReports([]);
+          }
+        }
+      } catch (err) {
+        console.error("Error fetching site reports data:", err);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [selectedProjectId, activeTab, dailyStatusFilter, dailySearchQuery, reportReviewFilter]
+  );
 
   useEffect(() => {
-    fetchData();
-  }, [selectedProjectId, activeTab, dailyStatusFilter, reportReviewFilter]);
+    if (selectedProjectId) {
+      fetchData(true);
+    }
+  }, [selectedProjectId, activeTab, fetchData]);
+
+  // Load eligible activities for daily report dropdown
+  const loadEligibleActivities = useCallback(async (projId) => {
+    if (!projId) {
+      setEligibleActivities([]);
+      return;
+    }
+    try {
+      const res = await siteEngineerService.getProjectTasks(projId);
+      if (res && res.success) {
+        setEligibleActivities(res.data?.tasks || res.data || []);
+      } else {
+        setEligibleActivities([]);
+      }
+    } catch {
+      setEligibleActivities([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (selectedProjectId) {
+      loadEligibleActivities(selectedProjectId);
+    }
+  }, [selectedProjectId, loadEligibleActivities]);
 
   // Current selected project
   const currentProject = useMemo(() => {
     return projects.find((p) => p.id === selectedProjectId) || null;
   }, [projects, selectedProjectId]);
 
-  // TAB 1: Summary Statistics for Daily Activities
-  const dailyKpis = useMemo(() => {
-    const total = activities.length;
-    const submitted = activities.filter((a) => a.status === "SUBMITTED").length;
-    const draft = activities.filter((a) => a.status === "DRAFT").length;
-    const todayStr = new Date().toISOString().split("T")[0];
-    const todayLogged = activities.some((a) => String(a.activityDate).split("T")[0] === todayStr);
-
-    return { total, submitted, draft, todayLogged };
-  }, [activities]);
+  // Reusable Tabs configuration
+  const tabs = [
+    { id: "daily", label: "Daily Site Activities" },
+    { id: "weekly", label: "Weekly Reports" },
+    { id: "monthly", label: "Monthly Reports" },
+  ];
 
   // TAB 2 & 3: Reports filtered by type (Weekly vs Monthly)
   const weeklyReports = useMemo(() => {
@@ -217,7 +243,65 @@ export default function SiteReportsPage() {
     });
   }, [reports]);
 
-  // Filtered Daily Activities
+  // Tab counts
+  const tabCounts = useMemo(() => ({
+    daily: activities.length,
+    weekly: weeklyReports.length,
+    monthly: monthlyReports.length,
+  }), [activities, weeklyReports, monthlyReports]);
+
+  // Max 4 KPI Cards for Daily Tab
+  const dailyKpis = useMemo(() => {
+    const total = activities.length;
+    const submitted = activities.filter((a) => a.status === "SUBMITTED").length;
+    const draft = activities.filter((a) => a.status === "DRAFT").length;
+    const todayStr = new Date().toISOString().split("T")[0];
+    const todayLogged = activities.some((a) => String(a.activityDate).split("T")[0] === todayStr);
+
+    return [
+      { title: "Total Site Logs", value: total, icon: ClipboardList, color: "blue" },
+      { title: "Submitted to PM", value: submitted, icon: CheckCircle2, color: "emerald" },
+      { title: "Draft Logs", value: draft, icon: Clock, color: "amber" },
+      {
+        title: "Today's Field Diary",
+        value: todayLogged ? "Recorded" : "Pending",
+        icon: todayLogged ? CheckCircle2 : AlertTriangle,
+        color: todayLogged ? "emerald" : "amber",
+      },
+    ];
+  }, [activities]);
+
+  // Max 4 KPI Cards for Weekly Tab
+  const weeklyKpis = useMemo(() => {
+    const total = weeklyReports.length;
+    const reviewed = weeklyReports.filter((r) => r.reviewStatus === "REVIEWED").length;
+    const pending = weeklyReports.filter((r) => r.reviewStatus === "PENDING_REVIEW").length;
+    const flagged = weeklyReports.filter((r) => r.reviewStatus === "FLAGGED").length;
+
+    return [
+      { title: "Total Weekly Reports", value: total, icon: FileText, color: "blue" },
+      { title: "Reviewed / Approved", value: reviewed, icon: CheckCircle2, color: "emerald" },
+      { title: "Pending PM Review", value: pending, icon: Clock, color: "amber" },
+      { title: "Revision Flagged", value: flagged, icon: AlertTriangle, color: flagged > 0 ? "rose" : "slate" },
+    ];
+  }, [weeklyReports]);
+
+  // Max 4 KPI Cards for Monthly Tab
+  const monthlyKpis = useMemo(() => {
+    const total = monthlyReports.length;
+    const reviewed = monthlyReports.filter((r) => r.reviewStatus === "REVIEWED").length;
+    const pending = monthlyReports.filter((r) => r.reviewStatus === "PENDING_REVIEW").length;
+    const flagged = monthlyReports.filter((r) => r.reviewStatus === "FLAGGED").length;
+
+    return [
+      { title: "Total Monthly Reports", value: total, icon: FileCheck2, color: "blue" },
+      { title: "Reviewed / Approved", value: reviewed, icon: CheckCircle2, color: "emerald" },
+      { title: "Pending PM Review", value: pending, icon: Clock, color: "amber" },
+      { title: "Revision Flagged", value: flagged, icon: AlertTriangle, color: flagged > 0 ? "rose" : "slate" },
+    ];
+  }, [monthlyReports]);
+
+  // Filtered Daily Activities by search
   const filteredActivities = useMemo(() => {
     return activities.filter((act) => {
       if (dailySearchQuery.trim()) {
@@ -226,19 +310,22 @@ export default function SiteReportsPage() {
         const work = (act.workCompleted || "").toLowerCase();
         const mat = (act.materialsUsed || "").toLowerCase();
         const eq = (act.equipmentUsed || "").toLowerCase();
-        if (!desc.includes(q) && !work.includes(q) && !mat.includes(q) && !eq.includes(q)) return false;
+        const task = (act.task?.taskName || "").toLowerCase();
+        if (!desc.includes(q) && !work.includes(q) && !mat.includes(q) && !eq.includes(q) && !task.includes(q)) {
+          return false;
+        }
       }
       return true;
     });
   }, [activities, dailySearchQuery]);
 
-  // Load dropdowns for daily modal
-  const openNewDailyModal = async () => {
+  // Open New Daily Report Modal
+  const openNewDailyModal = () => {
     setEditingActivityId(null);
-    setDailyFormTab("general");
+    setDailyFormError("");
     setDailyForm({
+      projectId: selectedProjectId,
       activityDate: new Date().toISOString().split("T")[0],
-      scheduleActivityId: "",
       taskId: "",
       activityDescription: "",
       workCompleted: "",
@@ -252,30 +339,16 @@ export default function SiteReportsPage() {
       delayReason: "",
       notes: "",
     });
-
-    if (selectedProjectId) {
-      try {
-        const [schedRes, taskRes] = await Promise.all([
-          siteEngineerService.getScheduleActivities(selectedProjectId),
-          siteEngineerService.getProjectTasks(selectedProjectId),
-        ]);
-        setDailyFormDropdowns({
-          scheduleActivities: schedRes.data?.activities || schedRes.data || [],
-          tasks: taskRes.data?.tasks || taskRes.data || [],
-        });
-      } catch (err) {
-        console.error("Failed to load daily form options:", err);
-      }
-    }
     setIsDailyModalOpen(true);
   };
 
-  const openEditDailyModal = async (act) => {
+  // Open Edit Daily Report Modal
+  const openEditDailyModal = (act) => {
     setEditingActivityId(act.id);
-    setDailyFormTab("general");
+    setDailyFormError("");
     setDailyForm({
+      projectId: act.projectId || selectedProjectId,
       activityDate: act.activityDate ? String(act.activityDate).split("T")[0] : new Date().toISOString().split("T")[0],
-      scheduleActivityId: act.scheduleActivityId || "",
       taskId: act.taskId || "",
       activityDescription: act.activityDescription || "",
       workCompleted: act.workCompleted || "",
@@ -289,52 +362,51 @@ export default function SiteReportsPage() {
       delayReason: act.delayReason || "",
       notes: act.notes || "",
     });
-
-    if (selectedProjectId) {
-      try {
-        const [schedRes, taskRes] = await Promise.all([
-          siteEngineerService.getScheduleActivities(selectedProjectId),
-          siteEngineerService.getProjectTasks(selectedProjectId),
-        ]);
-        setDailyFormDropdowns({
-          scheduleActivities: schedRes.data?.activities || schedRes.data || [],
-          tasks: taskRes.data?.tasks || taskRes.data || [],
-        });
-      } catch (err) {
-        console.error("Failed to load daily form options:", err);
-      }
-    }
     setIsDailyModalOpen(true);
   };
 
-  // Submit Daily Activity (Draft vs Submit)
+  // Handle Activity Selection in Daily Form (Auto-populate)
+  const handleSelectActivityInDailyForm = (taskId) => {
+    const selectedTask = eligibleActivities.find((t) => t.id === taskId);
+    setDailyForm((prev) => ({
+      ...prev,
+      taskId,
+      progressAchieved: selectedTask ? selectedTask.progressPercent || 0 : prev.progressAchieved,
+      activityDescription:
+        prev.activityDescription || (selectedTask ? `Execution of ${selectedTask.taskName}` : ""),
+    }));
+  };
+
+  // Submit Daily Activity
   const handleSaveDailyActivity = async (isDraft = false) => {
-    if (!selectedProjectId) {
-      showToast("Please select a valid project.", "error");
-      return;
-    }
-    if (!dailyForm.activityDescription.trim()) {
-      showToast("Activity description is required.", "error");
+    setDailyFormError("");
+    const projId = dailyForm.projectId || selectedProjectId;
+
+    if (!projId) {
+      setDailyFormError("Please select a project.");
       return;
     }
     if (!dailyForm.workCompleted.trim()) {
-      showToast("Summary of work completed is required.", "error");
+      setDailyFormError("Work completed summary is required.");
       return;
     }
 
     setSubmittingDaily(true);
     try {
       const payload = {
-        projectId: selectedProjectId,
+        projectId: projId,
         activityDate: dailyForm.activityDate,
-        scheduleActivityId: dailyForm.scheduleActivityId || undefined,
         taskId: dailyForm.taskId || undefined,
-        activityDescription: dailyForm.activityDescription.trim(),
+        activityDescription:
+          dailyForm.activityDescription.trim() ||
+          (dailyForm.taskId
+            ? `Execution of assigned activity`
+            : "General site operation"),
         workCompleted: dailyForm.workCompleted.trim(),
         progressAchieved: Number(dailyForm.progressAchieved || 0),
-        laborCount: dailyForm.laborCount ? Number(dailyForm.laborCount) : undefined,
-        equipmentUsed: dailyForm.equipmentUsed.trim() || undefined,
-        materialsUsed: dailyForm.materialsUsed.trim() || undefined,
+        laborCount: dailyForm.laborCount ? Number(dailyForm.laborCount) : 0,
+        equipmentUsed: dailyForm.equipmentUsed ? dailyForm.equipmentUsed.trim() : undefined,
+        materialsUsed: dailyForm.materialsUsed ? dailyForm.materialsUsed.trim() : undefined,
         weatherConditions: dailyForm.weatherConditions.trim() || undefined,
         safetyObservations: dailyForm.safetyObservations.trim() || undefined,
         issues: dailyForm.issues.trim() || undefined,
@@ -350,36 +422,36 @@ export default function SiteReportsPage() {
         res = await siteEngineerService.createActivity(payload);
       }
 
-      if (res.success) {
+      if (res && res.success) {
         showToast(
           isDraft
             ? "Daily activity saved as draft."
-            : "Daily activity submitted successfully to Project Manager."
+            : "Daily activity submitted and linked progress updated."
         );
         setIsDailyModalOpen(false);
-        await fetchData();
+        // Refresh without full page reload
+        await fetchData(false);
       } else {
-        showToast(res.error || "Failed to record daily site activity.", "error");
+        setDailyFormError(res.error || "Failed to record daily site activity.");
       }
     } catch (err) {
-      showToast(err.message || "Error saving daily activity.", "error");
+      setDailyFormError(err.message || "Error saving daily activity.");
     } finally {
       setSubmittingDaily(false);
     }
   };
 
-  // Auto-Generate Weekly / Monthly Report Modal
+  // Open Generate Weekly / Monthly Report Modal
   const openGenerateReportModal = async (type = "WEEKLY") => {
     setGenerateReportType(type);
-    setIsPreviewActive(false);
+    setGenerateFormError("");
 
-    // Default dates
     const end = new Date();
     const start = new Date();
     if (type === "WEEKLY") {
       start.setDate(end.getDate() - 7);
     } else {
-      start.setDate(1); // 1st day of current month
+      start.setDate(1); // 1st day of month
     }
 
     const startStr = start.toISOString().split("T")[0];
@@ -394,6 +466,7 @@ export default function SiteReportsPage() {
   const triggerAutoAggregation = async (type, startDate, endDate) => {
     if (!selectedProjectId) return;
     setGeneratingSummary(true);
+    setGenerateFormError("");
     try {
       const res = await siteEngineerService.getProgressReportSummary({
         projectId: selectedProjectId,
@@ -402,11 +475,11 @@ export default function SiteReportsPage() {
         reportType: type,
       });
 
-      if (res.success && res.data) {
+      if (res && res.success && res.data) {
         const d = res.data;
         const periodTitle =
           type === "WEEKLY"
-            ? `Weekly Progress Report — (${startDate} to ${endDate})`
+            ? `Weekly Progress Report (${startDate} to ${endDate})`
             : `Monthly Progress Report — ${new Date(startDate).toLocaleString("default", {
                 month: "long",
                 year: "numeric",
@@ -416,34 +489,36 @@ export default function SiteReportsPage() {
           reportTitle: periodTitle,
           workCompleted: d.workCompletedSummary || "",
           reportedProgress: d.reportedProgress || "0%",
-          issuesOrDelays: d.issuesOrDelays || "No critical delays or safety incidents reported.",
+          issuesOrDelays: d.issuesOrDelays || "No critical roadblocks or safety incidents encountered.",
           weatherConditions: d.weatherConditions || "Normal site conditions",
           laborCount: d.stats?.averageLaborCount || 0,
-          equipmentActive: d.equipmentActive || "Standard equipment operational",
+          equipmentActive: d.equipmentActive || "Site equipment operational",
           photosAttached: 1,
         });
-
-        setReportStatsSummary(d.stats);
       }
     } catch (err) {
       console.error("Failed to generate summary:", err);
+      setGenerateFormError("Could not aggregate summary records automatically.");
     } finally {
       setGeneratingSummary(false);
     }
   };
 
   // Submit Generated Report to PM
-  const handleSubmitGeneratedReport = async () => {
+  const handleSubmitGeneratedReport = async (e) => {
+    if (e) e.preventDefault();
+    setGenerateFormError("");
+
     if (!selectedProjectId) {
-      showToast("Please select a project.", "error");
+      setGenerateFormError("Please select a project.");
       return;
     }
     if (!reportFormData.reportTitle.trim()) {
-      showToast("Report title is required.", "error");
+      setGenerateFormError("Report title is required.");
       return;
     }
     if (!reportFormData.workCompleted.trim()) {
-      showToast("Work completed summary is required.", "error");
+      setGenerateFormError("Work completed summary is required.");
       return;
     }
 
@@ -462,21 +537,23 @@ export default function SiteReportsPage() {
       };
 
       const res = await siteEngineerService.submitProgressReport(payload);
-      if (res.success) {
-        showToast(`${generateReportType === "WEEKLY" ? "Weekly" : "Monthly"} Report submitted to Project Manager.`);
+      if (res && res.success) {
+        showToast(
+          `${generateReportType === "WEEKLY" ? "Weekly" : "Monthly"} Report submitted to Project Manager.`
+        );
         setIsGenerateModalOpen(false);
-        await fetchData();
+        await fetchData(false);
       } else {
-        showToast(res.error || "Failed to submit report.", "error");
+        setGenerateFormError(res.error || "Failed to submit report.");
       }
     } catch (err) {
-      showToast(err.message || "Error submitting progress report.", "error");
+      setGenerateFormError(err.message || "Error submitting progress report.");
     } finally {
       setSubmittingReport(false);
     }
   };
 
-  // TAB 1: Columns for Daily Activities
+  // TAB 1: Columns for Daily Site Activities (10 columns as specified)
   const dailyColumns = [
     {
       key: "activityDate",
@@ -489,31 +566,35 @@ export default function SiteReportsPage() {
       ),
     },
     {
-      key: "workDescription",
-      label: "Work Performed",
+      key: "project",
+      label: "Project",
       render: (row) => (
-        <div className="max-w-xs">
-          <div className="font-bold text-slate-900 dark:text-white line-clamp-1">
-            {row.activityDescription}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
-            {row.workCompleted}
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: "scheduleActivity",
-      label: "Linked Activity",
-      render: (row) => (
-        <span className="text-xs text-slate-600 dark:text-slate-400">
-          {row.scheduleActivity?.taskName || row.task?.taskName || <span className="text-slate-400">—</span>}
+        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+          {row.project?.projectName || currentProject?.projectName || "—"}
         </span>
       ),
     },
     {
+      key: "task",
+      label: "Related Activity",
+      render: (row) => (
+        <span className="text-xs font-semibold text-blue-600 dark:text-cyan-400 line-clamp-1">
+          {row.task?.taskName || row.scheduleActivity?.taskName || <span className="text-slate-400 font-normal">—</span>}
+        </span>
+      ),
+    },
+    {
+      key: "workCompleted",
+      label: "Work Completed",
+      render: (row) => (
+        <div className="max-w-xs text-xs text-slate-800 dark:text-slate-200 line-clamp-2">
+          {row.workCompleted}
+        </div>
+      ),
+    },
+    {
       key: "progressAchieved",
-      label: "Progress",
+      label: "Daily Progress",
       render: (row) => (
         <span className="text-xs font-bold text-blue-600 dark:text-cyan-400">
           {row.progressAchieved ?? 0}%
@@ -530,35 +611,38 @@ export default function SiteReportsPage() {
       ),
     },
     {
-      key: "equipmentUsed",
-      label: "Equipment",
-      render: (row) => (
-        <span className="text-xs text-slate-600 dark:text-slate-400 truncate max-w-[120px] block">
-          {row.equipmentUsed || "—"}
-        </span>
-      ),
-    },
-    {
       key: "materialsUsed",
-      label: "Materials",
+      label: "Materials Used",
       render: (row) => (
-        <span className="text-xs text-slate-600 dark:text-slate-400 truncate max-w-[120px] block">
+        <span className="text-xs text-slate-600 dark:text-slate-400 line-clamp-1 max-w-[120px] block">
           {row.materialsUsed || "—"}
         </span>
       ),
     },
     {
-      key: "status",
-      label: "Status",
+      key: "equipmentUsed",
+      label: "Equipment Used",
       render: (row) => (
-        <span
-          className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-            row.status === "SUBMITTED"
-              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
-              : "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
-          }`}
-        >
-          {row.status === "SUBMITTED" ? "Submitted" : "Draft"}
+        <span className="text-xs text-slate-600 dark:text-slate-400 line-clamp-1 max-w-[120px] block">
+          {row.equipmentUsed || "—"}
+        </span>
+      ),
+    },
+    {
+      key: "issues",
+      label: "Issues / Delays",
+      render: (row) => (
+        <span className="text-xs text-slate-600 dark:text-slate-400 line-clamp-1">
+          {row.issues || row.delayReason || "—"}
+        </span>
+      ),
+    },
+    {
+      key: "submittedBy",
+      label: "Submitted By",
+      render: (row) => (
+        <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+          {row.siteEngineer?.fullName || "Site Engineer"}
         </span>
       ),
     },
@@ -569,10 +653,7 @@ export default function SiteReportsPage() {
       render: (row) => (
         <div className="flex items-center justify-end gap-1">
           <button
-            onClick={() => {
-              setViewingActivity(row);
-              setIsViewDailyModalOpen(true);
-            }}
+            onClick={() => setViewingActivity(row)}
             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             title="View Details"
           >
@@ -590,11 +671,11 @@ export default function SiteReportsPage() {
     },
   ];
 
-  // TAB 2 & 3: Columns for Progress Reports
+  // TAB 2 & 3: Columns for Weekly and Monthly Reports
   const reportColumns = [
     {
       key: "reportTitle",
-      label: "Report Title",
+      label: "Report Title & Period",
       sortable: true,
       render: (row) => (
         <div className="max-w-xs">
@@ -611,13 +692,13 @@ export default function SiteReportsPage() {
       label: "Project",
       render: (row) => (
         <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-          {row.project?.projectName || currentProject?.projectName}
+          {row.project?.projectName || currentProject?.projectName || "—"}
         </span>
       ),
     },
     {
       key: "reportedProgress",
-      label: "Progress Reported",
+      label: "Progress Summary",
       render: (row) => (
         <span className="text-xs font-bold text-blue-600 dark:text-cyan-400">
           {row.reportedProgress}
@@ -625,8 +706,18 @@ export default function SiteReportsPage() {
       ),
     },
     {
+      key: "resources",
+      label: "Resources Active",
+      render: (row) => (
+        <div className="text-xs text-slate-600 dark:text-slate-400">
+          <div>{row.laborCount ? `${row.laborCount} Workers` : "Standard crew"}</div>
+          <div className="text-[10px] text-slate-400 line-clamp-1">{row.equipmentActive || "Equipment active"}</div>
+        </div>
+      ),
+    },
+    {
       key: "createdAt",
-      label: "Submitted Date",
+      label: "Submitted",
       sortable: true,
       render: (row) => (
         <span className="text-xs text-slate-600 dark:text-slate-400">
@@ -636,7 +727,7 @@ export default function SiteReportsPage() {
     },
     {
       key: "reviewStatus",
-      label: "Review Status",
+      label: "Status",
       render: (row) => <StatusBadge status={row.reviewStatus} />,
     },
     {
@@ -647,46 +738,65 @@ export default function SiteReportsPage() {
         <button
           onClick={() => setViewingReport(row)}
           className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1 text-xs font-bold"
-          title="View Executive Report Preview"
+          title="View Executive Report Details"
         >
           <Eye className="w-3.5 h-3.5" />
-          <span>Preview</span>
+          <span>View</span>
         </button>
       ),
     },
   ];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
-      {/* Page Header */}
+    <div className="space-y-4 pb-12">
+      {/* Toast Feedback */}
+      {toastMessage && (
+        <div
+          className={`fixed bottom-5 right-5 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-xl shadow-xl text-xs font-bold text-white transition-all ${
+            toastMessage.type === "error" ? "bg-rose-600" : "bg-emerald-600"
+          }`}
+        >
+          {toastMessage.type === "error" ? (
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          )}
+          <span>{toastMessage.msg}</span>
+        </div>
+      )}
+
+      {/* Header */}
       <PageHeader
         title="Site Reports"
-        subtitle="Consolidated field reporting: daily construction diary, auto-generated weekly & monthly summaries"
         actions={
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             {/* Project Selector */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 hidden sm:inline">
-                Project:
-              </span>
-              <select
-                value={selectedProjectId}
-                onChange={(e) => setSelectedProjectId(e.target.value)}
-                className="text-xs font-bold px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.projectName} ({p.projectCode})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              value={selectedProjectId}
+              onChange={(e) => setSelectedProjectId(e.target.value)}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-200"
+            >
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.projectName} ({p.projectCode})
+                </option>
+              ))}
+            </select>
+
+            <button
+              onClick={() => fetchData(false)}
+              disabled={loading || refreshing}
+              className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+              title="Refresh report records"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            </button>
 
             {/* Contextual Action Button */}
             {activeTab === "daily" && (
               <button
                 onClick={openNewDailyModal}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-all shadow-xs"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-all shadow-sm"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>New Daily Log</span>
@@ -696,7 +806,7 @@ export default function SiteReportsPage() {
             {activeTab === "weekly" && (
               <button
                 onClick={() => openGenerateReportModal("WEEKLY")}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-all shadow-xs"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-all shadow-sm"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Generate Weekly Report</span>
@@ -706,7 +816,7 @@ export default function SiteReportsPage() {
             {activeTab === "monthly" && (
               <button
                 onClick={() => openGenerateReportModal("MONTHLY")}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-all shadow-xs"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-all shadow-sm"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Generate Monthly Report</span>
@@ -716,917 +826,458 @@ export default function SiteReportsPage() {
         }
       />
 
-      {/* Toast Feedback */}
-      {toastMessage && (
-        <div
-          className={`p-3.5 rounded-xl border text-xs font-bold flex items-center justify-between ${
-            toastMessage.type === "error"
-              ? "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800"
-              : "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800"
-          }`}
-        >
-          <span>{toastMessage.msg}</span>
-          <button onClick={() => setToastMessage(null)} className="text-xs underline ml-3">
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* Three Primary Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800">
-        <button
-          onClick={() => setActiveTab("daily")}
-          className={`pb-3 px-3 text-xs font-bold tracking-tight transition-all border-b-2 flex items-center gap-1.5 ${
-            activeTab === "daily"
-              ? "border-blue-600 text-blue-600 dark:text-cyan-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-          }`}
-        >
-          <ClipboardList className="w-4 h-4" />
-          <span>1. Daily Activities ({activities.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("weekly")}
-          className={`pb-3 px-3 text-xs font-bold tracking-tight transition-all border-b-2 flex items-center gap-1.5 ${
-            activeTab === "weekly"
-              ? "border-blue-600 text-blue-600 dark:text-cyan-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-          }`}
-        >
-          <FileText className="w-4 h-4" />
-          <span>2. Weekly Reports ({weeklyReports.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("monthly")}
-          className={`pb-3 px-3 text-xs font-bold tracking-tight transition-all border-b-2 flex items-center gap-1.5 ${
-            activeTab === "monthly"
-              ? "border-blue-600 text-blue-600 dark:text-cyan-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-          }`}
-        >
-          <FileCheck2 className="w-4 h-4" />
-          <span>3. Monthly Reports ({monthlyReports.length})</span>
-        </button>
+      {/* Max 4 KPI Cards per Tab */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {(activeTab === "daily" ? dailyKpis : activeTab === "weekly" ? weeklyKpis : monthlyKpis).map(
+          (kpi, idx) => (
+            <StatisticsCard
+              key={idx}
+              title={kpi.title}
+              value={kpi.value}
+              icon={kpi.icon}
+              color={kpi.color}
+            />
+          )
+        )}
       </div>
 
-      {/* ============================================================== */}
-      {/* TAB 1: DAILY ACTIVITIES (SITE DIARY) */}
-      {/* ============================================================== */}
-      {activeTab === "daily" && (
-        <div className="space-y-4">
-          {/* Summary Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-            <StatisticsCard
-              title="Total Site Logs"
-              value={dailyKpis.total}
-              icon={ClipboardList}
-              variant="default"
-            />
-            <StatisticsCard
-              title="Submitted to PM"
-              value={dailyKpis.submitted}
-              icon={CheckCircle2}
-              variant="success"
-            />
-            <StatisticsCard
-              title="Draft Logs"
-              value={dailyKpis.draft}
-              icon={Clock}
-              variant="warning"
-            />
-            <StatisticsCard
-              title="Today's Log Status"
-              value={dailyKpis.todayLogged ? "Recorded" : "Pending"}
-              icon={Sun}
-              variant={dailyKpis.todayLogged ? "info" : "danger"}
-            />
-          </div>
+      {/* Standard Reusable Tabs */}
+      <Tabs
+        tabs={tabs}
+        activeTab={activeTab}
+        onChange={setActiveTab}
+        counts={tabCounts}
+      />
 
-          {/* Filters Bar */}
-          <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2.5">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={dailySearchQuery}
-                onChange={(e) => setDailySearchQuery(e.target.value)}
-                placeholder="Search daily site activities by description or material..."
-                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-200"
-              />
+      {/* TAB A: Daily Site Activities Table */}
+      {activeTab === "daily" && (
+        <DataTable
+          columns={dailyColumns}
+          data={filteredActivities}
+          loading={loading}
+          searchPlaceholder="Search daily site diary records..."
+          searchFields={["workCompleted", "activityDescription", "materialsUsed", "equipmentUsed", "task.taskName"]}
+          emptyTitle="No daily site logs found"
+          emptyDescription="Daily site activities serve as the operational diary and progress driver. Click 'New Daily Log' to record work performed."
+          filters={[
+            {
+              id: "status",
+              label: "Status",
+              value: dailyStatusFilter,
+              options: [
+                { value: "ALL", label: "All Records" },
+                { value: "SUBMITTED", label: "Submitted" },
+                { value: "DRAFT", label: "Draft" },
+              ],
+              onChange: setDailyStatusFilter,
+            },
+          ]}
+        />
+      )}
+
+      {/* TAB B: Weekly Reports Table */}
+      {activeTab === "weekly" && (
+        <DataTable
+          columns={reportColumns}
+          data={weeklyReports}
+          loading={loading}
+          searchPlaceholder="Search weekly reports..."
+          searchFields={["reportTitle", "workCompleted"]}
+          emptyTitle="No weekly reports found"
+          emptyDescription="Weekly reports aggregate daily records for the week. Click 'Generate Weekly Report' to compile one."
+          filters={[
+            {
+              id: "reviewStatus",
+              label: "Review Status",
+              value: reportReviewFilter,
+              options: [
+                { value: "ALL", label: "All Review Statuses" },
+                { value: "PENDING_REVIEW", label: "Pending PM Review" },
+                { value: "REVIEWED", label: "Reviewed / Approved" },
+                { value: "FLAGGED", label: "Revision Flagged" },
+              ],
+              onChange: setReportReviewFilter,
+            },
+          ]}
+        />
+      )}
+
+      {/* TAB C: Monthly Reports Table */}
+      {activeTab === "monthly" && (
+        <DataTable
+          columns={reportColumns}
+          data={monthlyReports}
+          loading={loading}
+          searchPlaceholder="Search monthly reports..."
+          searchFields={["reportTitle", "workCompleted"]}
+          emptyTitle="No monthly reports found"
+          emptyDescription="Monthly reports synthesize physical progress and milestone accomplishments. Click 'Generate Monthly Report' to compile one."
+          filters={[
+            {
+              id: "reviewStatus",
+              label: "Review Status",
+              value: reportReviewFilter,
+              options: [
+                { value: "ALL", label: "All Review Statuses" },
+                { value: "PENDING_REVIEW", label: "Pending PM Review" },
+                { value: "REVIEWED", label: "Reviewed / Approved" },
+                { value: "FLAGGED", label: "Revision Flagged" },
+              ],
+              onChange: setReportReviewFilter,
+            },
+          ]}
+        />
+      )}
+
+      {/* Modal: Create / Edit Daily Report */}
+      <CreateEditModal
+        isOpen={isDailyModalOpen}
+        onClose={() => setIsDailyModalOpen(false)}
+        title={editingActivityId ? "Edit Daily Site Report" : "Create Daily Site Report"}
+        submitLabel={editingActivityId ? "Save Changes" : "Submit Daily Report"}
+        submitting={submittingDaily}
+        onSubmit={() => handleSaveDailyActivity(false)}
+        maxWidth="max-w-2xl"
+      >
+        <div className="space-y-4">
+          {dailyFormError && (
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-semibold">
+              {dailyFormError}
+            </div>
+          )}
+
+          {/* Section: Basic Information */}
+          <div className="space-y-3">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">1. Basic Information</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FormField label="Project" required>
+                <select
+                  value={dailyForm.projectId || selectedProjectId}
+                  onChange={(e) => {
+                    setDailyForm((prev) => ({ ...prev, projectId: e.target.value, taskId: "" }));
+                    loadEligibleActivities(e.target.value);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.projectName} ({p.projectCode})
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField label="Report Date" required>
+                <input
+                  type="date"
+                  value={dailyForm.activityDate}
+                  onChange={(e) => setDailyForm((prev) => ({ ...prev, activityDate: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+                />
+              </FormField>
             </div>
 
-            <select
-              value={dailyStatusFilter}
-              onChange={(e) => setDailyStatusFilter(e.target.value)}
-              className="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-medium"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="SUBMITTED">Submitted</option>
-              <option value="DRAFT">Draft</option>
-            </select>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FormField label="Related Activity (Optional)">
+                <select
+                  value={dailyForm.taskId}
+                  onChange={(e) => handleSelectActivityInDailyForm(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium"
+                >
+                  <option value="">None (Independent site diary event)</option>
+                  {eligibleActivities.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.taskName} ({t.progressPercent || 0}% current progress)
+                    </option>
+                  ))}
+                </select>
+              </FormField>
 
-            {(dailySearchQuery || dailyStatusFilter !== "ALL") && (
-              <button
-                onClick={() => {
-                  setDailySearchQuery("");
-                  setDailyStatusFilter("ALL");
-                }}
-                className="text-xs px-2 py-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-medium flex items-center gap-1"
-              >
-                <X className="w-3 h-3" />
-                Reset
-              </button>
+              <FormField label="Weather Conditions">
+                <input
+                  type="text"
+                  value={dailyForm.weatherConditions}
+                  onChange={(e) => setDailyForm((prev) => ({ ...prev, weatherConditions: e.target.value }))}
+                  placeholder="e.g. Clear, 24°C, normal site temperature"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </FormField>
+            </div>
+          </div>
+
+          {/* Section: Work Details */}
+          <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">2. Work Details & Progress</h4>
+
+            <FormField label="Work Performed Today" required>
+              <textarea
+                rows={3}
+                value={dailyForm.workCompleted}
+                onChange={(e) => setDailyForm((prev) => ({ ...prev, workCompleted: e.target.value }))}
+                placeholder="Detail exact physical accomplishments: dimensions excavated, rebar tied, formwork set..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </FormField>
+
+            <FormField label={`Current Cumulative Progress: ${dailyForm.progressAchieved}%`}>
+              <div className="flex items-center gap-3">
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={dailyForm.progressAchieved}
+                  onChange={(e) => setDailyForm((prev) => ({ ...prev, progressAchieved: Number(e.target.value) }))}
+                  className="flex-1 accent-blue-600"
+                />
+                <span className="w-12 text-center text-xs font-black text-blue-600 dark:text-cyan-400">
+                  {dailyForm.progressAchieved}%
+                </span>
+              </div>
+            </FormField>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <FormField label="Labor Count">
+                <input
+                  type="number"
+                  min="0"
+                  value={dailyForm.laborCount}
+                  onChange={(e) => setDailyForm((prev) => ({ ...prev, laborCount: e.target.value }))}
+                  placeholder="Workers on site"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </FormField>
+
+              <FormField label="Equipment Used">
+                <input
+                  type="text"
+                  value={dailyForm.equipmentUsed}
+                  onChange={(e) => setDailyForm((prev) => ({ ...prev, equipmentUsed: e.target.value }))}
+                  placeholder="e.g. CAT 320, Mixer"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </FormField>
+
+              <FormField label="Materials Consumed">
+                <input
+                  type="text"
+                  value={dailyForm.materialsUsed}
+                  onChange={(e) => setDailyForm((prev) => ({ ...prev, materialsUsed: e.target.value }))}
+                  placeholder="e.g. 35 bags cement"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </FormField>
+            </div>
+
+            <FormField label="Safety Observations & PPE Compliance">
+              <input
+                type="text"
+                value={dailyForm.safetyObservations}
+                onChange={(e) => setDailyForm((prev) => ({ ...prev, safetyObservations: e.target.value }))}
+                placeholder="e.g. Full PPE compliance observed, morning safety briefing conducted"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </FormField>
+
+            <FormField label="Issues, Delays & Reasons (Optional)">
+              <textarea
+                rows={2}
+                value={dailyForm.issues}
+                onChange={(e) => setDailyForm((prev) => ({ ...prev, issues: e.target.value }))}
+                placeholder="Material shortage, power outage, heavy rain, or subgrade conditions..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </FormField>
+          </div>
+        </div>
+      </CreateEditModal>
+
+      {/* Modal: Auto-Generate Weekly / Monthly Report */}
+      <CreateEditModal
+        isOpen={isGenerateModalOpen}
+        onClose={() => setIsGenerateModalOpen(false)}
+        title={
+          generateReportType === "WEEKLY"
+            ? "Generate & Submit Weekly Progress Report"
+            : "Generate & Submit Monthly Progress Report"
+        }
+        submitLabel="Submit Report to Project Manager"
+        submitting={submittingReport || generatingSummary}
+        onSubmit={handleSubmitGeneratedReport}
+        maxWidth="max-w-2xl"
+      >
+        <div className="space-y-4">
+          {generateFormError && (
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-semibold">
+              {generateFormError}
+            </div>
+          )}
+
+          <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 text-blue-900 dark:text-blue-200 text-xs flex items-center justify-between">
+            <div>
+              <span className="font-bold">Period Range: </span>
+              <span>
+                {reportDateRange.startDate} to {reportDateRange.endDate}
+              </span>
+            </div>
+            {generatingSummary && (
+              <span className="inline-flex items-center gap-1 font-bold text-blue-600 dark:text-cyan-400">
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Aggregating...
+              </span>
             )}
           </div>
 
-          {/* Daily Activities Table */}
-          <DataTable
-            title="Daily Construction Site Diary"
-            subtitle={`Daily logs of site operations, labor, materials, and weather for ${currentProject?.projectName}`}
-            columns={dailyColumns}
-            data={filteredActivities}
-            loading={loading}
-            onRetry={fetchData}
-          />
-        </div>
-      )}
+          <FormField label="Report Title" required>
+            <input
+              type="text"
+              value={reportFormData.reportTitle}
+              onChange={(e) => setReportFormData((prev) => ({ ...prev, reportTitle: e.target.value }))}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+            />
+          </FormField>
 
-      {/* ============================================================== */}
-      {/* TAB 2: WEEKLY REPORTS */}
-      {/* ============================================================== */}
-      {activeTab === "weekly" && (
-        <div className="space-y-4">
-          {/* Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <StatisticsCard
-              title="Total Weekly Reports"
-              value={weeklyReports.length}
-              icon={FileText}
-              variant="default"
+          <FormField label="Summary of Work Completed (Auto-compiled from Daily Logs)" required>
+            <textarea
+              rows={4}
+              value={reportFormData.workCompleted}
+              onChange={(e) => setReportFormData((prev) => ({ ...prev, workCompleted: e.target.value }))}
+              placeholder="Review or add summary observations..."
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
             />
-            <StatisticsCard
-              title="PM Reviewed"
-              value={weeklyReports.filter((r) => r.reviewStatus === "REVIEWED").length}
-              icon={CheckCircle2}
-              variant="success"
-            />
-            <StatisticsCard
-              title="Pending PM Review"
-              value={weeklyReports.filter((r) => r.reviewStatus === "PENDING_REVIEW").length}
-              icon={Clock}
-              variant="warning"
-            />
+          </FormField>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormField label="Overall Progress Achieved (%)">
+              <input
+                type="text"
+                value={reportFormData.reportedProgress}
+                onChange={(e) => setReportFormData((prev) => ({ ...prev, reportedProgress: e.target.value }))}
+                placeholder="e.g. 35%"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+              />
+            </FormField>
+
+            <FormField label="Average Daily Labor Count">
+              <input
+                type="number"
+                min="0"
+                value={reportFormData.laborCount}
+                onChange={(e) => setReportFormData((prev) => ({ ...prev, laborCount: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </FormField>
           </div>
 
-          {/* Weekly Reports Table */}
-          <DataTable
-            title="Weekly Progress Reports"
-            subtitle="Synthesized weekly execution summaries submitted to Project Management"
-            columns={reportColumns}
-            data={weeklyReports}
-            loading={loading}
-            onRetry={fetchData}
-          />
+          <FormField label="Delays, Roadblocks & Issues Encountered">
+            <textarea
+              rows={2}
+              value={reportFormData.issuesOrDelays}
+              onChange={(e) => setReportFormData((prev) => ({ ...prev, issuesOrDelays: e.target.value }))}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+            />
+          </FormField>
         </div>
-      )}
+      </CreateEditModal>
 
-      {/* ============================================================== */}
-      {/* TAB 3: MONTHLY REPORTS */}
-      {/* ============================================================== */}
-      {activeTab === "monthly" && (
-        <div className="space-y-4">
-          {/* Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <StatisticsCard
-              title="Total Monthly Reports"
-              value={monthlyReports.length}
-              icon={FileCheck2}
-              variant="default"
-            />
-            <StatisticsCard
-              title="PM Reviewed"
-              value={monthlyReports.filter((r) => r.reviewStatus === "REVIEWED").length}
-              icon={CheckCircle2}
-              variant="success"
-            />
-            <StatisticsCard
-              title="Pending PM Review"
-              value={monthlyReports.filter((r) => r.reviewStatus === "PENDING_REVIEW").length}
-              icon={Clock}
-              variant="warning"
-            />
-          </div>
-
-          {/* Monthly Reports Table */}
-          <DataTable
-            title="Monthly Project Progress Reports"
-            subtitle="Comprehensive monthly milestones, workforce, material consumption, and look-ahead plans"
-            columns={reportColumns}
-            data={monthlyReports}
-            loading={loading}
-            onRetry={fetchData}
-          />
-        </div>
-      )}
-
-      {/* ============================================================== */}
-      {/* MODAL 1: ADD / EDIT DAILY SITE ACTIVITY (5 CLEAN SECTIONS) */}
-      {/* ============================================================== */}
-      {isDailyModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      {/* Drawer: Daily Activity Details */}
+      <DetailDrawer
+        isOpen={Boolean(viewingActivity)}
+        onClose={() => setViewingActivity(null)}
+        title="Daily Site Diary Record"
+        subtitle={`Date: ${viewingActivity?.activityDate ? String(viewingActivity.activityDate).split("T")[0] : "—"}`}
+      >
+        {viewingActivity && (
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  {editingActivityId ? "Edit Daily Site Activity" : "Record Daily Site Activity"}
-                </h3>
-                <p className="text-xs text-slate-500">Project: {currentProject?.projectName}</p>
-              </div>
-              <button
-                onClick={() => setIsDailyModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* 5 Form Subtabs */}
-            <div className="px-6 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2 overflow-x-auto">
-              {[
-                { id: "general", label: "1. Info & Links" },
-                { id: "work", label: "2. Work Performed" },
-                { id: "resources", label: "3. Labor & Materials" },
-                { id: "conditions", label: "4. Site Conditions" },
-                { id: "notes", label: "5. Remarks" },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setDailyFormTab(tab.id)}
-                  className={`py-2 px-3 text-xs font-bold border-b-2 transition-all whitespace-nowrap ${
-                    dailyFormTab === tab.id
-                      ? "border-blue-600 text-blue-600 dark:text-cyan-400"
-                      : "border-transparent text-slate-400 hover:text-slate-700"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Body */}
-            <div className="p-6 overflow-y-auto flex-1 space-y-4">
-              {/* Section 1: General Info */}
-              {dailyFormTab === "general" && (
-                <div className="space-y-4">
-                  <FormField label="Activity Date" required>
-                    <input
-                      type="date"
-                      value={dailyForm.activityDate}
-                      onChange={(e) => setDailyForm((prev) => ({ ...prev, activityDate: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
-                    />
-                  </FormField>
-
-                  <FormField label="Linked Schedule Activity (Optional)">
-                    <select
-                      value={dailyForm.scheduleActivityId}
-                      onChange={(e) => setDailyForm((prev) => ({ ...prev, scheduleActivityId: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium"
-                    >
-                      <option value="">None (Independent site diary entry)</option>
-                      {dailyFormDropdowns.scheduleActivities.map((act) => (
-                        <option key={act.id} value={act.id}>
-                          {act.taskName || act.name}
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-
-                  <FormField label="Linked Actionable Task (Optional)">
-                    <select
-                      value={dailyForm.taskId}
-                      onChange={(e) => setDailyForm((prev) => ({ ...prev, taskId: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium"
-                    >
-                      <option value="">None (General site activity)</option>
-                      {dailyFormDropdowns.tasks.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.taskName} ({t.status})
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-                </div>
-              )}
-
-              {/* Section 2: Work Performed */}
-              {dailyFormTab === "work" && (
-                <div className="space-y-4">
-                  <FormField label="Activity Headline / Title" required>
-                    <input
-                      type="text"
-                      value={dailyForm.activityDescription}
-                      onChange={(e) => setDailyForm((prev) => ({ ...prev, activityDescription: e.target.value }))}
-                      placeholder="e.g. Completed foundation concrete pour for Grid 4-8"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
-                    />
-                  </FormField>
-
-                  <FormField label="Detailed Summary of Work Completed" required>
-                    <textarea
-                      rows={4}
-                      value={dailyForm.workCompleted}
-                      onChange={(e) => setDailyForm((prev) => ({ ...prev, workCompleted: e.target.value }))}
-                      placeholder="Detailed physical accomplishments: structural elements placed, tests run, curing applied..."
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                    />
-                  </FormField>
-
-                  <FormField label={`Estimated Progress Achieved Today: ${dailyForm.progressAchieved}%`}>
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      step="5"
-                      value={dailyForm.progressAchieved}
-                      onChange={(e) => setDailyForm((prev) => ({ ...prev, progressAchieved: Number(e.target.value) }))}
-                      className="w-full accent-blue-600"
-                    />
-                  </FormField>
-                </div>
-              )}
-
-              {/* Section 3: Workforce & Resources */}
-              {dailyFormTab === "resources" && (
-                <div className="space-y-4">
-                  <FormField label="Labor Count on Site (Workers / Tradesmen)">
-                    <input
-                      type="number"
-                      min="0"
-                      value={dailyForm.laborCount}
-                      onChange={(e) => setDailyForm((prev) => ({ ...prev, laborCount: e.target.value }))}
-                      placeholder="e.g. 18"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                    />
-                  </FormField>
-
-                  <FormField label="Equipment Operational on Site">
-                    <input
-                      type="text"
-                      value={dailyForm.equipmentUsed}
-                      onChange={(e) => setDailyForm((prev) => ({ ...prev, equipmentUsed: e.target.value }))}
-                      placeholder="e.g. Excavator CAT 320 (6h), Concrete Mixer (4h), Crane (2h)"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                    />
-                  </FormField>
-
-                  <FormField label="Materials Consumed / Delivered">
-                    <textarea
-                      rows={3}
-                      value={dailyForm.materialsUsed}
-                      onChange={(e) => setDailyForm((prev) => ({ ...prev, materialsUsed: e.target.value }))}
-                      placeholder="e.g. 45 bags Portland Cement, 1.5 tons Rebar 16mm, 12m³ Sand"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                    />
-                  </FormField>
-                </div>
-              )}
-
-              {/* Section 4: Site Conditions & Safety */}
-              {dailyFormTab === "conditions" && (
-                <div className="space-y-4">
-                  <FormField label="Weather & Environmental Conditions">
-                    <input
-                      type="text"
-                      value={dailyForm.weatherConditions}
-                      onChange={(e) => setDailyForm((prev) => ({ ...prev, weatherConditions: e.target.value }))}
-                      placeholder="e.g. Sunny and dry, 26°C, wind light"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                    />
-                  </FormField>
-
-                  <FormField label="Safety Observations & PPE Compliance">
-                    <input
-                      type="text"
-                      value={dailyForm.safetyObservations}
-                      onChange={(e) => setDailyForm((prev) => ({ ...prev, safetyObservations: e.target.value }))}
-                      placeholder="e.g. Mandatory morning toolbox talk conducted; 100% PPE adherence"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                    />
-                  </FormField>
-
-                  <FormField label="Issues Encountered / Site Delays (Optional)">
-                    <textarea
-                      rows={2}
-                      value={dailyForm.issues}
-                      onChange={(e) => setDailyForm((prev) => ({ ...prev, issues: e.target.value }))}
-                      placeholder="Briefly state roadblocks or supplier delays encountered..."
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                    />
-                  </FormField>
-                </div>
-              )}
-
-              {/* Section 5: Remarks */}
-              {dailyFormTab === "notes" && (
-                <div className="space-y-4">
-                  <FormField label="General Engineer Remarks / Tomorrow's Plan">
-                    <textarea
-                      rows={4}
-                      value={dailyForm.notes}
-                      onChange={(e) => setDailyForm((prev) => ({ ...prev, notes: e.target.value }))}
-                      placeholder="Any additional instructions or plan for the following morning..."
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                    />
-                  </FormField>
-                </div>
-              )}
-            </div>
-
-            {/* Footer with Draft vs Submit */}
-            <div className="px-6 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setIsDailyModalOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200"
-              >
-                Cancel
-              </button>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={submittingDaily}
-                  onClick={() => handleSaveDailyActivity(true)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 flex items-center gap-1.5"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>Save as Draft</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={submittingDaily}
-                  onClick={() => handleSaveDailyActivity(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-xs flex items-center gap-1.5"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Submit to PM</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ============================================================== */}
-      {/* MODAL 2: AUTO-GENERATE WEEKLY / MONTHLY REPORT */}
-      {/* ============================================================== */}
-      {isGenerateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-blue-600 dark:text-cyan-400" />
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                    Auto-Generate {generateReportType === "WEEKLY" ? "Weekly" : "Monthly"} Progress Report
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Aggregated directly from your recorded daily activities and task progress
-                  </p>
+                <div className="text-[10px] text-slate-500">Project</div>
+                <div className="font-bold text-slate-800 dark:text-slate-200">
+                  {viewingActivity.project?.projectName || currentProject?.projectName}
                 </div>
               </div>
-              <button
-                onClick={() => setIsGenerateModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Date Range & Fetch Controls */}
-            <div className="p-4 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-slate-700 dark:text-slate-300">Period:</span>
-                <input
-                  type="date"
-                  value={reportDateRange.startDate}
-                  onChange={(e) => setReportDateRange((prev) => ({ ...prev, startDate: e.target.value }))}
-                  className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
-                />
-                <span className="text-slate-400">to</span>
-                <input
-                  type="date"
-                  value={reportDateRange.endDate}
-                  onChange={(e) => setReportDateRange((prev) => ({ ...prev, endDate: e.target.value }))}
-                  className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
-                />
-                <button
-                  type="button"
-                  disabled={generatingSummary}
-                  onClick={() =>
-                    triggerAutoAggregation(generateReportType, reportDateRange.startDate, reportDateRange.endDate)
-                  }
-                  className="px-3 py-1 rounded-lg bg-blue-600 text-white font-bold hover:bg-blue-700 flex items-center gap-1"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${generatingSummary ? "animate-spin" : ""}`} />
-                  <span>Re-Aggregate</span>
-                </button>
-              </div>
-
-              {/* Mode Toggle: Edit vs Preview */}
-              <div className="flex items-center gap-1 bg-slate-200 dark:bg-slate-700 p-0.5 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => setIsPreviewActive(false)}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                    !isPreviewActive ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs" : "text-slate-500"
-                  }`}
-                >
-                  Edit Summary
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsPreviewActive(true)}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                    isPreviewActive ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs" : "text-slate-500"
-                  }`}
-                >
-                  Preview Layout
-                </button>
-              </div>
-            </div>
-
-            {/* Body */}
-            <div className="p-6 overflow-y-auto flex-1 space-y-4">
-              {generatingSummary ? (
-                <div className="py-12 text-center space-y-2">
-                  <RefreshCw className="w-6 h-6 animate-spin text-blue-600 mx-auto" />
-                  <p className="text-xs text-slate-500 font-medium">
-                    Aggregating daily activities, labor counts, equipment, and material metrics...
-                  </p>
-                </div>
-              ) : isPreviewActive ? (
-                /* Formal Printable Report Preview */
-                <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-700 space-y-5 text-xs text-slate-800 dark:text-slate-200">
-                  <div className="border-b border-slate-200 dark:border-slate-700 pb-3 flex justify-between items-start">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-blue-600 dark:text-cyan-400 tracking-wider">
-                        Executive Site Report
-                      </span>
-                      <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                        {reportFormData.reportTitle}
-                      </h2>
-                      <span className="text-slate-500">
-                        Project: {currentProject?.projectName} ({currentProject?.projectCode})
-                      </span>
-                    </div>
-                    <div className="text-right text-[11px] text-slate-400">
-                      <div>Generated on: {new Date().toLocaleDateString()}</div>
-                      <div>
-                        Period: {reportDateRange.startDate} to {reportDateRange.endDate}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* High level KPI Row */}
-                  <div className="grid grid-cols-4 gap-3 p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 text-center">
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Reported Progress</span>
-                      <span className="font-bold text-blue-600 dark:text-cyan-400 text-sm">
-                        {reportFormData.reportedProgress}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Average Workforce</span>
-                      <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">
-                        {reportFormData.laborCount} Workers
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Activities Logged</span>
-                      <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">
-                        {reportStatsSummary?.activitiesLogged || 0} Days
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Completed Tasks</span>
-                      <span className="font-bold text-emerald-600 text-sm">
-                        {reportStatsSummary?.completedTasksCount || 0}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Summary of Work Completed */}
-                  <div>
-                    <h4 className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px] mb-1.5">
-                      1. Executive Summary of Work Completed
-                    </h4>
-                    <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 whitespace-pre-line leading-relaxed">
-                      {reportFormData.workCompleted}
-                    </div>
-                  </div>
-
-                  {/* Resources & Equipment */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <h4 className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px] mb-1">
-                        2. Key Equipment Deployed
-                      </h4>
-                      <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800">
-                        {reportFormData.equipmentActive || "None specified"}
-                      </div>
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px] mb-1">
-                        3. Weather & Environmental Log
-                      </h4>
-                      <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800">
-                        {reportFormData.weatherConditions || "Normal"}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Roadblocks & Corrective Actions */}
-                  <div>
-                    <h4 className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px] mb-1">
-                      4. Roadblocks & Corrective Actions
-                    </h4>
-                    <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 whitespace-pre-line">
-                      {reportFormData.issuesOrDelays}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                /* Editable Form Mode */
-                <div className="space-y-4">
-                  <FormField label="Report Title" required>
-                    <input
-                      type="text"
-                      value={reportFormData.reportTitle}
-                      onChange={(e) => setReportFormData((prev) => ({ ...prev, reportTitle: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
-                    />
-                  </FormField>
-
-                  <FormField label="Work Completed Summary (Auto-Synthesized from Daily Activities)" required>
-                    <textarea
-                      rows={5}
-                      value={reportFormData.workCompleted}
-                      onChange={(e) => setReportFormData((prev) => ({ ...prev, workCompleted: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs leading-relaxed font-mono"
-                    />
-                  </FormField>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <FormField label="Reported Progress Percentage">
-                      <input
-                        type="text"
-                        value={reportFormData.reportedProgress}
-                        onChange={(e) =>
-                          setReportFormData((prev) => ({ ...prev, reportedProgress: e.target.value }))
-                        }
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
-                      />
-                    </FormField>
-
-                    <FormField label="Average Daily Workforce (Workers)">
-                      <input
-                        type="number"
-                        value={reportFormData.laborCount}
-                        onChange={(e) =>
-                          setReportFormData((prev) => ({ ...prev, laborCount: Number(e.target.value) }))
-                        }
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                      />
-                    </FormField>
-                  </div>
-
-                  <FormField label="Active Equipment List">
-                    <input
-                      type="text"
-                      value={reportFormData.equipmentActive}
-                      onChange={(e) =>
-                        setReportFormData((prev) => ({ ...prev, equipmentActive: e.target.value }))
-                      }
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                    />
-                  </FormField>
-
-                  <FormField label="Roadblocks, Delay Reasons & Corrective Measures">
-                    <textarea
-                      rows={3}
-                      value={reportFormData.issuesOrDelays}
-                      onChange={(e) =>
-                        setReportFormData((prev) => ({ ...prev, issuesOrDelays: e.target.value }))
-                      }
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                    />
-                  </FormField>
-                </div>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="px-6 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setIsGenerateModalOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200"
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                disabled={submittingReport || generatingSummary}
-                onClick={handleSubmitGeneratedReport}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-xs flex items-center gap-1.5"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>Submit to Project Manager</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ============================================================== */}
-      {/* MODAL 3: VIEW DAILY ACTIVITY DETAILS */}
-      {/* ============================================================== */}
-      {isViewDailyModalOpen && viewingActivity && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-xl max-h-[90vh] overflow-y-auto">
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">Daily Site Diary Entry</h3>
-                <p className="text-xs text-slate-500">
-                  {viewingActivity.activityDate ? String(viewingActivity.activityDate).split("T")[0] : ""} •{" "}
-                  {currentProject?.projectName}
-                </p>
-              </div>
-              <button
-                onClick={() => setIsViewDailyModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4 text-xs">
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
-                <span className="font-bold text-slate-900 dark:text-white block">
-                  {viewingActivity.activityDescription}
-                </span>
-                <p className="text-slate-600 dark:text-slate-300 whitespace-pre-line leading-relaxed">
-                  {viewingActivity.workCompleted}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
-                  <span className="text-slate-400 block text-[11px]">Labor Force</span>
-                  <span className="font-bold text-slate-800 dark:text-slate-200">
-                    {viewingActivity.laborCount ? `${viewingActivity.laborCount} Workers` : "None logged"}
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
-                  <span className="text-slate-400 block text-[11px]">Progress Achieved</span>
-                  <span className="font-bold text-blue-600 dark:text-cyan-400">
-                    {viewingActivity.progressAchieved ?? 0}%
-                  </span>
+                <div className="text-[10px] text-slate-500">Daily Progress</div>
+                <div className="font-bold text-blue-600 dark:text-cyan-400">
+                  {viewingActivity.progressAchieved ?? 0}%
                 </div>
               </div>
-
-              {viewingActivity.equipmentUsed && (
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
-                  <span className="text-slate-400 block text-[11px]">Equipment Operational</span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    {viewingActivity.equipmentUsed}
-                  </span>
-                </div>
-              )}
-
-              {viewingActivity.materialsUsed && (
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
-                  <span className="text-slate-400 block text-[11px]">Materials Consumed</span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    {viewingActivity.materialsUsed}
-                  </span>
-                </div>
-              )}
-
-              {viewingActivity.issues && (
-                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-800 dark:text-rose-200">
-                  <span className="font-bold block mb-0.5">Reported Roadblocks / Delays:</span>
-                  <span>{viewingActivity.issues}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="px-6 py-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-              <button
-                onClick={() => setIsViewDailyModalOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ============================================================== */}
-      {/* MODAL 4: VIEW REPORT PREVIEW */}
-      {/* ============================================================== */}
-      {viewingReport && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  {viewingReport.reportTitle}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Submitted {new Date(viewingReport.createdAt).toLocaleDateString()}
-                </p>
+                <div className="text-[10px] text-slate-500">Related Activity</div>
+                <div className="font-bold text-slate-800 dark:text-slate-200">
+                  {viewingActivity.task?.taskName || viewingActivity.scheduleActivity?.taskName || "Independent Diary"}
+                </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div>
+                <div className="text-[10px] text-slate-500">Labor on Site</div>
+                <div className="font-semibold text-slate-700 dark:text-slate-300">
+                  {viewingActivity.laborCount ? `${viewingActivity.laborCount} Workers` : "—"}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-1">
+              <div className="font-bold text-slate-800 dark:text-slate-200">Work Completed</div>
+              <p className="text-slate-600 dark:text-slate-400 whitespace-pre-wrap">
+                {viewingActivity.workCompleted}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+              <div>
+                <div className="font-bold text-slate-700 dark:text-slate-300">Equipment Used</div>
+                <p className="text-slate-500">{viewingActivity.equipmentUsed || "—"}</p>
+              </div>
+              <div>
+                <div className="font-bold text-slate-700 dark:text-slate-300">Materials Used</div>
+                <p className="text-slate-500">{viewingActivity.materialsUsed || "—"}</p>
+              </div>
+            </div>
+
+            {viewingActivity.issues && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200 space-y-1">
+                <div className="font-bold">Issues & Delays</div>
+                <p>{viewingActivity.issues}</p>
+              </div>
+            )}
+          </div>
+        )}
+      </DetailDrawer>
+
+      {/* Drawer: Executive Progress Report Preview */}
+      <DetailDrawer
+        isOpen={Boolean(viewingReport)}
+        onClose={() => setViewingReport(null)}
+        title={viewingReport?.reportTitle || "Progress Report Details"}
+        subtitle={`Submitted: ${viewingReport?.createdAt ? new Date(viewingReport.createdAt).toLocaleDateString() : "—"}`}
+      >
+        {viewingReport && (
+          <div className="space-y-4 text-xs">
+            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+              <div>
+                <div className="text-[10px] text-slate-500">Review Status</div>
                 <StatusBadge status={viewingReport.reviewStatus} />
-                <button
-                  onClick={() => setViewingReport(null)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                >
-                  <X className="w-5 h-5" />
-                </button>
               </div>
-            </div>
-
-            <div className="p-6 space-y-4 text-xs text-slate-800 dark:text-slate-200">
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
-                <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px] block">
-                  Reported Progress
-                </span>
-                <span className="font-bold text-blue-600 dark:text-cyan-400 text-sm">
-                  {viewingReport.reportedProgress}
-                </span>
-              </div>
-
               <div>
-                <h4 className="font-bold uppercase tracking-wider text-[11px] text-slate-400 mb-1">
-                  Summary of Work Completed
-                </h4>
-                <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 whitespace-pre-line leading-relaxed">
-                  {viewingReport.workCompleted}
+                <div className="text-[10px] text-slate-500 text-right">Progress</div>
+                <div className="font-bold text-blue-600 dark:text-cyan-400 text-right">
+                  {viewingReport.reportedProgress}
                 </div>
               </div>
-
-              {viewingReport.equipmentActive && (
-                <div>
-                  <h4 className="font-bold uppercase tracking-wider text-[11px] text-slate-400 mb-1">
-                    Equipment Operational
-                  </h4>
-                  <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700">
-                    {viewingReport.equipmentActive}
-                  </div>
-                </div>
-              )}
-
-              {viewingReport.issuesOrDelays && (
-                <div>
-                  <h4 className="font-bold uppercase tracking-wider text-[11px] text-slate-400 mb-1">
-                    Issues & Delays
-                  </h4>
-                  <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 whitespace-pre-line">
-                    {viewingReport.issuesOrDelays}
-                  </div>
-                </div>
-              )}
-
-              {viewingReport.reviewerNotes && (
-                <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 text-blue-900 dark:text-blue-200">
-                  <span className="font-bold block mb-1">Project Manager Review Notes:</span>
-                  <p>{viewingReport.reviewerNotes}</p>
-                </div>
-              )}
             </div>
 
-            <div className="px-6 py-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-              <button
-                onClick={() => setViewingReport(null)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200"
-              >
-                Close
-              </button>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-1">
+              <div className="font-bold text-slate-800 dark:text-slate-200">Executive Summary of Accomplishments</div>
+              <p className="text-slate-600 dark:text-slate-400 whitespace-pre-wrap">{viewingReport.workCompleted}</p>
             </div>
+
+            {viewingReport.reviewerNotes && (
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-amber-900 dark:text-amber-200 space-y-1">
+                <div className="font-bold">Project Manager Review Comments</div>
+                <p>{viewingReport.reviewerNotes}</p>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        )}
+      </DetailDrawer>
     </div>
   );
 }

@@ -33,8 +33,38 @@ export const seActivityService = {
     // 1. Verify project assignment
     await seProjectService.ensureProjectAssigned(data.projectId, engineerId);
 
+    // 2. If activity linked, verify it belongs to this project and is assigned to this SE
+    let linkedTask = null;
+    if (data.taskId) {
+      linkedTask = await prisma.task.findUnique({
+        where: { id: data.taskId },
+        include: { project: true },
+      });
+
+      if (!linkedTask) {
+        const error = new Error("Selected activity not found.");
+        error.statusCode = 404;
+        throw error;
+      }
+
+      if (linkedTask.projectId !== data.projectId) {
+        const error = new Error("Selected activity does not belong to the chosen project.");
+        error.statusCode = 400;
+        throw error;
+      }
+
+      if (linkedTask.assignedToId !== engineerId) {
+        const error = new Error("You cannot submit reports for an activity assigned to another Site Engineer.");
+        error.statusCode = 403;
+        throw error;
+      }
+    }
+
     const isDraft = data.status === "DRAFT";
     const reportStatus = isDraft ? "DRAFT" : "SUBMITTED";
+    const cumulativeProgress = data.progressAchieved !== undefined
+      ? Math.max(0, Math.min(100, parseInt(data.progressAchieved, 10) || 0))
+      : (linkedTask ? linkedTask.progressPercent : 0);
 
     const payload = {
       projectId: data.projectId,
@@ -44,7 +74,7 @@ export const seActivityService = {
       activityDate: new Date(data.activityDate),
       activityDescription: data.activityDescription.trim(),
       workCompleted: data.workCompleted.trim(),
-      progressAchieved: data.progressAchieved !== undefined ? Math.max(0, Math.min(100, parseInt(data.progressAchieved, 10) || 0)) : 0,
+      progressAchieved: cumulativeProgress,
       laborCount: data.laborCount ? parseInt(data.laborCount, 10) : 0,
       equipmentUsed: data.equipmentUsed ? data.equipmentUsed.trim() : null,
       materialsUsed: data.materialsUsed ? data.materialsUsed.trim() : null,
@@ -58,60 +88,78 @@ export const seActivityService = {
       status: reportStatus,
     };
 
-    const created = await seActivityRepository.create(payload);
+    return prisma.$transaction(async (tx) => {
+      // 1. Create Daily Site Activity
+      const created = await tx.dailySiteActivity.create({
+        data: payload,
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true, projectManagerId: true } },
+          siteEngineer: { select: { id: true, fullName: true, email: true } },
+          task: { select: { id: true, taskName: true, status: true, progressPercent: true } },
+        },
+      });
 
-    // If submitted, integrate with task progress history and notify Project Manager
-    if (!isDraft) {
-      // Connect to task progress history if linked to task without blindly overwriting planned dates
-      if (data.taskId) {
-        try {
-          const task = await prisma.task.findUnique({ where: { id: data.taskId } });
-          if (task) {
-            await prisma.taskProgressUpdate.create({
-              data: {
-                taskId: data.taskId,
-                submittedById: engineerId,
-                progressPercent: payload.progressAchieved > 0 ? payload.progressAchieved : task.progressPercent,
-                previousPercent: task.progressPercent,
-                status: task.status,
-                notes: `[Daily Activity Log] ${payload.activityDescription}: ${payload.workCompleted}`,
-                delayReason: payload.delayReason || null,
-                issues: payload.issues || null,
-                photosAttached: (payload.photos || []).length,
-                attachments: [...(payload.photos || []), ...(payload.documents || [])],
-              },
-            });
+      // 2. If submitted and linked to an activity, update cumulative progress
+      if (!isDraft && data.taskId && linkedTask) {
+        const taskUpdateData = {
+          progressPercent: cumulativeProgress,
+        };
+
+        if (linkedTask.status === "PENDING") {
+          taskUpdateData.status = "IN_PROGRESS";
+          taskUpdateData.reviewDecision = "ACCEPTED";
+          if (!linkedTask.actualStartDate) {
+            taskUpdateData.actualStartDate = new Date();
           }
-        } catch (linkErr) {
-          console.warn("Task progress update link from daily activity error:", linkErr.message);
         }
-      }
 
-      // Notify PM
-      try {
-        const project = await prisma.project.findUnique({
-          where: { id: data.projectId },
-          select: { projectName: true, projectManagerId: true },
+        // Note: Do not automatically mark COMPLETED even if progress reaches 100%.
+        // The SE must submit it for review and PM must approve completion.
+        await tx.task.update({
+          where: { id: data.taskId },
+          data: taskUpdateData,
         });
 
-        if (project?.projectManagerId) {
-          const hasIssues = Boolean(payload.issues || payload.delayReason);
-          await seNotificationRepository.createNotification({
-            recipientUserId: project.projectManagerId,
-            recipientRole: "PROJECT_MANAGER",
-            title: hasIssues ? "Site Issue / Delay in Daily Report" : "New Daily Site Activity Logged",
-            message: `Site Engineer submitted daily report for "${project.projectName}": ${payload.activityDescription}`,
-            type: hasIssues ? "WARNING" : "INFO",
-            category: "DAILY_REPORT",
-            link: `/project-manager/reports`,
-          });
-        }
-      } catch (notifErr) {
-        console.warn("Daily report notification error:", notifErr.message);
+        // 3. Create historical snapshot in task_progress_updates
+        await tx.taskProgressUpdate.create({
+          data: {
+            taskId: data.taskId,
+            submittedById: engineerId,
+            progressPercent: cumulativeProgress,
+            previousPercent: linkedTask.progressPercent,
+            status: taskUpdateData.status || linkedTask.status,
+            notes: `[Daily Site Activity] ${payload.activityDescription}: ${payload.workCompleted}`,
+            delayReason: payload.delayReason || null,
+            issues: payload.issues || null,
+            photosAttached: (payload.photos || []).length,
+            attachments: [...(payload.photos || []), ...(payload.documents || [])],
+          },
+        });
       }
-    }
 
-    return created;
+      // 4. Notify PM
+      if (!isDraft) {
+        const pmId = created.project?.projectManagerId;
+        if (pmId) {
+          try {
+            const hasIssues = Boolean(payload.issues || payload.delayReason);
+            await seNotificationRepository.createNotification({
+              recipientUserId: pmId,
+              recipientRole: "PROJECT_MANAGER",
+              title: hasIssues ? "Site Issue / Delay in Daily Report" : "New Daily Site Activity Logged",
+              message: `Site Engineer submitted daily report for "${created.project.projectName}": ${payload.activityDescription}`,
+              type: hasIssues ? "WARNING" : "INFO",
+              category: "DAILY_REPORT",
+              link: `/project-manager/reports`,
+            });
+          } catch (notifErr) {
+            console.warn("Daily report notification error:", notifErr.message);
+          }
+        }
+      }
+
+      return created;
+    });
   },
 
   /**
@@ -150,7 +198,43 @@ export const seActivityService = {
     if (data.scheduleActivityId !== undefined) payload.scheduleActivityId = data.scheduleActivityId || null;
     if (data.status !== undefined) payload.status = data.status;
 
-    return seActivityRepository.update(activityId, payload);
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.dailySiteActivity.update({
+        where: { id: activityId },
+        data: payload,
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true } },
+          siteEngineer: { select: { id: true, fullName: true, email: true } },
+          task: { select: { id: true, taskName: true, status: true, progressPercent: true } },
+        },
+      });
+
+      const targetTaskId = payload.taskId !== undefined ? payload.taskId : existing.taskId;
+      if (targetTaskId && payload.progressAchieved !== undefined) {
+        const task = await tx.task.findUnique({ where: { id: targetTaskId } });
+        if (task) {
+          await tx.task.update({
+            where: { id: targetTaskId },
+            data: {
+              progressPercent: payload.progressAchieved,
+            },
+          });
+
+          await tx.taskProgressUpdate.create({
+            data: {
+              taskId: targetTaskId,
+              submittedById: engineerId,
+              progressPercent: payload.progressAchieved,
+              previousPercent: task.progressPercent,
+              status: task.status,
+              notes: `[Daily Site Activity Updated] ${payload.activityDescription || existing.activityDescription}`,
+            },
+          });
+        }
+      }
+
+      return updated;
+    });
   },
 
   /**

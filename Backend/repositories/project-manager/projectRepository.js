@@ -89,7 +89,6 @@ export const pmProjectRepository = {
       prisma.project.count({ where }),
     ]);
 
-    const now = new Date();
     const projects = projectsDb.map((p) => {
       const plannedBudget = Number(p.budget || 0);
       const actualExpenditure = p.expenses.reduce((s, e) => s + Number(e.amount || 0), 0);

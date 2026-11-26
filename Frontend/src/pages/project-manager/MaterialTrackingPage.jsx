@@ -18,6 +18,7 @@ import {
   StatisticsCard,
   PageHeader,
   DetailDrawer,
+  Tabs,
 } from "../../components/common/index.js";
 import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
 
@@ -458,24 +459,18 @@ export default function PMMaterialTrackingPage() {
   const currentDisplayMaterial = detailedMaterial || selectedMaterial;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+    <div className="space-y-4 max-w-7xl mx-auto pb-12">
       {/* Page Header */}
       <PageHeader
         title="Material Tracking"
-        subtitle="Monitor project materials, physical deliveries, site consumption, and inventory thresholds"
-        badge={
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-cyan-400 border border-blue-200 dark:border-blue-900/60 font-bold">
-            Inventory Oversight
-          </span>
-        }
         actions={
           <div className="flex items-center gap-2">
             <select
               value={selectedProjectId}
               onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="text-xs font-bold px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              className="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
             >
-              <option value="ALL">All Assigned Projects</option>
+              <option value="ALL">All Projects</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.projectName}
@@ -486,7 +481,7 @@ export default function PMMaterialTrackingPage() {
             <button
               onClick={fetchTrackingData}
               disabled={loading}
-              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 transition-colors shadow-xs"
+              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 transition-colors shadow-xs"
               title="Refresh inventory"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -495,84 +490,56 @@ export default function PMMaterialTrackingPage() {
         }
       />
 
-      {/* Top 4 Statistics Cards (Part 2.G) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      {/* Top 4 Statistics Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <StatisticsCard
           title="Material Types"
           value={statistics.totalMaterials}
-          subtitle="Stock catalog items"
           icon={Boxes}
           color="blue"
         />
         <StatisticsCard
-          title="Total Available Stock"
+          title="Available Stock"
           value={statistics.availableStock.toLocaleString()}
-          subtitle="Units across sites"
           icon={CheckCircle2}
           color="emerald"
         />
         <StatisticsCard
           title="Low Stock Items"
           value={statistics.lowStockItems}
-          subtitle="Below safety threshold"
           icon={AlertTriangle}
           color={statistics.lowStockItems > 0 ? "rose" : "slate"}
         />
         <StatisticsCard
           title="Pending Deliveries"
           value={statistics.pendingDeliveries}
-          subtitle="In procurement transit"
           icon={Truck}
           color="amber"
           onClick={() => setActiveTab("deliveries")}
         />
       </div>
 
-      {/* 3 Tabs / Tables Navigation */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800">
-        <button
-          onClick={() => setActiveTab("inventory")}
-          className={`pb-3 px-3 text-xs font-bold tracking-tight transition-all border-b-2 ${
-            activeTab === "inventory"
-              ? "border-blue-600 text-blue-600 dark:text-cyan-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-          }`}
-        >
-          1. Site Inventory Registry ({inventoryList.length})
-        </button>
-        <button
-          onClick={() => setActiveTab("deliveries")}
-          className={`pb-3 px-3 text-xs font-bold tracking-tight transition-all border-b-2 ${
-            activeTab === "deliveries"
-              ? "border-blue-600 text-blue-600 dark:text-cyan-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-          }`}
-        >
-          2. Physical Deliveries ({deliveries.length})
-        </button>
-        <button
-          onClick={() => setActiveTab("usage")}
-          className={`pb-3 px-3 text-xs font-bold tracking-tight transition-all border-b-2 ${
-            activeTab === "usage"
-              ? "border-blue-600 text-blue-600 dark:text-cyan-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-          }`}
-        >
-          3. Material Usage History ({usageHistoryList.length})
-        </button>
-      </div>
+      {/* Tabs Navigation */}
+      <Tabs
+        tabs={[
+          { id: "inventory", label: "Site Inventory", count: inventoryList.length },
+          { id: "deliveries", label: "Deliveries", count: deliveries.length },
+          { id: "usage", label: "Usage History", count: usageHistoryList.length },
+        ]}
+        activeTab={activeTab}
+        onChange={setActiveTab}
+      />
 
       {/* Table 1: Material Inventory */}
       {activeTab === "inventory" && (
         <DataTable
-          title="Material Inventory Ledger"
-          subtitle="Current available stock balances and consumption rates across assigned sites"
+          title="Material Inventory"
           columns={inventoryColumns}
           data={inventoryList}
           loading={loading}
           error={error}
           onRetry={fetchTrackingData}
-          searchPlaceholder="Search materials by name or code..."
+          searchPlaceholder="Search materials..."
           searchFields={["materialName", "materialCode", "projectName"]}
         />
       )}
@@ -580,14 +547,13 @@ export default function PMMaterialTrackingPage() {
       {/* Table 2: Physical Deliveries */}
       {activeTab === "deliveries" && (
         <DataTable
-          title="Physical Deliveries Ledger"
-          subtitle="Verified procurement deliveries and waybills received at construction sites"
+          title="Deliveries"
           columns={deliveryColumns}
           data={deliveries}
           loading={loading}
           error={error}
           onRetry={fetchTrackingData}
-          searchPlaceholder="Search deliveries by ID, supplier, or material..."
+          searchPlaceholder="Search deliveries..."
           searchFields={["deliveryNumber", "materialName", "supplierName"]}
         />
       )}
@@ -595,14 +561,13 @@ export default function PMMaterialTrackingPage() {
       {/* Table 3: Material Usage History */}
       {activeTab === "usage" && (
         <DataTable
-          title="Material Usage & Consumption Transactions"
-          subtitle="Historical record of materials consumed in daily construction activities"
+          title="Material Usage History"
           columns={usageColumns}
           data={usageHistoryList}
           loading={loading}
           error={error}
           onRetry={fetchTrackingData}
-          searchPlaceholder="Search usage records by material or engineer..."
+          searchPlaceholder="Search usage..."
           searchFields={["materialName", "recordedByName", "remarks"]}
         />
       )}

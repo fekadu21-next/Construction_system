@@ -128,15 +128,17 @@ export const projectManagerService = {
    * Review site engineer progress report
    * Calls: PATCH /api/project-manager/progress-reports/:id/review
    */
-  async reviewProgressReport(reportId, reviewNotes = "") {
+  async reviewProgressReport(reportId, reviewNotes = "", decision = "APPROVED") {
     try {
       const response = await api.patch(`/api/project-manager/progress-reports/${reportId}/review`, {
+        reviewerNotes: reviewNotes,
         reviewNotes,
-        status: "REVIEWED",
+        decision,
+        status: decision === "REVISION_REQUESTED" ? "FLAGGED" : "REVIEWED",
       });
       return {
         success: true,
-        message: response.data?.message || "Progress report marked as reviewed.",
+        message: response.data?.message || (decision === "REVISION_REQUESTED" ? "Revision requested." : "Progress report reviewed."),
         data: response.data?.data,
       };
     } catch (err) {

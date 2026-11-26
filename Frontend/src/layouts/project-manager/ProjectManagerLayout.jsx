@@ -58,8 +58,7 @@ export default function ProjectManagerLayout() {
   const navItems = [
     { label: "Overview", path: "/project-manager/dashboard", icon: LayoutDashboard },
     { label: "My Projects", path: "/project-manager/projects", icon: Building2 },
-    { label: "Project Schedule & Milestones", path: "/project-manager/schedule", icon: Calendar },
-    { label: "Tasks & Assignments", path: "/project-manager/tasks", icon: CheckSquare },
+    { label: "Schedule & Milestones", path: "/project-manager/schedule", icon: Calendar },
     { label: "Material Requests", path: "/project-manager/material-requests", icon: Package },
     { label: "Material Tracking", path: "/project-manager/material-tracking", icon: Boxes },
     { label: "Equipment Management", path: "/project-manager/equipment", icon: Truck },

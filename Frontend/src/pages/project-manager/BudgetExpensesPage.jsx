@@ -15,6 +15,17 @@ import {
 } from "lucide-react";
 import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import {
+  DataTable,
+  StatusBadge,
+  StatisticsCard,
+  PageHeader,
+  CreateEditModal,
+  DetailDrawer,
+  FormField,
+  Tabs,
+} from "../../components/common/index.js";
+import api from "../../services/api.js";
 
 export default function PMBudgetExpensesPage() {
   // Active Tab: "budgets" | "expenses"
@@ -383,15 +394,6 @@ export default function PMBudgetExpensesPage() {
       ),
     },
     {
-      key: "description",
-      label: "Description",
-      render: (row) => (
-        <span className="text-xs font-bold text-slate-900 dark:text-white truncate max-w-xs block">
-          {row.description}
-        </span>
-      ),
-    },
-    {
       key: "category",
       label: "Expense Category",
       render: (row) => (
@@ -454,47 +456,40 @@ export default function PMBudgetExpensesPage() {
   ];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+    <div className="space-y-4 max-w-7xl mx-auto pb-12">
       {/* Page Header */}
       <PageHeader
         title="Budget & Expenses"
-        subtitle="Table-based financial governance, project budgets, and expense disbursement ledgers"
-        badge={
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-cyan-400 border border-blue-200 dark:border-blue-900/60 font-bold">
-            Financial Ledger
-          </span>
-        }
         actions={
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() =>
-                setExpenseModal({
-                  isOpen: true,
-                  projectId: selectedProjectId !== "ALL" ? selectedProjectId : projects[0]?.id || "",
-                  description: "",
-                  category: "MATERIALS",
-                  amount: "",
-                  expenseDate: new Date().toISOString().split("T")[0],
-                  receiptUrl: "",
-                  notes: "",
-                })
-              }
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-all shadow-xs"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Record Expense</span>
-            </button>
-          </div>
+          <button
+            onClick={() =>
+              setExpenseModal({
+                isOpen: true,
+                projectId: selectedProjectId !== "ALL" ? selectedProjectId : projects[0]?.id || "",
+                description: "",
+                category: "MATERIALS",
+                amount: "",
+                expenseDate: new Date().toISOString().split("T")[0],
+                receiptUrl: "",
+                notes: "",
+              })
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-xs"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Record Expense</span>
+          </button>
         }
       />
 
       {/* Feedback Banner */}
       {feedback && (
         <div
-          className={`p-3.5 rounded-xl border text-xs font-bold flex items-center justify-between ${feedback.type === "success"
+          className={`p-3 rounded-lg border text-xs font-semibold flex items-center justify-between ${
+            feedback.type === "success"
               ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800"
               : "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800"
-            }`}
+          }`}
         >
           <span>{feedback.message}</span>
           <button onClick={() => setFeedback(null)} className="text-xs underline ml-3">
@@ -503,72 +498,49 @@ export default function PMBudgetExpensesPage() {
         </div>
       )}
 
-      {/* Top 5 Statistics Cards (Part 2.J) */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      {/* Top 4 Statistics Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatisticsCard
           title="Allocated Budget"
           value={`ETB ${statistics.totalAllocated.toLocaleString()}`}
-          subtitle="Total planned budget"
           icon={Wallet}
           color="blue"
         />
         <StatisticsCard
           title="Total Expenses"
           value={`ETB ${statistics.totalExpenses.toLocaleString()}`}
-          subtitle="Disbursed to date"
           icon={DollarSign}
           color="slate"
         />
         <StatisticsCard
           title="Remaining Budget"
           value={`ETB ${statistics.remaining.toLocaleString()}`}
-          subtitle="Remaining capital"
           icon={PiggyBank}
           color="emerald"
         />
         <StatisticsCard
           title="Budget Utilization"
           value={`${statistics.utilization}%`}
-          subtitle="Expenditure rate"
+          subtitle={statistics.overBudget > 0 ? `${statistics.overBudget} over budget` : "Within budget"}
           icon={TrendingUp}
           color={statistics.utilization > 100 ? "rose" : "blue"}
         />
-        <StatisticsCard
-          title="Projects Over Budget"
-          value={statistics.overBudget}
-          subtitle="Requiring adjustment"
-          icon={AlertTriangle}
-          color={statistics.overBudget > 0 ? "rose" : "slate"}
-        />
       </div>
 
-      {/* 2 Tabs Navigation */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800">
-        <button
-          onClick={() => setActiveTab("budgets")}
-          className={`pb-3 px-3 text-xs font-bold tracking-tight transition-all border-b-2 ${activeTab === "budgets"
-              ? "border-blue-600 text-blue-600 dark:text-cyan-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-            }`}
-        >
-          1. Project Budget Ledger ({projectBudgetList.length})
-        </button>
-        <button
-          onClick={() => setActiveTab("expenses")}
-          className={`pb-3 px-3 text-xs font-bold tracking-tight transition-all border-b-2 ${activeTab === "expenses"
-              ? "border-blue-600 text-blue-600 dark:text-cyan-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-            }`}
-        >
-          2. Expenses Table ({expenses.length})
-        </button>
-      </div>
+      {/* Tabs Navigation */}
+      <Tabs
+        tabs={[
+          { id: "budgets", label: "Project Budgets", count: projectBudgetList.length },
+          { id: "expenses", label: "Expenses", count: expenses.length },
+        ]}
+        activeTab={activeTab}
+        onChange={setActiveTab}
+      />
 
       {/* Table 1: Project Budget Table */}
       {activeTab === "budgets" && (
         <DataTable
           title="Project Financial Performance"
-          subtitle="Contract budgets, actual disbursements, remaining funds, and utilization metrics across projects"
           columns={budgetColumns}
           data={projectBudgetList}
           loading={loading}
@@ -582,15 +554,14 @@ export default function PMBudgetExpensesPage() {
       {/* Table 2: Expenses Table */}
       {activeTab === "expenses" && (
         <DataTable
-          title="Project Expense Disbursements"
-          subtitle="Itemized record of construction expenses, labor costs, and site logistics vouchers"
+          title="Project Expenses"
           columns={expenseColumns}
           data={expenses}
           loading={loading}
           error={error}
           onRetry={fetchFinancialData}
-          searchPlaceholder="Search expenses by description, project, category..."
-          searchFields={["description", "project.projectName", "category"]}
+          searchPlaceholder="Search expenses..."
+          searchFields={["project.projectName", "category"]}
         />
       )}
 
@@ -598,20 +569,19 @@ export default function PMBudgetExpensesPage() {
       <CreateEditModal
         isOpen={expenseModal.isOpen}
         onClose={() => setExpenseModal((prev) => ({ ...prev, isOpen: false }))}
-        title="Record Project Expense Voucher"
-        subtitle="Enter expense details for materials, labor, equipment, or logistics"
+        title="Record Expense"
         submitLabel="Record Expense"
         submitting={submittingExpense}
         onSubmit={handleSaveExpense}
       >
-        <div className="space-y-4">
+        <div className="space-y-3">
           <FormField label="Project" required>
             <select
               value={expenseModal.projectId}
               onChange={(e) =>
                 setExpenseModal((prev) => ({ ...prev, projectId: e.target.value }))
               }
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
             >
               <option value="">Select Project</option>
               {projects.map((p) => (
@@ -622,26 +592,26 @@ export default function PMBudgetExpensesPage() {
             </select>
           </FormField>
 
-          <FormField label="Expense Description" required>
+          <FormField label="Description" required>
             <input
               type="text"
               value={expenseModal.description}
               onChange={(e) =>
                 setExpenseModal((prev) => ({ ...prev, description: e.target.value }))
               }
-              placeholder="e.g. Ready-mix concrete batch payment voucher"
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+              placeholder="Expense description..."
+              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
             />
           </FormField>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <FormField label="Expense Category" required>
+            <FormField label="Category" required>
               <select
                 value={expenseModal.category}
                 onChange={(e) =>
                   setExpenseModal((prev) => ({ ...prev, category: e.target.value }))
                 }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
               >
                 <option value="MATERIALS">Materials</option>
                 <option value="LABOR">Labor</option>
@@ -661,7 +631,7 @@ export default function PMBudgetExpensesPage() {
                   setExpenseModal((prev) => ({ ...prev, amount: e.target.value }))
                 }
                 placeholder="0.00"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono font-bold"
+                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono font-bold"
               />
             </FormField>
           </div>
@@ -673,19 +643,19 @@ export default function PMBudgetExpensesPage() {
               onChange={(e) =>
                 setExpenseModal((prev) => ({ ...prev, expenseDate: e.target.value }))
               }
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
             />
           </FormField>
 
-          <FormField label="Notes / Reference">
+          <FormField label="Notes">
             <textarea
               rows={2}
               value={expenseModal.notes}
               onChange={(e) =>
                 setExpenseModal((prev) => ({ ...prev, notes: e.target.value }))
               }
-              placeholder="Invoice reference or supporting voucher code..."
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              placeholder="Invoice reference or notes..."
+              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
             />
           </FormField>
         </div>
@@ -695,19 +665,18 @@ export default function PMBudgetExpensesPage() {
       <CreateEditModal
         isOpen={adjustmentModal.isOpen}
         onClose={() => setAdjustmentModal((prev) => ({ ...prev, isOpen: false }))}
-        title="Submit Budget Adjustment Request"
-        subtitle="Request revision of project allocation from General Management"
-        submitLabel="Submit Adjustment Request"
+        title="Request Budget Adjustment"
+        submitLabel="Submit Request"
         submitting={submittingAdjustment}
         onSubmit={handleSaveAdjustment}
       >
-        <div className="space-y-4">
-          <FormField label="Current Project Budget (Read-Only)">
+        <div className="space-y-3">
+          <FormField label="Current Budget">
             <input
               type="text"
               readOnly
               value={`ETB ${Number(adjustmentModal.currentBudget || 0).toLocaleString()}`}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-mono font-bold cursor-not-allowed"
+              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-mono font-bold cursor-not-allowed"
             />
           </FormField>
 
@@ -723,13 +692,13 @@ export default function PMBudgetExpensesPage() {
                   requestedNewBudget: e.target.value,
                 }))
               }
-              placeholder="Enter new proposed total budget"
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono font-bold"
+              placeholder="Enter new proposed budget"
+              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono font-bold"
             />
           </FormField>
 
           {adjustmentModal.requestedNewBudget && (
-            <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40 text-xs font-semibold flex justify-between">
+            <div className="p-2.5 rounded-lg bg-blue-50/60 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40 text-xs font-semibold flex justify-between">
               <span className="text-slate-600 dark:text-slate-400">Adjustment Amount:</span>
               <span className="font-mono text-blue-700 dark:text-cyan-400 font-bold">
                 ETB {(Number(adjustmentModal.requestedNewBudget) - Number(adjustmentModal.currentBudget)).toLocaleString()}
@@ -737,15 +706,15 @@ export default function PMBudgetExpensesPage() {
             </div>
           )}
 
-          <FormField label="Adjustment Reason & Justification" required>
+          <FormField label="Reason & Justification" required>
             <textarea
-              rows={4}
+              rows={3}
               value={adjustmentModal.reason}
               onChange={(e) =>
                 setAdjustmentModal((prev) => ({ ...prev, reason: e.target.value }))
               }
-              placeholder="Explain scope changes, material price inflation, unforeseen foundation excavation, or BOQ variations..."
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              placeholder="Explain scope changes or variations..."
+              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
             />
           </FormField>
         </div>

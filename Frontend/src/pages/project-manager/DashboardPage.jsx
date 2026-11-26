@@ -30,6 +30,7 @@ import {
   CreateEditModal,
   DetailDrawer,
   FormField,
+  Tabs,
 } from "../../components/common/index.js";
 import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
 import PMViewProjectModal from "../../components/project/PMViewProjectModal.jsx";
@@ -297,29 +298,23 @@ export default function PMDashboardPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+    <div className="space-y-4 max-w-7xl mx-auto pb-12">
       {/* Page Header */}
       <PageHeader
         title="Project Management Dashboard"
-        subtitle="Portfolio oversight, critical project alerts, and pending approvals at a glance"
-        badge={
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-cyan-400 border border-blue-200 dark:border-blue-900/60 font-bold">
-            Management Cockpit
-          </span>
-        }
         actions={
           <div className="flex items-center gap-2">
             <button
               onClick={fetchDashboardData}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 transition-colors shadow-xs"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               <span>Refresh</span>
             </button>
             <Link
               to="/project-manager/projects"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-xs"
             >
               <Building2 className="w-3.5 h-3.5" />
               <span>All Projects</span>
@@ -331,7 +326,7 @@ export default function PMDashboardPage() {
       {/* Feedback Toast */}
       {feedback && (
         <div
-          className={`p-3.5 rounded-xl border text-xs font-bold flex items-center justify-between ${
+          className={`p-3 rounded-lg border text-xs font-semibold flex items-center justify-between ${
             feedback.type === "success"
               ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800"
               : "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800"
@@ -345,7 +340,7 @@ export default function PMDashboardPage() {
       )}
 
       {/* Top 4 Executive KPI Metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatisticsCard
           title="Assigned Projects"
           value={metrics.assignedProjects}
@@ -387,43 +382,27 @@ export default function PMDashboardPage() {
           <div className="bg-white dark:bg-slate-800/90 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-xs overflow-hidden">
             {/* Header with Sub-tabs */}
             <div className="p-4 sm:p-5 border-b border-slate-200/70 dark:border-slate-700/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2">
-                  <span>Pending Decisions & Approvals</span>
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-2">
+                  <span>Pending Decisions</span>
                   {metrics.pendingApprovals > 0 && (
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 font-bold">
+                    <span className="text-[11px] px-2 py-0.2 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 font-bold">
                       {metrics.pendingApprovals}
                     </span>
                   )}
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Field requests and progress reports submitted for your sign-off
-                </p>
               </div>
 
               {/* Sub-tab Switcher */}
-              <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 rounded-xl">
-                <button
-                  onClick={() => setApprovalTab("materials")}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                    approvalTab === "materials"
-                      ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-                  }`}
-                >
-                  Materials ({pendingRequests.length})
-                </button>
-                <button
-                  onClick={() => setApprovalTab("reports")}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                    approvalTab === "reports"
-                      ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-                  }`}
-                >
-                  Reports ({pendingReports.length})
-                </button>
-              </div>
+              <Tabs
+                tabs={[
+                  { id: "materials", label: "Materials", count: pendingRequests.length },
+                  { id: "reports", label: "Reports", count: pendingReports.length },
+                ]}
+                activeTab={approvalTab}
+                onChange={setApprovalTab}
+                size="sm"
+              />
             </div>
 
             {/* Approval Items List */}
@@ -717,34 +696,31 @@ export default function PMDashboardPage() {
       {/* Project Portfolio & Performance Summary Table */}
       <div className="bg-white dark:bg-slate-800/90 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-xs overflow-hidden">
         {/* Table Header & Controls */}
-        <div className="p-4 sm:p-5 border-b border-slate-200/70 dark:border-slate-700/70 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="p-3.5 sm:p-4 border-b border-slate-200/70 dark:border-slate-700/70 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h3 className="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2">
-              <span>Project Portfolio & Overall Health</span>
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-cyan-300 font-bold">
+            <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-2">
+              <span>Project Portfolio</span>
+              <span className="text-[11px] px-2 py-0.2 rounded-full bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 font-semibold">
                 {filteredProjects.length} Projects
               </span>
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Construction contracts under your direct project management supervision
-            </p>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
             {/* Search Input */}
             <input
               type="text"
-              placeholder="Search by code, name, location..."
+              placeholder="Search projects..."
               value={projectSearch}
               onChange={(e) => setProjectSearch(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs w-full sm:w-60 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs w-full sm:w-56 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
             />
 
             {/* Status Filter */}
             <select
               value={projectStatusFilter}
               onChange={(e) => setProjectStatusFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
             >
               <option value="ALL">All Statuses</option>
               <option value="IN_PROGRESS">In Progress</option>
@@ -760,13 +736,13 @@ export default function PMDashboardPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200/70 dark:border-slate-700/70 bg-slate-50/70 dark:bg-slate-900/40 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                <th className="py-3 px-4">Project</th>
-                <th className="py-3 px-4">Lead Site Engineer</th>
-                <th className="py-3 px-4">Completion Date</th>
-                <th className="py-3 px-4 w-32">Progress</th>
-                <th className="py-3 px-4 w-36">Budget Utilization</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <th className="py-2.5 px-3.5">Project</th>
+                <th className="py-2.5 px-3.5">Lead Site Engineer</th>
+                <th className="py-2.5 px-3.5">Completion Date</th>
+                <th className="py-2.5 px-3.5 w-32">Progress</th>
+                <th className="py-2.5 px-3.5 w-36">Budget Utilization</th>
+                <th className="py-2.5 px-3.5">Status</th>
+                <th className="py-2.5 px-3.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
@@ -789,26 +765,26 @@ export default function PMDashboardPage() {
                       key={p.id}
                       className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors"
                     >
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-slate-900 dark:text-white">
+                      <td className="py-2.5 px-3.5">
+                        <div className="font-bold text-slate-900 dark:text-white line-clamp-1">
                           {p.projectName || p.name}
                         </div>
-                        <div className="text-[11px] font-mono text-blue-600 dark:text-cyan-400">
+                        <div className="text-[11px] font-mono text-blue-600 dark:text-cyan-400 line-clamp-1">
                           {p.projectCode || p.code} • {p.location || "Location not set"}
                         </div>
                       </td>
-                      <td className="py-3.5 px-4">
-                        <span className="font-semibold text-slate-800 dark:text-slate-200 block">
+                      <td className="py-2.5 px-3.5">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 block line-clamp-1">
                           {p.siteEngineer?.fullName || "Unassigned"}
                         </span>
                         {p.siteEngineer?.phone && (
-                          <span className="text-[11px] text-slate-400">{p.siteEngineer.phone}</span>
+                          <span className="text-[11px] text-slate-400 line-clamp-1">{p.siteEngineer.phone}</span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                      <td className="py-2.5 px-3.5 text-slate-600 dark:text-slate-300">
                         {p.expectedEndDate || p.endDate || "—"}
                       </td>
-                      <td className="py-3.5 px-4">
+                      <td className="py-2.5 px-3.5">
                         <div className="space-y-1">
                           <div className="flex justify-between font-mono font-bold text-[11px] text-slate-700 dark:text-slate-300">
                             <span>{pct}%</span>

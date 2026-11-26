@@ -64,4 +64,60 @@ export const seTaskController = {
       next(error);
     }
   },
+
+  async acceptTask(req, res, next) {
+    try {
+      const { taskId } = req.params;
+      const data = await seTaskService.acceptTask(taskId, req.userId);
+      res.json({
+        success: true,
+        message: "Activity accepted successfully.",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async rejectTask(req, res, next) {
+    try {
+      const { taskId } = req.params;
+      const data = await seTaskService.rejectTask(taskId, req.userId, req.body);
+      res.json({
+        success: true,
+        message: "Activity rejected and notification sent to Project Manager.",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async startTask(req, res, next) {
+    try {
+      const { taskId } = req.params;
+      const data = await seTaskService.startTask(taskId, req.userId);
+      res.json({
+        success: true,
+        message: "Activity started successfully.",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async continueTask(req, res, next) {
+    try {
+      const { taskId } = req.params;
+      const data = await seTaskService.continueTask(taskId, req.userId);
+      res.json({
+        success: true,
+        message: "Work resumed on activity.",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
 };

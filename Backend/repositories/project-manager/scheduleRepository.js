@@ -928,6 +928,20 @@ export const pmScheduleRepository = {
    * Delete milestone
    */
   async deleteMilestone(milestoneId) {
+    const linkedTasksCount = await prisma.task.count({ where: { milestoneId } });
+    if (linkedTasksCount > 0) {
+      const err = new Error("Cannot delete a milestone that has associated activities. Please reassign or remove the activities first.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const milestone = await prisma.milestone.findUnique({ where: { id: milestoneId } });
+    if (milestone && milestone.status === "COMPLETED") {
+      const err = new Error("Completed milestones cannot be deleted as they form part of official project history.");
+      err.statusCode = 400;
+      throw err;
+    }
+
     return prisma.milestone.delete({ where: { id: milestoneId } });
   },
 

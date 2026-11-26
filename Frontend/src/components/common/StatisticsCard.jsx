@@ -50,44 +50,44 @@ export default function StatisticsCard({
   return (
     <div
       onClick={onClick}
-      className={`rounded-xl p-4 sm:p-5 border transition-all duration-150 ${
-        onClick ? "cursor-pointer hover:border-blue-400 hover:shadow-md" : ""
+      className={`rounded-xl p-3.5 sm:p-4 border transition-all duration-150 ${
+        onClick ? "cursor-pointer hover:border-blue-400 hover:shadow-xs" : ""
       } ${
         active ? currentTheme.activeRing : ""
       } bg-white dark:bg-[#0f1d36] border-slate-200/80 dark:border-slate-800/80 shadow-xs ${className}`}
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight">
             {title}
           </p>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
+          <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
+            <span className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
               {value}
             </span>
           </div>
           {(subtitle || trendLabel) && (
-            <div className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-1 flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 leading-tight">
               {trend === "up" && (
-                <span className="inline-flex items-center text-emerald-600 dark:text-emerald-400 font-bold">
+                <span className="inline-flex items-center text-emerald-600 dark:text-emerald-400 font-bold shrink-0">
                   <TrendingUp className="w-3.5 h-3.5 mr-0.5" />
                 </span>
               )}
               {trend === "down" && (
-                <span className="inline-flex items-center text-rose-600 dark:text-rose-400 font-bold">
+                <span className="inline-flex items-center text-rose-600 dark:text-rose-400 font-bold shrink-0">
                   <TrendingDown className="w-3.5 h-3.5 mr-0.5" />
                 </span>
               )}
-              <span className="truncate">{trendLabel || subtitle}</span>
+              <span>{trendLabel || subtitle}</span>
             </div>
           )}
         </div>
 
         {Icon && (
           <div
-            className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${currentTheme.iconBg}`}
+            className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 border ${currentTheme.iconBg}`}
           >
-            <Icon className="w-5 h-5" />
+            <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
         )}
       </div>

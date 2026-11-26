@@ -127,6 +127,86 @@ export const siteEngineerService = {
   },
 
   /**
+   * Accept an assigned activity
+   * PATCH /api/site-engineer/tasks/:taskId/accept
+   */
+  async acceptActivity(taskId) {
+    try {
+      const response = await api.patch(`/api/site-engineer/tasks/${taskId}/accept`);
+      return {
+        success: true,
+        data: response.data?.data,
+        message: response.data?.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to accept activity",
+      };
+    }
+  },
+
+  /**
+   * Reject an assigned activity with reason
+   * PATCH /api/site-engineer/tasks/:taskId/reject
+   */
+  async rejectActivity(taskId, reason) {
+    try {
+      const response = await api.patch(`/api/site-engineer/tasks/${taskId}/reject`, { reason });
+      return {
+        success: true,
+        data: response.data?.data,
+        message: response.data?.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to reject activity",
+      };
+    }
+  },
+
+  /**
+   * Start an accepted activity (records actual start date)
+   * PATCH /api/site-engineer/tasks/:taskId/start
+   */
+  async startActivity(taskId) {
+    try {
+      const response = await api.patch(`/api/site-engineer/tasks/${taskId}/start`);
+      return {
+        success: true,
+        data: response.data?.data,
+        message: response.data?.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to start activity",
+      };
+    }
+  },
+
+  /**
+   * Continue work on revision requested activity
+   * PATCH /api/site-engineer/tasks/:taskId/continue
+   */
+  async continueActivity(taskId) {
+    try {
+      const response = await api.patch(`/api/site-engineer/tasks/${taskId}/continue`);
+      return {
+        success: true,
+        data: response.data?.data,
+        message: response.data?.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to resume activity work",
+      };
+    }
+  },
+
+  /**
    * Fetch daily site activities
    * GET /api/site-engineer/activities
    */

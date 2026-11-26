@@ -16,7 +16,7 @@ export const pmProgressReportService = {
   /**
    * Review or acknowledge progress report
    */
-  async reviewReport(reportId, managerId, reviewerNotes = "") {
+  async reviewReport(reportId, managerId, reviewerNotes = "", decision = "REVIEWED") {
     const report = await pmProgressReportRepository.findById(reportId, managerId);
     if (!report) {
       const error = new Error("Progress report not found or does not belong to your assigned project");
@@ -24,6 +24,6 @@ export const pmProgressReportService = {
       throw error;
     }
 
-    return pmProgressReportRepository.updateReview(reportId, managerId, reviewerNotes);
+    return pmProgressReportRepository.updateReview(reportId, managerId, reviewerNotes, decision);
   },
 };

@@ -21,6 +21,7 @@ import {
   CreateEditModal,
   DetailDrawer,
   FormField,
+  Tabs,
 } from "../../components/common/index.js";
 import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
 
@@ -415,24 +416,18 @@ export default function PMEquipmentManagementPage() {
   const currentDisplayEquipment = detailedEquipment || selectedEquipment;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+    <div className="space-y-4 max-w-7xl mx-auto pb-12">
       {/* Page Header */}
       <PageHeader
         title="Equipment Management"
-        subtitle="Manage fleet inventory, allocate machinery across sites, and authorize equipment requests"
-        badge={
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-cyan-400 border border-blue-200 dark:border-blue-900/60 font-bold">
-            Fleet Allocation
-          </span>
-        }
         actions={
           <div className="flex items-center gap-2">
             <select
               value={selectedProjectId}
               onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="text-xs font-bold px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              className="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
             >
-              <option value="ALL">All Assigned Projects</option>
+              <option value="ALL">All Projects</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.projectName}
@@ -443,9 +438,9 @@ export default function PMEquipmentManagementPage() {
             <button
               onClick={fetchData}
               disabled={loading}
-              className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 transition-colors shadow-xs"
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 transition-colors shadow-xs"
             >
-              Refresh Fleet
+              Refresh
             </button>
           </div>
         }
@@ -454,7 +449,7 @@ export default function PMEquipmentManagementPage() {
       {/* Feedback Banner */}
       {feedback && (
         <div
-          className={`p-3.5 rounded-xl border text-xs font-bold flex items-center justify-between ${
+          className={`p-3 rounded-lg border text-xs font-semibold flex items-center justify-between ${
             feedback.type === "success"
               ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800"
               : "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800"
@@ -467,81 +462,56 @@ export default function PMEquipmentManagementPage() {
         </div>
       )}
 
-      {/* Top 5 Statistics Cards (Part 2.H) */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      {/* Top 4 Statistics Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatisticsCard
           title="Total Equipment"
           value={statistics.totalEquipment}
-          subtitle="Fleet inventory"
           icon={Truck}
           color="blue"
         />
         <StatisticsCard
           title="Available"
           value={statistics.available}
-          subtitle="Ready to deploy"
           icon={CheckCircle2}
           color="emerald"
         />
         <StatisticsCard
-          title="Assigned / In Use"
+          title="In Use"
           value={statistics.assignedInUse}
-          subtitle="Operating on sites"
           icon={Activity}
           color="blue"
         />
         <StatisticsCard
-          title="Under Maintenance"
-          value={statistics.underMaintenance}
-          subtitle="Repairs or service"
-          icon={Wrench}
-          color={statistics.underMaintenance > 0 ? "amber" : "slate"}
-        />
-        <StatisticsCard
           title="Pending Requests"
           value={statistics.pendingRequests}
-          subtitle="Awaiting allocation"
+          subtitle={statistics.underMaintenance > 0 ? `${statistics.underMaintenance} in maintenance` : "Fleet active"}
           icon={Clock}
           color={statistics.pendingRequests > 0 ? "rose" : "slate"}
           onClick={() => setActiveTab("requests")}
         />
       </div>
 
-      {/* 2 Tabs Navigation */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800">
-        <button
-          onClick={() => setActiveTab("inventory")}
-          className={`pb-3 px-3 text-xs font-bold tracking-tight transition-all border-b-2 ${
-            activeTab === "inventory"
-              ? "border-blue-600 text-blue-600 dark:text-cyan-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-          }`}
-        >
-          1. Equipment Inventory ({equipmentList.length})
-        </button>
-        <button
-          onClick={() => setActiveTab("requests")}
-          className={`pb-3 px-3 text-xs font-bold tracking-tight transition-all border-b-2 ${
-            activeTab === "requests"
-              ? "border-blue-600 text-blue-600 dark:text-cyan-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-          }`}
-        >
-          2. Equipment Requests ({requestsList.length})
-        </button>
-      </div>
+      {/* Tabs Navigation */}
+      <Tabs
+        tabs={[
+          { id: "inventory", label: "Equipment Inventory", count: equipmentList.length },
+          { id: "requests", label: "Equipment Requests", count: requestsList.length },
+        ]}
+        activeTab={activeTab}
+        onChange={setActiveTab}
+      />
 
       {/* Table 1: Equipment Inventory */}
       {activeTab === "inventory" && (
         <DataTable
-          title="Heavy Equipment & Machinery Inventory"
-          subtitle="Active fleet status, project assignments, operating conditions, and maintenance readiness"
+          title="Equipment Inventory"
           columns={inventoryColumns}
           data={equipmentList}
           loading={loading}
           error={error}
           onRetry={fetchData}
-          searchPlaceholder="Search equipment by name, code, or serial..."
+          searchPlaceholder="Search equipment..."
           searchFields={["name", "code", "serialOrPlate", "model"]}
         />
       )}
@@ -549,14 +519,13 @@ export default function PMEquipmentManagementPage() {
       {/* Table 2: Equipment Requests */}
       {activeTab === "requests" && (
         <DataTable
-          title="Equipment Allocation Requisitions"
-          subtitle="Equipment deployment requests submitted by Site Engineers for scheduled activities"
+          title="Equipment Requests"
           columns={requestColumns}
           data={requestsList}
           loading={loading}
           error={error}
           onRetry={fetchData}
-          searchPlaceholder="Search requests by ID, equipment name, or engineer..."
+          searchPlaceholder="Search requests..."
           searchFields={["requestNumber", "equipmentName", "equipmentType"]}
         />
       )}
@@ -644,13 +613,12 @@ export default function PMEquipmentManagementPage() {
       <CreateEditModal
         isOpen={reviewModal.isOpen}
         onClose={() => setReviewModal((prev) => ({ ...prev, isOpen: false }))}
-        title="Review Equipment Requisition"
-        subtitle={`Request #${reviewModal.request?.requestNumber || reviewModal.request?.id?.substring(0, 8)} - ${reviewModal.request?.equipmentName}`}
-        submitLabel="Submit Allocation Decision"
+        title="Review Equipment Request"
+        submitLabel="Save Decision"
         submitting={submittingReview}
         onSubmit={handleReviewSubmit}
       >
-        <div className="space-y-4">
+        <div className="space-y-3">
           <FormField label="Decision" required>
             <select
               value={reviewModal.decision}

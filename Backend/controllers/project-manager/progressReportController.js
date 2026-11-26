@@ -36,13 +36,13 @@ export const pmProgressReportController = {
     try {
       const managerId = req.userId;
       const { reportId } = req.params;
-      const { reviewerNotes } = req.body || {};
+      const { reviewerNotes, decision } = req.body || {};
 
-      const reviewed = await pmProgressReportService.reviewReport(reportId, managerId, reviewerNotes);
+      const reviewed = await pmProgressReportService.reviewReport(reportId, managerId, reviewerNotes, decision);
 
       res.json({
         success: true,
-        message: "Progress report reviewed and acknowledged",
+        message: decision === "REVISION_REQUESTED" ? "Revision requested for progress report" : "Progress report reviewed and acknowledged",
         data: reviewed,
       });
     } catch (error) {

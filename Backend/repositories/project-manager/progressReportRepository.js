@@ -64,13 +64,14 @@ export const pmProgressReportRepository = {
   },
 
   /**
-   * Mark report as reviewed with notes
+   * Mark report as reviewed with notes and decision
    */
-  async updateReview(reportId, managerId, reviewerNotes = "") {
+  async updateReview(reportId, managerId, reviewerNotes = "", decision = "REVIEWED") {
+    const reviewStatus = decision === "REVISION_REQUESTED" || decision === "FLAGGED" ? "FLAGGED" : "REVIEWED";
     return prisma.progressReport.update({
       where: { id: reportId },
       data: {
-        reviewStatus: "REVIEWED",
+        reviewStatus,
         reviewedById: managerId,
         reviewedAt: new Date(),
         reviewerNotes,

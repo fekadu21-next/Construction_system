@@ -21,8 +21,15 @@ import {
   Tabs,
 } from "../../components/common/index.js";
 import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
+import { useProjectContext } from "../../contexts/ProjectContext.jsx";
+import api from "../../services/api.js";
 
 export default function PMWorkforceOverviewPage() {
+  const { selectedProjectId: contextProjectId } = useProjectContext();
+  const [activeTab, setActiveTab] = useState("assignments");
+  const [plannedLabor, setPlannedLabor] = useState([]);
+  const [loadingPlan, setLoadingPlan] = useState(false);
+
   const [workers, setWorkers] = useState([]);
   const [summary, setSummary] = useState({});
   const [projects, setProjects] = useState([]);
@@ -63,6 +70,21 @@ export default function PMWorkforceOverviewPage() {
   useEffect(() => {
     fetchWorkforce();
   }, [selectedProjectId]);
+
+  useEffect(() => {
+    const pid = selectedProjectId !== "ALL" ? selectedProjectId : contextProjectId;
+    if (!pid || activeTab !== "plan") return;
+    setLoadingPlan(true);
+    api
+      .get(`/api/project-manager/planning/${pid}/resources`, {
+        params: { category: "LABOR", status: "ACTIVE" },
+      })
+      .then((res) => {
+        if (res.data?.success) setPlannedLabor(res.data.data?.items || []);
+      })
+      .catch(() => setPlannedLabor([]))
+      .finally(() => setLoadingPlan(false));
+  }, [selectedProjectId, contextProjectId, activeTab]);
 
   // Unique trades list
   const uniqueTrades = useMemo(() => {
@@ -291,7 +313,76 @@ export default function PMWorkforceOverviewPage() {
         />
       </div>
 
-      {/* Workforce Data Table */}
+      <Tabs
+        tabs={[
+          { id: "plan", label: "Workforce Plan", icon: HardHat },
+          { id: "assignments", label: "Workforce Assignments", icon: Users, count: filteredWorkers.length },
+          { id: "attendance", label: "Attendance & Productivity", icon: Clock },
+        ]}
+        activeTab={activeTab}
+        onChange={setActiveTab}
+      />
+
+      {activeTab === "plan" && (
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+          <div className="mb-3">
+            <h3 className="text-base font-bold">Planned Workforce (from Phase 1 Resource Plan)</h3>
+            <p className="text-xs text-slate-500">Authoritative labor baseline compared against active project assignments.</p>
+          </div>
+          {loadingPlan ? (
+            <div className="h-32 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />
+          ) : (
+            <DataTable
+              columns={[
+                { key: "name", label: "Trade / Category", render: (r) => <span className="font-bold">{r.name}</span> },
+                { key: "plannedQuantity", label: "Planned Qty", render: (r) => `${Number(r.plannedQuantity).toLocaleString()} ${r.unit}` },
+                {
+                  key: "actualAssigned",
+                  label: "Actual Assigned",
+                  render: (r) => {
+                    const count = workers.filter((w) => (w.trade || "").toLowerCase() === (r.name || "").toLowerCase()).length;
+                    const planned = Number(r.plannedQuantity || 0);
+                    return (
+                      <span className={`font-bold ${count < planned ? "text-amber-600" : "text-emerald-600"}`}>
+                        {count} {count < planned ? `(Short ${planned - count})` : "(Met)"}
+                      </span>
+                    );
+                  },
+                },
+                { key: "expectedDuration", label: "Duration", render: (r) => r.expectedDuration ? `${r.expectedDuration} ${r.durationUnit || "DAYS"}` : "—" },
+                { key: "estimatedTotalCost", label: "Est. Cost", render: (r) => `${Number(r.estimatedTotalCost || 0).toLocaleString()} ETB` },
+              ]}
+              data={plannedLabor}
+              emptyMessage="No labor items planned in Phase 1 Resource Plan for the selected project."
+            />
+          )}
+        </div>
+      )}
+
+      {activeTab === "attendance" && (
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+          <div>
+            <h3 className="text-base font-bold">Attendance & Productivity Summary</h3>
+            <p className="text-xs text-slate-500">Authoritative daily attendance records and labor hours across assigned workers.</p>
+          </div>
+          <DataTable
+            columns={[
+              { key: "fullName", label: "Worker", render: (r) => <span className="font-bold">{r.fullName}</span> },
+              { key: "trade", label: "Trade", render: (r) => r.trade || "General Laborer" },
+              { key: "project", label: "Project", render: (r) => r.project?.projectName || "—" },
+              { key: "todayStatus", label: "Today's Attendance", render: (r) => <StatusBadge status={r.todayAttendance?.status || "NOT_RECORDED"} /> },
+              { key: "workHours", label: "Hours Today", render: (r) => `${r.todayAttendance?.workHours ?? 0} hrs` },
+              { key: "totalDays", label: "Total Present Days", render: (r) => `${r.attendanceSummary?.presentDays ?? 0} days` },
+            ]}
+            data={filteredWorkers}
+            loading={loading}
+            emptyMessage="No attendance records available."
+          />
+        </div>
+      )}
+
+      {activeTab === "assignments" && (
+      /* Workforce Data Table */
       <DataTable
         title="Workforce"
         columns={columns}
@@ -336,6 +427,7 @@ export default function PMWorkforceOverviewPage() {
           },
         ]}
       />
+      )}
 
       {/* Worker Detail Drawer (Read-Only) */}
       <DetailDrawer

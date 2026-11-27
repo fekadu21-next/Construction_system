@@ -3,6 +3,7 @@ import { AuthProvider } from "./contexts/AuthContext.jsx";
 import { NotificationProvider } from "./contexts/NotificationContext.jsx";
 import { ThemeProvider } from "./contexts/ThemeContext.jsx";
 import { LanguageProvider } from "./contexts/LanguageContext.jsx";
+import { ProjectProvider } from "./contexts/ProjectContext.jsx";
 import LoginPage from "./pages/auth/LoginPage.jsx";
 import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage.jsx";
 import ResetPasswordPage from "./pages/auth/ResetPasswordPage.jsx";
@@ -92,6 +93,10 @@ import PMWorkforceOverviewPage from "./pages/project-manager/WorkforceOverviewPa
 import PMAiInsightsPage from "./pages/project-manager/AiInsightsPage.jsx";
 import PMMaterialTrackingPage from "./pages/project-manager/MaterialTrackingPage.jsx";
 import PMEquipmentManagementPage from "./pages/project-manager/EquipmentManagementPage.jsx";
+import PMPlanningBudgetPage from "./pages/project-manager/PlanningBudgetPage.jsx";
+import PMMaterialManagementPage from "./pages/project-manager/MaterialManagementPage.jsx";
+import PMSiteMonitoringPage from "./pages/project-manager/SiteMonitoringPage.jsx";
+import PMProjectCloseoutPage from "./pages/project-manager/ProjectCloseoutPage.jsx";
 
 // Site Engineer
 import SiteEngineerLayout from "./layouts/site-engineer/SiteEngineerLayout.jsx";
@@ -104,6 +109,9 @@ import SEProgressReportsPage from "./pages/site-engineer/ProgressReportsPage.jsx
 import SEMaterialRequestsPage from "./pages/site-engineer/MaterialRequestsPage.jsx";
 import SEMaterialTrackingPage from "./pages/site-engineer/MaterialTrackingPage.jsx";
 import SEEquipmentManagementPage from "./pages/site-engineer/EquipmentManagementPage.jsx";
+import SEMaterialManagementPage from "./pages/site-engineer/MaterialManagementPage.jsx";
+import SEQualitySafetyPage from "./pages/site-engineer/QualitySafetyPage.jsx";
+import SEProjectHandoverPage from "./pages/site-engineer/ProjectHandoverPage.jsx";
 import SENotificationsPage from "./pages/site-engineer/NotificationsPage.jsx";
 import SEProfilePage from "./pages/site-engineer/ProfilePage.jsx";
 
@@ -234,6 +242,10 @@ function AppRoutes() {
         <Route path="ai-insights" element={<PMAiInsightsPage />} />
         <Route path="material-tracking" element={<PMMaterialTrackingPage />} />
         <Route path="equipment" element={<PMEquipmentManagementPage />} />
+        <Route path="planning-budget" element={<PMPlanningBudgetPage />} />
+        <Route path="materials" element={<PMMaterialManagementPage />} />
+        <Route path="site-monitoring" element={<PMSiteMonitoringPage />} />
+        <Route path="closeout" element={<PMProjectCloseoutPage />} />
         <Route path="schedule" element={<PMScheduleMilestonesPage />} />
         <Route path="progress-reports" element={<Navigate to="/project-manager/reports?tab=progress" replace />} />
         <Route path="material-requests" element={<PMMaterialRequestsPage />} />
@@ -262,6 +274,9 @@ function AppRoutes() {
         <Route path="material-requests" element={<SEMaterialRequestsPage />} />
         <Route path="material-tracking" element={<SEMaterialTrackingPage />} />
         <Route path="equipment" element={<SEEquipmentManagementPage />} />
+        <Route path="materials" element={<SEMaterialManagementPage />} />
+        <Route path="quality-safety" element={<SEQualitySafetyPage />} />
+        <Route path="handover" element={<SEProjectHandoverPage />} />
         <Route path="notifications" element={<SENotificationsPage />} />
         <Route path="profile" element={<SEProfilePage />} />
       </Route>
@@ -307,9 +322,11 @@ function App() {
       <ThemeProvider>
         <LanguageProvider>
           <AuthProvider>
-            <NotificationProvider>
-              <AppRoutes />
-            </NotificationProvider>
+            <ProjectProvider>
+              <NotificationProvider>
+                <AppRoutes />
+              </NotificationProvider>
+            </ProjectProvider>
           </AuthProvider>
         </LanguageProvider>
       </ThemeProvider>

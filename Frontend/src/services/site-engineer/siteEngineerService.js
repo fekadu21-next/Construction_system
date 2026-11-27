@@ -851,6 +851,66 @@ export const siteEngineerService = {
       return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch equipment usage history" };
     }
   },
+
+  // ── Phase 4: Report Generation ──
+
+  async generateReport(payload) {
+    try {
+      const response = await api.post("/api/site-engineer/reports/generate", payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to generate report" };
+    }
+  },
+
+  // ── Phase 4 & 6: Quality & Safety ──
+
+  async getQualityAndSafety(projectId) {
+    try {
+      const response = await api.get(`/api/site-engineer/quality-safety/${projectId}`);
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch quality & safety data" };
+    }
+  },
+
+  async createInspection(projectId, payload) {
+    try {
+      const response = await api.post(`/api/site-engineer/quality-safety/${projectId}/inspections`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to create inspection" };
+    }
+  },
+
+  async reportIssue(projectId, payload) {
+    try {
+      const response = await api.post(`/api/site-engineer/quality-safety/${projectId}/issues`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to report issue" };
+    }
+  },
+
+  // ── Phase 6: Project Handover ──
+
+  async getHandoverOverview(projectId) {
+    try {
+      const response = await api.get(`/api/site-engineer/handover/${projectId}`);
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch handover overview" };
+    }
+  },
+
+  async uploadHandoverDocument(projectId, payload) {
+    try {
+      const response = await api.post(`/api/site-engineer/handover/${projectId}/documents`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to upload handover document" };
+    }
+  },
 };
 
 export default siteEngineerService;

@@ -407,6 +407,33 @@ export const pmEquipmentRepository = {
     const reviewNotes = data.reviewNotes || data.notes || "Approved by Project Manager";
     const allocatedEquipmentId = data.allocatedEquipmentId || null;
 
+    if (allocatedEquipmentId) {
+      const eqCheck = await pool.query(`SELECT id, name, status FROM equipment WHERE id = $1`, [allocatedEquipmentId]);
+      if (eqCheck.rows.length === 0) {
+        const err = new Error("Selected equipment was not found.");
+        err.statusCode = 404;
+        throw err;
+      }
+      if (["MAINTENANCE", "UNDER_MAINTENANCE"].includes(eqCheck.rows[0].status)) {
+        const err = new Error(`Equipment "${eqCheck.rows[0].name}" is currently under maintenance and cannot be allocated.`);
+        err.statusCode = 409;
+        throw err;
+      }
+      const overlapRes = await pool.query(`
+        SELECT id, "projectId", "startDate", "endDate"
+        FROM equipment_allocations
+        WHERE "equipmentId" = $1
+          AND status = 'ACTIVE'
+          AND "startDate" <= $3
+          AND "endDate" >= $2
+      `, [allocatedEquipmentId, current.startDate, current.endDate]);
+      if (overlapRes.rows.length > 0) {
+        const err = new Error(`Equipment "${eqCheck.rows[0].name}" already has an overlapping active allocation during this period.`);
+        err.statusCode = 409;
+        throw err;
+      }
+    }
+
     const history = current.approvalHistory || [];
     history.push({
       timestamp: new Date().toISOString(),
@@ -439,7 +466,7 @@ export const pmEquipmentRepository = {
       requestId
     ]);
 
-    // If an equipment was allocated directly from company fleet, mark it as ASSIGNED and link project
+    // If an equipment was allocated directly from company fleet, mark it as ASSIGNED, link project, and record allocation
     if (allocatedEquipmentId) {
       await pool.query(`
         UPDATE equipment
@@ -455,6 +482,19 @@ export const pmEquipmentRepository = {
         current.projectName,
         current.relatedActivityName || null,
         allocatedEquipmentId
+      ]);
+
+      await pool.query(`
+        INSERT INTO equipment_allocations (id, "equipmentId", "projectId", "activityId", "requestId", "startDate", "endDate", status, "allocatedById", "createdAt", "updatedAt")
+        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, 'ACTIVE', $7, NOW(), NOW())
+      `, [
+        allocatedEquipmentId,
+        current.projectId,
+        current.relatedActivityId || null,
+        requestId,
+        current.startDate,
+        current.endDate,
+        pmUserId
       ]);
     }
 

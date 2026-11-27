@@ -8,3 +8,4 @@ export { seMaterialRequestController } from "./materialRequestController.js";
 export { seMaterialTrackingController } from "./materialTrackingController.js";
 export { seEquipmentController } from "./equipmentController.js";
 export { seNotificationController } from "./notificationController.js";
+export { seOperationsHandoverController } from "./operationsHandoverController.js";

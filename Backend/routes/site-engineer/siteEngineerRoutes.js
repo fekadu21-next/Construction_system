@@ -10,6 +10,7 @@ import {
   seMaterialTrackingController,
   seEquipmentController,
   seNotificationController,
+  seOperationsHandoverController,
 } from "../../controllers/site-engineer/index.js";
 import { authenticate, authorize } from "../../middlewares/authMiddleware.js";
 import { USER_ROLES } from "../../constants/roles.js";
@@ -103,5 +104,13 @@ router.get("/equipment/:equipmentId", seEquipmentController.getEquipmentDetails)
 router.get("/notifications", seNotificationController.getNotifications);
 router.patch("/notifications/mark-all-read", seNotificationController.markAllAsRead);
 router.patch("/notifications/:notificationId/read", seNotificationController.markAsRead);
+
+// 11. Phase 4 & 6: Generated Weekly/Monthly Reports, Quality & Safety, Project Handover
+router.post("/reports/generate", seOperationsHandoverController.generateReport);
+router.get("/quality-safety/:projectId", seOperationsHandoverController.getQualityAndSafety);
+router.post("/quality-safety/:projectId/inspections", seOperationsHandoverController.createInspection);
+router.post("/quality-safety/:projectId/issues", seOperationsHandoverController.reportIssue);
+router.get("/handover/:projectId", seOperationsHandoverController.getHandoverOverview);
+router.post("/handover/:projectId/documents", seOperationsHandoverController.uploadHandoverDocument);
 
 export default router;

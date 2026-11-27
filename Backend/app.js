@@ -19,6 +19,7 @@ import materialRoutes from "./routes/procurement/materialRoutes.js";
 import supplierRoutes from "./routes/procurement/supplierRoutes.js";
 import procurementDashboardRoutes from "./routes/procurement/dashboardRoutes.js";
 import equipmentRoutes from "./routes/procurement/equipmentRoutes.js";
+import procurementIntegrationRoutes from "./routes/procurement/integrationRoutes.js";
 import { authenticate } from "./middlewares/authMiddleware.js";
 import prisma from "./config/prisma.js";
 
@@ -123,6 +124,7 @@ app.use("/api/procurement/materials", materialRoutes);
 app.use("/api/procurement/suppliers", supplierRoutes);
 app.use("/api/procurement/dashboard", procurementDashboardRoutes);
 app.use("/api/procurement/equipment", equipmentRoutes);
+app.use("/api/procurement/integration", procurementIntegrationRoutes);
 
 // Shared project list endpoint (for dropdowns - accessible to any authenticated user)
 app.get("/api/shared/projects", authenticate, async (req, res) => {

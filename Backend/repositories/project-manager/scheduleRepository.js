@@ -309,10 +309,18 @@ export const pmScheduleRepository = {
       parentTaskId,
       wbsCode,
       sortOrder = 0,
+      plannedQuantity,
+      unit,
       dependencies = [],
       prerequisiteIds = [],
       dependencyIds = [],
     } = data;
+
+    if (!milestoneId) {
+      const error = new Error("Every activity must belong to one parent milestone.");
+      error.statusCode = 400;
+      throw error;
+    }
 
     if (!taskName || !taskName.trim()) {
       const error = new Error("Activity title is required.");
@@ -440,6 +448,8 @@ export const pmScheduleRepository = {
           parentTaskId: parentTaskId || null,
           wbsCode: wbsCode || null,
           instructions: data.completionCriteria ? data.completionCriteria.trim() : (data.instructions ? data.instructions.trim() : null),
+          plannedQuantity: plannedQuantity !== undefined && plannedQuantity !== "" ? Number(plannedQuantity) : null,
+          unit: unit ? unit.trim() : null,
           sortOrder: parseInt(sortOrder, 10) || 0,
           createdById: creatorId || null,
         },

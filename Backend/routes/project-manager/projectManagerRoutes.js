@@ -14,6 +14,8 @@ import {
   pmScheduleController,
   pmDailyActivityController,
   pmEquipmentController,
+  pmPlanningController,
+  pmMonitoringCloseoutController,
 } from "../../controllers/project-manager/index.js";
 import { authenticate, authorize } from "../../middlewares/authMiddleware.js";
 import { USER_ROLES } from "../../constants/roles.js";
@@ -112,6 +114,21 @@ router.get("/budget/expenses", pmBudgetController.getExpenses);
 router.get("/budget/adjustment-requests", pmBudgetController.getAdjustmentRequests);
 router.post("/budget/adjustment-requests", pmBudgetController.createAdjustmentRequest);
 
+// 10b. Phase 1: Project Planning & Budget (Project Info, Documents, Resource Plan, Cost & Budget, Expenses)
+router.get("/planning/:projectId/overview", validateProjectIdParam, pmPlanningController.getProjectOverview);
+router.patch("/planning/:projectId/info", validateProjectIdParam, pmPlanningController.updateProjectInfo);
+router.get("/planning/:projectId/documents", validateProjectIdParam, pmPlanningController.getDocuments);
+router.post("/planning/:projectId/documents", validateProjectIdParam, pmPlanningController.addDocument);
+router.delete("/planning/:projectId/documents/:docId", validateProjectIdParam, pmPlanningController.archiveDocument);
+router.get("/planning/:projectId/resources", validateProjectIdParam, pmPlanningController.getResourcePlan);
+router.post("/planning/:projectId/resources", validateProjectIdParam, pmPlanningController.createResourcePlanItem);
+router.put("/planning/:projectId/resources/:itemId", validateProjectIdParam, pmPlanningController.updateResourcePlanItem);
+router.patch("/planning/:projectId/resources/:itemId/archive", validateProjectIdParam, pmPlanningController.toggleArchiveResourcePlanItem);
+router.get("/planning/:projectId/budget-summary", validateProjectIdParam, pmPlanningController.getBudgetSummary);
+router.post("/planning/:projectId/budget-allocations", validateProjectIdParam, pmPlanningController.saveBudgetAllocations);
+router.get("/planning/:projectId/expenses", validateProjectIdParam, pmPlanningController.getProjectExpenses);
+router.post("/planning/:projectId/expenses", validateProjectIdParam, pmPlanningController.createProjectExpense);
+
 // 11. Reports & Analytics
 router.get("/reports", pmReportController.getReports);
 router.get("/reports/analytics-overview", pmReportController.getAnalyticsOverview);
@@ -132,5 +149,18 @@ router.patch("/equipment/requests/:requestId/reject", pmEquipmentController.reje
 router.patch("/equipment/requests/:requestId/request-changes", pmEquipmentController.requestChangesEquipmentRequest);
 router.get("/equipment/utilization", pmEquipmentController.getUtilizationAndMaintenance);
 router.get("/equipment/:equipmentId", pmEquipmentController.getEquipmentDetails);
+
+// 13. Phase 4-5: Site Monitoring, Issues, Change Revisions & Alerts
+router.get("/monitoring/:projectId/issues", validateProjectIdParam, pmMonitoringCloseoutController.getIssues);
+router.patch("/monitoring/:projectId/issues/:issueId", validateProjectIdParam, pmMonitoringCloseoutController.updateIssueAction);
+router.get("/monitoring/:projectId/revisions", validateProjectIdParam, pmMonitoringCloseoutController.getRevisions);
+router.post("/monitoring/:projectId/revisions", validateProjectIdParam, pmMonitoringCloseoutController.createRevision);
+router.patch("/monitoring/:projectId/revisions/:revisionId/decide", validateProjectIdParam, pmMonitoringCloseoutController.decideRevision);
+router.get("/monitoring/:projectId/alerts", validateProjectIdParam, pmMonitoringCloseoutController.getMonitoringAlerts);
+
+// 14. Phase 6: Project Closeout
+router.get("/closeout/:projectId", validateProjectIdParam, pmMonitoringCloseoutController.getCloseoutOverview);
+router.patch("/closeout/:projectId/checklist", validateProjectIdParam, pmMonitoringCloseoutController.updateCloseoutChecklist);
+router.post("/closeout/:projectId/close", validateProjectIdParam, pmMonitoringCloseoutController.closeProject);
 
 export default router;

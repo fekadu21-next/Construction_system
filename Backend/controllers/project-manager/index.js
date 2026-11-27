@@ -12,3 +12,5 @@ export { pmMaterialTrackingController } from "./materialTrackingController.js";
 export { pmScheduleController } from "./scheduleController.js";
 export { pmDailyActivityController } from "./dailyActivityController.js";
 export { pmEquipmentController } from "./equipmentController.js";
+export { pmPlanningController } from "./planningController.js";
+export { pmMonitoringCloseoutController } from "./monitoringCloseoutController.js";

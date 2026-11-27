@@ -3,13 +3,11 @@ import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { useProjectContext } from "../../contexts/ProjectContext.jsx";
 import {
   LayoutDashboard,
-  HardHat,
   ListChecks,
   ClipboardList,
-  FileText,
-  Package,
   Boxes,
   Truck,
   Bell,
@@ -19,6 +17,8 @@ import {
   Menu,
   ChevronDown,
   LogOut,
+  ShieldAlert,
+  ClipboardCheck,
 } from "lucide-react";
 
 export default function SiteEngineerLayout() {
@@ -28,6 +28,7 @@ export default function SiteEngineerLayout() {
   const { user, logout } = useAuth();
   const { t, language, setLanguage } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
+  const { projects, selectedProjectId, selectProject } = useProjectContext();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -48,17 +49,15 @@ export default function SiteEngineerLayout() {
     navigate("/login");
   };
 
-  // Site Engineer Sidebar navigation items
+  // Site Engineer Sidebar navigation items (7 core modules per Master Specification)
   const navItems = [
-    { label: "Overview", path: "/site-engineer/dashboard", icon: LayoutDashboard },
-    { label: "My Projects", path: "/site-engineer/projects", icon: HardHat },
+    { label: "Project Overview", path: "/site-engineer/dashboard", icon: LayoutDashboard },
     { label: "My Activities", path: "/site-engineer/activities", icon: ListChecks },
-    { label: "Site Reports", path: "/site-engineer/reports", icon: ClipboardList },
-    { label: "Material Requests", path: "/site-engineer/material-requests", icon: Package },
-    { label: "Material Tracking", path: "/site-engineer/material-tracking", icon: Boxes },
+    { label: "Site Diary & Reports", path: "/site-engineer/reports", icon: ClipboardList },
+    { label: "Material Management", path: "/site-engineer/materials", icon: Boxes },
     { label: "Equipment Management", path: "/site-engineer/equipment", icon: Truck },
-    { label: "Notifications", path: "/site-engineer/notifications", icon: Bell },
-    { label: "Profile", path: "/site-engineer/profile", icon: UserIcon },
+    { label: "Quality & Safety", path: "/site-engineer/quality-safety", icon: ShieldAlert },
+    { label: "Project Handover", path: "/site-engineer/handover", icon: ClipboardCheck },
   ];
 
   return (
@@ -183,11 +182,28 @@ export default function SiteEngineerLayout() {
                 </button>
                 <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="font-bold text-blue-600 dark:text-cyan-400">Site Operations</span>
-                  <span>/</span>
-                  <span className="text-slate-800 dark:text-slate-200 font-semibold truncate capitalize">
-                    {location.pathname.split("/")[2] || "Overview"}
-                  </span>
+                  <span className="font-bold text-blue-600 dark:text-cyan-400">Active Project:</span>
+                  {projects.length > 0 ? (
+                    <select
+                      value={selectedProjectId}
+                      onChange={(e) => selectProject(e.target.value)}
+                      className={`px-2.5 py-1 rounded-lg border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/40 ${
+                        isDark
+                          ? "bg-slate-800 border-slate-700 text-slate-100"
+                          : "bg-slate-100 border-slate-200 text-slate-800"
+                      }`}
+                    >
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.projectCode ? `[${p.projectCode}] ` : ""}{p.projectName}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="text-slate-800 dark:text-slate-200 font-semibold truncate capitalize">
+                      {location.pathname.split("/")[2] || "Overview"}
+                    </span>
+                  )}
                 </div>
               </div>
 

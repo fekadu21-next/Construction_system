@@ -19,13 +19,15 @@ import {
   ChevronDown,
   CheckSquare,
   Users,
-  BrainCircuit,
   Boxes,
   Truck,
+  ClipboardCheck,
+  Activity,
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { useProjectContext } from "../../contexts/ProjectContext.jsx";
 
 export default function ProjectManagerLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -34,6 +36,7 @@ export default function ProjectManagerLayout() {
   const { user, logout } = useAuth();
   const { t } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
+  const { projects, selectedProjectId, selectProject } = useProjectContext();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -54,19 +57,16 @@ export default function ProjectManagerLayout() {
     navigate("/login");
   };
 
-  // Project Manager Sidebar navigation items in exact workflow order
+  // Project Manager Sidebar navigation items (8 core modules per Master Specification)
   const navItems = [
-    { label: "Overview", path: "/project-manager/dashboard", icon: LayoutDashboard },
-    { label: "My Projects", path: "/project-manager/projects", icon: Building2 },
+    { label: "Project Overview", path: "/project-manager/dashboard", icon: LayoutDashboard },
+    { label: "Project Planning & Budget", path: "/project-manager/planning-budget", icon: DollarSign },
     { label: "Schedule & Milestones", path: "/project-manager/schedule", icon: Calendar },
-    { label: "Material Requests", path: "/project-manager/material-requests", icon: Package },
-    { label: "Material Tracking", path: "/project-manager/material-tracking", icon: Boxes },
+    { label: "Workforce Management", path: "/project-manager/workforce", icon: Users },
+    { label: "Material Management", path: "/project-manager/materials", icon: Boxes },
     { label: "Equipment Management", path: "/project-manager/equipment", icon: Truck },
-    { label: "Workforce Overview", path: "/project-manager/workforce", icon: Users },
-    { label: "Budget & Expenses", path: "/project-manager/budget-expenses", icon: DollarSign },
-    { label: "AI Insights & Risk", path: "/project-manager/ai-insights", icon: BrainCircuit },
-    { label: "Notifications", path: "/project-manager/notifications", icon: Bell },
-    { label: "Profile", path: "/project-manager/profile", icon: UserIcon },
+    { label: "Site Monitoring & Reports", path: "/project-manager/site-monitoring", icon: Activity },
+    { label: "Project Closeout", path: "/project-manager/closeout", icon: ClipboardCheck },
   ];
 
   return (
@@ -178,7 +178,26 @@ export default function ProjectManagerLayout() {
                 </button>
                 <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>Project Operations Active</span>
+                  <span>Active Project:</span>
+                  {projects.length > 0 ? (
+                    <select
+                      value={selectedProjectId}
+                      onChange={(e) => selectProject(e.target.value)}
+                      className={`px-2.5 py-1 rounded-lg border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/40 ${
+                        isDark
+                          ? "bg-slate-800 border-slate-700 text-slate-100"
+                          : "bg-slate-100 border-slate-200 text-slate-800"
+                      }`}
+                    >
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.projectCode ? `[${p.projectCode}] ` : ""}{p.projectName}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span>Project Operations Active</span>
+                  )}
                 </div>
               </div>
 

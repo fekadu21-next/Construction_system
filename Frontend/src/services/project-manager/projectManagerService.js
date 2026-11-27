@@ -1097,6 +1097,118 @@ export const projectManagerService = {
       return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch equipment utilization" };
     }
   },
+
+  // ── Phase 4-5: Site Monitoring, Issues, Revisions, Alerts ──
+
+  async getMonitoringIssues(projectId) {
+    try {
+      const response = await api.get(`/api/project-manager/monitoring/${projectId}/issues`);
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch issues" };
+    }
+  },
+
+  async updateIssueAction(projectId, issueId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/monitoring/${projectId}/issues/${issueId}`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to update issue" };
+    }
+  },
+
+  async getChangeRevisions(projectId) {
+    try {
+      const response = await api.get(`/api/project-manager/monitoring/${projectId}/revisions`);
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch change revisions" };
+    }
+  },
+
+  async createChangeRevision(projectId, payload) {
+    try {
+      const response = await api.post(`/api/project-manager/monitoring/${projectId}/revisions`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to create change revision" };
+    }
+  },
+
+  async decideChangeRevision(projectId, revisionId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/monitoring/${projectId}/revisions/${revisionId}/decide`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to decide change revision" };
+    }
+  },
+
+  async getMonitoringAlerts(projectId) {
+    try {
+      const response = await api.get(`/api/project-manager/monitoring/${projectId}/alerts`);
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch monitoring alerts" };
+    }
+  },
+
+  async getDailyActivities(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/daily-activities", { params });
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch daily activities" };
+    }
+  },
+
+  async getProgressReports(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/progress-reports", { params });
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch progress reports" };
+    }
+  },
+
+  async reviewProgressReport(reportId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/progress-reports/${reportId}/review`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to review report" };
+    }
+  },
+
+  // ── Phase 6: Project Closeout ──
+
+  async getCloseoutOverview(projectId) {
+    try {
+      const response = await api.get(`/api/project-manager/closeout/${projectId}`);
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to fetch closeout overview" };
+    }
+  },
+
+  async updateCloseoutChecklist(projectId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/closeout/${projectId}/checklist`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to update closeout checklist" };
+    }
+  },
+
+  async closeProject(projectId, payload) {
+    try {
+      const response = await api.post(`/api/project-manager/closeout/${projectId}/close`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || error.message || "Failed to close project" };
+    }
+  },
 };
 
 export default projectManagerService;

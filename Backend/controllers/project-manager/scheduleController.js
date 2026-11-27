@@ -8,7 +8,7 @@ export const pmScheduleController = {
     try {
       const managerId = req.userId;
       const { projectId } = req.params;
-      const data = await pmScheduleService.getProjectSchedule(projectId, managerId);
+      const data = await pmScheduleService.getProjectSchedule(projectId, managerId, req.userRole);
       res.json({
         success: true,
         data,
@@ -29,7 +29,7 @@ export const pmScheduleController = {
     try {
       const managerId = req.userId;
       const { projectId } = req.params;
-      const data = await pmScheduleService.getActivities(projectId, managerId, req.query);
+      const data = await pmScheduleService.getActivities(projectId, managerId, req.query, req.userRole);
       res.json({
         success: true,
         data,
@@ -49,7 +49,7 @@ export const pmScheduleController = {
   async getActivityById(req, res) {
     try {
       const { activityId } = req.params;
-      const data = await pmScheduleService.findActivityById(activityId);
+      const data = await pmScheduleService.findActivityById(activityId, req.userId, req.userRole);
       if (!data) {
         return res.status(404).json({
           success: false,
@@ -76,7 +76,7 @@ export const pmScheduleController = {
     try {
       const creatorId = req.userId;
       const projectId = req.params.projectId || req.body.projectId;
-      const data = await pmScheduleService.createActivity(projectId, req.body, creatorId);
+      const data = await pmScheduleService.createActivity(projectId, req.body, creatorId, req.userRole);
       res.status(201).json({
         success: true,
         message: "Activity created successfully",
@@ -97,7 +97,7 @@ export const pmScheduleController = {
   async updateActivity(req, res) {
     try {
       const { activityId } = req.params;
-      const data = await pmScheduleService.updateActivity(activityId, req.body);
+      const data = await pmScheduleService.updateActivity(activityId, req.body, req.userId, req.userRole);
       res.json({
         success: true,
         message: "Activity updated successfully",
@@ -118,7 +118,7 @@ export const pmScheduleController = {
   async deleteActivity(req, res) {
     try {
       const { activityId } = req.params;
-      await pmScheduleService.deleteActivity(activityId);
+      await pmScheduleService.deleteActivity(activityId, req.userId, req.userRole);
       res.json({
         success: true,
         message: "Activity deleted successfully",
@@ -139,7 +139,7 @@ export const pmScheduleController = {
     try {
       const { activityId } = req.params;
       const { predecessorId, dependencyType, lagDays } = req.body;
-      const data = await pmScheduleService.addDependency(predecessorId, activityId, dependencyType, lagDays);
+      const data = await pmScheduleService.addDependency(predecessorId, activityId, dependencyType, lagDays, req.userId, req.userRole);
       res.status(201).json({
         success: true,
         message: "Dependency added successfully",
@@ -160,7 +160,7 @@ export const pmScheduleController = {
   async removeDependency(req, res) {
     try {
       const { dependencyId } = req.params;
-      await pmScheduleService.removeDependency(dependencyId);
+      await pmScheduleService.removeDependency(dependencyId, req.userId, req.userRole);
       res.json({
         success: true,
         message: "Dependency removed successfully",
@@ -181,7 +181,7 @@ export const pmScheduleController = {
     try {
       const submittedById = req.userId;
       const { activityId } = req.params;
-      const data = await pmScheduleService.recordProgressUpdate(activityId, req.body, submittedById);
+      const data = await pmScheduleService.recordProgressUpdate(activityId, req.body, submittedById, req.userRole);
       res.json({
         success: true,
         message: "Progress update recorded successfully",
@@ -202,7 +202,7 @@ export const pmScheduleController = {
   async getProgressHistory(req, res) {
     try {
       const { activityId } = req.params;
-      const data = await pmScheduleService.getProgressHistory(activityId);
+      const data = await pmScheduleService.getProgressHistory(activityId, req.userId, req.userRole);
       res.json({
         success: true,
         data,
@@ -223,7 +223,7 @@ export const pmScheduleController = {
     try {
       const managerId = req.userId;
       const { projectId } = req.params;
-      const data = await pmScheduleService.getMilestones(projectId, managerId, req.query);
+      const data = await pmScheduleService.getMilestones(projectId, managerId, req.query, req.userRole);
       res.json({
         success: true,
         data,
@@ -244,7 +244,7 @@ export const pmScheduleController = {
     try {
       const creatorId = req.userId;
       const projectId = req.params.projectId || req.body.projectId;
-      const data = await pmScheduleService.createMilestone(projectId, req.body, creatorId);
+      const data = await pmScheduleService.createMilestone(projectId, req.body, creatorId, req.userRole);
       res.status(201).json({
         success: true,
         message: "Milestone created successfully",
@@ -265,7 +265,7 @@ export const pmScheduleController = {
   async updateMilestone(req, res) {
     try {
       const { milestoneId } = req.params;
-      const data = await pmScheduleService.updateMilestone(milestoneId, req.body);
+      const data = await pmScheduleService.updateMilestone(milestoneId, req.body, req.userId, req.userRole);
       res.json({
         success: true,
         message: "Milestone updated successfully",
@@ -286,7 +286,7 @@ export const pmScheduleController = {
   async deleteMilestone(req, res) {
     try {
       const { milestoneId } = req.params;
-      await pmScheduleService.deleteMilestone(milestoneId);
+      await pmScheduleService.deleteMilestone(milestoneId, req.userId, req.userRole);
       res.json({
         success: true,
         message: "Milestone deleted successfully",
@@ -307,7 +307,7 @@ export const pmScheduleController = {
     try {
       const verifierId = req.userId;
       const { milestoneId } = req.params;
-      const data = await pmScheduleService.verifyMilestone(milestoneId, req.body, verifierId);
+      const data = await pmScheduleService.verifyMilestone(milestoneId, req.body, verifierId, req.userRole);
       res.json({
         success: true,
         message: `Milestone completion ${req.body.decision === "VERIFIED" ? "verified" : "rejected"} successfully`,
@@ -329,7 +329,7 @@ export const pmScheduleController = {
     try {
       const managerId = req.userId;
       const { projectId } = req.params;
-      const data = await pmScheduleService.getCalendarEvents(projectId, managerId, req.query);
+      const data = await pmScheduleService.getCalendarEvents(projectId, managerId, req.query, req.userRole);
       res.json({
         success: true,
         data,
@@ -350,7 +350,7 @@ export const pmScheduleController = {
     try {
       const managerId = req.userId;
       const { projectId } = req.params;
-      const data = await pmScheduleService.getScheduleMonitoring(projectId, managerId);
+      const data = await pmScheduleService.getScheduleMonitoring(projectId, managerId, req.userRole);
       res.json({
         success: true,
         data,

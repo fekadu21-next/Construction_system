@@ -108,3 +108,43 @@ export async function isEngineerAssignedToProject(projectId, engineerId) {
   });
   return Boolean(project);
 }
+
+/**
+ * Build a Prisma `Project` where filter for PM/GM, verifying access if `projectId` is specified.
+ */
+export async function getPMProjectWhere(userId, userRole, projectId = null) {
+  if (projectId && projectId !== "ALL") {
+    await verifyPMProjectAccess(projectId, userId, userRole);
+    return { id: projectId, archivedAt: null };
+  }
+  return {
+    archivedAt: null,
+    ...(userRole !== USER_ROLES.GENERAL_MANAGER && userId
+      ? {
+          OR: [
+            { projectManagerId: userId },
+            { staffAssignments: { some: { userId, role: "PROJECT_MANAGER", status: "ACTIVE" } } },
+          ],
+        }
+      : {}),
+  };
+}
+
+/**
+ * Build a Prisma `Project` where filter for SE, verifying access if `projectId` is specified.
+ */
+export async function getSEProjectWhere(userId, projectId = null) {
+  if (projectId && projectId !== "ALL") {
+    await verifySEProjectAccess(projectId, userId);
+    return { id: projectId, archivedAt: null };
+  }
+  return {
+    archivedAt: null,
+    OR: [
+      { siteEngineerId: userId },
+      { staffAssignments: { some: { userId, status: "ACTIVE" } } },
+      { milestones: { some: { assignedEngineerId: userId } } },
+      { tasks: { some: { assignedToId: userId } } },
+    ],
+  };
+}

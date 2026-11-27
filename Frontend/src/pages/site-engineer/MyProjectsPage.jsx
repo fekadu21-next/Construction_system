@@ -23,9 +23,11 @@ import {
 } from "../../components/common/index.js";
 import { siteEngineerService } from "../../services/site-engineer/siteEngineerService.js";
 import SEViewProjectModal from "../../components/project/SEViewProjectModal.jsx";
+import { useProjectContext } from "../../contexts/ProjectContext.jsx";
 
 export default function SEMyProjectsPage() {
   const navigate = useNavigate();
+  const { selectedProjectId: activeProjectId, selectProject } = useProjectContext();
 
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -188,45 +190,74 @@ export default function SEMyProjectsPage() {
       key: "actions",
       label: "Actions",
       align: "right",
-      render: (row) => (
+      render: (row) => {
+        const isActive = activeProjectId === row.id;
+        return (
         <div className="flex items-center justify-end gap-1">
           <button
-            onClick={() => handleOpenDetails(row)}
+            onClick={() => selectProject(row.id)}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors border ${
+              isActive
+                ? "bg-emerald-600 text-white border-emerald-600"
+                : "border-blue-200 dark:border-blue-800 text-blue-600 dark:text-cyan-400 hover:bg-blue-50 dark:hover:bg-blue-950/50"
+            }`}
+            title={isActive ? "Currently Active Project" : "Set as Active Project"}
+          >
+            {isActive ? "Active" : "Select"}
+          </button>
+          <button
+            onClick={() => {
+              selectProject(row.id);
+              handleOpenDetails(row);
+            }}
             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             title="View Details"
           >
             <Eye className="w-3.5 h-3.5" />
           </button>
           <button
-            onClick={() => navigate(`/site-engineer/tasks?projectId=${row.id}`)}
+            onClick={() => {
+              selectProject(row.id);
+              navigate(`/site-engineer/activities`);
+            }}
             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            title="View Tasks"
+            title="View Activities"
           >
             <CheckSquare className="w-3.5 h-3.5" />
           </button>
           <button
-            onClick={() => navigate(`/site-engineer/activities?projectId=${row.id}`)}
+            onClick={() => {
+              selectProject(row.id);
+              navigate(`/site-engineer/reports`);
+            }}
             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            title="View Daily Activities"
+            title="View Site Diary & Reports"
           >
             <ClipboardList className="w-3.5 h-3.5" />
           </button>
           <button
-            onClick={() => navigate(`/site-engineer/material-tracking?projectId=${row.id}`)}
+            onClick={() => {
+              selectProject(row.id);
+              navigate(`/site-engineer/materials`);
+            }}
             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             title="View Materials"
           >
             <Package className="w-3.5 h-3.5" />
           </button>
           <button
-            onClick={() => navigate(`/site-engineer/equipment?projectId=${row.id}`)}
+            onClick={() => {
+              selectProject(row.id);
+              navigate(`/site-engineer/equipment`);
+            }}
             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             title="View Equipment"
           >
             <Truck className="w-3.5 h-3.5" />
           </button>
         </div>
-      ),
+        );
+      },
     },
   ];
 

@@ -1,17 +1,12 @@
 import prisma from "../../config/prisma.js";
+import { getPMProjectWhere } from "../../utils/projectAuth.js";
 
 export const pmDashboardRepository = {
   /**
    * Aggregate dashboard overview metrics for manager's assigned projects
    */
-  async getMetrics(managerId) {
-    const where = {
-      OR: [
-        { projectManagerId: managerId },
-        { staffAssignments: { some: { userId: managerId, role: "PROJECT_MANAGER", status: "ACTIVE" } } },
-      ],
-      archivedAt: null,
-    };
+  async getMetrics(managerId, userRole, projectId = null) {
+    const where = await getPMProjectWhere(managerId, userRole, projectId);
 
     const now = new Date();
 

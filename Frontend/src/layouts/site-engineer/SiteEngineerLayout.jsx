@@ -19,6 +19,7 @@ import {
   LogOut,
   ShieldAlert,
   ClipboardCheck,
+  Building2,
 } from "lucide-react";
 
 export default function SiteEngineerLayout() {
@@ -49,9 +50,10 @@ export default function SiteEngineerLayout() {
     navigate("/login");
   };
 
-  // Site Engineer Sidebar navigation items (7 core modules per Master Specification)
+  // Site Engineer Sidebar navigation items
   const navItems = [
     { label: "Project Overview", path: "/site-engineer/dashboard", icon: LayoutDashboard },
+    { label: "My Projects", path: "/site-engineer/projects", icon: Building2 },
     { label: "My Activities", path: "/site-engineer/activities", icon: ListChecks },
     { label: "Site Diary & Reports", path: "/site-engineer/reports", icon: ClipboardList },
     { label: "Material Management", path: "/site-engineer/materials", icon: Boxes },
@@ -116,11 +118,18 @@ export default function SiteEngineerLayout() {
             const isReportsActive =
               isReportsItem &&
               (location.pathname.startsWith("/site-engineer/reports") ||
-                location.pathname.startsWith("/site-engineer/activities") ||
                 location.pathname.startsWith("/site-engineer/progress-reports"));
+
+            const isMaterialsItem = item.path === "/site-engineer/materials";
+            const isMaterialsActive =
+              isMaterialsItem &&
+              (location.pathname.startsWith("/site-engineer/materials") ||
+                location.pathname.startsWith("/site-engineer/material-requests") ||
+                location.pathname.startsWith("/site-engineer/material-tracking"));
 
             const isActive =
               isReportsActive ||
+              isMaterialsActive ||
               location.pathname === item.path ||
               (item.path !== "/site-engineer/dashboard" && location.pathname.startsWith(item.path));
             const Icon = item.icon;
@@ -193,6 +202,7 @@ export default function SiteEngineerLayout() {
                           : "bg-slate-100 border-slate-200 text-slate-800"
                       }`}
                     >
+                      <option value="">-- Select Active Project --</option>
                       {projects.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.projectCode ? `[${p.projectCode}] ` : ""}{p.projectName}
@@ -200,8 +210,8 @@ export default function SiteEngineerLayout() {
                       ))}
                     </select>
                   ) : (
-                    <span className="text-slate-800 dark:text-slate-200 font-semibold truncate capitalize">
-                      {location.pathname.split("/")[2] || "Overview"}
+                    <span className="text-amber-600 dark:text-amber-400 font-semibold truncate">
+                      No Assigned Projects
                     </span>
                   )}
                 </div>

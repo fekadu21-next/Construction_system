@@ -7,7 +7,7 @@ export const pmDashboardController = {
   async getDashboard(req, res) {
     try {
       const managerId = req.userId;
-      const data = await pmDashboardService.getOverview(managerId);
+      const data = await pmDashboardService.getOverview(managerId, req.userRole, req.query.projectId);
 
       res.json({
         success: true,

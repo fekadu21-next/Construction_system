@@ -7,7 +7,7 @@ export const pmTaskController = {
   async getTasks(req, res) {
     try {
       const managerId = req.userId;
-      const data = await pmTaskService.getTasks(managerId, req.query);
+      const data = await pmTaskService.getTasks(managerId, req.query, req.userRole);
       res.json({
         success: true,
         data,
@@ -28,7 +28,7 @@ export const pmTaskController = {
     try {
       const managerId = req.userId;
       const { taskId } = req.params;
-      const data = await pmTaskService.getTaskById(managerId, taskId);
+      const data = await pmTaskService.getTaskById(managerId, taskId, req.userRole);
       res.json({
         success: true,
         data,
@@ -49,7 +49,7 @@ export const pmTaskController = {
     try {
       const managerId = req.userId;
       const { projectId } = req.query;
-      const data = await pmTaskService.getAssignees(managerId, projectId);
+      const data = await pmTaskService.getAssignees(managerId, projectId, req.userRole);
       res.json({
         success: true,
         data,
@@ -69,7 +69,7 @@ export const pmTaskController = {
   async createTask(req, res) {
     try {
       const managerId = req.userId;
-      const task = await pmTaskService.createTask(managerId, req.body);
+      const task = await pmTaskService.createTask(managerId, req.body, req.userRole);
       res.status(201).json({
         success: true,
         message: "Task created and assigned successfully",
@@ -91,7 +91,7 @@ export const pmTaskController = {
     try {
       const managerId = req.userId;
       const { taskId } = req.params;
-      const task = await pmTaskService.updateTask(managerId, taskId, req.body);
+      const task = await pmTaskService.updateTask(managerId, taskId, req.body, req.userRole);
       res.json({
         success: true,
         message: "Task updated successfully",
@@ -113,7 +113,7 @@ export const pmTaskController = {
     try {
       const managerId = req.userId;
       const { taskId } = req.params;
-      const task = await pmTaskService.reassignTask(managerId, taskId, req.body);
+      const task = await pmTaskService.reassignTask(managerId, taskId, req.body, req.userRole);
       res.json({
         success: true,
         message: "Task reassigned successfully",
@@ -135,7 +135,7 @@ export const pmTaskController = {
     try {
       const managerId = req.userId;
       const { taskId } = req.params;
-      const task = await pmTaskService.reviewTask(managerId, taskId, req.body);
+      const task = await pmTaskService.reviewTask(managerId, taskId, req.body, req.userRole);
       res.json({
         success: true,
         message: req.body.decision === "APPROVED" ? "Task approved and marked completed!" : "Task revision requested.",
@@ -157,7 +157,7 @@ export const pmTaskController = {
     try {
       const managerId = req.userId;
       const { taskId } = req.params;
-      const task = await pmTaskService.cancelTask(managerId, taskId, req.body);
+      const task = await pmTaskService.cancelTask(managerId, taskId, req.body, req.userRole);
       res.json({
         success: true,
         message: "Task cancelled successfully",
@@ -179,7 +179,7 @@ export const pmTaskController = {
     try {
       const managerId = req.userId;
       const { taskId } = req.params;
-      const task = await pmTaskService.addAttachment(managerId, taskId, req.body);
+      const task = await pmTaskService.addAttachment(managerId, taskId, req.body, req.userRole);
       res.json({
         success: true,
         message: "Attachment added successfully",
@@ -201,7 +201,7 @@ export const pmTaskController = {
     try {
       const managerId = req.userId;
       const { taskId } = req.params;
-      const result = await pmTaskService.deleteTask(managerId, taskId);
+      const result = await pmTaskService.deleteTask(managerId, taskId, req.userRole);
       res.json({
         success: true,
         message: result.message || "Task deleted successfully",

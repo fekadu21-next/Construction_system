@@ -5,42 +5,59 @@ import api from "../services/api.js";
 
 const ProjectContext = createContext(null);
 
+function getStorageKey(userId) {
+  return userId ? `activeProjectId:${userId}` : "activeProjectId";
+}
+
 export function ProjectProvider({ children }) {
   const { user } = useAuth();
   const [projects, setProjects] = useState([]);
-  const [selectedProjectId, setSelectedProjectId] = useState(() => {
-    return localStorage.getItem("activeProjectId") || "";
-  });
+  const [selectedProjectId, setSelectedProjectId] = useState("");
   const [loadingProjects, setLoadingProjects] = useState(false);
 
   const loadProjects = useCallback(async () => {
     if (!user) {
       setProjects([]);
+      setSelectedProjectId("");
       return;
     }
+
+    let endpoint = null;
+    if (user.role === USER_ROLES.PROJECT_MANAGER || user.role === USER_ROLES.GENERAL_MANAGER) {
+      endpoint = "/api/project-manager/projects?limit=100";
+    } else if (user.role === USER_ROLES.SITE_ENGINEER) {
+      endpoint = "/api/site-engineer/projects?limit=100";
+    }
+
+    if (!endpoint) {
+      setProjects([]);
+      setSelectedProjectId("");
+      setLoadingProjects(false);
+      return;
+    }
+
     setLoadingProjects(true);
     try {
-      let endpoint = null;
-      if (user.role === USER_ROLES.PROJECT_MANAGER || user.role === USER_ROLES.GENERAL_MANAGER) {
-        endpoint = "/api/project-manager/projects";
-      } else if (user.role === USER_ROLES.SITE_ENGINEER) {
-        endpoint = "/api/site-engineer/projects";
-      }
-      if (!endpoint) {
-        setLoadingProjects(false);
-        return;
-      }
       const res = await api.get(endpoint);
       const list = res.data?.data?.projects || res.data?.data || [];
       const normalized = Array.isArray(list) ? list : [];
       setProjects(normalized);
 
-      if (normalized.length > 0) {
+      const key = getStorageKey(user.id);
+      const storedId = localStorage.getItem(key) || "";
+
+      if (normalized.length === 0) {
+        setSelectedProjectId("");
+        localStorage.removeItem(key);
+      } else {
         setSelectedProjectId((prev) => {
-          if (prev && normalized.some((p) => p.id === prev)) return prev;
-          const firstId = normalized[0].id;
-          localStorage.setItem("activeProjectId", firstId);
-          return firstId;
+          const candidate = prev || storedId;
+          if (candidate && normalized.some((p) => p.id === candidate)) {
+            localStorage.setItem(key, candidate);
+            return candidate;
+          }
+          localStorage.removeItem(key);
+          return "";
         });
       }
     } catch (err) {
@@ -54,14 +71,20 @@ export function ProjectProvider({ children }) {
     loadProjects();
   }, [loadProjects]);
 
-  const selectProject = useCallback((projectId) => {
-    setSelectedProjectId(projectId);
-    if (projectId) {
-      localStorage.setItem("activeProjectId", projectId);
-    } else {
-      localStorage.removeItem("activeProjectId");
-    }
-  }, []);
+  const selectProject = useCallback(
+    (projectId) => {
+      const key = getStorageKey(user?.id);
+      const valid = !projectId || projects.some((p) => p.id === projectId);
+      const nextId = valid ? projectId || "" : "";
+      setSelectedProjectId(nextId);
+      if (nextId) {
+        localStorage.setItem(key, nextId);
+      } else {
+        localStorage.removeItem(key);
+      }
+    },
+    [user?.id, projects]
+  );
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId) || null;
 

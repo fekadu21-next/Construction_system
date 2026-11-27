@@ -57,9 +57,10 @@ export default function ProjectManagerLayout() {
     navigate("/login");
   };
 
-  // Project Manager Sidebar navigation items (8 core modules per Master Specification)
+  // Project Manager Sidebar navigation items
   const navItems = [
     { label: "Project Overview", path: "/project-manager/dashboard", icon: LayoutDashboard },
+    { label: "My Projects", path: "/project-manager/projects", icon: Building2 },
     { label: "Project Planning & Budget", path: "/project-manager/planning-budget", icon: DollarSign },
     { label: "Schedule & Milestones", path: "/project-manager/schedule", icon: Calendar },
     { label: "Workforce Management", path: "/project-manager/workforce", icon: Users },
@@ -189,6 +190,7 @@ export default function ProjectManagerLayout() {
                           : "bg-slate-100 border-slate-200 text-slate-800"
                       }`}
                     >
+                      <option value="">-- Select Active Project --</option>
                       {projects.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.projectCode ? `[${p.projectCode}] ` : ""}{p.projectName}
@@ -196,7 +198,7 @@ export default function ProjectManagerLayout() {
                       ))}
                     </select>
                   ) : (
-                    <span>Project Operations Active</span>
+                    <span className="text-amber-600 dark:text-amber-400 font-semibold">No Assigned Projects</span>
                   )}
                 </div>
               </div>

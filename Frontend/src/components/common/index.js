@@ -8,3 +8,17 @@ export { default as ConfirmDialog } from "./ConfirmDialog.jsx";
 export { default as FormField } from "./FormField.jsx";
 export { default as Tabs } from "./Tabs.jsx";
 export { ProjectSelector, NoProjectSelected } from "./ProjectSelector.jsx";
+
+export { SURFACE, OVERLAY_PANEL, FIELD } from "./surface.js";
+export { default as Button } from "./Button.jsx";
+export { default as CountPill } from "./CountPill.jsx";
+export { default as StatGrid } from "./StatGrid.jsx";
+export { DetailGrid, DetailSection } from "./DetailBlocks.jsx";
+export { default as SectionCard } from "./SectionCard.jsx";
+export { default as EmptyState } from "./EmptyState.jsx";
+export { default as ProgressBar } from "./ProgressBar.jsx";
+export { default as AlertCard } from "./AlertCard.jsx";
+export { default as Toast } from "./Toast.jsx";
+export { default as QueryBoundary } from "./QueryBoundary.jsx";
+export { default as Skeleton, SkeletonBlock } from "./Skeleton.jsx";
+export { default as PageShell, RefreshButton } from "./PageShell.jsx";

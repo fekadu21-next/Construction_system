@@ -1,22 +1,16 @@
 import api from "../api.js";
-
+import { unwrap } from "../helpers.js";
 export const projectManagerService = {
   /**
    * Fetch complete Project Manager dashboard overview
    * Connects to backend API: GET /api/project-manager/dashboard
    */
-  async getDashboardOverview() {
-    try {
-      const response = await api.get("/api/project-manager/dashboard");
-      return response.data;
-    } catch (err) {
-      console.error("API getDashboardOverview failed:", err);
-      return {
-        success: false,
-        error: err.response?.data?.message || err.message || "Failed to communicate with project manager service.",
-      };
-    }
-  },
+// project-manager service
+getDashboardOverview: (projectId) =>
+  unwrap(
+    api.get("/api/project-manager/dashboard", { params: projectId ? { projectId } : undefined }),
+    "Failed to load the project manager dashboard."
+  ),
 
   /**
    * Approve a material request

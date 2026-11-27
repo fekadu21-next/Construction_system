@@ -1,11 +1,10 @@
-import React, { useEffect } from "react";
-import { X, Loader2 } from "lucide-react";
+import React, { useId } from "react";
+import { X } from "lucide-react";
+import Button from "./Button.jsx";
+import { OVERLAY_PANEL } from "./surface.js";
+import { useOverlay } from "../../hooks/useOverlay.js";
 
-/**
- * CreateEditModal Component
- * Standard dialog for create/edit operations
- * Professional construction UI with backdrop blur, keyboard ESC close, loading states, and submit prevention
- */
+/** Standard create/edit dialog. Wraps its body in a <form>, Enter submits. */
 export default function CreateEditModal({
   isOpen,
   onClose,
@@ -16,96 +15,70 @@ export default function CreateEditModal({
   submitLabel = "Save Changes",
   cancelLabel = "Cancel",
   submitting = false,
-  maxWidth = "max-w-2xl", // max-w-lg, max-w-xl, max-w-2xl, max-w-3xl, max-w-4xl
+  maxWidth = "max-w-2xl",
   hideFooter = false,
 }) {
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape" && isOpen && !submitting) {
-        onClose();
-      }
-    };
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-      window.addEventListener("keydown", handleKeyDown);
-    }
-    return () => {
-      document.body.style.overflow = "unset";
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isOpen, submitting, onClose]);
+  const titleId = useId();
+  useOverlay(isOpen, onClose, { closeOnEscape: !submitting });
 
   if (!isOpen) return null;
 
+  const close = () => {
+    if (!submitting) onClose();
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
-        onClick={() => {
-          if (!submitting) onClose();
-        }}
+        aria-hidden="true"
+        className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs animate-in fade-in duration-200"
+        onClick={close}
       />
 
-      {/* Modal Dialog */}
       <div
-        className={`relative w-full ${maxWidth} my-auto rounded-2xl bg-white dark:bg-[#0d1a30] border border-slate-200/90 dark:border-slate-800 shadow-2xl flex flex-col max-h-[92vh] z-10 transition-all animate-in fade-in zoom-in-95 duration-200`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={`relative z-10 my-auto flex max-h-[92vh] w-full ${maxWidth} flex-col rounded-xl ${OVERLAY_PANEL} animate-in fade-in zoom-in-95 duration-200`}
       >
-        {/* Header */}
         <div className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-3.5 border-b border-slate-200/80 dark:border-slate-800">
           <div>
-            <h3 className="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-white">
+            <h3 id={titleId} className="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-white">
               {title}
             </h3>
-            {subtitle && (
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                {subtitle}
-              </p>
-            )}
+            {subtitle && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={submitting}
+            aria-label="Close"
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Content Form */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             if (onSubmit && !submitting) onSubmit(e);
           }}
-          className="flex flex-col flex-1 min-h-0"
+          className="flex min-h-0 flex-1 flex-col"
         >
-          {/* Scrollable Body */}
-          <div className="px-4 sm:px-5 py-3.5 sm:py-4 overflow-y-auto flex-1 space-y-3.5 text-xs font-medium text-slate-700 dark:text-slate-300 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-700">
+          <div className="flex-1 overflow-y-auto custom-scrollbar px-4 sm:px-5 py-3.5 sm:py-4 space-y-3.5 text-xs font-medium text-slate-700 dark:text-slate-300">
             {children}
           </div>
 
-          {/* Footer Actions */}
           {!hideFooter && (
-            <div className="flex items-center justify-end gap-2 px-4 sm:px-5 py-2.5 sm:py-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 rounded-b-2xl">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={submitting}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/80 disabled:opacity-50 transition-colors"
-              >
+            <div className="flex items-center justify-end gap-2 px-4 sm:px-5 py-2.5 sm:py-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 rounded-b-xl">
+              <Button variant="outline" onClick={onClose} disabled={submitting}>
                 {cancelLabel}
-              </button>
+              </Button>
               {onSubmit && (
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-60 shadow-xs transition-colors"
-                >
-                  {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{submitting ? "Processing..." : submitLabel}</span>
-                </button>
+                <Button type="submit" loading={submitting}>
+                  {submitting ? "Processing..." : submitLabel}
+                </Button>
               )}
             </div>
           )}

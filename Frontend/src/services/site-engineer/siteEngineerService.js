@@ -1,29 +1,16 @@
 import api from "../api.js";
-
+import { unwrap } from "../helpers.js";
 export const siteEngineerService = {
   /**
    * Fetch complete Site Engineer dashboard overview
    * GET /api/site-engineer/dashboard
    */
-  async getDashboardOverview() {
-    try {
-      const response = await api.get("/api/site-engineer/dashboard");
-      if (response.data && response.data.success) {
-        return {
-          success: true,
-          data: response.data.data,
-          isLive: true,
-        };
-      }
-    } catch (apiError) {
-      console.warn("Site Engineer dashboard API fetch failed:", apiError?.message);
-    }
-
-    return {
-      success: false,
-      error: "Unable to load dashboard data. Please check backend connection.",
-    };
-  },
+  // site-engineer service
+getDashboardOverview: (projectId) =>
+  unwrap(
+    api.get("/api/site-engineer/dashboard", { params: projectId ? { projectId } : undefined }),
+    "Failed to load the site engineer dashboard."
+  ),
 
   /**
    * Fetch assigned projects

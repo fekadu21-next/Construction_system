@@ -132,6 +132,15 @@ export const accountantApi = {
     }
   },
 
+  async getWorkerPaymentDetails(employeeId, params = {}) {
+    try {
+      const response = await api.get(`/api/accountant/labor-payments/worker/${employeeId}/details`, { params });
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load worker details" };
+    }
+  },
+
   async exportPermanentWorkersCSV(params = {}) {
     try {
       const response = await api.get("/api/accountant/labor-payments/export/permanent", {

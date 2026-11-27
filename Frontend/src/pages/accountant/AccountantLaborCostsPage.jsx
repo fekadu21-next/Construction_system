@@ -29,6 +29,7 @@ import {
   Receipt,
   Layers,
   ChevronRight,
+  ChevronLeft,
   RefreshCw,
 } from "lucide-react";
 import { accountantApi } from "../../services/accountant/accountantApi.js";
@@ -48,6 +49,12 @@ export default function AccountantLaborCostsPage() {
     (dateStr) => (dateStr ? formatSiteDate(new Date(dateStr), calendarType, language) : "—"),
     [calendarType, language]
   );
+  const fmtShortDate = useCallback((dateStr) => {
+    if (!dateStr) return "—";
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return "—";
+    return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+  }, []);
 
   // Filter & Navigation States (Matching HR Module Architecture)
   const [activeTab, setActiveTab] = useState("today"); // "today" | "history"
@@ -86,6 +93,10 @@ export default function AccountantLaborCostsPage() {
   const [paymentSummary, setPaymentSummary] = useState(null);
   const [showPaymentExportMenu, setShowPaymentExportMenu] = useState(false);
   const [exportingCategory, setExportingCategory] = useState("");
+  const WORKERS_PER_PAGE = 6;
+  const HISTORY_PER_PAGE = 10;
+  const [workerPage, setWorkerPage] = useState(1);
+  const [historyPage, setHistoryPage] = useState(1);
 
   // Payment Preparation & Recording Modals
   const [showPrepareModal, setShowPrepareModal] = useState(false);
@@ -112,6 +123,9 @@ export default function AccountantLaborCostsPage() {
   const [historySearchQuery, setHistorySearchQuery] = useState("");
   const [selectedPaymentDetail, setSelectedPaymentDetail] = useState(null);
   const [loadingPaymentDetail, setLoadingPaymentDetail] = useState(false);
+  const [selectedWorkerDetail, setSelectedWorkerDetail] = useState(null);
+  const [loadingWorkerDetail, setLoadingWorkerDetail] = useState(false);
+  const [workerDetailError, setWorkerDetailError] = useState("");
 
   // Load projects list on mount
   useEffect(() => {
@@ -133,6 +147,15 @@ export default function AccountantLaborCostsPage() {
   // Load Payment History
   useEffect(() => {
     fetchPaymentHistory();
+  }, [selectedProject, historyFilterType, historyFilterStatus, historyTimePreset]);
+
+  // Reset pagination to page 1 when filters, search, or date selection change
+  useEffect(() => {
+    setWorkerPage(1);
+  }, [paymentSearch, staffFilter, paymentWorkerType, paymentPeriod, selectedProject, employmentFilter]);
+
+  useEffect(() => {
+    setHistoryPage(1);
   }, [selectedProject, historyFilterType, historyFilterStatus, historyTimePreset]);
 
   const loadProjects = async () => {
@@ -387,6 +410,28 @@ export default function AccountantLaborCostsPage() {
     }
   };
 
+  // Fetch complete worker details for right-side drawer
+  const handleViewWorkerDetail = async (worker) => {
+    setSelectedWorkerDetail({ preview: worker });
+    setLoadingWorkerDetail(true);
+    setWorkerDetailError("");
+    try {
+      const res = await accountantApi.getWorkerPaymentDetails(worker.id, {
+        period: paymentPeriod,
+        workerType: paymentWorkerType,
+      });
+      if (res.success && res.data) {
+        setSelectedWorkerDetail(res.data);
+      } else {
+        setWorkerDetailError(res.error || "Failed to load worker details");
+      }
+    } catch {
+      setWorkerDetailError("Error retrieving worker details");
+    } finally {
+      setLoadingWorkerDetail(false);
+    }
+  };
+
   // Purely dynamic worker aggregation from database attendance records
   const workerTableRows = useMemo(() => {
     if (!rawRecords || rawRecords.length === 0) {
@@ -617,6 +662,20 @@ export default function AccountantLaborCostsPage() {
     );
   }, [paymentWorkers, paymentSearch, staffFilter]);
 
+  const totalWorkerPages = Math.max(1, Math.ceil(filteredPaymentWorkers.length / WORKERS_PER_PAGE));
+  const safeWorkerPage = Math.min(workerPage, totalWorkerPages);
+  const paginatedPaymentWorkers = useMemo(() => {
+    const start = (safeWorkerPage - 1) * WORKERS_PER_PAGE;
+    return filteredPaymentWorkers.slice(start, start + WORKERS_PER_PAGE);
+  }, [filteredPaymentWorkers, safeWorkerPage]);
+
+  const totalHistoryPages = Math.max(1, Math.ceil(paymentHistory.length / HISTORY_PER_PAGE));
+  const safeHistoryPage = Math.min(historyPage, totalHistoryPages);
+  const paginatedHistory = useMemo(() => {
+    const start = (safeHistoryPage - 1) * HISTORY_PER_PAGE;
+    return paymentHistory.slice(start, start + HISTORY_PER_PAGE);
+  }, [paymentHistory, safeHistoryPage]);
+
   const selectedWorkersList = useMemo(() => {
     return paymentWorkers.filter((w) => selectedWorkerIds.has(w.id));
   }, [paymentWorkers, selectedWorkerIds]);
@@ -788,15 +847,6 @@ export default function AccountantLaborCostsPage() {
     }
   };
 
-  // ==========================================
-  // In-Tab CSV Export Action (Section 3 & 6)
-  // ==========================================
-  const handleExportTabPaymentCSV = () => {
-    const targetWorkers = selectedWorkersList.length > 0 ? selectedWorkersList : filteredPaymentWorkers;
-    if (targetWorkers.length === 0) {
-      alert("No workers available to export.");
-      return;
-    }
   // ========================================================
   // Three Labor Payment CSV Export Handlers (Prompt Requirements)
   // 1. Permanent Workers – Monthly Payment CSV (15 columns)
@@ -821,67 +871,10 @@ export default function AccountantLaborCostsPage() {
         params.staffFilter = staffFilter;
       }
 
-    const headers = [
-      "Payment Ref / Batch",
-      "Worker ID / Code",
-      "Worker Full Name",
-      "Trade / Role",
-      "Worker Type",
-      "Project Code",
-      "Project Name",
-      "Payment Period",
-      "Days Worked",
-      "Hours Worked",
-      "Base Rate / Wage (ETB)",
-      "Gross Amount (ETB)",
-      "PAYE Tax (ETB)",
-      "Employee Pension 7% (ETB)",
-      "Employer Pension 11% (ETB)",
-      "Other Deductions (ETB)",
-      "Total Deductions (ETB)",
-      "Net Payable (ETB)",
-      "Amount Paid (ETB)",
-      "Remaining Balance (ETB)",
-      "Payment Date",
-      "Payment Method",
-      "Payment Status",
-      "Lock Status",
-    ];
       const safePeriod = (paymentPeriod || "").replace(/[^a-zA-Z0-9_\-\.]/g, "_");
       const projObj = projects.find((p) => p.id === selectedProject);
       const safeProj = (projObj?.projectName || "Project").replace(/[^a-zA-Z0-9_\-\.]/g, "_");
 
-    const rows = targetWorkers.map((w) => {
-      const proj = projects.find((p) => p.id === w.projectId);
-      const projCode = w.projectCode || proj?.projectCode || "-";
-      const projName = w.projectName || proj?.projectName || "Construction Project";
-      return [
-        `"${paymentForm.referenceNumber || (w.employeeCode ? `PV-${w.employeeCode}` : "PV-LABOR")}"`,
-        `"${w.employeeCode || "EMP"}"`,
-        `"${(w.fullName || "Worker").replace(/"/g, '""')}"`,
-        `"${(w.trade || "Laborer").replace(/"/g, '""')}"`,
-        `"${paymentWorkerType}"`,
-        `"${projCode}"`,
-        `"${projName.replace(/"/g, '""')}"`,
-        `"${paymentPeriod}"`,
-        Number(w.workingDays || 0),
-        Number(w.workHours || 0),
-        Number(w.rate || 0),
-        Number(w.grossAmount || 0),
-        Number(w.payeTax || 0),
-        Number(w.employeePension || 0),
-        Number(w.employerPension || 0),
-        Number(w.otherDeductions || 0),
-        Number(w.totalDeductions || 0),
-        Number(w.netPayable || 0),
-        Number(w.paidAmount || 0),
-        Number(w.remainingBalance || 0),
-        `"${paymentForm.paymentDate || new Date().toISOString().split("T")[0]}"`,
-        `"${paymentForm.paymentMethod || "CASH"}"`,
-        `"${w.paymentStatus || "PREPARED"}"`,
-        `"${w.isLocked ? `Locked (${w.cooldownDays}d remaining)` : "Unlocked"}"`,
-      ];
-    });
       let defaultFilename = "";
       if (type === "PERMANENT") {
         defaultFilename = `Permanent_Worker_Payments_${safePeriod || "2026-11"}.csv`;
@@ -891,16 +884,7 @@ export default function AccountantLaborCostsPage() {
         defaultFilename = `Contractual_Worker_Payments_${safeProj}_${safePeriod || "Milestone"}.csv`;
       }
 
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Labor_Payment_${paymentWorkerType}_${paymentPeriod}_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+
       let csvText = "";
       let filename = defaultFilename;
 
@@ -1288,24 +1272,24 @@ export default function AccountantLaborCostsPage() {
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {/* Toast Notification */}
       {toastMsg && (
-        <div className="p-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs sm:text-sm font-bold flex items-center justify-between shadow-xs animate-in fade-in duration-150">
+        <div className="p-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-sm sm:text-base font-bold flex items-center justify-between shadow-xs animate-in fade-in duration-150">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span>{toastMsg}</span>
           </div>
-          <button onClick={() => setToastMsg("")} className="text-xs hover:underline cursor-pointer">
+          <button onClick={() => setToastMsg("")} className="text-sm hover:underline cursor-pointer">
             Dismiss
           </button>
         </div>
       )}
 
       {error && (
-        <div className="p-4 rounded-xl border border-rose-300 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 text-sm flex items-center justify-between">
+        <div className="p-4 rounded-xl border border-rose-300 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 text-base flex items-center justify-between">
           <div className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
-          <button onClick={fetchLaborData} className="underline font-bold text-xs cursor-pointer">
+          <button onClick={fetchLaborData} className="underline font-bold text-sm cursor-pointer">
             Retry
           </button>
         </div>
@@ -1322,7 +1306,7 @@ export default function AccountantLaborCostsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("today")}
-            className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-semibold transition-all cursor-pointer ${
               activeTab === "today"
                 ? "bg-[#2563eb] text-white shadow-md shadow-blue-600/25 font-bold"
                 : isDark
@@ -1333,7 +1317,7 @@ export default function AccountantLaborCostsPage() {
             <Clock className="w-3.5 h-3.5" />
             <span>Today</span>
             <span
-              className={`text-[11px] px-2 py-0.5 rounded-full font-bold ml-0.5 ${
+              className={`text-xs px-2 py-0.5 rounded-full font-bold ml-0.5 ${
                 activeTab === "today"
                   ? "bg-blue-700/80 text-white"
                   : isDark
@@ -1348,7 +1332,7 @@ export default function AccountantLaborCostsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("history")}
-            className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-semibold transition-all cursor-pointer ${
               activeTab === "history"
                 ? "bg-[#2daebf] text-white shadow-md shadow-cyan-600/25 font-bold"
                 : isDark
@@ -1369,7 +1353,7 @@ export default function AccountantLaborCostsPage() {
             <select
               value={selectedProject}
               onChange={(e) => setSelectedProject(e.target.value)}
-              className={`pl-9 pr-8 py-2 rounded-full border text-xs font-bold outline-none appearance-none transition cursor-pointer ${
+              className={`pl-9 pr-8 py-2 rounded-full border text-sm font-bold outline-none appearance-none transition cursor-pointer ${
                 isDark
                   ? "bg-[#0d1c33] border-slate-700 text-slate-100 focus:border-blue-500"
                   : "bg-white border-slate-200 text-slate-800 focus:border-blue-500 shadow-2xs"
@@ -1409,7 +1393,7 @@ export default function AccountantLaborCostsPage() {
                   key={p.id}
                   type="button"
                   onClick={() => handlePresetChange(p.id)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-full text-sm font-bold transition-all cursor-pointer ${
                     isSelected
                       ? "bg-[#4338ca] text-white shadow-xs"
                       : isDark
@@ -1432,11 +1416,11 @@ export default function AccountantLaborCostsPage() {
                 setHistoryStartDate(e.target.value);
                 setHistoryPreset("custom");
               }}
-              className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+              className={`px-3.5 py-1.5 rounded-full border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                 isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900 shadow-2xs"
               }`}
             />
-            <span className="text-xs text-slate-400 font-bold">to</span>
+            <span className="text-sm text-slate-400 font-bold">to</span>
             <input
               type="date"
               value={historyEndDate}
@@ -1444,7 +1428,7 @@ export default function AccountantLaborCostsPage() {
                 setHistoryEndDate(e.target.value);
                 setHistoryPreset("custom");
               }}
-              className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+              className={`px-3.5 py-1.5 rounded-full border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                 isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900 shadow-2xs"
               }`}
             />
@@ -1452,179 +1436,155 @@ export default function AccountantLaborCostsPage() {
         </div>
       )}
 
-      {/* 2. Summary Metric Cards - Split into Two Dedicated Containers */}
-      <div className="space-y-3.5">
-        {/* Container 1: Workforce Breakdown */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+      {/* 2. Summary Metric Cards - Compact Financial KPIs */}
+      <div className="space-y-3">
+        {/* Workforce Breakdown */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {/* Card 1: Total Workers */}
           <button
             type="button"
             onClick={() => setEmploymentFilter("all")}
-            className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+            className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
               employmentFilter === "all"
-                ? "ring-2 ring-blue-500 border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 shadow-xs"
+                ? "ring-2 ring-blue-500 border-blue-500 bg-blue-50/60 dark:bg-blue-950/40"
                 : isDark
                 ? "bg-[#0b172d] border-slate-800 hover:border-slate-700"
-                : "bg-white border-slate-200 hover:border-slate-300 shadow-xs"
+                : "bg-white border-slate-200/90 hover:border-slate-300 shadow-2xs"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Total Workers
               </span>
               <Users className="h-4 w-4 text-blue-500 shrink-0" />
             </div>
-            <p className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 font-mono tracking-tight">
+            <p className="text-3xl font-black text-slate-900 dark:text-white mt-1 font-mono tracking-tight">
               {workforceBreakdown.totalWorkers}
             </p>
-            <span className="text-[11px] font-bold text-slate-500 mt-0.5 block truncate">
-              All active workforce
-            </span>
           </button>
 
           {/* Card 2: Permanent Workers */}
           <button
             type="button"
             onClick={() => setEmploymentFilter(employmentFilter === "permanent" ? "all" : "permanent")}
-            className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+            className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
               employmentFilter === "permanent"
-                ? "ring-2 ring-emerald-500 border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 shadow-xs"
+                ? "ring-2 ring-emerald-500 border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40"
                 : isDark
                 ? "bg-[#0b172d] border-slate-800 hover:border-slate-700"
-                : "bg-white border-slate-200 hover:border-slate-300 shadow-xs"
+                : "bg-white border-slate-200/90 hover:border-slate-300 shadow-2xs"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block">
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                 Permanent
               </span>
               <UserCheck className="h-4 w-4 text-emerald-500 shrink-0" />
             </div>
-            <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1.5 font-mono tracking-tight">
+            <p className="text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-1 font-mono tracking-tight">
               {workforceBreakdown.permanentWorkers}
             </p>
-            <span className="text-[11px] font-bold text-slate-500 mt-0.5 block truncate">
-              Monthly salaried
-            </span>
           </button>
 
           {/* Card 3: Contractual Workers */}
           <button
             type="button"
             onClick={() => setEmploymentFilter(employmentFilter === "contractual" ? "all" : "contractual")}
-            className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+            className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
               employmentFilter === "contractual"
-                ? "ring-2 ring-purple-500 border-purple-500 bg-purple-50/70 dark:bg-purple-950/40 shadow-xs"
+                ? "ring-2 ring-purple-500 border-purple-500 bg-purple-50/60 dark:bg-purple-950/40"
                 : isDark
                 ? "bg-[#0b172d] border-slate-800 hover:border-slate-700"
-                : "bg-white border-slate-200 hover:border-slate-300 shadow-xs"
+                : "bg-white border-slate-200/90 hover:border-slate-300 shadow-2xs"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-black uppercase tracking-wider text-purple-600 dark:text-purple-400 block">
+              <span className="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
                 Contractual
               </span>
               <Briefcase className="h-4 w-4 text-purple-500 shrink-0" />
             </div>
-            <p className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1.5 font-mono tracking-tight">
+            <p className="text-3xl font-black text-purple-600 dark:text-purple-400 mt-1 font-mono tracking-tight">
               {workforceBreakdown.contractWorkers}
             </p>
-            <span className="text-[11px] font-bold text-slate-500 mt-0.5 block truncate">
-              Milestone contracts
-            </span>
           </button>
 
           {/* Card 4: Daily Workers */}
           <button
             type="button"
             onClick={() => setEmploymentFilter(employmentFilter === "daily" ? "all" : "daily")}
-            className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+            className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
               employmentFilter === "daily"
-                ? "ring-2 ring-amber-500 border-amber-500 bg-amber-50/70 dark:bg-amber-950/40 shadow-xs"
+                ? "ring-2 ring-amber-500 border-amber-500 bg-amber-50/60 dark:bg-amber-950/40"
                 : isDark
                 ? "bg-[#0b172d] border-slate-800 hover:border-slate-700"
-                : "bg-white border-slate-200 hover:border-slate-300 shadow-xs"
+                : "bg-white border-slate-200/90 hover:border-slate-300 shadow-2xs"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 block">
+              <span className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
                 Daily Workers
               </span>
               <HardHat className="h-4 w-4 text-amber-500 shrink-0" />
             </div>
-            <p className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1.5 font-mono tracking-tight">
+            <p className="text-3xl font-black text-amber-600 dark:text-amber-400 mt-1 font-mono tracking-tight">
               {workforceBreakdown.dailyWorkers}
             </p>
-            <span className="text-[11px] font-bold text-slate-500 mt-0.5 block truncate">
-              Weekly wage rate
-            </span>
           </button>
         </div>
 
-        {/* Container 2: Labor Hours & Financial Summary */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+        {/* Labor Hours & Financial Summary */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {/* Card 5: Total Work Hours */}
-          <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-xs"}`}>
+          <div className={`p-3.5 rounded-xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-black uppercase tracking-wider text-cyan-600 dark:text-cyan-400 block">
-                Total Work Hours
+              <span className="text-xs font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
+                Total Hours
               </span>
               <Clock className="h-4 w-4 text-cyan-500 shrink-0" />
             </div>
-            <p className="text-2xl font-black text-cyan-600 dark:text-cyan-400 mt-1.5 font-mono tracking-tight">
-              {workforceBreakdown.totalWorkHours} <span className="text-xs font-black text-slate-400">hrs</span>
+            <p className="text-3xl font-black text-cyan-600 dark:text-cyan-400 mt-1 font-mono tracking-tight">
+              {workforceBreakdown.totalWorkHours} <span className="text-sm font-bold text-slate-400">hrs</span>
             </p>
-            <span className="text-[11px] font-bold text-slate-500 mt-0.5 block truncate">
-              Standard shift & overtime
-            </span>
           </div>
 
           {/* Card 6: Total Labor Cost */}
-          <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-xs"}`}>
+          <div className={`p-3.5 rounded-xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400 block">
+              <span className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
                 Total Labor Cost
               </span>
               <Calculator className="h-4 w-4 text-blue-500 shrink-0" />
             </div>
-            <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1.5 font-mono tracking-tight truncate">
-              {laborCostAccrued.toLocaleString()} <span className="text-xs font-black text-slate-400">ETB</span>
+            <p className="text-3xl font-black text-blue-600 dark:text-blue-400 mt-1 font-mono tracking-tight truncate">
+              {laborCostAccrued.toLocaleString()} <span className="text-sm font-bold text-slate-400">ETB</span>
             </p>
-            <span className="text-[11px] font-bold text-slate-500 mt-0.5 block truncate">
-              Total wages earned
-            </span>
           </div>
 
           {/* Card 7: Paid Labor Cost */}
-          <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-xs"}`}>
+          <div className={`p-3.5 rounded-xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block">
-                Labor Cost Paid
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                Paid Cost
               </span>
               <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
             </div>
-            <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1.5 font-mono tracking-tight truncate">
-              {laborCostPaid.toLocaleString()} <span className="text-xs font-black text-slate-400">ETB</span>
+            <p className="text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-1 font-mono tracking-tight truncate">
+              {laborCostPaid.toLocaleString()} <span className="text-sm font-bold text-slate-400">ETB</span>
             </p>
-            <span className="text-[11px] font-bold text-slate-500 mt-0.5 block truncate">
-              Confirmed disbursed
-            </span>
           </div>
 
           {/* Card 8: Outstanding Balance */}
-          <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-xs"}`}>
+          <div className={`p-3.5 rounded-xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400 block">
-                Outstanding Balance
+              <span className="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                Outstanding
               </span>
               <CreditCard className="h-4 w-4 text-rose-500 shrink-0" />
             </div>
-            <p className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1.5 font-mono tracking-tight truncate">
-              {outstandingLaborCost.toLocaleString()} <span className="text-xs font-black text-slate-400">ETB</span>
+            <p className="text-3xl font-black text-rose-600 dark:text-rose-400 mt-1 font-mono tracking-tight truncate">
+              {outstandingLaborCost.toLocaleString()} <span className="text-sm font-bold text-slate-400">ETB</span>
             </p>
-            <span className="text-[11px] font-bold text-slate-500 mt-0.5 block truncate">
-              Unpaid accrued balance
-            </span>
           </div>
         </div>
       </div>
@@ -1635,108 +1595,25 @@ export default function AccountantLaborCostsPage() {
           4. WORKER PAYMENT MANAGEMENT SECTION (Section 3)
           ======================================================== */}
       <div
-        className={`w-full p-6 rounded-2xl border ${
-          isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
-        } shadow-xs space-y-6`}
+        className={`w-full p-5 rounded-2xl border ${
+          isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
+        } space-y-4`}
       >
         {/* Section Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <CreditCard className="h-5 w-5 text-blue-500" />
-              <h2 className="text-lg font-black text-slate-900 dark:text-white">
-                Worker Payment Management
-              </h2>
-            </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Ethiopian payroll calculation, statutory PAYE & pension deductions, and automated Project Expense recording
-            </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3.5">
+          <div className="flex items-center gap-2.5">
+            <CreditCard className="h-5 w-5 text-blue-600 dark:text-blue-400 shrink-0" />
+            <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
+              Worker Payment Management
+            </h2>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleExportTabPaymentCSV}
-              className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all flex items-center gap-1.5 cursor-pointer"
-              title="Download Labor Payment CSV report for company records"
-            >
-              <Download className="h-4 w-4 text-slate-400" />
-              <span>Export CSV</span>
-            </button>
           <div className="flex items-center gap-2 flex-wrap">
-            {/* 3 Separate Export Actions Dropdown */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowPaymentExportMenu(!showPaymentExportMenu)}
-                disabled={exportingCategory !== ""}
-                className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  isDark
-                    ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
-                    : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 shadow-xs"
-                }`}
-                title="Download Labor Payment CSV Reports"
-              >
-                <Download className={`h-4 w-4 ${exportingCategory ? "animate-spin text-blue-500" : "text-blue-500"}`} />
-                <span>
-                  {exportingCategory
-                    ? `Exporting ${exportingCategory}...`
-                    : `Export ${paymentWorkerType === "PERMANENT" ? "Permanent" : paymentWorkerType === "DAILY" ? "Daily" : "Contractual"} CSV`}
-                </span>
-                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-              </button>
-
-              {showPaymentExportMenu && (
-                <div
-                  className={`absolute right-0 mt-1.5 w-72 rounded-xl border shadow-xl z-30 p-1.5 space-y-1 ${
-                    isDark ? "bg-[#0d1c33] border-slate-800 text-slate-200" : "bg-white border-slate-200 text-slate-800 shadow-xl"
-                  }`}
-                >
-                  <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-800/80">
-                    Select Labor Payment CSV Export
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleExportCategoryCSV("PERMANENT")}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold hover:bg-emerald-500/10 hover:text-emerald-500 flex items-center gap-2.5 cursor-pointer transition-colors"
-                  >
-                    <UserCheck className="h-4 w-4 text-emerald-500 shrink-0" />
-                    <div>
-                      <div className="font-bold text-slate-800 dark:text-slate-100">Export Permanent Workers CSV</div>
-                      <div className="text-[10px] text-slate-400">Monthly salary, PAYE tax & pensions (15 cols)</div>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleExportCategoryCSV("DAILY")}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold hover:bg-amber-500/10 hover:text-amber-500 flex items-center gap-2.5 cursor-pointer transition-colors"
-                  >
-                    <HardHat className="h-4 w-4 text-amber-500 shrink-0" />
-                    <div>
-                      <div className="font-bold text-slate-800 dark:text-slate-100">Export Daily Workers CSV</div>
-                      <div className="text-[10px] text-slate-400">Weekly wages, daily rates & overtime (15 cols)</div>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleExportCategoryCSV("CONTRACTUAL")}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold hover:bg-purple-500/10 hover:text-purple-500 flex items-center gap-2.5 cursor-pointer transition-colors"
-                  >
-                    <Briefcase className="h-4 w-4 text-purple-500 shrink-0" />
-                    <div>
-                      <div className="font-bold text-slate-800 dark:text-slate-100">Export Contractual Workers CSV</div>
-                      <div className="text-[10px] text-slate-400">Milestone amounts, retention & withholding (13 cols)</div>
-                    </div>
-                  </button>
-                </div>
-              )}
-            </div>
-
             <button
               type="button"
               disabled={selectedWorkersList.length === 0}
               onClick={() => setShowPrepareModal(true)}
-              className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition-all flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <FileText className="h-4 w-4 text-slate-400" />
               <span>Prepare Payment ({selectedWorkersList.length})</span>
@@ -1746,7 +1623,7 @@ export default function AccountantLaborCostsPage() {
               type="button"
               disabled={selectedWorkersList.length === 0}
               onClick={() => handleOpenRecordModal()}
-              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-md shadow-blue-500/20 disabled:opacity-50 transition-all flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold shadow-xs disabled:opacity-50 transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <DollarSign className="h-4 w-4" />
               <span>Record Payment</span>
@@ -1754,39 +1631,13 @@ export default function AccountantLaborCostsPage() {
           </div>
         </div>
 
-        {/* The 3 Tabs: Permanent (Monthly), Daily (Weekly), Contractual (Milestone) */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-          {[
-            { id: "PERMANENT", label: "Permanent", icon: UserCheck, color: "emerald" },
-            { id: "DAILY", label: "Daily", icon: HardHat, color: "amber" },
-            { id: "CONTRACTUAL", label: "Contractual", icon: Briefcase, color: "purple" },
-          ].map((tab) => {
-            const isSelected = paymentWorkerType === tab.id;
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setPaymentWorkerType(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  isSelected
-                    ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
-                    : isDark
-                    ? "bg-slate-800/70 text-slate-300 hover:bg-slate-800"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+        {/* Category Tabs + Active CSV Export */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex flex-wrap items-center gap-2">
             {[
-              { id: "PERMANENT", label: "Permanent (Monthly)", icon: UserCheck, color: "emerald" },
-              { id: "DAILY", label: "Daily (Weekly)", icon: HardHat, color: "amber" },
-              { id: "CONTRACTUAL", label: "Contractual (Milestone)", icon: Briefcase, color: "purple" },
+              { id: "PERMANENT", label: "Permanent", icon: UserCheck },
+              { id: "DAILY", label: "Daily", icon: HardHat },
+              { id: "CONTRACTUAL", label: "Contractual", icon: Briefcase },
             ].map((tab) => {
               const isSelected = paymentWorkerType === tab.id;
               const Icon = tab.icon;
@@ -1795,54 +1646,48 @@ export default function AccountantLaborCostsPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setPaymentWorkerType(tab.id)}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
                     isSelected
-                      ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
+                      ? "bg-blue-600 text-white shadow-xs"
                       : isDark
                       ? "bg-slate-800/70 text-slate-300 hover:bg-slate-800"
                       : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-3.5 w-3.5" />
                   <span>{tab.label}</span>
                 </button>
               );
             })}
           </div>
 
-          {/* Quick 1-Click Export Active Category CSV */}
           <button
             type="button"
             onClick={() => handleExportCategoryCSV(paymentWorkerType)}
             disabled={exportingCategory !== ""}
-            className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+            className={`px-3 py-1.5 rounded-xl border text-sm font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
               paymentWorkerType === "PERMANENT"
-                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20"
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20"
                 : paymentWorkerType === "DAILY"
-                ? "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20"
-                : "border-purple-500/40 bg-purple-500/10 text-purple-600 dark:text-purple-400 hover:bg-purple-500/20"
+                ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20"
+                : "border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-400 hover:bg-purple-500/20"
             }`}
-            title={`Directly export ${paymentWorkerType} CSV`}
           >
             <Download className={`h-3.5 w-3.5 ${exportingCategory === paymentWorkerType ? "animate-spin" : ""}`} />
             <span>
               {exportingCategory === paymentWorkerType
                 ? "Exporting..."
                 : paymentWorkerType === "PERMANENT"
-                ? "Export Permanent Workers CSV"
+                ? "Export Permanent CSV"
                 : paymentWorkerType === "DAILY"
-                ? "Export Daily Workers CSV"
-                : "Export Contractual Workers CSV"}
+                ? "Export Daily CSV"
+                : "Export Contractual CSV"}
             </span>
           </button>
         </div>
 
-        {/* Tab Subtitle & Worker Count */}
-        <div className="flex items-center justify-between pt-1">
-          <div className="flex items-center gap-2">
-        {/* Category Controls & Search Toolbar */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-1">
-          {/* Left: Search & Filters */}
+        {/* Search & Filters */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap flex-1">
             <div className="relative min-w-[200px] max-w-xs flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
@@ -1850,33 +1695,28 @@ export default function AccountantLaborCostsPage() {
                 type="text"
                 value={paymentSearch}
                 onChange={(e) => setPaymentSearch(e.target.value)}
-                placeholder="Search workers by name, ID, role..."
-                className={`w-full pl-9 pr-3 py-1.5 rounded-xl border text-xs font-medium focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                placeholder="Search worker name, ID, role..."
+                className={`w-full pl-9 pr-3 py-1.5 rounded-xl border text-sm font-medium focus:outline-none focus:ring-1 focus:ring-blue-500 ${
                   isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-slate-50 border-slate-200 text-slate-800"
                 }`}
               />
             </div>
 
-            {/* Payment Period Selector */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-bold text-slate-400">Period:</span>
-              <input
-                type={paymentWorkerType === "PERMANENT" ? "month" : "text"}
-                value={paymentPeriod}
-                onChange={(e) => setPaymentPeriod(e.target.value)}
-                placeholder={paymentWorkerType === "DAILY" ? "YYYY-MM-DD,YYYY-MM-DD" : "YYYY-MM"}
-                className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold focus:outline-none focus:ring-1 focus:ring-blue-500 ${
-                  isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
-                }`}
-                title="Filter payment period"
-              />
-            </div>
+            <input
+              type={paymentWorkerType === "PERMANENT" ? "month" : "text"}
+              value={paymentPeriod}
+              onChange={(e) => setPaymentPeriod(e.target.value)}
+              placeholder={paymentWorkerType === "DAILY" ? "YYYY-MM-DD,YYYY-MM-DD" : "YYYY-MM"}
+              className={`px-2.5 py-1.5 rounded-xl border text-sm font-bold focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
+              }`}
+              title="Payment period"
+            />
 
-            {/* Staff Classification Filter */}
             <select
               value={staffFilter}
               onChange={(e) => setStaffFilter(e.target.value)}
-              className={`px-3 py-1.5 rounded-xl border text-xs font-bold focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+              className={`px-3 py-1.5 rounded-xl border text-sm font-bold focus:outline-none focus:ring-1 focus:ring-blue-500 ${
                 isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
               }`}
             >
@@ -1886,46 +1726,21 @@ export default function AccountantLaborCostsPage() {
             </select>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-              Payment Policy:
-              Policy:
-            </span>
-            <span className="text-[11px] text-slate-400">
-              {paymentWorkerType === "PERMANENT"
-                ? "Monthly salary payout (Restricted to once every 30 days per worker)"
-                ? "Monthly salary payout (Restricted to once every 30 days)"
-                : paymentWorkerType === "DAILY"
-                ? "Weekly wage payout (Restricted to once every 7 days per worker)"
-                : "Contract milestone completion payout"}
-                ? "Weekly wage payout (Restricted to once every 7 days)"
-                : "Milestone contract completion payout"}
-            </span>
-            <span className="text-[11px] text-slate-400 font-medium ml-2">
-              • {filteredPaymentWorkers.filter((w) => w.paymentStatus !== "PAID" && !w.isLocked).length} eligible for payout
-              {filteredPaymentWorkers.some((w) => w.paymentStatus === "PAID" || w.isLocked)
-                ? ` (${filteredPaymentWorkers.filter((w) => w.paymentStatus === "PAID" || w.isLocked).length} paid / locked)`
-                : ""}
-            </span>
-          </div>
-          <span className="text-[11px] text-slate-400 font-medium">
-            {filteredPaymentWorkers.filter((w) => w.paymentStatus !== "PAID" && !w.isLocked).length} eligible for payout
-            {filteredPaymentWorkers.some((w) => w.paymentStatus === "PAID" || w.isLocked)
-              ? ` (${filteredPaymentWorkers.filter((w) => w.paymentStatus === "PAID" || w.isLocked).length} paid / locked)`
-              : ""}
+          <span className="text-sm font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">
+            {filteredPaymentWorkers.length} workers
           </span>
         </div>
 
-        {/* Worker Payment List Table */}
+        {/* Worker Payment List Table (6 workers per page, single-line rows) */}
         <div className={`overflow-x-auto rounded-xl border ${isDark ? "border-slate-800" : "border-slate-200"}`}>
-          <table className="w-full text-left text-xs border-collapse">
-            <thead className={isDark ? "bg-[#0e1d35]" : "bg-slate-100/90"}>
+          <table className="w-full text-left text-sm border-collapse">
+            <thead className={isDark ? "bg-[#0e1d35]" : "bg-slate-50"}>
               <tr
-                className={`border-b text-[11px] font-black uppercase tracking-wider ${
-                  isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-700"
+                className={`border-b text-xs font-bold uppercase tracking-wider whitespace-nowrap ${
+                  isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-600"
                 }`}
               >
-                <th className="py-3 px-3 w-10 text-center">
+                <th className="py-2.5 px-3 w-10 text-center">
                   <input
                     type="checkbox"
                     checked={
@@ -1936,150 +1751,151 @@ export default function AccountantLaborCostsPage() {
                     className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                   />
                 </th>
-                <th className="py-3 px-3">Worker Name & Classification</th>
-                <th className="py-3 px-3">Project Site</th>
-                <th className="py-3 px-3 text-center">
-                  {paymentWorkerType === "PERMANENT" ? "Attendance" : paymentWorkerType === "DAILY" ? "Days Worked" : "Milestone Status"}
+                <th className="py-2.5 px-3">Worker Name</th>
+                <th className="py-2.5 px-3">Worker Type</th>
+                <th className="py-2.5 px-3">Project / Site</th>
+                <th className="py-2.5 px-3 text-center">Attendance</th>
+                <th className="py-2.5 px-3 text-right">
+                  {paymentWorkerType === "PERMANENT"
+                    ? "Monthly Salary"
+                    : paymentWorkerType === "DAILY"
+                    ? "Daily Rate"
+                    : "Contract Rate"}
                 </th>
-                <th className="py-3 px-3 text-right">
-                  {paymentWorkerType === "PERMANENT" ? "Monthly Salary" : paymentWorkerType === "DAILY" ? "Daily Wage" : "Agreed Contract"}
-                </th>
-                <th className="py-3 px-3 text-right">Gross Amount</th>
-                <th className="py-3 px-3 text-right">Deductions</th>
-                <th className="py-3 px-3 text-right font-black">Net Payable</th>
-                <th className="py-3 px-3 text-center">Status</th>
-                <th className="py-3 px-3 text-center">Action</th>
+                <th className="py-2.5 px-3 text-right">Gross Amount</th>
+                <th className="py-2.5 px-3 text-right">Deductions</th>
+                <th className="py-2.5 px-3 text-right">Net Amount</th>
+                <th className="py-2.5 px-3 text-center">Payment Status</th>
+                <th className="py-2.5 px-3 text-center">Details</th>
+                <th className="py-2.5 px-3 text-center">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
               {loadingPaymentWorkers ? (
                 <tr>
-                  <td colSpan="10" className="py-12 text-center text-xs text-slate-400 animate-pulse">
-                    Calculating worker eligibility and Ethiopian tax deductions...
+                  <td colSpan="12" className="py-10 text-center text-sm text-slate-400 animate-pulse">
+                    Loading workers...
                   </td>
                 </tr>
               ) : filteredPaymentWorkers.length === 0 ? (
                 <tr>
-                  <td colSpan="10" className="py-12 text-center text-xs text-slate-400">
-                    <div className="flex flex-col items-center justify-center space-y-1">
-                      <span className="text-2xl">👷‍♂️</span>
-                      <span className="font-bold text-slate-600 dark:text-slate-300">
-                        No eligible {paymentWorkerType.toLowerCase()} workers found for this period
-                      </span>
-                      <span className="text-[11px] text-slate-400 max-w-sm">
-                        Make sure workers or system staff are registered and assigned to this project.
-                      </span>
-                    </div>
+                  <td colSpan="12" className="py-10 text-center text-sm text-slate-500 dark:text-slate-400 font-semibold">
+                    No {paymentWorkerType.toLowerCase()} workers found for this period.
                   </td>
                 </tr>
               ) : (
-                filteredPaymentWorkers.map((w) => {
+                paginatedPaymentWorkers.map((w) => {
                   const isChecked = selectedWorkerIds.has(w.id);
+                  const isPaid = w.paymentStatus === "PAID" || w.isLocked;
+                  const isRejectedOrOverdue = ["REJECTED", "OVERDUE"].includes((w.paymentStatus || "").toUpperCase());
+                  const statusLabel = isPaid
+                    ? "Paid"
+                    : isRejectedOrOverdue
+                    ? w.paymentStatus
+                    : w.paymentStatus === "PARTIAL"
+                    ? "Partial"
+                    : "Pending";
+                  const statusClasses = isPaid
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30"
+                    : isRejectedOrOverdue
+                    ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30"
+                    : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/30";
+                  const typeLabel =
+                    paymentWorkerType === "PERMANENT"
+                      ? "Permanent"
+                      : paymentWorkerType === "DAILY"
+                      ? "Daily"
+                      : "Contractual";
+
                   return (
                     <tr
                       key={w.id}
-                      className={`hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors ${
-                        isChecked ? "bg-blue-50/30 dark:bg-blue-950/20" : ""
+                      className={`whitespace-nowrap hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${
+                        isChecked ? "bg-blue-50/40 dark:bg-blue-950/20" : ""
                       }`}
                     >
-                      <td className="py-3.5 px-3 text-center">
+                      <td className="py-2.5 px-3 text-center">
                         <input
                           type="checkbox"
-                          disabled={w.paymentStatus === "PAID" || w.isLocked}
-                          checked={isChecked && w.paymentStatus !== "PAID" && !w.isLocked}
+                          disabled={isPaid}
+                          checked={isChecked && !isPaid}
                           onChange={() => handleToggleSelectWorker(w.id)}
                           className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                         />
                       </td>
-                      <td className="py-3.5 px-3">
-                        <div className="flex items-center gap-2.5">
-                          <div
-                            className={`h-7 w-7 rounded-full font-bold flex items-center justify-center text-xs shrink-0 ${
-                              w.isSystemUser
-                                ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30"
-                                : "bg-blue-500/10 text-blue-600 dark:text-cyan-400 border border-blue-500/20"
-                            }`}
-                          >
-                            {w.fullName?.slice(0, 2).toUpperCase()}
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-bold text-slate-900 dark:text-slate-100 block">
-                                {w.fullName}
-                              </span>
-                              {w.isSystemUser && (
-                                <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30">
-                                  💼 System User
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-[10px] text-slate-400">
-                              {w.employeeCode} • {w.systemRole || w.trade}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-3 font-semibold text-slate-700 dark:text-slate-300">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] bg-slate-100 dark:bg-slate-800">
-                          🏢 {w.projectName}
+                      <td className="py-2.5 px-3 max-w-[210px]">
+                        <span
+                          className="block truncate font-semibold text-slate-900 dark:text-slate-100"
+                          title={`${w.fullName}${w.employeeCode ? ` (${w.employeeCode})` : ""}`}
+                        >
+                          {w.fullName}
                         </span>
                       </td>
-                      <td className="py-3.5 px-3 text-center font-mono font-bold text-slate-800 dark:text-slate-200">
-                        {paymentWorkerType === "PERMANENT"
-                          ? `${w.workingDays || 26}/26 days`
-                          : paymentWorkerType === "DAILY"
-                          ? `${w.workingDays || 0} days`
-                          : "Verified ✓"}
-                      </td>
-                      <td className="py-3.5 px-3 text-right font-mono text-slate-700 dark:text-slate-300">
-                        {Number(w.rate).toLocaleString()}
-                      </td>
-                      <td className="py-3.5 px-3 text-right font-mono font-bold text-slate-900 dark:text-white">
-                        {Number(w.grossAmount).toLocaleString()}
-                      </td>
-                      <td className="py-3.5 px-3 text-right font-mono text-rose-500">
-                        <div className="flex flex-col items-end">
-                          <span>-{Number(w.totalDeductions).toLocaleString()}</span>
-                          {paymentWorkerType === "PERMANENT" && (
-                            <span className="text-[9px] text-slate-400">
-                              PAYE: {w.payeTax} | Pen 7%: {w.employeePension}
-                            </span>
-                          )}
-                          {paymentWorkerType === "CONTRACTUAL" && (
-                            <span className="text-[9px] text-slate-400">
-                              Ret 5% + Wht 2%
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-3 text-right font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm">
-                        {Number(w.netPayable).toLocaleString()}
-                      </td>
-                      <td className="py-3.5 px-3 text-center">
+                      <td className="py-2.5 px-3">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            w.paymentStatus === "PAID" || w.isLocked
-                              ? "bg-slate-500/15 text-slate-600 dark:text-slate-400 border border-slate-500/30"
-                              : w.paymentStatus === "PARTIAL"
-                              ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
-                              : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
+                          className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${
+                            paymentWorkerType === "PERMANENT"
+                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
+                              : paymentWorkerType === "DAILY"
+                              ? "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400"
+                              : "bg-purple-50 text-purple-700 dark:bg-purple-500/15 dark:text-purple-400"
                           }`}
                         >
-                          {w.paymentStatus === "PAID" || w.isLocked
-                            ? `PAID (${w.cooldownDays ? `${w.cooldownDays}d lock` : "Disbursed"})`
-                            : w.paymentStatus}
+                          {typeLabel}
                         </span>
                       </td>
-                      <td className="py-3.5 px-3 text-center">
-                        {w.paymentStatus === "PAID" || w.isLocked ? (
-                          <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 italic">
-                            Paid ✓
+                      <td className="py-2.5 px-3 max-w-[195px]">
+                        <span
+                          className="block truncate text-slate-700 dark:text-slate-300 font-medium"
+                          title={w.projectName || "Project Site"}
+                        >
+                          {w.projectName || "Project Site"}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-center font-mono font-semibold text-slate-700 dark:text-slate-200">
+                        {paymentWorkerType === "PERMANENT"
+                          ? `${w.workingDays || 26}/26 d`
+                          : paymentWorkerType === "DAILY"
+                          ? `${w.workingDays || 0} d`
+                          : "Verified"}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                        {Number(w.rate || 0).toLocaleString()} ETB
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                        {Number(w.grossAmount).toLocaleString()} ETB
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                        -{Number(w.totalDeductions).toLocaleString()} ETB
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-white">
+                        {Number(w.netPayable).toLocaleString()} ETB
+                      </td>
+                      <td className="py-2.5 px-3 text-center">
+                        <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold border ${statusClasses}`}>
+                          {statusLabel}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleViewWorkerDetail(w)}
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:text-slate-400 dark:hover:text-blue-400 dark:hover:bg-slate-800 cursor-pointer transition-colors inline-flex items-center justify-center"
+                          title="View Details"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </button>
+                      </td>
+                      <td className="py-2.5 px-3 text-center">
+                        {isPaid ? (
+                          <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                            Paid
                           </span>
                         ) : (
                           <button
                             type="button"
                             onClick={() => handleOpenRecordModal(w)}
-                            className="px-2.5 py-1 rounded-lg text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 cursor-pointer transition-colors"
+                            className="px-2.5 py-1 rounded-lg text-sm font-bold bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-500/15 dark:text-blue-400 dark:hover:bg-blue-500/25 cursor-pointer transition-colors"
                           >
                             Pay
                           </button>
@@ -2092,52 +1908,81 @@ export default function AccountantLaborCostsPage() {
             </tbody>
           </table>
         </div>
+
+        {/* Worker Table Pagination (6 per page) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-sm text-slate-500 dark:text-slate-400">
+          <span>
+            {filteredPaymentWorkers.length === 0
+              ? "Showing 0 of 0 workers"
+              : `Showing ${(safeWorkerPage - 1) * WORKERS_PER_PAGE + 1}–${Math.min(
+                  safeWorkerPage * WORKERS_PER_PAGE,
+                  filteredPaymentWorkers.length
+                )} of ${filteredPaymentWorkers.length} workers`}
+          </span>
+
+          <div className="flex items-center gap-2">
+            <span className="font-medium mr-1">
+              Page {safeWorkerPage} of {totalWorkerPages}
+            </span>
+            <button
+              type="button"
+              disabled={safeWorkerPage <= 1}
+              onClick={() => setWorkerPage((p) => Math.max(1, p - 1))}
+              className={`px-3 py-1.5 rounded-lg border text-sm font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                isDark
+                  ? "border-slate-700 bg-slate-800/70 text-slate-200 hover:bg-slate-800"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              <span>Previous</span>
+            </button>
+            <button
+              type="button"
+              disabled={safeWorkerPage >= totalWorkerPages}
+              onClick={() => setWorkerPage((p) => Math.min(totalWorkerPages, p + 1))}
+              className={`px-3 py-1.5 rounded-lg border text-sm font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                isDark
+                  ? "border-slate-700 bg-slate-800/70 text-slate-200 hover:bg-slate-800"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <span>Next</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* ========================================================
           6. PAYMENT HISTORY SECTION (Section 4)
           ======================================================== */}
       <div
-        className={`w-full p-6 rounded-2xl border ${
-          isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
-        } shadow-xs space-y-5`}
+        className={`w-full p-5 rounded-2xl border ${
+          isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
+        } space-y-4`}
       >
-        {/* Header Row: Title, Records Badge, Subtitle & Action Buttons */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
-          <div className="flex items-center gap-3">
-            <div
-              className={`p-2.5 rounded-xl ${
-                isDark ? "bg-purple-950/40 text-purple-400 border border-purple-800/40" : "bg-purple-50 text-purple-600 border border-purple-100"
-              }`}
-            >
-              <History className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg font-black text-slate-900 dark:text-white">
-                  Payment History
-                </h2>
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                  {paymentHistory.length} records
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">
-                Audited labor wage disbursements, transaction references, and linked project expense vouchers
-              </p>
-            </div>
+        {/* Header Row */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3.5">
+          <div className="flex items-center gap-2.5">
+            <History className="h-5 w-5 text-purple-600 dark:text-purple-400 shrink-0" />
+            <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
+              Payment History
+            </h2>
+            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+              {paymentHistory.length}
+            </span>
           </div>
 
-          {/* Action Buttons: Export CSV & Refresh */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleExportPaymentCSV}
-              className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl border text-sm font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                 isDark
                   ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-xs"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
               }`}
-              title="Export complete payment ledger with full worker and project details to CSV"
             >
               <Download className="h-3.5 w-3.5 text-purple-500" />
               <span>Export CSV</span>
@@ -2146,10 +1991,10 @@ export default function AccountantLaborCostsPage() {
               type="button"
               onClick={fetchPaymentHistory}
               disabled={loadingHistory}
-              className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl border text-sm font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                 isDark
                   ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-xs"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
               }`}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loadingHistory ? "animate-spin text-purple-500" : "text-slate-400"}`} />
@@ -2158,210 +2003,241 @@ export default function AccountantLaborCostsPage() {
           </div>
         </div>
 
-        {/* Filter Toolbar: Time Presets & Dropdown Selects */}
-        <div
-          className={`p-2.5 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-3 ${
-            isDark ? "bg-[#0a1628]/70 border-slate-800/80" : "bg-slate-50/80 border-slate-200/70"
-          }`}
-        >
-          {/* Time Preset Pill Buttons: All, Today, Yesterday, Last Week, Last Month */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mr-1 flex items-center gap-1">
-              <Calendar className="h-3.5 w-3.5" />
-              Period:
-            </span>
-            <div
-              className={`p-0.5 rounded-lg border flex items-center gap-0.5 ${
-                isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"
-              }`}
-            >
-              {[
-                { id: "all", label: "All" },
-                { id: "today", label: "Today" },
-                { id: "yesterday", label: "Yesterday" },
-                { id: "last_week", label: "Last Week" },
-                { id: "last_month", label: "Last Month" },
-              ].map((btn) => (
-                <button
-                  key={btn.id}
-                  type="button"
-                  onClick={() => setHistoryTimePreset(btn.id)}
-                  className={`px-3 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                    historyTimePreset === btn.id
-                      ? "bg-purple-600 text-white shadow-xs"
-                      : isDark
-                      ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
-                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-                  }`}
-                >
-                  {btn.label}
-                </button>
-              ))}
-            </div>
+        {/* Filter Toolbar */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div
+            className={`p-0.5 rounded-lg border flex items-center gap-0.5 flex-wrap w-fit ${
+              isDark ? "bg-[#0a1628] border-slate-800" : "bg-slate-50 border-slate-200"
+            }`}
+          >
+            {[
+              { id: "all", label: "All" },
+              { id: "today", label: "Today" },
+              { id: "yesterday", label: "Yesterday" },
+              { id: "last_week", label: "Last Week" },
+              { id: "last_month", label: "Last Month" },
+            ].map((btn) => (
+              <button
+                key={btn.id}
+                type="button"
+                onClick={() => setHistoryTimePreset(btn.id)}
+                className={`px-3 py-1 rounded-md text-sm font-bold transition-all cursor-pointer ${
+                  historyTimePreset === btn.id
+                    ? "bg-purple-600 text-white shadow-xs"
+                    : isDark
+                    ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-white"
+                }`}
+              >
+                {btn.label}
+              </button>
+            ))}
           </div>
 
-          {/* Filter by Worker Type & Payment Status */}
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500">Type:</span>
-              <select
-                value={historyFilterType}
-                onChange={(e) => setHistoryFilterType(e.target.value)}
-                className={`px-3 py-1.5 rounded-lg border text-xs font-bold focus:outline-none focus:ring-1 focus:ring-purple-500 ${
-                  isDark ? "bg-slate-800 border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
-                }`}
-              >
-                <option value="all">All Worker Types</option>
-                <option value="PERMANENT">Permanent</option>
-                <option value="DAILY">Daily</option>
-                <option value="CONTRACTUAL">Contractual</option>
-              </select>
-            </div>
+            <select
+              value={historyFilterType}
+              onChange={(e) => setHistoryFilterType(e.target.value)}
+              className={`px-3 py-1.5 rounded-lg border text-sm font-bold focus:outline-none focus:ring-1 focus:ring-purple-500 ${
+                isDark ? "bg-slate-800 border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
+              }`}
+            >
+              <option value="all">All Worker Types</option>
+              <option value="PERMANENT">Permanent</option>
+              <option value="DAILY">Daily</option>
+              <option value="CONTRACTUAL">Contractual</option>
+            </select>
 
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500">Status:</span>
-              <select
-                value={historyFilterStatus}
-                onChange={(e) => setHistoryFilterStatus(e.target.value)}
-                className={`px-3 py-1.5 rounded-lg border text-xs font-bold focus:outline-none focus:ring-1 focus:ring-purple-500 ${
-                  isDark ? "bg-slate-800 border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
-                }`}
-              >
-                <option value="all">All Status</option>
-                <option value="PAID">Paid</option>
-                <option value="PARTIALLY_PAID">Partially Paid</option>
-              </select>
-            </div>
+            <select
+              value={historyFilterStatus}
+              onChange={(e) => setHistoryFilterStatus(e.target.value)}
+              className={`px-3 py-1.5 rounded-lg border text-sm font-bold focus:outline-none focus:ring-1 focus:ring-purple-500 ${
+                isDark ? "bg-slate-800 border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
+              }`}
+            >
+              <option value="all">All Status</option>
+              <option value="PAID">Paid</option>
+              <option value="PARTIALLY_PAID">Partially Paid</option>
+            </select>
           </div>
         </div>
 
-        {/* History Table */}
+        {/* History Table (10 records per page, single-line rows) */}
         <div className={`overflow-x-auto rounded-xl border ${isDark ? "border-slate-800" : "border-slate-200"}`}>
-          <table className="w-full text-left text-xs border-collapse">
-            <thead className={isDark ? "bg-[#0e1d35]" : "bg-slate-100/90"}>
+          <table className="w-full text-left text-sm border-collapse">
+            <thead className={isDark ? "bg-[#0e1d35]" : "bg-slate-50"}>
               <tr
-                className={`border-b text-[11px] font-black uppercase tracking-wider ${
-                  isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-700"
+                className={`border-b text-xs font-bold uppercase tracking-wider whitespace-nowrap ${
+                  isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-600"
                 }`}
               >
-                <th className="py-3 px-3">Payment ID</th>
-                <th className="py-3 px-3">Worker Type</th>
-                <th className="py-3 px-3">Project Site</th>
-                <th className="py-3 px-3">Payment Period</th>
-                <th className="py-3 px-3 text-center">Workers</th>
-                <th className="py-3 px-3 text-right">Gross Amount</th>
-                <th className="py-3 px-3 text-right">Deductions</th>
-                <th className="py-3 px-3 text-right">Net Amount</th>
-                <th className="py-3 px-3 text-right font-black">Amount Paid</th>
-                <th className="py-3 px-3 text-center">Payment Date</th>
-                <th className="py-3 px-3">Method & Reference</th>
-                <th className="py-3 px-3 text-center">Status</th>
-                <th className="py-3 px-3 text-center">Action</th>
+                <th className="py-2.5 px-3">Payment ID</th>
+                <th className="py-2.5 px-3">Worker Type</th>
+                <th className="py-2.5 px-3">Project / Site</th>
+                <th className="py-2.5 px-3">Period</th>
+                <th className="py-2.5 px-3 text-center">Workers</th>
+                <th className="py-2.5 px-3 text-right">Gross</th>
+                <th className="py-2.5 px-3 text-right">Deductions</th>
+                <th className="py-2.5 px-3 text-right">Net Amount</th>
+                <th className="py-2.5 px-3 text-right">Amount Paid</th>
+                <th className="py-2.5 px-3 text-center">Date</th>
+                <th className="py-2.5 px-3">Method / Ref</th>
+                <th className="py-2.5 px-3 text-center">Status</th>
+                <th className="py-2.5 px-3 text-center">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
               {loadingHistory ? (
                 <tr>
-                  <td colSpan="13" className="py-12 text-center text-xs text-slate-400 animate-pulse">
-                    Loading historical payments...
+                  <td colSpan="13" className="py-10 text-center text-sm text-slate-400 animate-pulse">
+                    Loading payment history...
                   </td>
                 </tr>
               ) : paymentHistory.length === 0 ? (
                 <tr>
-                  <td colSpan="13" className="py-12 text-center text-xs text-slate-400">
-                    <div className="flex flex-col items-center justify-center space-y-1">
-                      <span className="text-2xl">💳</span>
-                      <span className="font-bold text-slate-600 dark:text-slate-300">
-                        No recorded labor payments found
-                      </span>
-                      <span className="text-[11px] text-slate-400">
-                        Disbursements recorded from the Worker Payment Management section above will appear here in the audited ledger.
-                      </span>
-                    </div>
+                  <td colSpan="13" className="py-10 text-center text-sm text-slate-500 dark:text-slate-400 font-semibold">
+                    No recorded labor payments found.
                   </td>
                 </tr>
               ) : (
-                paymentHistory.map((p) => (
-                  <tr
-                    key={p.id}
-                    className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
-                  >
-                    <td className="py-3.5 px-3 font-mono font-bold text-blue-600 dark:text-cyan-400">
-                      {p.paymentNumber || p.id?.slice(0, 12)}
-                    </td>
-                    <td className="py-3.5 px-3">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          (p.workerType || "").includes("PERM")
-                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                            : (p.workerType || "").includes("CONT")
-                            ? "bg-purple-500/15 text-purple-600 dark:text-purple-400"
-                            : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                        }`}
-                      >
-                        {p.workerType}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-3 font-semibold text-slate-700 dark:text-slate-300">
-                      🏢 {p.projectName || "Project Site"}
-                    </td>
-                    <td className="py-3.5 px-3 font-medium text-slate-600 dark:text-slate-300">
-                      {p.periodLabel}
-                    </td>
-                    <td className="py-3.5 px-3 text-center font-mono font-bold text-slate-800 dark:text-slate-200">
-                      {p.workerCount || 1}
-                    </td>
-                    <td className="py-3.5 px-3 text-right font-mono text-slate-700 dark:text-slate-300">
-                      {Number(p.totalGross || 0).toLocaleString()}
-                    </td>
-                    <td className="py-3.5 px-3 text-right font-mono text-rose-500">
-                      -{Number(p.totalDeductions || 0).toLocaleString()}
-                    </td>
-                    <td className="py-3.5 px-3 text-right font-mono text-slate-800 dark:text-slate-200">
-                      {Number(p.totalNet || 0).toLocaleString()}
-                    </td>
-                    <td className="py-3.5 px-3 text-right font-mono font-black text-emerald-600 dark:text-emerald-400">
-                      {Number(p.totalPaid || 0).toLocaleString()}
-                    </td>
-                    <td className="py-3.5 px-3 text-center font-mono text-[11px] text-slate-500">
-                      {fmtDate(p.paymentDate)}
-                    </td>
-                    <td className="py-3.5 px-3">
-                      <div className="flex flex-col text-[10px]">
-                        <span className="font-bold text-slate-700 dark:text-slate-300">
-                          {p.paymentMethod === "CASH" ? "Cash" : p.paymentMethod === "CHECK" ? "Check" : p.paymentMethod?.replace("_", " ") || "CASH"}
+                paginatedHistory.map((p) => {
+                  const isPaid = p.status === "PAID";
+                  const isRejectedOrOverdue = ["REJECTED", "OVERDUE"].includes((p.status || "").toUpperCase());
+                  const statusClasses = isPaid
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30"
+                    : isRejectedOrOverdue
+                    ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30"
+                    : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/30";
+                  const methodLabel =
+                    p.paymentMethod === "CASH"
+                      ? "Cash"
+                      : p.paymentMethod === "CHECK"
+                      ? "Check"
+                      : p.paymentMethod?.replace("_", " ") || "Cash";
+
+                  return (
+                    <tr
+                      key={p.id}
+                      className="whitespace-nowrap hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                    >
+                      <td className="py-2.5 px-3 font-mono font-bold text-blue-600 dark:text-cyan-400">
+                        {p.paymentNumber || p.id?.slice(0, 12)}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${
+                            (p.workerType || "").includes("PERM")
+                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
+                              : (p.workerType || "").includes("CONT")
+                              ? "bg-purple-50 text-purple-700 dark:bg-purple-500/15 dark:text-purple-400"
+                              : "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400"
+                          }`}
+                        >
+                          {p.workerType}
                         </span>
-                        <span className="font-mono text-slate-400">
-                          {p.referenceNumber || "—"}
+                      </td>
+                      <td className="py-2.5 px-3 max-w-[190px]">
+                        <span
+                          className="block truncate font-medium text-slate-700 dark:text-slate-300"
+                          title={p.projectName || "Project Site"}
+                        >
+                          {p.projectName || "Project Site"}
                         </span>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-3 text-center">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          p.status === "PAID"
-                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
-                            : "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
-                        }`}
-                      >
-                        {p.status}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-3 text-center">
-                      <button
-                        type="button"
-                        onClick={() => handleViewPaymentDetail(p.id)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-blue-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
-                        title="View Details"
-                      >
-                        <Eye className="h-4 w-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                      <td className="py-2.5 px-3 font-medium text-slate-600 dark:text-slate-300">
+                        {p.periodLabel}
+                      </td>
+                      <td className="py-2.5 px-3 text-center font-mono font-semibold text-slate-800 dark:text-slate-200">
+                        {p.workerCount || 1}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                        {Number(p.totalGross || 0).toLocaleString()}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                        -{Number(p.totalDeductions || 0).toLocaleString()}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                        {Number(p.totalNet || 0).toLocaleString()}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400">
+                        {Number(p.totalPaid || 0).toLocaleString()}
+                      </td>
+                      <td className="py-2.5 px-3 text-center font-mono text-sm text-slate-600 dark:text-slate-300">
+                        {fmtShortDate(p.paymentDate)}
+                      </td>
+                      <td className="py-2.5 px-3 max-w-[170px]">
+                        <span
+                          className="block truncate text-slate-600 dark:text-slate-300"
+                          title={`${methodLabel} • ${p.referenceNumber || "—"}`}
+                        >
+                          {methodLabel} • {p.referenceNumber || "—"}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-center">
+                        <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold border ${statusClasses}`}>
+                          {p.status}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleViewPaymentDetail(p.id)}
+                          className="p-1 rounded-lg text-slate-400 hover:text-blue-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+                          title="View Details"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* History Pagination (10 per page) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-sm text-slate-500 dark:text-slate-400">
+          <span>
+            {paymentHistory.length === 0
+              ? "Showing 0 of 0 records"
+              : `Showing ${(safeHistoryPage - 1) * HISTORY_PER_PAGE + 1}–${Math.min(
+                  safeHistoryPage * HISTORY_PER_PAGE,
+                  paymentHistory.length
+                )} of ${paymentHistory.length} records`}
+          </span>
+
+          <div className="flex items-center gap-2">
+            <span className="font-medium mr-1">
+              Page {safeHistoryPage} of {totalHistoryPages}
+            </span>
+            <button
+              type="button"
+              disabled={safeHistoryPage <= 1}
+              onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+              className={`px-3 py-1.5 rounded-lg border text-sm font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                isDark
+                  ? "border-slate-700 bg-slate-800/70 text-slate-200 hover:bg-slate-800"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              <span>Previous</span>
+            </button>
+            <button
+              type="button"
+              disabled={safeHistoryPage >= totalHistoryPages}
+              onClick={() => setHistoryPage((p) => Math.min(totalHistoryPages, p + 1))}
+              className={`px-3 py-1.5 rounded-lg border text-sm font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                isDark
+                  ? "border-slate-700 bg-slate-800/70 text-slate-200 hover:bg-slate-800"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <span>Next</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -2380,67 +2256,52 @@ export default function AccountantLaborCostsPage() {
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <FileText className="h-5 w-5 text-blue-500" />
-                <div>
-                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                    Prepare Labor Payment Run
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Review statutory tax breakdown before confirming disbursement
-                  </p>
-                </div>
+                <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                  Prepare Labor Payment Run
+                </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowPrepareModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 font-bold text-lg cursor-pointer"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 font-bold text-xl cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
             {/* Statutory Summary Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40">
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Gross Labor Cost</span>
-                <span className="font-mono font-black text-slate-900 dark:text-white text-sm">
+                <span className="text-xs text-slate-400 uppercase font-bold block">Gross Labor Cost</span>
+                <span className="font-mono font-black text-slate-900 dark:text-white text-base">
                   {selectedWorkersTotals.gross.toLocaleString()} ETB
                 </span>
               </div>
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40">
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">PAYE Income Tax</span>
-                <span className="font-mono font-black text-rose-500 text-sm">
+                <span className="text-xs text-slate-400 uppercase font-bold block">PAYE Income Tax</span>
+                <span className="font-mono font-black text-rose-500 text-base">
                   -{selectedWorkersTotals.paye.toLocaleString()} ETB
                 </span>
               </div>
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40">
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Employee Pension (7%)</span>
-                <span className="font-mono font-black text-rose-500 text-sm">
+                <span className="text-xs text-slate-400 uppercase font-bold block">Employee Pension (7%)</span>
+                <span className="font-mono font-black text-rose-500 text-base">
                   -{selectedWorkersTotals.empPension.toLocaleString()} ETB
                 </span>
               </div>
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40">
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Net Cash Payable</span>
-                <span className="font-mono font-black text-emerald-500 text-sm">
+                <span className="text-xs text-slate-400 uppercase font-bold block">Net Cash Payable</span>
+                <span className="font-mono font-black text-emerald-500 text-base">
                   {selectedWorkersTotals.net.toLocaleString()} ETB
                 </span>
               </div>
             </div>
 
-            {/* Informative Note for Employer Contribution */}
-            {paymentWorkerType === "PERMANENT" && (
-              <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-300 text-xs flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-blue-500" />
-                <span>
-                  <strong>Employer Pension Notice:</strong> An additional 11% employer contribution (ETB {selectedWorkersTotals.employerPension.toLocaleString()}) will be included in the project expense to reflect the true cost of permanent labor.
-                </span>
-              </div>
-            )}
-
             {/* Workers Table in Modal */}
             <div className="overflow-x-auto max-h-60 border border-slate-200 dark:border-slate-800 rounded-xl">
-              <table className="w-full text-left text-xs border-collapse">
+              <table className="w-full text-left text-sm border-collapse">
                 <thead className={`sticky top-0 ${isDark ? "bg-[#0e1d35]" : "bg-slate-100"}`}>
-                  <tr className={`border-b text-[11px] font-black uppercase tracking-wider ${isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-700"}`}>
+                  <tr className={`border-b text-xs font-black uppercase tracking-wider ${isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-700"}`}>
                     <th className="py-2.5 px-3">Worker</th>
                     <th className="py-2.5 px-3 text-right">Gross</th>
                     <th className="py-2.5 px-3 text-right">PAYE</th>
@@ -2455,7 +2316,7 @@ export default function AccountantLaborCostsPage() {
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span>{w.fullName} ({w.employeeCode})</span>
                           {w.isSystemUser && (
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30">
+                            <span className="px-1.5 py-0.2 rounded text-xs font-extrabold bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30">
                               💼 Staff User
                             </span>
                           )}
@@ -2475,14 +2336,14 @@ export default function AccountantLaborCostsPage() {
               <button
                 type="button"
                 onClick={() => setShowPrepareModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 cursor-pointer"
               >
                 Back
               </button>
               <button
                 type="button"
                 onClick={() => handleOpenRecordModal()}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer"
               >
                 <span>Proceed to Record Payment</span>
                 <ArrowRight className="h-4 w-4" />
@@ -2504,7 +2365,7 @@ export default function AccountantLaborCostsPage() {
             <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <Receipt className="h-5 w-5 text-emerald-500" />
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
                   Record Labor Payment
                 </h3>
               </div>
@@ -2524,12 +2385,12 @@ export default function AccountantLaborCostsPage() {
               }`}
             >
               <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
                   {selectedProject !== "all"
                     ? projects.find((p) => p.id === selectedProject)?.projectName || "Construction Project"
                     : "Workforce"}
                 </span>
-                <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                <span className="text-sm font-bold text-slate-800 dark:text-slate-200">
                   {selectedWorkersList.length} {paymentWorkerType.toLowerCase()} workers
                   {selectedWorkersList.some((w) => w.isSystemUser)
                     ? ` (${selectedWorkersList.filter((w) => w.isSystemUser).length} Staff)`
@@ -2537,26 +2398,26 @@ export default function AccountantLaborCostsPage() {
                 </span>
               </div>
               <div className="text-right">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
                   Net Amount
                 </span>
-                <span className="text-base font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                <span className="text-lg font-black text-emerald-600 dark:text-emerald-400 font-mono">
                   {selectedWorkersTotals.net.toLocaleString()} ETB
                 </span>
               </div>
             </div>
 
-            <div className="space-y-3 text-xs">
+            <div className="space-y-3 text-sm">
               {/* Project selector if "all" */}
               {selectedProject === "all" && (
                 <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
+                  <label className="text-xs font-bold text-slate-400 uppercase block mb-1">
                     Charge to Construction Project *
                   </label>
                   <select
                     value={paymentForm.projectId || (selectedWorkersList[0]?.projectId || projects[0]?.id || "")}
                     onChange={(e) => setPaymentForm({ ...paymentForm, projectId: e.target.value })}
-                    className={`w-full px-3 py-2 rounded-lg border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                    className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                       isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
                     }`}
                   >
@@ -2572,26 +2433,26 @@ export default function AccountantLaborCostsPage() {
               {/* Row 1: Payment Date & Method */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
+                  <label className="text-xs font-bold text-slate-400 uppercase block mb-1">
                     Actual Payment Date *
                   </label>
                   <input
                     type="date"
                     value={paymentForm.paymentDate}
                     onChange={(e) => setPaymentForm({ ...paymentForm, paymentDate: e.target.value })}
-                    className={`w-full px-3 py-2 rounded-lg border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                    className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                       isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
                     }`}
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
+                  <label className="text-xs font-bold text-slate-400 uppercase block mb-1">
                     Payment Method *
                   </label>
                   <select
                     value={paymentForm.paymentMethod}
                     onChange={(e) => setPaymentForm({ ...paymentForm, paymentMethod: e.target.value })}
-                    className={`w-full px-3 py-2 rounded-lg border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                    className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                       isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
                     }`}
                   >
@@ -2606,7 +2467,7 @@ export default function AccountantLaborCostsPage() {
               {/* Row 2: Voucher No & Disbursed Amount */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
+                  <label className="text-xs font-bold text-slate-400 uppercase block mb-1">
                     Voucher / Receipt No. *
                   </label>
                   <input
@@ -2614,13 +2475,13 @@ export default function AccountantLaborCostsPage() {
                     placeholder="e.g. PV-DAI-5200"
                     value={paymentForm.referenceNumber}
                     onChange={(e) => setPaymentForm({ ...paymentForm, referenceNumber: e.target.value })}
-                    className={`w-full px-3 py-2 rounded-lg border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                    className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                       isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
                     }`}
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
+                  <label className="text-xs font-bold text-slate-400 uppercase block mb-1">
                     Amount Paid (ETB)
                   </label>
                   <input
@@ -2628,7 +2489,7 @@ export default function AccountantLaborCostsPage() {
                     placeholder="Amount"
                     value={paymentForm.disbursedAmount}
                     onChange={(e) => setPaymentForm({ ...paymentForm, disbursedAmount: e.target.value })}
-                    className={`w-full px-3 py-2 rounded-lg border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                    className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                       isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
                     }`}
                   />
@@ -2643,7 +2504,7 @@ export default function AccountantLaborCostsPage() {
                   onChange={(e) => setConfirmOfflineHandled(e.target.checked)}
                   className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
                 />
-                <span className="text-[11px] text-slate-600 dark:text-slate-300">
+                <span className="text-xs text-slate-600 dark:text-slate-300">
                   I confirm offline payment is completed (records to Project Expense).
                 </span>
               </label>
@@ -2654,7 +2515,7 @@ export default function AccountantLaborCostsPage() {
               <button
                 type="button"
                 onClick={() => setShowRecordModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Cancel
               </button>
@@ -2662,7 +2523,7 @@ export default function AccountantLaborCostsPage() {
                 type="button"
                 disabled={recordingPayment || !confirmOfflineHandled}
                 onClick={handleConfirmDisbursement}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-500/20 disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold flex items-center gap-1.5 shadow-md shadow-emerald-500/20 disabled:opacity-50 cursor-pointer"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 <span>{recordingPayment ? "Processing..." : "Confirm & Record Expense"}</span>
@@ -2682,43 +2543,43 @@ export default function AccountantLaborCostsPage() {
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div>
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
                   Payment Detail • {selectedPaymentDetail.paymentNumber}
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-sm text-slate-400 mt-0.5">
                   Project: {selectedPaymentDetail.projectName} • Ref: {selectedPaymentDetail.referenceNumber}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedPaymentDetail(null)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 font-bold text-lg cursor-pointer"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 font-bold text-xl cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Gross Labor Cost</span>
+                <span className="text-xs text-slate-400 uppercase font-bold block">Gross Labor Cost</span>
                 <span className="font-mono font-bold text-slate-900 dark:text-white">
                   {Number(selectedPaymentDetail.totalGross || 0).toLocaleString()} ETB
                 </span>
               </div>
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Total Deductions</span>
+                <span className="text-xs text-slate-400 uppercase font-bold block">Total Deductions</span>
                 <span className="font-mono font-bold text-rose-500">
                   -{Number(selectedPaymentDetail.totalDeductions || 0).toLocaleString()} ETB
                 </span>
               </div>
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Amount Paid</span>
+                <span className="text-xs text-slate-400 uppercase font-bold block">Amount Paid</span>
                 <span className="font-mono font-bold text-emerald-500">
                   {Number(selectedPaymentDetail.totalPaid || 0).toLocaleString()} ETB
                 </span>
               </div>
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Payment Status</span>
+                <span className="text-xs text-slate-400 uppercase font-bold block">Payment Status</span>
                 <span className="font-bold text-blue-500 uppercase">
                   {selectedPaymentDetail.status}
                 </span>
@@ -2728,13 +2589,13 @@ export default function AccountantLaborCostsPage() {
             {/* Workers line items */}
             {selectedPaymentDetail.items && selectedPaymentDetail.items.length > 0 && (
               <div>
-                <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+                <h4 className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">
                   Worker Line Items ({selectedPaymentDetail.items.length})
                 </h4>
                 <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
-                  <table className="w-full text-left text-xs border-collapse">
+                  <table className="w-full text-left text-sm border-collapse">
                     <thead className={isDark ? "bg-[#0e1d35]" : "bg-slate-100"}>
-                      <tr className={`border-b text-[11px] font-black uppercase tracking-wider ${isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-700"}`}>
+                      <tr className={`border-b text-xs font-black uppercase tracking-wider ${isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-700"}`}>
                         <th className="py-2 px-3">Worker</th>
                         <th className="py-2 px-3 text-right">Gross</th>
                         <th className="py-2 px-3 text-right">PAYE</th>
@@ -2764,7 +2625,352 @@ export default function AccountantLaborCostsPage() {
               <button
                 type="button"
                 onClick={() => setSelectedPaymentDetail(null)}
-                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* WORKER COMPLETE DETAILS CENTERED MODAL */}
+      {selectedWorkerDetail && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={() => setSelectedWorkerDetail(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-3xl max-h-[90vh] rounded-2xl flex flex-col border shadow-2xl ${
+              isDark ? "bg-[#0d1c33] border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-900"
+            }`}
+          >
+            {/* Drawer Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
+              <div>
+                <h3 className="text-lg font-extrabold">
+                  {selectedWorkerDetail.personal?.fullName || selectedWorkerDetail.preview?.fullName || "Worker Details"}
+                </h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  {selectedWorkerDetail.personal?.employeeCode || selectedWorkerDetail.preview?.employeeCode || "—"} •{" "}
+                  {selectedWorkerDetail.personal?.jobPosition || selectedWorkerDetail.preview?.systemRole || selectedWorkerDetail.preview?.trade || "Worker"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedWorkerDetail(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                aria-label="Close worker details"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Drawer Body */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-6 text-sm">
+              {loadingWorkerDetail ? (
+                <div className="py-16 text-center text-slate-400 animate-pulse">
+                  Loading worker records...
+                </div>
+              ) : workerDetailError ? (
+                <div className="p-4 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+                  {workerDetailError}
+                </div>
+              ) : (
+                <>
+                  {/* A. Personal Information */}
+                  <section className="space-y-2.5">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      A. Personal Information
+                    </h4>
+                    <div className={`grid grid-cols-2 sm:grid-cols-3 gap-3 p-4 rounded-xl border ${isDark ? "bg-[#0a1628]/60 border-slate-800" : "bg-slate-50/70 border-slate-200/80"}`}>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Full Name</span>
+                        <span className="font-semibold">{selectedWorkerDetail.personal?.fullName || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Employee ID</span>
+                        <span className="font-mono font-semibold">{selectedWorkerDetail.personal?.employeeCode || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Phone Number</span>
+                        <span className="font-mono font-semibold">{selectedWorkerDetail.personal?.phone || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Email Address</span>
+                        <span className="font-medium break-all">{selectedWorkerDetail.personal?.email || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Worker Type</span>
+                        <span className="font-semibold">{selectedWorkerDetail.personal?.workerType || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Job Position</span>
+                        <span className="font-semibold">{selectedWorkerDetail.personal?.jobPosition || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Employment Status</span>
+                        <span className="font-semibold">{selectedWorkerDetail.personal?.employmentStatus || "—"}</span>
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* B. Project & Assignment Information */}
+                  <section className="space-y-2.5">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      B. Project & Assignment Information
+                    </h4>
+                    <div className={`grid grid-cols-2 sm:grid-cols-3 gap-3 p-4 rounded-xl border ${isDark ? "bg-[#0a1628]/60 border-slate-800" : "bg-slate-50/70 border-slate-200/80"}`}>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Assigned Project</span>
+                        <span className="font-semibold">{selectedWorkerDetail.assignment?.assignedProject || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Construction Site</span>
+                        <span className="font-semibold">{selectedWorkerDetail.assignment?.constructionSite || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Assigned Position</span>
+                        <span className="font-semibold">{selectedWorkerDetail.assignment?.assignedPosition || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Assignment Start Date</span>
+                        <span className="font-mono font-semibold">
+                          {selectedWorkerDetail.assignment?.startDate ? fmtDate(selectedWorkerDetail.assignment.startDate) : "—"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Assignment End Date</span>
+                        <span className="font-mono font-semibold">
+                          {selectedWorkerDetail.assignment?.endDate ? fmtDate(selectedWorkerDetail.assignment.endDate) : "—"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Assignment Status</span>
+                        <span className="font-semibold">{selectedWorkerDetail.assignment?.status || "—"}</span>
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* C. Attendance Information */}
+                  <section className="space-y-2.5">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      C. Attendance Information
+                    </h4>
+                    <div className={`grid grid-cols-2 sm:grid-cols-3 gap-3 p-4 rounded-xl border ${isDark ? "bg-[#0a1628]/60 border-slate-800" : "bg-slate-50/70 border-slate-200/80"}`}>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Total Working Days</span>
+                        <span className="font-mono font-bold">{selectedWorkerDetail.attendance?.totalWorkingDays ?? 0}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Present Days</span>
+                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          {selectedWorkerDetail.attendance?.presentDays ?? 0}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Absent Days</span>
+                        <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                          {selectedWorkerDetail.attendance?.absentDays ?? 0}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Leave Days</span>
+                        <span className="font-mono font-bold">{selectedWorkerDetail.attendance?.leaveDays ?? 0}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Overtime Hours</span>
+                        <span className="font-mono font-bold">{selectedWorkerDetail.attendance?.overtimeHours ?? 0} hrs</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Attendance Percentage</span>
+                        <span className="font-mono font-bold">
+                          {selectedWorkerDetail.attendance?.attendancePercentage !== null &&
+                          selectedWorkerDetail.attendance?.attendancePercentage !== undefined
+                            ? `${selectedWorkerDetail.attendance.attendancePercentage}%`
+                            : "—"}
+                        </span>
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* D. Payment Information */}
+                  <section className="space-y-2.5">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      D. Payment Information
+                    </h4>
+                    <div className={`grid grid-cols-2 sm:grid-cols-3 gap-3 p-4 rounded-xl border ${isDark ? "bg-[#0a1628]/60 border-slate-800" : "bg-slate-50/70 border-slate-200/80"}`}>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Payment Period</span>
+                        <span className="font-semibold">{selectedWorkerDetail.payment?.paymentPeriod || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">
+                          {selectedWorkerDetail.payment?.rateLabel || "Basic Salary / Daily Rate"}
+                        </span>
+                        <span className="font-mono font-bold">
+                          {Number(selectedWorkerDetail.payment?.basicRate || 0).toLocaleString()} ETB
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Total Working Days</span>
+                        <span className="font-mono font-bold">{selectedWorkerDetail.payment?.totalWorkingDays ?? 0}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Overtime Payment</span>
+                        <span className="font-mono font-bold">
+                          {Number(selectedWorkerDetail.payment?.overtimePayment || 0).toLocaleString()} ETB
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Gross Amount</span>
+                        <span className="font-mono font-bold">
+                          {Number(selectedWorkerDetail.payment?.grossAmount || 0).toLocaleString()} ETB
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Total Deductions</span>
+                        <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                          -{Number(selectedWorkerDetail.payment?.deductions || 0).toLocaleString()} ETB
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Tax (PAYE / Withholding)</span>
+                        <span className="font-mono font-semibold text-rose-600 dark:text-rose-400">
+                          -{Number(selectedWorkerDetail.payment?.tax || 0).toLocaleString()} ETB
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Other Deductions</span>
+                        <span className="font-mono font-semibold text-rose-600 dark:text-rose-400">
+                          -{Number(selectedWorkerDetail.payment?.otherDeductions || 0).toLocaleString()} ETB
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Net Payable Amount</span>
+                        <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
+                          {Number(selectedWorkerDetail.payment?.netPayable || 0).toLocaleString()} ETB
+                        </span>
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* E. Payment Status */}
+                  <section className="space-y-2.5">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      E. Payment Status
+                    </h4>
+                    <div className={`grid grid-cols-2 sm:grid-cols-3 gap-3 p-4 rounded-xl border ${isDark ? "bg-[#0a1628]/60 border-slate-800" : "bg-slate-50/70 border-slate-200/80"}`}>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Payment Status</span>
+                        <span
+                          className={`inline-block mt-0.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                            selectedWorkerDetail.paymentStatus?.status === "PAID"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30"
+                              : ["REJECTED", "OVERDUE"].includes((selectedWorkerDetail.paymentStatus?.status || "").toUpperCase())
+                              ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30"
+                              : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/30"
+                          }`}
+                        >
+                          {selectedWorkerDetail.paymentStatus?.status || "PENDING"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Payment Date</span>
+                        <span className="font-mono font-semibold">
+                          {selectedWorkerDetail.paymentStatus?.paymentDate ? fmtDate(selectedWorkerDetail.paymentStatus.paymentDate) : "—"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Payment Method</span>
+                        <span className="font-semibold">{selectedWorkerDetail.paymentStatus?.paymentMethod || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Transaction Reference</span>
+                        <span className="font-mono font-semibold">{selectedWorkerDetail.paymentStatus?.transactionReference || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400 block">Payment Approved By</span>
+                        <span className="font-semibold">{selectedWorkerDetail.paymentStatus?.approvedBy || "—"}</span>
+                      </div>
+                      <div className="col-span-2 sm:col-span-3">
+                        <span className="text-xs text-slate-400 block">Payment Notes</span>
+                        <span className="font-medium">{selectedWorkerDetail.paymentStatus?.notes || "—"}</span>
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* F. Payment History */}
+                  <section className="space-y-2.5">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      F. Payment History
+                    </h4>
+                    <div className={`overflow-x-auto rounded-xl border ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+                      <table className="w-full text-left text-sm border-collapse">
+                        <thead className={isDark ? "bg-[#0e1d35]" : "bg-slate-50"}>
+                          <tr className={`border-b text-xs font-bold uppercase tracking-wider whitespace-nowrap ${isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-600"}`}>
+                            <th className="py-2 px-3">Period</th>
+                            <th className="py-2 px-3 text-right">Gross</th>
+                            <th className="py-2 px-3 text-right">Deductions</th>
+                            <th className="py-2 px-3 text-right">Net Paid</th>
+                            <th className="py-2 px-3 text-center">Date</th>
+                            <th className="py-2 px-3 text-center">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {!selectedWorkerDetail.history || selectedWorkerDetail.history.length === 0 ? (
+                            <tr>
+                              <td colSpan="6" className="py-6 text-center text-slate-400">
+                                No previous payment records found for this worker.
+                              </td>
+                            </tr>
+                          ) : (
+                            selectedWorkerDetail.history.map((h) => (
+                              <tr key={h.id} className="whitespace-nowrap">
+                                <td className="py-2 px-3 font-medium">{h.periodLabel || "—"}</td>
+                                <td className="py-2 px-3 text-right font-mono tabular-nums">
+                                  {Number(h.grossAmount || 0).toLocaleString()}
+                                </td>
+                                <td className="py-2 px-3 text-right font-mono tabular-nums text-rose-500">
+                                  -{Number(h.deductions || 0).toLocaleString()}
+                                </td>
+                                <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400">
+                                  {Number(h.netPaid || 0).toLocaleString()}
+                                </td>
+                                <td className="py-2 px-3 text-center font-mono text-sm text-slate-500">
+                                  {h.paymentDate ? fmtShortDate(h.paymentDate) : "—"}
+                                </td>
+                                <td className="py-2 px-3 text-center">
+                                  <span
+                                    className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold border ${
+                                      h.status === "PAID"
+                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30"
+                                        : ["REJECTED", "OVERDUE"].includes((h.status || "").toUpperCase())
+                                        ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30"
+                                        : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/30"
+                                    }`}
+                                  >
+                                    {h.status}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                </>
+              )}
+            </div>
+
+            {/* Drawer Footer */}
+            <div className="flex items-center justify-end px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSelectedWorkerDetail(null)}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold cursor-pointer transition-colors"
               >
                 Close
               </button>

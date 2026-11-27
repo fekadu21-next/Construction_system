@@ -133,24 +133,17 @@ export const accountantService = {
 
     const recentActivities = expenses.slice(0, 6).map((e) => {
       let icon = "⚡";
-      let icon = "âš¡";
       const cat = (e.category || "OTHER").toUpperCase();
       if (cat.includes("MATER")) icon = "🧱";
       else if (cat.includes("TRANS")) icon = "🚚";
       else if (cat.includes("LABOR")) icon = "👷‍♂️";
       else if (cat.includes("EQUIP")) icon = "🚜";
       else if (cat.includes("FUEL")) icon = "⛽";
-      if (cat.includes("MATER")) icon = "ðŸ§±";
-      else if (cat.includes("TRANS")) icon = "ðŸšš";
-      else if (cat.includes("LABOR")) icon = "ðŸ‘·â€â™‚ï¸";
-      else if (cat.includes("EQUIP")) icon = "ðŸšœ";
-      else if (cat.includes("FUEL")) icon = "â›½";
 
       return {
         id: e.id,
         title: `${e.category || "General"} Expense Recorded`,
         desc: `${e.project?.projectName ? `${e.project.projectName} • ` : ""}${e.description || e.category || "Expense"} (ETB ${Number(e.amount || 0).toLocaleString()})`,
-        desc: `${e.project?.projectName ? `${e.project.projectName} â€¢ ` : ""}${e.description || e.category || "Expense"} (ETB ${Number(e.amount || 0).toLocaleString()})`,
         time: formatTimeAgo(e.expenseDate || e.createdAt),
         icon,
         type: e.category?.toLowerCase() || "expense",
@@ -2005,14 +1998,7 @@ export const accountantService = {
         remainingBalance = Math.max(0, Number(existingPay.remainingBalance || calc.netPayable - paidAmount));
       }
 
-      const isSysUser = Boolean(
-        (emp.email && userByEmail.has(emp.email.toLowerCase().trim())) ||
-        (emp.employeeCode && userByEmail.has(emp.employeeCode)) ||
-        ["PROJECT_MANAGER", "SITE_ENGINEER", "SUPERVISOR", "SUPERVISER", "ACCOUNTANT", "GENERAL_MANAGER", "HR_MANAGER", "PROCUREMENT_OFFICER"].includes((emp.trade || "").toUpperCase())
-      );
-      const matchedUser = emp.email ? userByEmail.get(emp.email.toLowerCase().trim()) : null;
-      const systemRole = matchedUser?.role?.name || emp.trade;
-
+      
       return {
         id: emp.id,
         paymentId,
@@ -2775,5 +2761,284 @@ export const accountantService = {
 
     payment.items = itemsRes.rows;
     return payment;
+  },
+
+  /**
+   * Worker Payment Management - Complete Worker Details (Personal, Assignment, Attendance, Payment, Status, History)
+   */
+  async getWorkerPaymentDetails(employeeId, { period, workerType } = {}) {
+    const emp = await prisma.employee.findUnique({
+      where: { id: employeeId },
+      include: {
+        assignedProject: {
+          select: { id: true, projectName: true, projectCode: true, location: true, status: true },
+        },
+        projectAssignments: {
+          include: {
+            project: { select: { id: true, projectName: true, projectCode: true, location: true, status: true } },
+          },
+          orderBy: { createdAt: "desc" },
+          take: 5,
+        },
+      },
+    });
+
+    if (!emp) {
+      throw new Error("Worker record not found");
+    }
+
+    const matchedUser = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { employeeId: emp.id },
+          ...(emp.email ? [{ email: emp.email.toLowerCase().trim() }] : []),
+        ],
+      },
+      select: { role: { select: { name: true } } },
+    });
+
+    const empTypeUpper = (emp.employmentType || "").toUpperCase();
+    const inferredType =
+      workerType?.toUpperCase() ||
+      (["PERMANENT", "FULL_TIME", "SALARIED"].includes(empTypeUpper)
+        ? "PERMANENT"
+        : ["DAILY_LABORER", "CASUAL", "HOURLY"].includes(empTypeUpper)
+        ? "DAILY"
+        : "CONTRACTUAL");
+
+    let startDate = new Date();
+    let endDate = new Date();
+    let periodLabel = "";
+
+    if (inferredType === "PERMANENT") {
+      let year = new Date().getFullYear();
+      let month = new Date().getMonth();
+      if (period && period.includes("-")) {
+        const parts = period.split("-");
+        year = parseInt(parts[0], 10);
+        month = parseInt(parts[1], 10) - 1;
+      }
+      startDate = new Date(Date.UTC(year, month, 1, 0, 0, 0));
+      endDate = new Date(Date.UTC(year, month + 1, 0, 23, 59, 59, 999));
+      const monthNames = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+      ];
+      periodLabel = `${monthNames[month]} ${year}`;
+    } else if (inferredType === "DAILY") {
+      if (period && period.includes(",")) {
+        const [s, e] = period.split(",");
+        startDate = new Date(s);
+        startDate.setUTCHours(0, 0, 0, 0);
+        endDate = new Date(e);
+        endDate.setUTCHours(23, 59, 59, 999);
+      } else {
+        endDate = new Date();
+        endDate.setUTCHours(23, 59, 59, 999);
+        startDate = new Date(endDate);
+        startDate.setDate(startDate.getDate() - 6);
+        startDate.setUTCHours(0, 0, 0, 0);
+      }
+      periodLabel = `Week (${startDate.toISOString().split("T")[0]} to ${endDate.toISOString().split("T")[0]})`;
+    } else {
+      periodLabel = period || "Current Contract Milestone Phase";
+      startDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+      endDate = new Date();
+    }
+
+    const [attendances, leaveRequests] = await Promise.all([
+      prisma.attendance.findMany({
+        where: {
+          employeeId: emp.id,
+          date: { gte: startDate, lte: endDate },
+        },
+        select: {
+          id: true,
+          date: true,
+          status: true,
+          workHours: true,
+          overtimeHours: true,
+          approvalStatus: true,
+        },
+        orderBy: { date: "desc" },
+      }),
+      prisma.leaveRequest.findMany({
+        where: {
+          employeeId: emp.id,
+          status: "APPROVED",
+          startDate: { lte: endDate },
+          endDate: { gte: startDate },
+        },
+        select: { id: true, startDate: true, endDate: true, leaveType: true },
+      }),
+    ]);
+
+    let presentDays = 0;
+    let absentDays = 0;
+    let attLeaveDays = 0;
+    let workHours = 0;
+    let overtimeHours = 0;
+
+    attendances.forEach((a) => {
+      const st = (a.status || "").toUpperCase();
+      if (["PRESENT", "LATE"].includes(st)) {
+        presentDays += 1;
+        workHours += Number(a.workHours || 8);
+      } else if (st === "HALF_DAY") {
+        presentDays += 0.5;
+        workHours += Number(a.workHours || 4);
+      } else if (st === "ABSENT") {
+        absentDays += 1;
+      } else if (st.includes("LEAVE")) {
+        attLeaveDays += 1;
+      }
+      overtimeHours += Number(a.overtimeHours || 0);
+    });
+
+    const leaveDays = Math.max(attLeaveDays, leaveRequests.length);
+    const totalWorkingDays =
+      inferredType === "PERMANENT"
+        ? 26
+        : attendances.length > 0
+        ? attendances.length
+        : 0;
+    const attendancePercentage =
+      totalWorkingDays > 0
+        ? Math.min(100, Math.round((presentDays / totalWorkingDays) * 1000) / 10)
+        : null;
+
+    let baseDaily = Number(emp.dailyRate || 0);
+    let monthlySalary = Number(emp.monthlySalary || 0);
+    if (baseDaily <= 0 && monthlySalary <= 0) {
+      const tradeNorm = (emp.trade || "").toUpperCase();
+      if (tradeNorm.includes("MASON") || tradeNorm.includes("CARPENTER") || tradeNorm.includes("ELECTRIC") || tradeNorm.includes("PLUMB")) {
+        baseDaily = 650;
+        monthlySalary = 16900;
+      } else if (tradeNorm.includes("FOREMAN") || tradeNorm.includes("OPERATOR")) {
+        baseDaily = 850;
+        monthlySalary = 22100;
+      } else {
+        baseDaily = 450;
+        monthlySalary = 11700;
+      }
+    }
+
+    const fullSalary = monthlySalary > 0 ? monthlySalary : baseDaily * 26;
+    const contractAmount = monthlySalary > 0 ? monthlySalary : baseDaily > 0 ? baseDaily * 26 : 15000;
+    const approvedDays = presentDays > 0 ? presentDays : attendances.length > 0 ? attendances.length : inferredType === "PERMANENT" ? 26 : 6;
+    const overtimeAmount =
+      inferredType === "DAILY"
+        ? Math.round(overtimeHours * (baseDaily / 8) * 1.5 * 100) / 100
+        : 0;
+
+    let calc;
+    if (inferredType === "PERMANENT") {
+      const ratio = Math.min(1.0, approvedDays / 26);
+      calc = accountantService.ethiopianPayroll.calculatePermanent(fullSalary, ratio);
+    } else if (inferredType === "DAILY") {
+      calc = accountantService.ethiopianPayroll.calculateDaily(baseDaily, approvedDays, overtimeHours);
+    } else {
+      calc = accountantService.ethiopianPayroll.calculateContractual(contractAmount, 0.05, 0.02);
+    }
+
+    let paymentHistoryRows = [];
+    try {
+      const histRes = await pool.query(
+        `SELECT lpi.*, lp."paymentNumber", lp."paymentMethod" AS "batchMethod",
+                lp."referenceNumber" AS "batchRef", lp."notes" AS "batchNotes",
+                lp."paymentDate" AS "batchDate", u."fullName" AS "approvedByName"
+         FROM "labor_payment_items" lpi
+         LEFT JOIN "labor_payments" lp ON lpi."laborPaymentId" = lp."id"
+         LEFT JOIN "users" u ON lp."createdById" = u."id"
+         WHERE lpi."employeeId" = $1
+         ORDER BY COALESCE(lpi."paymentDate", lp."paymentDate", lpi."createdAt") DESC, lpi."createdAt" DESC`,
+        [emp.id]
+      );
+      paymentHistoryRows = histRes.rows || [];
+    } catch {
+      paymentHistoryRows = [];
+    }
+
+    const latestPayment = paymentHistoryRows[0] || null;
+    const activeAssignment =
+      emp.projectAssignments.find((a) => a.status === "ACTIVE") || emp.projectAssignments[0] || null;
+    const projectObj = activeAssignment?.project || emp.assignedProject || null;
+
+    const taxAmount =
+      inferredType === "PERMANENT"
+        ? calc.payeTax
+        : inferredType === "CONTRACTUAL"
+        ? calc.withholding || 0
+        : 0;
+    const otherDeductionsAmount =
+      inferredType === "PERMANENT"
+        ? Math.round(((calc.employeePension || 0) + (calc.otherDeductions || 0)) * 100) / 100
+        : inferredType === "CONTRACTUAL"
+        ? Math.round(((calc.retention || 0) + (calc.otherDeductions || 0)) * 100) / 100
+        : calc.otherDeductions || 0;
+
+    return {
+      personal: {
+        id: emp.id,
+        fullName: emp.fullName,
+        employeeCode: emp.employeeCode,
+        phone: emp.phone,
+        email: emp.email || null,
+        workerType: emp.employmentType,
+        category: inferredType,
+        jobPosition: matchedUser?.role?.name || emp.trade,
+        employmentStatus: emp.status,
+      },
+      assignment: {
+        assignedProject: projectObj?.projectName || null,
+        projectCode: projectObj?.projectCode || null,
+        constructionSite: projectObj?.location || null,
+        assignedPosition: activeAssignment?.jobRole || emp.trade || null,
+        startDate: activeAssignment?.startDate || emp.hireDate || null,
+        endDate: activeAssignment?.endDate || null,
+        status: activeAssignment?.status || (projectObj ? "ACTIVE" : null),
+      },
+      attendance: {
+        totalWorkingDays,
+        presentDays,
+        absentDays,
+        leaveDays,
+        overtimeHours: Math.round(overtimeHours * 100) / 100,
+        workHours: Math.round(workHours * 100) / 100,
+        attendancePercentage,
+      },
+      payment: {
+        paymentPeriod: periodLabel,
+        basicRate: inferredType === "PERMANENT" ? fullSalary : inferredType === "DAILY" ? baseDaily : contractAmount,
+        rateLabel: inferredType === "PERMANENT" ? "Monthly Salary" : inferredType === "DAILY" ? "Daily Rate" : "Contract Amount",
+        totalWorkingDays: approvedDays,
+        overtimePayment: overtimeAmount,
+        grossAmount: calc.gross,
+        deductions: calc.totalDeductions,
+        tax: taxAmount,
+        otherDeductions: otherDeductionsAmount,
+        netPayable: calc.netPayable,
+      },
+      paymentStatus: {
+        status: latestPayment?.status || "PENDING",
+        paymentDate: latestPayment?.paymentDate || latestPayment?.batchDate || null,
+        paymentMethod: latestPayment?.paymentMethod || latestPayment?.batchMethod || null,
+        transactionReference: latestPayment?.referenceNumber || latestPayment?.batchRef || null,
+        approvedBy: latestPayment?.approvedByName || null,
+        notes: latestPayment?.notes || latestPayment?.batchNotes || null,
+      },
+      history: paymentHistoryRows.map((h) => ({
+        id: h.id,
+        paymentNumber: h.paymentNumber || h.laborPaymentId,
+        periodLabel: h.periodLabel,
+        grossAmount: Number(h.grossAmount || 0),
+        deductions: Number(h.totalDeductions || 0),
+        netPaid: Number(h.paidAmount ?? h.netAmount ?? 0),
+        paymentDate: h.paymentDate || h.batchDate || h.createdAt,
+        paymentMethod: h.paymentMethod || h.batchMethod || null,
+        referenceNumber: h.referenceNumber || h.batchRef || null,
+        status: h.status || "PAID",
+      })),
+    };
   },
 };

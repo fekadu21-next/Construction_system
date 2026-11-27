@@ -38,6 +38,7 @@ router.get("/labor-payments/eligible", accountantController.getEligibleLaborPaym
 router.post("/labor-payments/confirm", accountantController.confirmLaborPayment);
 router.get("/labor-payments/history", accountantController.getLaborPaymentHistory);
 router.get("/labor-payments/history/:id", accountantController.getLaborPaymentById);
+router.get("/labor-payments/worker/:employeeId/details", accountantController.getWorkerPaymentDetails);
 router.get("/labor-payments/export/permanent", accountantController.exportPermanentWorkersCSV);
 router.get("/labor-payments/export/daily", accountantController.exportDailyWorkersCSV);
 router.get("/labor-payments/export/contractual", accountantController.exportContractualWorkersCSV);

@@ -132,6 +132,15 @@ export const accountantController = {
     }
   },
 
+  async getWorkerPaymentDetails(req, res, next) {
+    try {
+      const data = await accountantService.getWorkerPaymentDetails(req.params.employeeId, req.query);
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async exportPermanentWorkersCSV(req, res, next) {
     try {
       const { filename, csvContent } = await accountantService.generateLaborPaymentCSV("PERMANENT", req.query);

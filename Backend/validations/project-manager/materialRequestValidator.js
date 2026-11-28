@@ -1,48 +1,21 @@
-export const validateMaterialRequestDecision = (req, res, next) => {
+import { badRequest } from "../../services/shared/httpError.js";
+
+/**
+ * Shape-only validation shared by approve / partial-approve / request-changes / reject.
+ * Business rules (notes required, status allowed...) live in the service.
+ */
+export const validateMaterialRequestDecision = (req, _res, next) => {
   const { requestId } = req.params;
-  if (!requestId || typeof requestId !== "string" || !requestId.trim()) {
-    return res.status(400).json({
-      success: false,
-      message: "Valid requestId parameter is required",
-    });
+  if (typeof requestId !== "string" || !requestId.trim()) {
+    throw badRequest("Valid requestId parameter is required");
   }
 
-  // If path is /reject, require non-empty rejection reason
-  if (req.path.includes("reject")) {
-    const { reviewNotes, rejectionReason, reason: bodyReason, notes } = req.body || {};
-    const reason = reviewNotes || rejectionReason || bodyReason || notes;
-    if (!reason || !reason.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "A rejection reason is required before rejecting a material request.",
-      });
-    }
-  }
-
-  // If path is /request-changes, require non-empty review notes / comments
-  if (req.path.includes("request-changes")) {
-    const { reviewNotes, notes, reason } = req.body || {};
-    const comment = reviewNotes || notes || reason;
-    if (!comment || !comment.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Comments are required when requesting changes on a material request.",
-      });
-    }
-  }
-
-  // If path is /partial-approve, check items if provided
-  if (req.path.includes("partial-approve")) {
-    const { approvedItems, items } = req.body || {};
-    const targetItems = approvedItems || items;
-    if (targetItems && Array.isArray(targetItems)) {
-      for (const it of targetItems) {
-        if (it.approvedQuantity !== undefined && Number(it.approvedQuantity) < 0) {
-          return res.status(400).json({
-            success: false,
-            message: "Approved quantity cannot be negative.",
-          });
-        }
+  const items = req.body?.approvedItems ?? req.body?.items;
+  if (Array.isArray(items)) {
+    for (const it of items) {
+      if (it.approvedQuantity !== undefined) {
+        const qty = Number(it.approvedQuantity);
+        if (!Number.isFinite(qty) || qty < 0) throw badRequest("Approved quantity must be a non-negative number.");
       }
     }
   }

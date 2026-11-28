@@ -1,177 +1,57 @@
-import { pmMaterialRequestService } from "../../services/project-manager/index.js";
+import { pmMaterialRequestService as service } from "../../services/project-manager/index.js";
+
+const actorFrom = (req) => ({ userId: req.userId, role: req.userRole });
+
+// Accepts every field name the frontend has used for the PM's comment
+const notesFrom = (body = {}) =>
+  body.reviewNotes || body.notes || body.reason || body.rejectionReason || body.approvalNotes || "";
 
 export const pmMaterialRequestController = {
-  /**
-   * GET /api/project-manager/material-requests
-   */
+  // GET /material-requests
   async getMaterialRequests(req, res) {
-    try {
-      const managerId = req.userId;
-      const { projectId, status, siteEngineerId, search, startDate, endDate, page, limit } = req.query;
-
-      const result = await pmMaterialRequestService.getRequests(managerId, {
-        projectId,
-        status,
-        siteEngineerId,
-        search,
-        startDate,
-        endDate,
-        page,
-        limit,
-      });
-
-      res.json({
-        success: true,
-        data: result,
-      });
-    } catch (error) {
-      console.error("PM getMaterialRequests error:", error);
-      res.status(error.statusCode || 500).json({
-        success: false,
-        message: error.message || "Failed to fetch material requests",
-      });
-    }
+    const data = await service.getRequests(actorFrom(req), req.query);
+    res.json({ success: true, data });
   },
 
-  /**
-   * GET /api/project-manager/material-requests/:requestId
-   */
+  // GET /material-requests/:requestId
   async getMaterialRequestById(req, res) {
-    try {
-      const managerId = req.userId;
-      const { requestId } = req.params;
-
-      const result = await pmMaterialRequestService.getRequestById(requestId, managerId);
-
-      res.json({
-        success: true,
-        data: result,
-      });
-    } catch (error) {
-      console.error("PM getMaterialRequestById error:", error);
-      res.status(error.statusCode || 500).json({
-        success: false,
-        message: error.message || "Failed to fetch material request details",
-      });
-    }
+    const data = await service.getRequestById(req.params.requestId, actorFrom(req));
+    res.json({ success: true, data });
   },
 
-  /**
-   * PATCH /api/project-manager/material-requests/:requestId/approve
-   */
+  // PATCH /material-requests/:requestId/approve
   async approveMaterialRequest(req, res) {
-    try {
-      const managerId = req.userId;
-      const { requestId } = req.params;
-      const { reviewNotes, approvalNotes } = req.body || {};
-
-      const approved = await pmMaterialRequestService.approveRequest(
-        requestId,
-        managerId,
-        reviewNotes || approvalNotes || ""
-      );
-
-      res.json({
-        success: true,
-        message: `Material request ${approved.requestNumber} approved successfully and sent to procurement.`,
-        data: approved,
-      });
-    } catch (error) {
-      console.error("PM approveMaterialRequest error:", error);
-      res.status(error.statusCode || 500).json({
-        success: false,
-        message: error.message || "Failed to approve material request",
-      });
-    }
+    const data = await service.approveRequest(req.params.requestId, actorFrom(req), notesFrom(req.body));
+    res.json({
+      success: true,
+      message: `Material request ${data.requestNumber} approved successfully and sent to procurement.`,
+      data,
+    });
   },
 
-  /**
-   * PATCH /api/project-manager/material-requests/:requestId/partial-approve
-   */
+  // PATCH /material-requests/:requestId/partial-approve
   async partiallyApproveMaterialRequest(req, res) {
-    try {
-      const managerId = req.userId;
-      const { requestId } = req.params;
-      const { approvedItems, items, reviewNotes, notes } = req.body || {};
-
-      const approved = await pmMaterialRequestService.partiallyApproveRequest(
-        requestId,
-        managerId,
-        {
-          approvedItems: approvedItems || items || [],
-          notes: reviewNotes || notes || "",
-        }
-      );
-
-      res.json({
-        success: true,
-        message: `Material request ${approved.requestNumber} partially approved and sent to procurement.`,
-        data: approved,
-      });
-    } catch (error) {
-      console.error("PM partiallyApproveMaterialRequest error:", error);
-      res.status(error.statusCode || 500).json({
-        success: false,
-        message: error.message || "Failed to partially approve material request",
-      });
-    }
+    const { approvedItems, items } = req.body || {};
+    const data = await service.partiallyApproveRequest(req.params.requestId, actorFrom(req), {
+      approvedItems: approvedItems || items || [],
+      notes: notesFrom(req.body),
+    });
+    res.json({
+      success: true,
+      message: `Material request ${data.requestNumber} partially approved and sent to procurement.`,
+      data,
+    });
   },
 
-  /**
-   * PATCH /api/project-manager/material-requests/:requestId/request-changes
-   */
+  // PATCH /material-requests/:requestId/request-changes
   async requestChangesMaterialRequest(req, res) {
-    try {
-      const managerId = req.userId;
-      const { requestId } = req.params;
-      const { reviewNotes, notes, reason } = req.body || {};
-
-      const updated = await pmMaterialRequestService.requestChanges(
-        requestId,
-        managerId,
-        reviewNotes || notes || reason || ""
-      );
-
-      res.json({
-        success: true,
-        message: `Changes requested on material request ${updated.requestNumber}.`,
-        data: updated,
-      });
-    } catch (error) {
-      console.error("PM requestChangesMaterialRequest error:", error);
-      res.status(error.statusCode || 500).json({
-        success: false,
-        message: error.message || "Failed to request changes on material request",
-      });
-    }
+    const data = await service.requestChanges(req.params.requestId, actorFrom(req), notesFrom(req.body));
+    res.json({ success: true, message: `Changes requested on material request ${data.requestNumber}.`, data });
   },
 
-  /**
-   * PATCH /api/project-manager/material-requests/:requestId/reject
-   */
+  // PATCH /material-requests/:requestId/reject
   async rejectMaterialRequest(req, res) {
-    try {
-      const managerId = req.userId;
-      const { requestId } = req.params;
-      const { reviewNotes, rejectionReason, reason: bodyReason, notes } = req.body || {};
-
-      const rejected = await pmMaterialRequestService.rejectRequest(
-        requestId,
-        managerId,
-        reviewNotes || rejectionReason || bodyReason || notes || ""
-      );
-
-      res.json({
-        success: true,
-        message: `Material request ${rejected.requestNumber} rejected`,
-        data: rejected,
-      });
-    } catch (error) {
-      console.error("PM rejectMaterialRequest error:", error);
-      res.status(error.statusCode || 500).json({
-        success: false,
-        message: error.message || "Failed to reject material request",
-      });
-    }
+    const data = await service.rejectRequest(req.params.requestId, actorFrom(req), notesFrom(req.body));
+    res.json({ success: true, message: `Material request ${data.requestNumber} rejected`, data });
   },
 };

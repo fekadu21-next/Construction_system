@@ -110,11 +110,9 @@ app.use("/api/ai", aiRoutes);
 app.use("/api/notifications", notificationRoutes);
 // Project Manager routes (supporting standard and v1 endpoints)
 app.use("/api/project-manager", projectManagerRoutes);
-app.use("/api/v1/project-manager", projectManagerRoutes);
 
 // Site Engineer routes (supporting standard and v1 endpoints)
 app.use("/api/site-engineer", siteEngineerRoutes);
-app.use("/api/v1/site-engineer", siteEngineerRoutes);
 
 // User preferences routes
 app.use("/api/preferences", preferencesRoutes);

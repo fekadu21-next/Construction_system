@@ -78,7 +78,7 @@ export default function ConfirmDialog({
               {message}
             </p>
           </div>
-
+          {children && <div className="mt-4">{children}</div>}
           <button
             type="button"
             onClick={close}

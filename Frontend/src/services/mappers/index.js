@@ -24,23 +24,35 @@ export const mapMaterialRequest = (r = {}) => {
     id: it.id,
     name: it.itemName ?? it.materialName ?? "Material",
     quantity: Number(it.quantity ?? 0),
+    approvedQuantity: it.approvedQuantity == null ? null : Number(it.approvedQuantity),
     unit: it.unit ?? "PCS",
+    category: it.category ?? "",
+    purpose: it.purpose ?? "",
   }));
+  const cost = Number(r.totalEstimatedCost);
+
   return {
     id: r.id,
     number: r.requestNumber || shortId(r.id),
     status: r.status,
     urgency: r.urgency,
+    projectId: r.projectId ?? r.project?.id ?? "",
     projectName: projectNameOf(r),
-    requestedBy: typeof r.siteEngineer === "string" ? r.siteEngineer : r.siteEngineer?.fullName ?? "—",
-    requiredBy: r.requiredByDate ?? null,
+    requestedBy:
+      r.requestedBy?.fullName ??
+      (typeof r.siteEngineer === "string" ? r.siteEngineer : r.siteEngineer?.fullName) ??
+      "—",
+    requiredBy: r.requiredDate ?? r.requiredByDate ?? null,
+    submittedOn: r.createdAt ?? null,
+    deliveryLocation: r.deliveryLocation ?? "",
+    category: r.category ?? "",
+    estimatedCost: cost > 0 ? cost : null,
     summary: r.requestedMaterials || items.map((i) => `${i.name} × ${i.quantity}`).join(", "),
     justification: r.justification ?? "",
-    reviewNotes: r.reviewNotes ?? "",
+    reviewNotes: r.reviewNotes ?? r.reviewComments ?? "",
     items,
   };
 };
-
 export const mapReport = (r = {}) => ({
   id: r.id,
   title: r.reportTitle ?? "Progress report",

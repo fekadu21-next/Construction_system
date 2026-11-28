@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { CreateEditModal, FormField, FIELD } from "../../../components/common/index.js";
+import { formatETB } from "../../../lib/format.js";
 
 const DECISIONS = [
   { value: "APPROVE", label: "Approve full request" },
@@ -55,6 +56,11 @@ export default function ReviewRequestModal({ request, initialDecision = "APPROVE
         <p className="text-xs font-semibold text-slate-900 dark:text-white">{request.summary || "No item summary."}</p>
         {request.justification && (
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Reason: {request.justification}</p>
+        )}
+        {request.estimatedCost != null && (
+          <p className="mt-1 text-xs font-semibold text-slate-700 dark:text-slate-300">
+            Estimated cost: {formatETB(request.estimatedCost)}
+          </p>
         )}
       </div>
 

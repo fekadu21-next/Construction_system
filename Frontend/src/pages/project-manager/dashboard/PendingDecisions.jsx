@@ -5,7 +5,7 @@ import { useDialogState } from "../../../hooks/useDialogState.js";
 import MaterialRequestDrawer from "../../../features/material-requests/components/MaterialRequestDrawer.jsx";
 import ReportDrawer from "../../../features/progress-reports/components/ReportDrawer.jsx";
 import { RequestRow, ReportRow } from "./DecisionRows.jsx";
-import ReviewRequestModal from "./ReviewRequestModal.jsx";
+import ReviewRequestModal from "../../../features/material-requests/pm/ReviewRequestModal.jsx";
 import ReviewReportModal from "./ReviewReportModal.jsx";
 
 const MAX_ROWS = 4;

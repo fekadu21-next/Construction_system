@@ -1,117 +1,59 @@
 import prisma from "../../config/prisma.js";
+import { materialRequestInclude as INCLUDE } from "../shared/materialRequestIncludes.js";
+import { MR_STATUS } from "../../services/shared/materialRequests/constants.js";
+import { appendHistory, buildHistoryEntry } from "../../services/shared/materialRequests/helpers.js";
+import { conflict, notFound } from "../../services/shared/httpError.js";
+
+const toItemRows = (items, materialRequestId) =>
+  items.map((it) => ({
+    ...(materialRequestId ? { materialRequestId } : {}),
+    itemName: it.itemName,
+    quantity: it.quantity,
+    unit: it.unit,
+    category: it.category || null,
+    materialId: it.materialId || null,
+    estimatedUnitCost: it.estimatedUnitCost || null,
+  }));
 
 export const seMaterialRequestRepository = {
-  /**
-   * Find paginated material requests submitted by this Site Engineer
-   */
-  async findRequests(engineerId, { projectId, status, urgency, page = 1, limit = 10 }) {
-    const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 10));
-    const skip = (pageNum - 1) * limitNum;
-
-    const where = {
-      requestedById: engineerId,
-      project: { archivedAt: null },
-    };
-
-    if (projectId && projectId !== "ALL") {
-      where.projectId = projectId;
-    }
-
-    if (status && status !== "ALL") {
-      where.status = status;
-    }
-
-    if (urgency && urgency !== "ALL") {
-      where.urgency = urgency;
-    }
+  async findRequests(engineerId, { projectId, status, urgency, skip, take }) {
+    const where = { requestedById: engineerId, project: { archivedAt: null } };
+    if (projectId && projectId !== "ALL") where.projectId = projectId;
+    if (status && status !== "ALL") where.status = status;
+    if (urgency && urgency !== "ALL") where.urgency = urgency;
 
     const [requests, total] = await Promise.all([
       prisma.materialRequest.findMany({
         where,
         skip,
-        take: limitNum,
+        take,
         orderBy: { createdAt: "desc" },
-        include: {
-          project: {
-            select: {
-              id: true,
-              projectName: true,
-              projectCode: true,
-              projectManager: { select: { id: true, fullName: true } },
-            },
-          },
-          reviewedBy: { select: { id: true, fullName: true } },
-          items: true,
-        },
+        include: INCLUDE.seList,
       }),
       prisma.materialRequest.count({ where }),
     ]);
 
-    return {
-      requests,
-      total,
-      page: pageNum,
-      limit: limitNum,
-      totalPages: Math.ceil(total / limitNum),
-    };
+    return { requests, total };
   },
 
-  /**
-   * Find single material request by ID
-   */
-  async findById(requestId, engineerId) {
+  findById(requestId, engineerId) {
     return prisma.materialRequest.findFirst({
-      where: {
-        id: requestId,
-        ...(engineerId ? { requestedById: engineerId } : {}),
-      },
-      include: {
-        project: {
-          select: {
-            id: true,
-            projectName: true,
-            projectCode: true,
-            projectManager: { select: { id: true, fullName: true, email: true } },
-          },
-        },
-        requestedBy: { select: { id: true, fullName: true, email: true } },
-        reviewedBy: { select: { id: true, fullName: true } },
-        items: true,
-      },
+      where: { id: requestId, ...(engineerId ? { requestedById: engineerId } : {}) },
+      include: INCLUDE.seDetail,
     });
   },
 
-  /**
-   * Create material request with nested items in a transaction
-   */
-  async create(data, items = []) {
+  create(data, items = []) {
     return prisma.$transaction(async (tx) => {
       const request = await tx.materialRequest.create({
-        data: {
-          ...data,
-          items: {
-            create: items.map((it) => ({
-              itemName: it.itemName,
-              quantity: it.quantity,
-              unit: it.unit,
-              category: it.category || null,
-              materialId: it.materialId || null,
-              estimatedUnitCost: it.estimatedUnitCost || null,
-            })),
-          },
-        },
-        include: {
-          project: { select: { id: true, projectName: true, projectCode: true } },
-          items: true,
-        },
+        data: { ...data, items: { create: toItemRows(items) } },
+        include: INCLUDE.result,
       });
 
-      // Audit log entry
       await tx.auditLog.create({
         data: {
           actorUserId: data.requestedById,
-          action: data.status === "DRAFT" ? "MATERIAL_REQUEST_DRAFTED" : "MATERIAL_REQUEST_SUBMITTED",
+          action: data.status === MR_STATUS.DRAFT ? "MATERIAL_REQUEST_DRAFTED" : "MATERIAL_REQUEST_SUBMITTED",
           entityType: "MaterialRequest",
           entityId: request.id,
           details: {
@@ -128,49 +70,32 @@ export const seMaterialRequestRepository = {
   },
 
   /**
-   * Update material request
+   * The status guard stops an SE edit from overwriting a PM decision made a moment earlier.
    */
-  async update(requestId, data, items = []) {
+  update({ requestId, engineerId, allowedFrom, data, items = [] }) {
     return prisma.$transaction(async (tx) => {
-      if (items && items.length > 0) {
-        await tx.materialRequestItem.deleteMany({
-          where: { materialRequestId: requestId },
-        });
-
-        await tx.materialRequestItem.createMany({
-          data: items.map((it) => ({
-            materialRequestId: requestId,
-            itemName: it.itemName,
-            quantity: it.quantity,
-            unit: it.unit,
-            category: it.category || null,
-            materialId: it.materialId || null,
-            estimatedUnitCost: it.estimatedUnitCost || null,
-          })),
-        });
+      const claimed = await tx.materialRequest.updateMany({
+        where: { id: requestId, requestedById: engineerId, status: { in: allowedFrom } },
+        data,
+      });
+      if (claimed.count === 0) {
+        throw conflict("This request can no longer be edited because its status has changed.");
       }
 
-      const updated = await tx.materialRequest.update({
-        where: { id: requestId },
-        data,
-        include: {
-          project: { select: { id: true, projectName: true, projectCode: true } },
-          requestedBy: { select: { id: true, fullName: true, email: true } },
-          reviewedBy: { select: { id: true, fullName: true } },
-          items: true,
-        },
-      });
+      if (items.length > 0) {
+        await tx.materialRequestItem.deleteMany({ where: { materialRequestId: requestId } });
+        await tx.materialRequestItem.createMany({ data: toItemRows(items, requestId) });
+      }
+
+      const updated = await tx.materialRequest.findUnique({ where: { id: requestId }, include: INCLUDE.result });
 
       await tx.auditLog.create({
         data: {
-          actorUserId: data.requestedById || updated.requestedById,
+          actorUserId: engineerId,
           action: "MATERIAL_REQUEST_UPDATED",
           entityType: "MaterialRequest",
           entityId: requestId,
-          details: {
-            requestNumber: updated.requestNumber,
-            status: updated.status,
-          },
+          details: { requestNumber: updated.requestNumber, status: updated.status },
         },
       });
 
@@ -178,37 +103,29 @@ export const seMaterialRequestRepository = {
     });
   },
 
-  /**
-   * Cancel material request
-   */
-  async cancel(requestId, engineerId, reason = "") {
+  cancel({ requestId, engineerId, allowedFrom, reason }) {
     return prisma.$transaction(async (tx) => {
-      const existing = await tx.materialRequest.findUnique({
-        where: { id: requestId },
+      const existing = await tx.materialRequest.findFirst({
+        where: { id: requestId, requestedById: engineerId },
+        select: { approvalHistory: true },
       });
+      if (!existing) throw notFound("Material request not found.");
 
-      const prevHistory = Array.isArray(existing.approvalHistory) ? existing.approvalHistory : [];
-      const historyEntry = {
-        action: "CANCELLED",
-        actorName: "Site Engineer",
-        actorId: engineerId,
-        timestamp: new Date().toISOString(),
-        notes: reason || "Cancelled by Site Engineer",
-      };
-
-      const cancelled = await tx.materialRequest.update({
-        where: { id: requestId },
+      const claimed = await tx.materialRequest.updateMany({
+        where: { id: requestId, requestedById: engineerId, status: { in: allowedFrom } },
         data: {
-          status: "CANCELLED",
-          approvalHistory: [...prevHistory, historyEntry],
-        },
-        include: {
-          project: { select: { id: true, projectName: true, projectCode: true } },
-          requestedBy: { select: { id: true, fullName: true, email: true } },
-          reviewedBy: { select: { id: true, fullName: true } },
-          items: true,
+          status: MR_STATUS.CANCELLED,
+          approvalHistory: appendHistory(
+            existing.approvalHistory,
+            buildHistoryEntry({ action: "CANCELLED", actorName: "Site Engineer", actorId: engineerId, notes: reason })
+          ),
         },
       });
+      if (claimed.count === 0) {
+        throw conflict("This request can no longer be cancelled because its status has changed.");
+      }
+
+      const cancelled = await tx.materialRequest.findUnique({ where: { id: requestId }, include: INCLUDE.result });
 
       await tx.auditLog.create({
         data: {
@@ -216,10 +133,7 @@ export const seMaterialRequestRepository = {
           action: "MATERIAL_REQUEST_CANCELLED",
           entityType: "MaterialRequest",
           entityId: requestId,
-          details: {
-            requestNumber: cancelled.requestNumber,
-            reason,
-          },
+          details: { requestNumber: cancelled.requestNumber, reason },
         },
       });
 

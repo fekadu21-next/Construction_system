@@ -1,100 +1,54 @@
-export const validateCreateMaterialRequest = (req, res, next) => {
-  const { projectId, items, requestedMaterials, materialName, isDraft, status, urgency, priority } = req.body || {};
+import { badRequest } from "../../services/shared/httpError.js";
+import { MR_URGENCY } from "../../services/shared/materialRequests/constants.js";
 
-  if (!projectId || typeof projectId !== "string" || !projectId.trim()) {
-    return res.status(400).json({
-      success: false,
-      message: "Project ID is required.",
-    });
+const isBlank = (v) => typeof v !== "string" || !v.trim();
+
+function assertUrgency({ urgency, priority }) {
+  const value = urgency ?? priority;
+  if (value !== undefined && !MR_URGENCY.includes(value)) {
+    throw badRequest(`Invalid priority '${value}'. Allowed: ${MR_URGENCY.join(", ")}.`);
   }
+}
 
-  const effectiveUrgency = urgency || priority;
-  if (effectiveUrgency !== undefined) {
-    const allowedUrgency = ["LOW", "NORMAL", "MEDIUM", "HIGH", "CRITICAL"];
-    if (!allowedUrgency.includes(effectiveUrgency)) {
-      return res.status(400).json({
-        success: false,
-        message: `Invalid priority '${effectiveUrgency}'. Allowed: ${allowedUrgency.join(", ")}.`,
-      });
+// strict = a request being submitted; otherwise only validate fields that were sent
+function assertItems(items, { strict }) {
+  items.forEach((it, i) => {
+    if ((strict || it.itemName !== undefined) && isBlank(it.itemName)) {
+      throw badRequest(strict ? `Item at index ${i} requires an item name.` : `Item at index ${i} has an empty item name.`);
     }
-  }
-
-  // If draft, can save with minimal info
-  if (isDraft === true || status === "DRAFT") {
-    return next();
-  }
-
-  // Support structured items array or single requestedMaterials/materialName description
-  if (items && Array.isArray(items) && items.length > 0) {
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i];
-      if (!it.itemName || typeof it.itemName !== "string" || !it.itemName.trim()) {
-        return res.status(400).json({
-          success: false,
-          message: `Item at index ${i} requires an item name.`,
-        });
-      }
+    if (strict || it.quantity !== undefined) {
       const qty = Number(it.quantity);
-      if (isNaN(qty) || qty <= 0) {
-        return res.status(400).json({
-          success: false,
-          message: `Item '${it.itemName}' must have a positive quantity.`,
-        });
-      }
-      if (!it.unit || typeof it.unit !== "string" || !it.unit.trim()) {
-        return res.status(400).json({
-          success: false,
-          message: `Item '${it.itemName}' requires a unit of measurement.`,
-        });
+      if (!Number.isFinite(qty) || qty <= 0) {
+        throw badRequest(`Item '${it.itemName || i}' must have a positive quantity.`);
       }
     }
-  } else if (
-    (!materialName || typeof materialName !== "string" || !materialName.trim()) &&
-    (!requestedMaterials || typeof requestedMaterials !== "string" || !requestedMaterials.trim())
-  ) {
-    return res.status(400).json({
-      success: false,
-      message: "Material name or structured items array is required.",
-    });
+    if (strict && isBlank(it.unit)) {
+      throw badRequest(`Item '${it.itemName}' requires a unit of measurement.`);
+    }
+  });
+}
+
+export const validateCreateMaterialRequest = (req, _res, next) => {
+  const body = req.body || {};
+
+  if (isBlank(body.projectId)) throw badRequest("Project ID is required.");
+  assertUrgency(body);
+
+  // Drafts may be saved with minimal info
+  if (body.isDraft === true || body.status === "DRAFT") return next();
+
+  if (Array.isArray(body.items) && body.items.length > 0) {
+    assertItems(body.items, { strict: true });
+  } else if (isBlank(body.materialName) && isBlank(body.requestedMaterials)) {
+    throw badRequest("Material name or structured items array is required.");
   }
 
   next();
 };
 
-export const validateUpdateMaterialRequest = (req, res, next) => {
-  const { items, urgency, priority, isDraft, status } = req.body || {};
-
-  const effectiveUrgency = urgency || priority;
-  if (effectiveUrgency !== undefined) {
-    const allowedUrgency = ["LOW", "NORMAL", "MEDIUM", "HIGH", "CRITICAL"];
-    if (!allowedUrgency.includes(effectiveUrgency)) {
-      return res.status(400).json({
-        success: false,
-        message: `Invalid priority '${effectiveUrgency}'. Allowed: ${allowedUrgency.join(", ")}.`,
-      });
-    }
-  }
-
-  if (items && Array.isArray(items)) {
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i];
-      if (it.itemName !== undefined && (!it.itemName || !it.itemName.trim())) {
-        return res.status(400).json({
-          success: false,
-          message: `Item at index ${i} has an empty item name.`,
-        });
-      }
-      if (it.quantity !== undefined) {
-        const qty = Number(it.quantity);
-        if (isNaN(qty) || qty <= 0) {
-          return res.status(400).json({
-            success: false,
-            message: `Item '${it.itemName || i}' must have a positive quantity.`,
-          });
-        }
-      }
-    }
-  }
-
+export const validateUpdateMaterialRequest = (req, _res, next) => {
+  const body = req.body || {};
+  assertUrgency(body);
+  if (Array.isArray(body.items)) assertItems(body.items, { strict: false });
   next();
 };

@@ -38,6 +38,7 @@ export default function ConfirmDialog({
   cancelLabel = "Cancel",
   type = "danger", // "danger" | "warning" | "info" | "success"
   loading = false,
+  children,
 }) {
   const titleId = useId();
   const messageId = useId();

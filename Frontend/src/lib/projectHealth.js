@@ -1,6 +1,7 @@
-// lib/projectHealth.js (replace)
-export const isPastDue = (date, status, now = new Date()) =>
-  Boolean(date) && new Date(date) < now && status !== "COMPLETED";
+import { isBeforeToday } from "./dates.js";
+
+const CLOSED = new Set(["COMPLETED", "CANCELLED"]);
+export const isPastDue = (date, status) => !CLOSED.has(status) && isBeforeToday(date);
 
 export const isDelayed = (project, now = new Date()) =>
   project.status === "DELAYED" ||

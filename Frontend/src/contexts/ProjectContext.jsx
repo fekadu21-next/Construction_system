@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useAuth } from "./AuthContext.jsx";
 import { USER_ROLES } from "../constants/roles.js";
+import { clearQueryCache } from "../lib/queryCache.js";
 import api from "../services/api.js";
 
 const ProjectContext = createContext(null);
@@ -17,6 +18,7 @@ export function ProjectProvider({ children }) {
 
   const loadProjects = useCallback(async () => {
     if (!user) {
+      clearQueryCache();
       setProjects([]);
       setSelectedProjectId("");
       return;

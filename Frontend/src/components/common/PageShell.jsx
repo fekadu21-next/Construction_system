@@ -25,6 +25,7 @@ export default function PageShell({
   onDismissToast,
   query, // { data, loading, error, reload } straight from useAsyncData
   skeleton,
+  embedded = false,
   children,
 }) {
   const content = query ? (
@@ -42,8 +43,9 @@ export default function PageShell({
   );
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12">
-      <PageHeader title={title} subtitle={subtitle} badge={badge} actions={actions} />
+    <div className={embedded ? "space-y-4" : "space-y-4 max-w-7xl mx-auto pb-12"}>
+      {!embedded && <PageHeader title={title} subtitle={subtitle} badge={badge} actions={actions} />}
+      {embedded && actions && <div className="flex justify-end gap-2">{actions}</div>}
       <Toast toast={toast} onDismiss={onDismissToast} />
       {content}
     </div>

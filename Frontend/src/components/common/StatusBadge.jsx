@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- status metadata intentionally lives with the badge */
 const TONES = {
   success:  { badge: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60", dot: "bg-emerald-500" },
   info:     { badge: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/60", dot: "bg-blue-500" },
@@ -14,11 +15,11 @@ const TONES = {
 // status key -> tone. Labels are generated from the key ("ON_TRACK" -> "On Track").
 const GROUPS = {
   success: ["COMPLETED", "APPROVED", "ACTIVE", "VERIFIED", "AVAILABLE", "DELIVERED", "REVIEWED", "PAID", "EXCELLENT", "GOOD", "HEALTHY", "ON_TRACK", "NORMAL_STOCK","FULFILLED"],
-  info: ["IN_PROGRESS", "ASSIGNED", "ON_SITE", "MEDIUM", "NORMAL"],
+  info: ["IN_PROGRESS", "ASSIGNED", "ON_SITE", "MEDIUM", "NORMAL", "ACCEPTED"],
   sky: ["PLANNED", "UPCOMING", "NOT_STARTED"],
   indigo: ["SENT_TO_PROCUREMENT", "PROCESSING"],
   cyan: ["STANDBY"],
-  warning: ["PENDING", "PENDING_REVIEW", "UNDER_REVIEW", "SUBMITTED", "PARTIALLY_APPROVED", "CHANGES_REQUESTED", "REVISION_REQUESTED", "REQUIRES_REVISION", "MAINTENANCE", "UNDER_MAINTENANCE", "LOW_STOCK", "FAIR", "UNPAID", "HIGH", "BUDGET_WARNING"],
+  warning: ["PENDING", "PENDING_REVIEW", "UNDER_REVIEW", "SUBMITTED", "PARTIALLY_APPROVED", "CHANGES_REQUESTED", "REVISION_REQUESTED", "REQUIRES_REVISION", "MAINTENANCE", "UNDER_MAINTENANCE", "LOW_STOCK", "FAIR", "UNPAID", "HIGH", "BUDGET_WARNING", "PENDING_ACCEPTANCE", "PENDING_VERIFICATION"],
   danger: ["REJECTED", "CANCELLED", "DELAYED", "OVERDUE", "BLOCKED", "BEHIND_SCHEDULE", "FLAGGED", "OVER_BUDGET", "OUT_OF_STOCK", "POOR", "DAMAGED", "NEEDS_REPAIR", "URGENT", "CRITICAL"],
   critical: ["EMERGENCY"],
   purple: ["ON_HOLD"],

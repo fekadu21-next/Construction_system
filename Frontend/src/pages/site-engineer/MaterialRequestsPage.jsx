@@ -18,7 +18,7 @@ import {
 } from "../../features/material-requests/index.js";
 import { siteEngineerService } from "../../services/site-engineer/siteEngineerService.js";
 
-export default function SEMaterialRequestsPage() {
+export default function SEMaterialRequestsPage({ embedded = false }) {
   const { projects } = useProjectContext();
   const list = useMaterialRequestList(siteEngineerService);
   const { toast, show, dismiss } = useToast();
@@ -86,6 +86,7 @@ export default function SEMaterialRequestsPage() {
 
   return (
     <PageShell
+      embedded={embedded}
       title="Material Requests"
       subtitle="Submit requisitions and track their approval"
       actions={

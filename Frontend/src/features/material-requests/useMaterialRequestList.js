@@ -7,6 +7,13 @@ import { groupOf } from "./constants.js";
 const EMPTY = [];
 // PM returns { requests }, SE returns { requests } or a bare array.
 const extractRequests = (data) => data?.requests ?? (Array.isArray(data) ? data : EMPTY);
+const serviceIds = new WeakMap();
+let nextServiceId = 1;
+const getServiceId = (service) => {
+  if (!service || typeof service !== "object") return "default";
+  if (!serviceIds.has(service)) serviceIds.set(service, `s${nextServiceId++}`);
+  return serviceIds.get(service);
+};
 
 /** Shared by PM and SE. `service` is either role's service object. */
 export function useMaterialRequestList(service) {
@@ -21,7 +28,9 @@ export function useMaterialRequestList(service) {
       : res;
   }, [service, projectId]);
 
-  const query = useAsyncData(fetchRequests, "Failed to load material requests.");
+  const query = useAsyncData(fetchRequests, "Failed to load material requests.", {
+    cacheKey: `mr:${getServiceId(service)}:${projectId || "all"}`,
+  });
   const requests = query.data ?? EMPTY;
 
   // KPI counts come from the full list, so they stay put while filtering.

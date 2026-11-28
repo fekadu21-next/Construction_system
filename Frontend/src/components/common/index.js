@@ -22,3 +22,8 @@ export { default as Toast } from "./Toast.jsx";
 export { default as QueryBoundary } from "./QueryBoundary.jsx";
 export { default as Skeleton, SkeletonBlock } from "./Skeleton.jsx";
 export { default as PageShell, RefreshButton } from "./PageShell.jsx";
+export { default as DecisionModal, SummaryLine } from "./DecisionModal.jsx";
+export { default as NotificationItem } from "./NotificationItem.jsx";
+export { default as FilterSelect, FILTER_CLASS } from "./FilterSelect.jsx";
+export { default as ProjectFilter } from "./ProjectFilter.jsx";
+export { default as PercentInput } from "./PercentInput.jsx";

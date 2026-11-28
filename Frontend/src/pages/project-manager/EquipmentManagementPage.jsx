@@ -1,701 +1,172 @@
-import React, { useState, useEffect, useMemo } from "react";
-import {
-  Truck,
-  Wrench,
-  Clock,
-  CheckCircle2,
-  AlertTriangle,
-  Eye,
-  Check,
-  X,
-  Building2,
-  Calendar,
-  Layers,
-  Activity,
-} from "lucide-react";
-import {
-  DataTable,
-  StatusBadge,
-  StatisticsCard,
-  PageHeader,
-  CreateEditModal,
-  DetailDrawer,
-  FormField,
-  Tabs,
-} from "../../components/common/index.js";
+import React, { useState } from "react";
+import { CheckCircle2, Clock, Eye, Truck, Wrench } from "lucide-react";
+import { DataTable, PageShell, ProjectFilter, RefreshButton, StatGrid, StatusBadge, Tabs } from "../../components/common/index.js";
+import { dateOnly } from "../../lib/dates.js";
 import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
+import { usePMEquipment } from "./equipment/usePMEquipment.js";
+import { PMEquipmentDrawer, PMReviewEquipmentModal } from "./equipment/PMEquipmentModals.jsx";
+
+const TABS = [
+  { id: "inventory", label: "Equipment Fleet", icon: Truck },
+  { id: "requests", label: "Allocation Requests", icon: Clock },
+];
 
 export default function PMEquipmentManagementPage() {
-  // Active Tab: "inventory" | "requests"
+  const e = usePMEquipment();
   const [activeTab, setActiveTab] = useState("inventory");
-
-  // Primary Data
-  const [equipmentList, setEquipmentList] = useState([]);
-  const [requestsList, setRequestsList] = useState([]);
-  const [projects, setProjects] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  // Filters
-  const [selectedProjectId, setSelectedProjectId] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [categoryFilter, setCategoryFilter] = useState("ALL");
-
-  // Details Drawer
   const [selectedEquipment, setSelectedEquipment] = useState(null);
   const [detailedEquipment, setDetailedEquipment] = useState(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
-
-  // Equipment Request Review Modal
   const [reviewModal, setReviewModal] = useState({
     isOpen: false,
     request: null,
-    decision: "APPROVE", // "APPROVE" | "REJECT" | "REQUEST_CHANGES"
+    decision: "APPROVE",
     allocatedEquipmentId: "",
     projectId: "",
     startDate: "",
     endDate: "",
     comments: "",
   });
-  const [submittingReview, setSubmittingReview] = useState(false);
 
-  // Feedback Notification Banner
-  const [feedback, setFeedback] = useState(null);
-
-  const showFeedback = (type, message) => {
-    setFeedback({ type, message });
-    setTimeout(() => setFeedback(null), 5000);
-  };
-
-  const fetchData = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = {};
-      if (selectedProjectId && selectedProjectId !== "ALL") params.projectId = selectedProjectId;
-
-      const [eqRes, reqRes, projRes] = await Promise.all([
-        projectManagerService.getEquipmentOverview(params),
-        projectManagerService.getEquipmentRequests(params),
-        projectManagerService.getProjects(),
-      ]);
-
-      if (eqRes && eqRes.success) {
-        setEquipmentList(eqRes.data.equipment || []);
-      } else {
-        setError(eqRes?.error || "Failed to load equipment catalog.");
-      }
-
-      if (reqRes && reqRes.success) {
-        setRequestsList(reqRes.data.requests || []);
-      }
-
-      if (projRes && projRes.success) {
-        setProjects(projRes.data.projects || []);
-      }
-    } catch {
-      setError("Failed to communicate with equipment service.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchData();
-  }, [selectedProjectId]);
-
-  // Load detailed equipment
-  const handleOpenDetails = async (eq) => {
+  const openDetails = async (eq) => {
     setSelectedEquipment(eq);
+    setDetailedEquipment(null);
     setLoadingDetails(true);
     try {
       const res = await projectManagerService.getEquipmentDetails(eq.id);
-      if (res && res.success) {
-        setDetailedEquipment(res.data);
-      } else {
-        setDetailedEquipment(eq);
-      }
-    } catch {
-      setDetailedEquipment(eq);
+      if (res?.success) setDetailedEquipment(res.data);
     } finally {
       setLoadingDetails(false);
     }
   };
 
-  // Top 5 Statistics (Part 2.H)
-  const statistics = useMemo(() => {
-    const totalEquipment = equipmentList.length;
-    let available = 0;
-    let inUse = 0;
-    let maintenance = 0;
+  const kpis = [
+    { title: "Total Fleet", value: e.counts.totalEquipment, subtitle: "Company & rented units", icon: Truck, color: "blue", onClick: () => setActiveTab("inventory") },
+    { title: "Available", value: e.counts.available, subtitle: "Ready for deployment", icon: CheckCircle2, color: "emerald" },
+    { title: "Assigned / In Use", value: e.counts.assignedInUse, subtitle: "Active on project sites", icon: Clock, color: "indigo" },
+    { title: "Pending Requests", value: e.counts.pendingRequests, subtitle: "Awaiting PM review", icon: Wrench, color: e.counts.pendingRequests > 0 ? "amber" : "slate", onClick: () => setActiveTab("requests") },
+  ];
 
-    equipmentList.forEach((e) => {
-      const st = String(e.status).toUpperCase();
-      if (st === "AVAILABLE") available++;
-      else if (st === "ON_SITE" || st === "ASSIGNED") inUse++;
-      else if (st === "MAINTENANCE" || st === "UNDER_MAINTENANCE") maintenance++;
-    });
-
-    const pendingRequests = requestsList.filter((r) => r.status === "PENDING").length;
-
-    return {
-      totalEquipment,
-      available,
-      assignedInUse: inUse,
-      underMaintenance: maintenance,
-      pendingRequests,
-    };
-  }, [equipmentList, requestsList]);
-
-  // Handle Review Modal Submit (Part 2.H: Decision, Assigned Equipment, Assigned Project, Allocation Dates, Comments)
-  const handleReviewSubmit = async () => {
-    const { request, decision, allocatedEquipmentId, projectId, startDate, endDate, comments } = reviewModal;
-    if (!request) return;
-
-    setSubmittingReview(true);
-    try {
-      let res;
-      if (decision === "APPROVE") {
-        res = await projectManagerService.approveEquipmentRequest(request.id, {
-          approvalDecision: "APPROVED",
-          allocatedEquipmentId: allocatedEquipmentId || null,
-          assignedProjectId: projectId || request.projectId,
-          allocationStartDate: startDate || request.startDate,
-          allocationEndDate: endDate || request.endDate,
-          reviewNotes: comments || "Approved by Project Manager",
-        });
-      } else if (decision === "REQUEST_CHANGES") {
-        res = await projectManagerService.requestChangesEquipmentRequest(request.id, comments || "Please clarify equipment allocation period.");
-      } else {
-        res = await projectManagerService.rejectEquipmentRequest(request.id, comments || "Declined due to fleet availability.");
-      }
-
-      if (res && res.success) {
-        showFeedback("success", res.message || "Equipment request decision saved.");
-        setReviewModal({
-          isOpen: false,
-          request: null,
-          decision: "APPROVE",
-          allocatedEquipmentId: "",
-          projectId: "",
-          startDate: "",
-          endDate: "",
-          comments: "",
-        });
-        await fetchData();
-      } else {
-        showFeedback("error", res?.error || "Failed to process decision.");
-      }
-    } catch {
-      showFeedback("error", "An error occurred while saving decision.");
-    } finally {
-      setSubmittingReview(false);
-    }
-  };
-
-  // Table 1: Equipment Inventory Columns
   const inventoryColumns = [
-    {
-      key: "code",
-      label: "Equipment ID",
-      sortable: true,
-      render: (row) => (
-        <span className="font-mono text-xs font-bold text-blue-600 dark:text-cyan-400">
-          {row.code || (row.id ? row.id.substring(0, 8).toUpperCase() : "—")}
-        </span>
-      ),
-    },
+    { key: "code", label: "Equipment ID", sortable: true, render: (r) => <span className="font-mono text-xs font-bold text-blue-600 dark:text-cyan-400">{r.code || r.id?.substring(0, 8).toUpperCase() || "—"}</span> },
     {
       key: "name",
       label: "Equipment Name",
       sortable: true,
-      render: (row) => (
+      render: (r) => (
         <div>
-          <div className="font-bold text-slate-900 dark:text-white truncate max-w-xs">
-            {row.name}
-          </div>
-          {row.serialOrPlate && (
-            <div className="text-[11px] font-mono text-slate-400">
-              SN/Plate: {row.serialOrPlate}
-            </div>
-          )}
+          <div className="font-bold text-slate-900 dark:text-white truncate max-w-xs">{r.name}</div>
+          {r.serialOrPlate && <div className="text-[11px] font-mono text-slate-400">SN/Plate: {r.serialOrPlate}</div>}
         </div>
       ),
     },
-    {
-      key: "model",
-      label: "Model",
-      render: (row) => (
-        <span className="text-xs text-slate-700 dark:text-slate-300">
-          {row.model || "Standard Model"}
-        </span>
-      ),
-    },
-    {
-      key: "category",
-      label: "Category",
-      sortable: true,
-      render: (row) => (
-        <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-          {row.category ? row.category.replace(/_/g, " ") : "HEAVY"}
-        </span>
-      ),
-    },
-    {
-      key: "ownership",
-      label: "Ownership",
-      sortable: true,
-      render: (row) => (
-        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-          {row.ownership ? row.ownership.replace(/_/g, " ") : "COMPANY OWNED"}
-        </span>
-      ),
-    },
-    {
-      key: "project",
-      label: "Assigned Project",
-      render: (row) => (
-        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-          {row.projectName || row.project?.projectName || "Central Depot"}
-        </span>
-      ),
-    },
-    {
-      key: "activity",
-      label: "Assigned Activity",
-      render: (row) => (
-        <span className="text-xs text-slate-600 dark:text-slate-400">
-          {row.assignedActivityName || "Site Operations"}
-        </span>
-      ),
-    },
-    {
-      key: "condition",
-      label: "Condition",
-      sortable: true,
-      render: (row) => <StatusBadge status={row.condition} size="sm" />,
-    },
-    {
-      key: "status",
-      label: "Availability Status",
-      sortable: true,
-      render: (row) => <StatusBadge status={row.status} />,
-    },
+    { key: "category", label: "Category", render: (r) => r.category || "General" },
+    { key: "projectName", label: "Current Project", render: (r) => r.projectName || "Central Depot" },
+    { key: "status", label: "Status", render: (r) => <StatusBadge status={r.status} /> },
     {
       key: "actions",
       label: "Actions",
       align: "right",
-      render: (row) => (
-        <button
-          onClick={() => handleOpenDetails(row)}
-          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          title="View Details"
-        >
+      render: (r) => (
+        <button onClick={() => openDetails(r)} className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800" title="View Details">
           <Eye className="w-3.5 h-3.5" />
         </button>
       ),
     },
   ];
 
-  // Table 2: Equipment Requests Columns
   const requestColumns = [
-    {
-      key: "requestNumber",
-      label: "Request ID",
-      sortable: true,
-      render: (row) => (
-        <span className="font-mono text-xs font-bold text-blue-600 dark:text-cyan-400">
-          {row.requestNumber || (row.id ? row.id.substring(0, 8).toUpperCase() : "—")}
-        </span>
-      ),
-    },
-    {
-      key: "equipment",
-      label: "Equipment",
-      sortable: true,
-      sortKey: "equipmentName",
-      render: (row) => (
-        <div>
-          <div className="font-bold text-slate-900 dark:text-white">
-            {row.equipmentName || row.equipmentType}
-          </div>
-          <div className="text-[11px] text-slate-400">
-            {row.quantity} {row.quantity === 1 ? "unit" : "units"}
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: "requestedBy",
-      label: "Requested By",
-      render: (row) => (
-        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-          {row.requestedBy?.fullName || "Site Engineer"}
-        </span>
-      ),
-    },
-    {
-      key: "project",
-      label: "Project",
-      sortable: true,
-      sortKey: "project.projectName",
-      render: (row) => (
-        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-          {row.project?.projectName || "Construction Project"}
-        </span>
-      ),
-    },
-    {
-      key: "requiredDate",
-      label: "Required Date",
-      sortable: true,
-      sortKey: "startDate",
-      render: (row) => (
-        <span className="text-xs text-slate-600 dark:text-slate-400">
-          {row.startDate ? String(row.startDate).split("T")[0] : "—"}
-        </span>
-      ),
-    },
-    {
-      key: "duration",
-      label: "Duration",
-      render: (row) => {
-        if (!row.startDate || !row.endDate) return <span className="text-xs text-slate-400">—</span>;
-        const s = new Date(row.startDate);
-        const e = new Date(row.endDate);
-        const diffDays = Math.max(1, Math.round((e - s) / (1000 * 60 * 60 * 24)));
-        return (
-          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-            {diffDays} {diffDays === 1 ? "Day" : "Days"}
-          </span>
-        );
-      },
-    },
-    {
-      key: "priority",
-      label: "Priority",
-      sortable: true,
-      render: (row) => <StatusBadge status={row.priority} size="sm" />,
-    },
-    {
-      key: "status",
-      label: "Status",
-      sortable: true,
-      render: (row) => <StatusBadge status={row.status} />,
-    },
+    { key: "requestNumber", label: "Request #", render: (r) => <span className="font-mono text-xs font-bold text-blue-600 dark:text-cyan-400">{r.requestNumber || r.id?.substring(0, 8)}</span> },
+    { key: "equipmentName", label: "Equipment", render: (r) => <span className="font-bold">{r.equipmentName} ({r.quantity || 1})</span> },
+    { key: "project", label: "Project", render: (r) => r.project?.projectName || "—" },
+    { key: "priority", label: "Priority", render: (r) => <StatusBadge status={r.priority || "NORMAL"} type="priority" /> },
+    { key: "status", label: "Status", render: (r) => <StatusBadge status={r.status} /> },
     {
       key: "actions",
       label: "Actions",
       align: "right",
-      render: (row) => (
-        <div className="flex items-center justify-end gap-1">
-          {row.status === "PENDING" && (
-            <button
-              onClick={() =>
-                setReviewModal({
-                  isOpen: true,
-                  request: row,
-                  decision: "APPROVE",
-                  allocatedEquipmentId: "",
-                  projectId: row.projectId,
-                  startDate: row.startDate ? String(row.startDate).split("T")[0] : "",
-                  endDate: row.endDate ? String(row.endDate).split("T")[0] : "",
-                  comments: "",
-                })
-              }
-              className="px-2.5 py-1 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors"
-            >
-              Review
-            </button>
-          )}
-        </div>
-      ),
+      render: (r) =>
+        ["PENDING", "SUBMITTED", "IN_REVIEW"].includes(r.status) ? (
+          <button
+            onClick={() =>
+              setReviewModal({
+                isOpen: true,
+                request: r,
+                decision: "APPROVE",
+                allocatedEquipmentId: "",
+                projectId: r.projectId || "",
+                startDate: dateOnly(r.startDate) || "",
+                endDate: dateOnly(r.endDate) || "",
+                comments: "",
+              })
+            }
+            className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-700"
+          >
+            Review
+          </button>
+        ) : (
+          <span className="text-xs text-slate-400">Processed</span>
+        ),
     },
   ];
 
-  const currentDisplayEquipment = detailedEquipment || selectedEquipment;
-
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12">
-      {/* Page Header */}
-      <PageHeader
-        title="Equipment Management"
-        actions={
-          <div className="flex items-center gap-2">
-            <select
-              value={selectedProjectId}
-              onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-            >
-              <option value="ALL">All Projects</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.projectName}
-                </option>
-              ))}
-            </select>
-
-            <button
-              onClick={fetchData}
-              disabled={loading}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 transition-colors shadow-xs"
-            >
-              Refresh
-            </button>
-          </div>
-        }
-      />
-
-      {/* Feedback Banner */}
-      {feedback && (
-        <div
-          className={`p-3 rounded-lg border text-xs font-semibold flex items-center justify-between ${
-            feedback.type === "success"
-              ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800"
-              : "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800"
-          }`}
-        >
-          <span>{feedback.message}</span>
-          <button onClick={() => setFeedback(null)} className="text-xs underline ml-3">
-            Dismiss
-          </button>
+    <PageShell
+      title="Equipment Management"
+      subtitle="Monitor fleet availability, maintenance records, and site engineer allocation requests"
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <ProjectFilter projects={e.projects} value={e.selectedProjectId} onChange={e.setSelectedProjectId} />
+          <RefreshButton onClick={e.query.reload} loading={e.query.loading} />
         </div>
-      )}
+      }
+      toast={e.toast}
+      onDismissToast={e.dismissToast}
+      query={e.query}
+    >
+      <StatGrid items={kpis} />
+      <Tabs tabs={TABS} activeTab={activeTab} onChange={setActiveTab} />
 
-      {/* Top 4 Statistics Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatisticsCard
-          title="Total Equipment"
-          value={statistics.totalEquipment}
-          icon={Truck}
-          color="blue"
-        />
-        <StatisticsCard
-          title="Available"
-          value={statistics.available}
-          icon={CheckCircle2}
-          color="emerald"
-        />
-        <StatisticsCard
-          title="In Use"
-          value={statistics.assignedInUse}
-          icon={Activity}
-          color="blue"
-        />
-        <StatisticsCard
-          title="Pending Requests"
-          value={statistics.pendingRequests}
-          subtitle={statistics.underMaintenance > 0 ? `${statistics.underMaintenance} in maintenance` : "Fleet active"}
-          icon={Clock}
-          color={statistics.pendingRequests > 0 ? "rose" : "slate"}
-          onClick={() => setActiveTab("requests")}
-        />
-      </div>
-
-      {/* Tabs Navigation */}
-      <Tabs
-        tabs={[
-          { id: "inventory", label: "Equipment Inventory", count: equipmentList.length },
-          { id: "requests", label: "Equipment Requests", count: requestsList.length },
-        ]}
-        activeTab={activeTab}
-        onChange={setActiveTab}
-      />
-
-      {/* Table 1: Equipment Inventory */}
       {activeTab === "inventory" && (
         <DataTable
-          title="Equipment Inventory"
+          title="Equipment Fleet"
           columns={inventoryColumns}
-          data={equipmentList}
-          loading={loading}
-          error={error}
-          onRetry={fetchData}
+          data={e.filteredEquipment}
           searchPlaceholder="Search equipment..."
-          searchFields={["name", "code", "serialOrPlate", "model"]}
+          searchFields={["name", "code", "category", "projectName"]}
         />
       )}
 
-      {/* Table 2: Equipment Requests */}
       {activeTab === "requests" && (
         <DataTable
-          title="Equipment Requests"
+          title="Equipment Allocation Requests"
           columns={requestColumns}
-          data={requestsList}
-          loading={loading}
-          error={error}
-          onRetry={fetchData}
+          data={e.requestsList}
           searchPlaceholder="Search requests..."
-          searchFields={["requestNumber", "equipmentName", "equipmentType"]}
+          searchFields={["equipmentName", "requestNumber"]}
         />
       )}
 
-      {/* Equipment Details Drawer (Part 2.H) */}
-      <DetailDrawer
-        isOpen={Boolean(selectedEquipment)}
+      <PMEquipmentDrawer
+        equipment={selectedEquipment}
+        detailedEquipment={detailedEquipment}
+        loading={loadingDetails}
         onClose={() => {
           setSelectedEquipment(null);
           setDetailedEquipment(null);
         }}
-        title={currentDisplayEquipment?.name || "Equipment Details"}
-        subtitle={`Code: ${currentDisplayEquipment?.code || "—"}`}
-        badge={<StatusBadge status={currentDisplayEquipment?.status} />}
-      >
-        {loadingDetails ? (
-          <div className="py-12 text-center text-xs text-slate-500 animate-pulse">
-            Loading equipment maintenance and hour records...
-          </div>
-        ) : currentDisplayEquipment ? (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-              <div>
-                <span className="text-[11px] text-slate-400 block">Category</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
-                  {currentDisplayEquipment.category}
-                </span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Ownership</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
-                  {currentDisplayEquipment.ownership}
-                </span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Current Project</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
-                  {currentDisplayEquipment.projectName || "Central Depot"}
-                </span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Operating Condition</span>
-                <StatusBadge status={currentDisplayEquipment.condition} size="sm" />
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Current Hour Meter</span>
-                <span className="font-mono font-bold text-slate-900 dark:text-white">
-                  {Number(currentDisplayEquipment.currentHourMeter || 0).toLocaleString()} hrs
-                </span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Next Service Hours</span>
-                <span className="font-mono text-slate-700 dark:text-slate-300">
-                  {Number(currentDisplayEquipment.nextServiceHours || 0).toLocaleString()} hrs
-                </span>
-              </div>
-            </div>
+      />
 
-            {/* Maintenance History */}
-            {currentDisplayEquipment.maintenanceReports && currentDisplayEquipment.maintenanceReports.length > 0 && (
-              <div>
-                <h5 className="font-bold text-slate-900 dark:text-white text-xs mb-2">
-                  Maintenance & Repair History ({currentDisplayEquipment.maintenanceReports.length})
-                </h5>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 border rounded-xl overflow-hidden">
-                  {currentDisplayEquipment.maintenanceReports.map((m) => (
-                    <div key={m.id} className="p-2.5 text-xs space-y-1">
-                      <div className="flex justify-between font-semibold">
-                        <span>{m.description}</span>
-                        <StatusBadge status={m.status} size="sm" />
-                      </div>
-                      <div className="text-[11px] text-slate-400">
-                        Date: {String(m.reportDate).split("T")[0]} | Downtime: {m.downtimeHours || 0} hrs
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        ) : null}
-      </DetailDrawer>
-
-      {/* Equipment Request Review Form Modal (Part 2.H) */}
-      <CreateEditModal
-        isOpen={reviewModal.isOpen}
-        onClose={() => setReviewModal((prev) => ({ ...prev, isOpen: false }))}
-        title="Review Equipment Request"
-        submitLabel="Save Decision"
-        submitting={submittingReview}
-        onSubmit={handleReviewSubmit}
-      >
-        <div className="space-y-3">
-          <FormField label="Decision" required>
-            <select
-              value={reviewModal.decision}
-              onChange={(e) =>
-                setReviewModal((prev) => ({ ...prev, decision: e.target.value }))
-              }
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
-            >
-              <option value="APPROVE">Approve & Allocate Equipment</option>
-              <option value="REQUEST_CHANGES">Request Schedule Adjustment</option>
-              <option value="REJECT">Reject Requisition</option>
-            </select>
-          </FormField>
-
-          {reviewModal.decision === "APPROVE" && (
-            <>
-              <FormField label="Assign Specific Equipment Machine">
-                <select
-                  value={reviewModal.allocatedEquipmentId}
-                  onChange={(e) =>
-                    setReviewModal((prev) => ({
-                      ...prev,
-                      allocatedEquipmentId: e.target.value,
-                    }))
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                >
-                  <option value="">Auto-assign available machine</option>
-                  {equipmentList
-                    .filter((e) => e.status === "AVAILABLE" || e.status === "ON_SITE")
-                    .map((e) => (
-                      <option key={e.id} value={e.id}>
-                        {e.name} ({e.code}) - {e.category}
-                      </option>
-                    ))}
-                </select>
-              </FormField>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FormField label="Allocation Start Date" required>
-                  <input
-                    type="date"
-                    value={reviewModal.startDate}
-                    onChange={(e) =>
-                      setReviewModal((prev) => ({ ...prev, startDate: e.target.value }))
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                  />
-                </FormField>
-
-                <FormField label="Expected Return Date" required>
-                  <input
-                    type="date"
-                    value={reviewModal.endDate}
-                    onChange={(e) =>
-                      setReviewModal((prev) => ({ ...prev, endDate: e.target.value }))
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                  />
-                </FormField>
-              </div>
-            </>
-          )}
-
-          <FormField label="Decision Comments & Notes">
-            <textarea
-              rows={3}
-              value={reviewModal.comments}
-              onChange={(e) =>
-                setReviewModal((prev) => ({ ...prev, comments: e.target.value }))
-              }
-              placeholder="Add deployment instructions, mobilization dates, or reasons..."
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-            />
-          </FormField>
-        </div>
-      </CreateEditModal>
-    </div>
+      <PMReviewEquipmentModal
+        state={reviewModal}
+        setState={setReviewModal}
+        equipmentList={e.equipmentList}
+        submitting={e.busy}
+        onClose={() => setReviewModal((p) => ({ ...p, isOpen: false }))}
+        onSubmit={async () => {
+          if (await e.submitReview(reviewModal)) setReviewModal((p) => ({ ...p, isOpen: false, request: null }));
+        }}
+      />
+    </PageShell>
   );
 }

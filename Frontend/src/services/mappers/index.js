@@ -1,5 +1,4 @@
-// services/mappers/index.js
-// The ONLY place that knows about the API's alternate field names.
+import { activityStage, milestoneStatus } from "../../lib/schedule.js";
 import { shortId } from "../../lib/format.js";
 
 const projectNameOf = (x) => x.projectName ?? x.project?.projectName ?? "—";
@@ -65,28 +64,52 @@ export const mapReport = (r = {}) => ({
   issues: r.issuesOrDelays ?? "",
 });
 
-export const mapMilestone = (m = {}) => ({
-  id: m.id,
-  name: m.milestoneName ?? "Milestone",
-  projectName: m.projectName ?? "—",
-  dueDate: m.dueDate ?? null,
-  status: m.status ?? m.completionStatus,
-  progress: Number(m.progressPercent ?? 0),
-});
+export const mapTask = (t = {}) => {
+  const task = {
+    id: t.id,
+    code: t.wbsCode || shortId(t.id),
+    name: t.taskName ?? "Untitled activity",
+    projectId: t.projectId ?? t.project?.id ?? "",
+    projectName: projectNameOf(t),
+    milestoneId: t.milestoneId ?? t.milestone?.id ?? "",
+    milestoneName: t.milestone?.milestoneName ?? "",
+    assigneeId: t.assignedToId ?? t.assignedTo?.id ?? "",
+    assigneeName: t.assignedTo?.fullName ?? "",
+    status: t.status,
+    reviewDecision: t.reviewDecision ?? null,
+    priority: t.priority,
+    startDate: t.startDate ?? null,
+    dueDate: t.dueDate ?? null,
+    actualStartDate: t.actualStartDate ?? null,
+    completedAt: t.completedAt ?? null,
+    progress: Number(t.progressPercent ?? 0),
+    notes: t.completionNotes ?? "",
+    issues: t.issues ?? "",
+    instructions: t.instructions ?? "",
+    description: t.description ?? "",
+    reviewNotes: t.reviewNotes ?? "",
+    progressUpdates: t.progressUpdates ?? [],   
+  };
+  return { ...task, stage: activityStage(task) };
+};
 
-export const mapTask = (t = {}) => ({
-  id: t.id,
-  code: t.wbsCode || shortId(t.id),
-  name: t.taskName ?? "Untitled task",
-  projectName: projectNameOf(t),
-  status: t.status,
-  priority: t.priority,
-  dueDate: t.dueDate ?? null,
-  progress: Number(t.progressPercent ?? 0),
-  notes: t.completionNotes ?? "",
-  issues: t.issues ?? "",
-  instructions: t.instructions ?? "",
-});
+export const mapMilestone = (m = {}) => {
+  const milestone = {
+    id: m.id,
+    name: m.milestoneName ?? "Milestone",
+    projectId: m.projectId ?? "",
+    projectName: m.projectName ?? "—",
+    dueDate: m.dueDate ?? null,
+    status: m.status ?? m.completionStatus,
+    progress: Number(m.progressPercent ?? 0),
+    priority: m.priority ?? "MEDIUM",
+    criteria: m.completionCriteria ?? "",
+    description: m.description ?? "",
+    verificationStatus: m.verificationStatus ?? null,
+    reportNotes: m.reportNotes ?? "",
+  };
+  return { ...milestone, effectiveStatus: milestoneStatus(milestone) };
+};
 
 export const mapActivity = (a = {}) => ({
   id: a.id,

@@ -24,7 +24,12 @@ export default function StatisticsCard({
       onClick={onClick}
       className={`flex w-full items-start justify-between gap-3 rounded-xl border bg-white p-4 text-left shadow-xs dark:bg-slate-900 ${
         active ? "border-blue-500 ring-2 ring-blue-500/30" : "border-slate-200 dark:border-slate-800"
+      } ${
+        onClick
+          ? "cursor-pointer transition hover:border-blue-300 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:hover:border-blue-800"
+          : ""
       }`}
+      title={onClick ? `View ${title.toLowerCase()}` : undefined}
     >
       <div className="min-w-0">
         <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{title}</p>

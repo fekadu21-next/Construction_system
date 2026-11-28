@@ -1,16 +1,23 @@
 // hooks/useServiceAction.js
-// Runs a service call: busy flag, success/error toast, reload on success.
+// Runs a service call: busy flag, success/error toast, cache invalidation, reload on success.
 import { useCallback, useState } from "react";
+import { invalidateQueryCache } from "../lib/queryCache.js";
 
-export function useServiceAction({ toast, onDone }) {
+export function useServiceAction({ toast, onDone, invalidate }) {
   const [busy, setBusy] = useState(false);
 
   const run = useCallback(
-    async (action, { success, failure }) => {
+    async (action, { success, failure, invalidate: actionInvalidate } = {}) => {
       setBusy(true);
       try {
         const res = await action();
         if (res?.success) {
+          const keys = actionInvalidate ?? invalidate;
+          if (Array.isArray(keys)) {
+            keys.forEach((k) => invalidateQueryCache(k));
+          } else if (keys) {
+            invalidateQueryCache(keys);
+          }
           toast("success", res.message || success);
           onDone?.();
           return true;
@@ -25,7 +32,7 @@ export function useServiceAction({ toast, onDone }) {
         setBusy(false);
       }
     },
-    [toast, onDone]
+    [toast, onDone, invalidate]
   );
 
   return { run, busy };

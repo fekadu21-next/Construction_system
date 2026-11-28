@@ -3,24 +3,25 @@ import { Route, Navigate } from "react-router-dom";
 import { RoleProtectedRoute } from "../components/ProtectedRoute.jsx";
 import { USER_ROLES } from "../constants/roles.js";
 import ProjectManagerLayout from "../layouts/project-manager/ProjectManagerLayout.jsx";
+import { lazyPage } from "./lazyPage.jsx";
 
-import PMDashboardPage from "../pages/project-manager/DashboardPage.jsx";
-import PMMyProjectsPage from "../pages/project-manager/MyProjectsPage.jsx";
-import PMMaterialRequestsPage from "../pages/project-manager/MaterialRequestsPage.jsx";
-import PMScheduleMilestonesPage from "../pages/project-manager/ScheduleMilestonesPage.jsx";
-import PMBudgetExpensesPage from "../pages/project-manager/BudgetExpensesPage.jsx";
-import PMReportsAnalyticsPage from "../pages/project-manager/ReportsAnalyticsPage.jsx";
-import PMNotificationsPage from "../pages/project-manager/NotificationsPage.jsx";
-import PMProfilePage from "../pages/project-manager/ProfilePage.jsx";
-import PMSettingsPage from "../pages/project-manager/SettingsPage.jsx";
-import PMWorkforceOverviewPage from "../pages/project-manager/WorkforceOverviewPage.jsx";
-import PMAiInsightsPage from "../pages/project-manager/AiInsightsPage.jsx";
-import PMMaterialTrackingPage from "../pages/project-manager/MaterialTrackingPage.jsx";
-import PMEquipmentManagementPage from "../pages/project-manager/EquipmentManagementPage.jsx";
-import PMPlanningBudgetPage from "../pages/project-manager/PlanningBudgetPage.jsx";
-import PMMaterialManagementPage from "../pages/project-manager/MaterialManagementPage.jsx";
-import PMSiteMonitoringPage from "../pages/project-manager/SiteMonitoringPage.jsx";
-import PMProjectCloseoutPage from "../pages/project-manager/ProjectCloseoutPage.jsx";
+const DashboardPage = lazyPage(() => import("../pages/project-manager/DashboardPage.jsx"));
+const MyProjectsPage = lazyPage(() => import("../pages/project-manager/MyProjectsPage.jsx"));
+const MaterialRequestsPage = lazyPage(() => import("../pages/project-manager/MaterialRequestsPage.jsx"));
+const ScheduleMilestonesPage = lazyPage(() => import("../pages/project-manager/ScheduleMilestonesPage.jsx"));
+const BudgetExpensesPage = lazyPage(() => import("../pages/project-manager/BudgetExpensesPage.jsx"));
+const ReportsAnalyticsPage = lazyPage(() => import("../pages/project-manager/ReportsAnalyticsPage.jsx"));
+const NotificationsPage = lazyPage(() => import("../pages/project-manager/NotificationsPage.jsx"));
+const ProfilePage = lazyPage(() => import("../pages/project-manager/ProfilePage.jsx"));
+const SettingsPage = lazyPage(() => import("../pages/project-manager/SettingsPage.jsx"));
+const WorkforceOverviewPage = lazyPage(() => import("../pages/project-manager/WorkforceOverviewPage.jsx"));
+const AiInsightsPage = lazyPage(() => import("../pages/project-manager/AiInsightsPage.jsx"));
+const MaterialTrackingPage = lazyPage(() => import("../pages/project-manager/MaterialTrackingPage.jsx"));
+const EquipmentManagementPage = lazyPage(() => import("../pages/project-manager/EquipmentManagementPage.jsx"));
+const PlanningBudgetPage = lazyPage(() => import("../pages/project-manager/PlanningBudgetPage.jsx"));
+const MaterialManagementPage = lazyPage(() => import("../pages/project-manager/MaterialManagementPage.jsx"));
+const SiteMonitoringPage = lazyPage(() => import("../pages/project-manager/SiteMonitoringPage.jsx"));
+const ProjectCloseoutPage = lazyPage(() => import("../pages/project-manager/ProjectCloseoutPage.jsx"));
 
 export const projectManagerRoutes = (
   <Route
@@ -32,25 +33,25 @@ export const projectManagerRoutes = (
     }
   >
     <Route index element={<Navigate to="dashboard" replace />} />
-    <Route path="dashboard" element={<PMDashboardPage />} />
-    <Route path="notifications" element={<PMNotificationsPage />} />
-    <Route path="projects" element={<PMMyProjectsPage />} />
+    <Route path="dashboard" element={DashboardPage} />
+    <Route path="notifications" element={NotificationsPage} />
+    <Route path="projects" element={MyProjectsPage} />
     <Route path="tasks" element={<Navigate to="/project-manager/schedule?tab=activities" replace />} />
     <Route path="milestones-tasks" element={<Navigate to="/project-manager/schedule?tab=activities" replace />} />
-    <Route path="workforce" element={<PMWorkforceOverviewPage />} />
-    <Route path="ai-insights" element={<PMAiInsightsPage />} />
-    <Route path="material-tracking" element={<PMMaterialTrackingPage />} />
-    <Route path="equipment" element={<PMEquipmentManagementPage />} />
-    <Route path="planning-budget" element={<PMPlanningBudgetPage />} />
-    <Route path="materials" element={<PMMaterialManagementPage />} />
-    <Route path="site-monitoring" element={<PMSiteMonitoringPage />} />
-    <Route path="closeout" element={<PMProjectCloseoutPage />} />
-    <Route path="schedule" element={<PMScheduleMilestonesPage />} />
+    <Route path="workforce" element={WorkforceOverviewPage} />
+    <Route path="ai-insights" element={AiInsightsPage} />
+    <Route path="material-tracking" element={MaterialTrackingPage} />
+    <Route path="equipment" element={EquipmentManagementPage} />
+    <Route path="planning-budget" element={PlanningBudgetPage} />
+    <Route path="materials" element={MaterialManagementPage} />
+    <Route path="site-monitoring" element={SiteMonitoringPage} />
+    <Route path="closeout" element={ProjectCloseoutPage} />
+    <Route path="schedule" element={ScheduleMilestonesPage} />
     <Route path="progress-reports" element={<Navigate to="/project-manager/reports?tab=progress" replace />} />
-    <Route path="material-requests" element={<PMMaterialRequestsPage />} />
-    <Route path="budget-expenses" element={<PMBudgetExpensesPage />} />
-    <Route path="reports" element={<PMReportsAnalyticsPage />} />
-    <Route path="profile" element={<PMProfilePage />} />
-    <Route path="settings" element={<PMSettingsPage />} />
+    <Route path="material-requests" element={MaterialRequestsPage} />
+    <Route path="budget-expenses" element={BudgetExpensesPage} />
+    <Route path="reports" element={ReportsAnalyticsPage} />
+    <Route path="profile" element={ProfilePage} />
+    <Route path="settings" element={SettingsPage} />
   </Route>
 );

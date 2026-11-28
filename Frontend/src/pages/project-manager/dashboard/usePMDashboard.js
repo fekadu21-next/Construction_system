@@ -6,6 +6,7 @@ import { useToast } from "../../../hooks/useToast.js";
 import { useServiceAction } from "../../../hooks/useServiceAction.js";
 import { selectPMDashboard } from "./selectors.js";
 import { useRequestDecisions } from "../../../features/material-requests/pm/useRequestDecisions.js";
+import { pmKeys, pmScopes } from "../../../lib/queryKeys.js";
 
 const DEFAULT_REVIEW_NOTES = {
   REVIEWED: "Acknowledged by Project Manager",
@@ -14,9 +15,13 @@ const DEFAULT_REVIEW_NOTES = {
 
 export function usePMDashboard() {
   const fetchOverview = useCallback(() => projectManagerService.getDashboardOverview(), []);
-  const query = useAsyncData(fetchOverview);
+  const query = useAsyncData(fetchOverview, "Failed to load dashboard.", { cacheKey: pmKeys.dashboard() });
   const { toast, show, dismiss } = useToast();
-  const { run, busy } = useServiceAction({ toast: show, onDone: query.reload });
+  const { run, busy } = useServiceAction({
+    toast: show,
+    onDone: query.reload,
+    invalidate: [pmScopes.dashboard, pmScopes.schedule, "mr"],
+  });
   const { approve: approveRequest, decide: decideRequest } = useRequestDecisions(run);
   const view = useMemo(() => selectPMDashboard(query.data), [query.data]);
 

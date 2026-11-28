@@ -5,12 +5,17 @@ import { useAsyncData } from "../../../hooks/useAsyncData.js";
 import { useToast } from "../../../hooks/useToast.js";
 import { useServiceAction } from "../../../hooks/useServiceAction.js";
 import { selectSEDashboard } from "./selectors.js";
+import { seKeys, seScopes } from "../../../lib/queryKeys.js";
 
 export function useSEDashboard() {
   const fetchOverview = useCallback(() => siteEngineerService.getDashboardOverview(), []);
-  const query = useAsyncData(fetchOverview);
+  const query = useAsyncData(fetchOverview, "Failed to load dashboard.", { cacheKey: seKeys.dashboard() });
   const { toast, show, dismiss } = useToast();
-  const { run, busy } = useServiceAction({ toast: show, onDone: query.reload });
+  const { run, busy } = useServiceAction({
+    toast: show,
+    onDone: query.reload,
+    invalidate: [seScopes.dashboard, seScopes.activities],
+  });
   const view = useMemo(() => selectSEDashboard(query.data), [query.data]);
 
   const saveTaskProgress = (task, payload) =>

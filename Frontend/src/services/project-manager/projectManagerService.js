@@ -119,31 +119,6 @@ getDashboardOverview: (projectId) =>
   },
 
   /**
-   * Review site engineer progress report
-   * Calls: PATCH /api/project-manager/progress-reports/:id/review
-   */
-  async reviewProgressReport(reportId, reviewNotes = "", decision = "APPROVED") {
-    try {
-      const response = await api.patch(`/api/project-manager/progress-reports/${reportId}/review`, {
-        reviewerNotes: reviewNotes,
-        reviewNotes,
-        decision,
-        status: decision === "REVISION_REQUESTED" ? "FLAGGED" : "REVIEWED",
-      });
-      return {
-        success: true,
-        message: response.data?.message || (decision === "REVISION_REQUESTED" ? "Revision requested." : "Progress report reviewed."),
-        data: response.data?.data,
-      };
-    } catch (err) {
-      return {
-        success: false,
-        error: err.response?.data?.message || err.message || "Failed to review progress report.",
-      };
-    }
-  },
-
-  /**
    * Get list of assigned projects
    * Calls: GET /api/project-manager/projects
    */
@@ -209,22 +184,6 @@ getDashboardOverview: (projectId) =>
       return {
         success: false,
         error: err.response?.data?.message || "Failed to update milestone",
-      };
-    }
-  },
-
-  /**
-   * Get list of progress reports
-   * Calls: GET /api/project-manager/progress-reports
-   */
-  async getProgressReports(params = {}) {
-    try {
-      const response = await api.get("/api/project-manager/progress-reports", { params });
-      return response.data;
-    } catch (err) {
-      return {
-        success: false,
-        error: err.response?.data?.message || "Failed to fetch progress reports",
       };
     }
   },
@@ -758,24 +717,6 @@ getDashboardOverview: (projectId) =>
    */
 
   /**
-   * Get daily site activity reports
-   * GET /api/project-manager/daily-activities
-   */
-  async getDailyActivities(params = {}) {
-    try {
-      const response = await api.get("/api/project-manager/daily-activities", { params });
-      return response.data;
-    } catch (err) {
-      console.warn("API getDailyActivities failed:", err.message);
-      return {
-        success: false,
-        error: err.response?.data?.message || "Failed to fetch daily activities",
-        data: { activities: [], total: 0 },
-      };
-    }
-  },
-
-  /**
    * Get daily site activity by ID
    * GET /api/project-manager/daily-activities/:activityId
    */
@@ -1203,6 +1144,38 @@ getDashboardOverview: (projectId) =>
       return { success: false, error: error.response?.data?.message || error.message || "Failed to close project" };
     }
   },
+
+  // ── Phase 1: Planning & Budget ──
+  getPlanningOverview: (projectId) =>
+    unwrap(api.get(`/api/project-manager/planning/${projectId}/overview`), "Failed to load planning overview."),
+  updatePlanningInfo: (projectId, payload) =>
+    unwrap(api.patch(`/api/project-manager/planning/${projectId}/info`, payload), "Failed to update project info."),
+  addPlanningDocument: (projectId, payload) =>
+    unwrap(api.post(`/api/project-manager/planning/${projectId}/documents`, payload), "Failed to add document."),
+  deletePlanningDocument: (projectId, docId) =>
+    unwrap(api.delete(`/api/project-manager/planning/${projectId}/documents/${docId}`), "Failed to delete document."),
+  getPlanningResources: (projectId, params) =>
+    unwrap(api.get(`/api/project-manager/planning/${projectId}/resources`, { params }), "Failed to load resources."),
+  createPlanningResource: (projectId, payload) =>
+    unwrap(api.post(`/api/project-manager/planning/${projectId}/resources`, payload), "Failed to create resource."),
+  updatePlanningResource: (projectId, resourceId, payload) =>
+    unwrap(api.put(`/api/project-manager/planning/${projectId}/resources/${resourceId}`, payload), "Failed to update resource."),
+  toggleArchivePlanningResource: (projectId, resourceId) =>
+    unwrap(api.patch(`/api/project-manager/planning/${projectId}/resources/${resourceId}/archive`), "Failed to update resource status."),
+  getPlanningBudgetSummary: (projectId) =>
+    unwrap(api.get(`/api/project-manager/planning/${projectId}/budget-summary`), "Failed to load budget summary."),
+  saveBudgetAllocations: (projectId, payload) =>
+    unwrap(api.post(`/api/project-manager/planning/${projectId}/budget-allocations`, payload), "Failed to save budget allocations."),
+  getPlanningExpenses: (projectId, params) =>
+    unwrap(api.get(`/api/project-manager/planning/${projectId}/expenses`, { params }), "Failed to load planning expenses."),
+  createPlanningExpense: (projectId, payload) =>
+    unwrap(api.post(`/api/project-manager/planning/${projectId}/expenses`, payload), "Failed to record expense."),
+  recordExpense: (payload) =>
+    unwrap(api.post("/api/accountant/expenses", payload), "Failed to record expense."),
+  updateProjectStatus: (projectId, payload) =>
+    unwrap(api.patch(`/api/projects/${projectId}/status`, payload), "Failed to update project status."),
+  updateMonitoringIssue: (projectId, issueId, payload) =>
+    unwrap(api.patch(`/api/project-manager/monitoring/${projectId}/issues/${issueId}`, payload), "Failed to update issue."),
 };
 
 export default projectManagerService;

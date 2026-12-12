@@ -37,31 +37,4 @@ export const seTaskController = {
       next(error);
     }
   },
-
-  async reportMilestoneCompletion(req, res, next) {
-    try {
-      const { milestoneId } = req.params;
-      const result = await seTaskService.reportMilestoneCompletion(milestoneId, req.userId, req.body);
-      res.json({
-        success: true,
-        message: "Milestone completion reported successfully for Project Manager verification.",
-        data: result,
-      });
-    } catch (error) {
-      next(error);
-    }
-  },
-
-  async getProgressHistory(req, res, next) {
-    try {
-      const { taskId } = req.params;
-      const data = await seTaskService.getProgressHistory(taskId, req.userId);
-      res.json({
-        success: true,
-        data,
-      });
-    } catch (error) {
-      next(error);
-    }
-  },
 };

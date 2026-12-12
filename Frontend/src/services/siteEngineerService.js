@@ -1,0 +1,723 @@
+import api from "./api.js";
+
+const SITE_DIARY_CACHE_MS = 60000;
+const siteDiaryCache = new Map();
+const siteDiaryInFlight = new Map();
+
+const ACTIVITY_LIST_CACHE_MS = 30000;
+const activityListCache = new Map();
+const activityListInFlight = new Map();
+
+const currentToken = () => localStorage.getItem("accessToken") || "";
+const invalidateEngineerCaches = () => {
+  activityListCache.clear();
+  siteDiaryCache.delete(currentToken());
+};
+
+export const siteEngineerService = {
+  /**
+   * Fetch complete Site Engineer dashboard overview
+   * GET /api/site-engineer/dashboard
+   */
+  async getDashboardOverview() {
+    try {
+      const response = await api.get("/api/site-engineer/dashboard");
+      if (response.data && response.data.success) {
+        return {
+          success: true,
+          data: response.data.data,
+          isLive: true,
+        };
+      }
+    } catch (apiError) {
+      console.warn("Site Engineer dashboard API fetch failed:", apiError?.message);
+    }
+
+    return {
+      success: false,
+      error: "Unable to load dashboard data. Please check backend connection.",
+    };
+  },
+
+  /**
+   * Fetch assigned projects
+   * GET /api/site-engineer/projects
+   */
+  async getProjects(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/projects", { params });
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      console.error("Get projects error:", error);
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load projects",
+      };
+    }
+  },
+
+  /**
+   * Fetch single project details
+   * GET /api/site-engineer/projects/:projectId
+   */
+  async getProjectById(projectId) {
+    try {
+      const response = await api.get(`/api/site-engineer/projects/${projectId}`);
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load project details",
+      };
+    }
+  },
+
+  /**
+   * Fetch eligible workers assigned to project
+   * GET /api/site-engineer/projects/:projectId/workers
+   */
+  async getProjectWorkers(projectId) {
+    try {
+      const response = await api.get(`/api/site-engineer/projects/${projectId}/workers`);
+      return {
+        success: true,
+        data: response.data.data || [],
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load project workers",
+      };
+    }
+  },
+
+  /**
+   * Fetch assigned tasks
+   * GET /api/site-engineer/tasks
+   */
+  async getTasks(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/tasks", { params });
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load tasks",
+      };
+    }
+  },
+
+  /**
+   * Update task progress & status
+   * PATCH /api/site-engineer/tasks/:taskId/progress
+   */
+  async updateTaskProgress(taskId, payload) {
+    try {
+      const response = await api.patch(`/api/site-engineer/tasks/${taskId}/progress`, payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to update task progress",
+      };
+    }
+  },
+
+  /**
+   * Fetch daily site activities
+   * GET /api/site-engineer/activities
+   */
+  async getActivities(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/activities", { params });
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load activities",
+      };
+    }
+  },
+
+  /**
+   * Create daily site activity
+   * POST /api/site-engineer/activities
+   */
+  async createActivity(payload) {
+    try {
+      const response = await api.post("/api/site-engineer/activities", payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to record daily site activity",
+      };
+    }
+  },
+
+  /**
+   * Fetch attendance records
+   * GET /api/site-engineer/attendance
+   */
+  async getAttendance(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/attendance", { params });
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load attendance records",
+      };
+    }
+  },
+
+  /**
+   * Record attendance
+   * POST /api/site-engineer/attendance
+   */
+  async recordAttendance(payload) {
+    try {
+      const response = await api.post("/api/site-engineer/attendance", payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        statusCode: error.response?.status,
+        error: error.response?.data?.message || "Failed to record attendance",
+      };
+    }
+  },
+
+  /**
+   * Correct attendance record
+   * PATCH /api/site-engineer/attendance/:attendanceId
+   */
+  async updateAttendance(attendanceId, payload) {
+    try {
+      const response = await api.patch(`/api/site-engineer/attendance/${attendanceId}`, payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to update attendance record",
+      };
+    }
+  },
+
+  /**
+   * Fetch progress reports
+   * GET /api/site-engineer/progress-reports
+   */
+  async getProgressReports(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/progress-reports", { params });
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load progress reports",
+      };
+    }
+  },
+
+  /**
+   * Submit progress report
+   * POST /api/site-engineer/progress-reports
+   */
+  async submitProgressReport(payload) {
+    try {
+      const response = await api.post("/api/site-engineer/progress-reports", payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to submit progress report",
+      };
+    }
+  },
+
+  /**
+   * Fetch allocated/approved materials for an assigned activity
+   * GET /api/site-engineer/activities/:activityId/materials
+   */
+  async getActivityMaterials(activityId) {
+    try {
+      const response = await api.get(`/api/site-engineer/activities/${activityId}/materials`);
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load activity materials",
+      };
+    }
+  },
+
+  /**
+   * Request additional materials for an activity
+   * POST /api/site-engineer/activities/:activityId/material-request
+   */
+  async submitActivityMaterialRequest(activityId, payload) {
+    try {
+      const response = await api.post(`/api/site-engineer/activities/${activityId}/material-request`, payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to submit material request",
+      };
+    }
+  },
+
+  /**
+   * Unified resource options (materials, workforce, equipment) for an activity
+   * GET /api/site-engineer/activities/:activityId/resource-options
+   */
+  async getActivityResourceOptions(activityId) {
+    try {
+      const response = await api.get(`/api/site-engineer/activities/${activityId}/resource-options`);
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load resource options",
+      };
+    }
+  },
+
+  /**
+   * List unified resource requests for an activity
+   * GET /api/site-engineer/activities/:activityId/resource-requests
+   */
+  async getActivityResourceRequests(activityId) {
+    try {
+      const response = await api.get(`/api/site-engineer/activities/${activityId}/resource-requests`);
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load resource requests",
+      };
+    }
+  },
+
+  /**
+   * Submit a unified resource request (material, workforce, equipment)
+   * POST /api/site-engineer/activities/:activityId/resource-requests
+   */
+  async createActivityResourceRequest(activityId, payload) {
+    try {
+      const response = await api.post(`/api/site-engineer/activities/${activityId}/resource-requests`, payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to submit resource request",
+      };
+    }
+  },
+
+  /**
+   * Record material used, damaged or returned on an activity
+   * POST /api/site-engineer/activities/:activityId/material-usage
+   */
+  async recordActivityMaterialUsage(activityId, payload) {
+    try {
+      const response = await api.post(`/api/site-engineer/activities/${activityId}/material-usage`, payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to record material usage",
+      };
+    }
+  },
+
+  /**
+   * Fetch all activity material requests raised by the engineer
+   * GET /api/site-engineer/activity-material-requests
+   */
+  async getActivityMaterialRequests() {
+    try {
+      const response = await api.get("/api/site-engineer/activity-material-requests");
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load material requests",
+      };
+    }
+  },
+
+  /**
+   * Fetch deliveries for the engineer's assigned projects
+   * GET /api/site-engineer/material-deliveries
+   */
+  async getMaterialDeliveries(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/material-deliveries", { params });
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load deliveries",
+      };
+    }
+  },
+
+  /**
+   * Confirm the quantities actually received for a delivery
+   * POST /api/site-engineer/material-deliveries/:deliveryId/confirm
+   */
+  async confirmMaterialDelivery(deliveryId, payload) {
+    try {
+      const response = await api.post(`/api/site-engineer/material-deliveries/${deliveryId}/confirm`, payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to confirm delivery",
+      };
+    }
+  },
+
+  /**
+   * Fetch notifications
+   * GET /api/site-engineer/notifications
+   */
+  async getNotifications(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/notifications", { params });
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load notifications",
+      };
+    }
+  },
+
+  /**
+   * Mark notification as read
+   * PATCH /api/site-engineer/notifications/:id/read
+   */
+  async markNotificationRead(id) {
+    try {
+      const response = await api.patch(`/api/site-engineer/notifications/${id}/read`);
+      return { success: true, data: response.data };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  },
+
+  /**
+   * Mark all notifications as read
+   * PATCH /api/site-engineer/notifications/mark-all-read
+   */
+  async markAllNotificationsRead() {
+    try {
+      const response = await api.patch("/api/site-engineer/notifications/mark-all-read");
+      return { success: true, data: response.data };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  },
+
+  async getWorkforceWorkspace(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/workforce", { params });
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load workforce",
+      };
+    }
+  },
+
+  async registerWorkforce(payload) {
+    try {
+      const response = await api.post("/api/site-engineer/workforce/registrations", payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to register worker",
+      };
+    }
+  },
+
+  async getEquipmentWorkspace(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/equipment", { params });
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load equipment",
+      };
+    }
+  },
+
+  async updateEquipmentStatus(equipmentId, payload) {
+    try {
+      const response = await api.patch(`/api/site-engineer/equipment/${equipmentId}/status`, payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to update equipment status",
+      };
+    }
+  },
+
+  // ---------------------------------------------------------------------------
+  // Activity schedule workflow
+  // ---------------------------------------------------------------------------
+
+  async getScheduleActivities(params = {}, { force = false } = {}) {
+    const key = `${currentToken()}::${JSON.stringify(params)}`;
+    const cached = activityListCache.get(key);
+    if (!force && cached && Date.now() - cached.at < ACTIVITY_LIST_CACHE_MS) {
+      return cached.result;
+    }
+    if (activityListInFlight.has(key)) return activityListInFlight.get(key);
+
+    const request = (async () => {
+      try {
+        const response = await api.get("/api/site-engineer/activities", { params });
+        const result = { success: true, data: response.data.data || [] };
+        activityListCache.set(key, { result, at: Date.now() });
+        return result;
+      } catch (error) {
+        return { success: false, error: error.response?.data?.message || "Failed to load activities." };
+      } finally {
+        activityListInFlight.delete(key);
+      }
+    })();
+
+    activityListInFlight.set(key, request);
+    return request;
+  },
+
+  async getSiteDiary({ force = false } = {}) {
+    const token = currentToken();
+    const cached = siteDiaryCache.get(token);
+    if (!force && cached && Date.now() - cached.at < SITE_DIARY_CACHE_MS) {
+      return cached.result;
+    }
+    if (siteDiaryInFlight.has(token)) return siteDiaryInFlight.get(token);
+
+    const request = (async () => {
+      try {
+        const response = await api.get("/api/site-engineer/site-diary");
+        const result = { success: true, data: response.data.data };
+        siteDiaryCache.set(token, { result, at: Date.now() });
+        return result;
+      } catch (error) {
+        return {
+          success: false,
+          error: error.response?.data?.message || "Failed to load your site diary.",
+        };
+      } finally {
+        siteDiaryInFlight.delete(token);
+      }
+    })();
+
+    siteDiaryInFlight.set(token, request);
+    return request;
+  },
+
+  async getScheduleActivity(activityId) {
+    try {
+      const response = await api.get(`/api/site-engineer/activities/${activityId}`);
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || "Failed to load activity." };
+    }
+  },
+
+  async acceptActivity(activityId) {
+    return this._patch(`/api/site-engineer/activities/${activityId}/accept`, {}, "Assignment accepted.");
+  },
+
+  async requestActivityClarification(activityId, message) {
+    return this._patch(
+      `/api/site-engineer/activities/${activityId}/clarification`,
+      { message },
+      "Clarification request sent."
+    );
+  },
+
+  async startActivity(activityId) {
+    return this._patch(`/api/site-engineer/activities/${activityId}/start`, {}, "Activity started.");
+  },
+
+  async reportActivityBlocker(activityId, reason) {
+    return this._patch(
+      `/api/site-engineer/activities/${activityId}/blocker`,
+      { reason },
+      "Blocker reported."
+    );
+  },
+
+  async submitActivityForReview(activityId) {
+    return this._patch(
+      `/api/site-engineer/activities/${activityId}/submit-review`,
+      {},
+      "Activity submitted for review."
+    );
+  },
+
+  async createWorkLog(activityId, payload) {
+    try {
+      const response = await api.post(`/api/site-engineer/activities/${activityId}/work-logs`, payload);
+      invalidateEngineerCaches();
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to record work log.",
+      };
+    }
+  },
+
+  async getWorkLogs(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/work-logs", { params });
+      return { success: true, data: response.data.data || [] };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || "Failed to load work logs." };
+    }
+  },
+
+  async updateWorkLog(logId, payload) {
+    try {
+      const response = await api.patch(`/api/site-engineer/work-logs/${logId}`, payload);
+      invalidateEngineerCaches();
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || "Failed to update work log." };
+    }
+  },
+
+  async deleteWorkLog(logId) {
+    try {
+      const response = await api.delete(`/api/site-engineer/work-logs/${logId}`);
+      invalidateEngineerCaches();
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || "Failed to delete work log." };
+    }
+  },
+
+  async getWorkReports(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/work-reports", { params });
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || "Failed to load work reports." };
+    }
+  },
+
+  async savePeriodNote(payload) {
+    try {
+      const response = await api.post("/api/site-engineer/period-notes", payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || "Failed to save notes." };
+    }
+  },
+
+  async getProjectSchedule(projectId) {
+    try {
+      const response = await api.get(`/api/site-engineer/projects/${projectId}/schedule`);
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || "Failed to load project schedule." };
+    }
+  },
+
+  async _patch(url, payload, fallbackMessage) {
+    try {
+      const response = await api.patch(url, payload);
+      invalidateEngineerCaches();
+      return { success: true, data: response.data.data, message: response.data.message || fallbackMessage };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || fallbackMessage };
+    }
+  },
+};

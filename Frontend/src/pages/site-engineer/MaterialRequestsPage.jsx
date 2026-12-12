@@ -1,1043 +1,541 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Plus,
-  ArrowLeft,
-  Package,
-  MapPin,
-  Clock,
+  ArrowRight,
   CheckCircle2,
-  AlertCircle,
+  ClipboardList,
+  Loader2,
+  Package,
+  PackageCheck,
+  RefreshCw,
+  Truck,
   X,
-  Trash2,
-  Building2,
-  Search,
-  Filter,
-  Eye,
-  Edit3,
-  Ban,
-  FileText,
-  Calendar,
-  AlertTriangle,
-  History,
-  Check,
-  Send,
-  Save,
-  Tag,
-  Boxes,
-  HelpCircle,
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
-import { siteEngineerService } from "../../services/site-engineer/siteEngineerService.js";
+import { siteEngineerService } from "../../services/siteEngineerService.js";
 
-const URGENCY_BADGES = {
-  LOW: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-300",
-  NORMAL: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border-blue-300",
-  MEDIUM: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border-blue-300",
-  HIGH: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300",
-  CRITICAL: "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300",
+const REQUEST_STATUS_STYLES = {
+  PENDING: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
+  PARTIALLY_APPROVED:
+    "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900",
+  APPROVED:
+    "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
+  REJECTED: "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-900",
+  CHANGES_REQUESTED:
+    "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
+  SENT_TO_PROCUREMENT:
+    "bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-900",
+  FULFILLED:
+    "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
+  CANCELLED: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700",
 };
 
-const STATUS_BADGES = {
-  DRAFT: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-300",
-  PENDING: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300",
-  APPROVED: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300",
-  PARTIALLY_APPROVED: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 border-indigo-300",
-  CHANGES_REQUESTED: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300 border-orange-300",
-  REJECTED: "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300",
-  CANCELLED: "bg-slate-200 text-slate-600 dark:bg-slate-800/60 dark:text-slate-400 border-slate-400",
-  SENT_TO_PROCUREMENT: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 border-blue-300",
-  PROCESSING: "bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300 border-cyan-300",
-  FULFILLED: "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border-teal-300",
+const DELIVERY_STATUS_STYLES = {
+  SCHEDULED: "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900",
+  IN_TRANSIT: "bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-900",
+  DELIVERED: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
+  PARTIAL: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
+  CANCELLED: "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-900",
 };
 
-const STATUS_LABELS = {
-  DRAFT: "Draft",
-  PENDING: "Pending Approval",
-  APPROVED: "Approved",
-  PARTIALLY_APPROVED: "Partially Approved",
-  CHANGES_REQUESTED: "Changes Requested",
-  REJECTED: "Rejected",
-  CANCELLED: "Cancelled",
-  SENT_TO_PROCUREMENT: "Sent to Procurement",
-  PROCESSING: "Processing",
-  FULFILLED: "Fulfilled",
-};
+const formatQty = (value) => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+
+const inputClass = (isDark) =>
+  `w-full px-3 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 ${
+    isDark
+      ? "bg-slate-800/70 border-slate-700 text-slate-100 placeholder:text-slate-500"
+      : "bg-white border-slate-200 text-slate-900 placeholder:text-slate-400"
+  }`;
+
+function ConfirmDeliveryModal({ delivery, isDark, onClose, onConfirmed }) {
+  const [received, setReceived] = useState(String(delivery.remainingToReceive || ""));
+  const [damaged, setDamaged] = useState("");
+  const [missing, setMissing] = useState("");
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const receivedQty = Number(received) || 0;
+  const damagedQty = Number(damaged) || 0;
+  const missingQty = Number(missing) || 0;
+  const usable = Math.max(0, receivedQty - damagedQty - missingQty);
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError("");
+    if (!(receivedQty > 0)) return setError("Enter the quantity that actually arrived.");
+    if (receivedQty > delivery.remainingToReceive) {
+      return setError(`Received quantity cannot exceed ${delivery.remainingToReceive} ${delivery.unit}.`);
+    }
+    if (damagedQty < 0 || missingQty < 0) return setError("Damaged and missing quantities cannot be negative.");
+    if (damagedQty + missingQty > receivedQty) {
+      return setError("Damaged plus missing quantity cannot exceed the received quantity.");
+    }
+    if ((damagedQty > 0 || missingQty > 0) && !reason.trim()) {
+      return setError("Explain the missing or damaged quantity.");
+    }
+
+    setSaving(true);
+    const result = await siteEngineerService.confirmMaterialDelivery(delivery.id, {
+      receivedQuantity: receivedQty,
+      damagedQuantity: damagedQty,
+      missingQuantity: missingQty,
+      discrepancyReason: reason.trim() || undefined,
+    });
+    setSaving(false);
+    if (result.success) {
+      onConfirmed(result.message || "Delivery confirmed.");
+      onClose();
+    } else {
+      setError(result.error || "Unable to confirm the delivery.");
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={onClose} />
+      <form
+        onSubmit={handleSubmit}
+        className={`relative w-full max-w-lg rounded-2xl border shadow-2xl ${
+          isDark ? "bg-[#0d1c33] border-slate-700" : "bg-white border-slate-200"
+        }`}
+      >
+        <div className="flex items-start justify-between px-5 py-4 border-b border-slate-200/70 dark:border-slate-800">
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">Confirm received quantities</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              {delivery.deliveryNumber} · {delivery.materialName} · {delivery.projectName}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3">
+          <div className="grid grid-cols-3 gap-2 text-center text-xs">
+            <div className={`rounded-xl border p-2 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+              <p className="text-[10px] uppercase font-bold text-slate-500">Ordered</p>
+              <p className="font-black text-slate-800 dark:text-slate-100">{formatQty(delivery.orderedQuantity)}</p>
+            </div>
+            <div className={`rounded-xl border p-2 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+              <p className="text-[10px] uppercase font-bold text-slate-500">Confirmed</p>
+              <p className="font-black text-slate-800 dark:text-slate-100">{formatQty(delivery.confirmedQuantity)}</p>
+            </div>
+            <div className={`rounded-xl border p-2 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+              <p className="text-[10px] uppercase font-bold text-slate-500">Remaining</p>
+              <p className="font-black text-amber-600">{formatQty(delivery.remainingToReceive)}</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                Received ({delivery.unit})
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={received}
+                onChange={(e) => setReceived(e.target.value)}
+                className={inputClass(isDark)}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Damaged</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={damaged}
+                onChange={(e) => setDamaged(e.target.value)}
+                className={inputClass(isDark)}
+                placeholder="0"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Missing</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={missing}
+                onChange={(e) => setMissing(e.target.value)}
+                className={inputClass(isDark)}
+                placeholder="0"
+              />
+            </div>
+          </div>
+
+          <div className={`rounded-xl border p-3 text-xs ${isDark ? "border-emerald-900 bg-emerald-950/30" : "border-emerald-200 bg-emerald-50"}`}>
+            <p className="font-bold text-emerald-700 dark:text-emerald-300">
+              Usable stock will increase by {formatQty(usable)} {delivery.unit}
+            </p>
+            <p className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80 mt-0.5">
+              Only usable quantity enters stock. Damaged and missing quantities are recorded, not added to stock.
+            </p>
+          </div>
+
+          {(damagedQty > 0 || missingQty > 0) && (
+            <div>
+              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                Missing / damaged reason
+              </label>
+              <input
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                className={inputClass(isDark)}
+                placeholder="e.g. 3 bags torn in transit"
+              />
+            </div>
+          )}
+
+          {error && <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">{error}</p>}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-slate-200/70 dark:border-slate-800">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold disabled:opacity-60"
+          >
+            {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            Confirm receipt
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
 
 export default function MaterialRequestsPage() {
   const { isDark } = useTheme();
-
+  const [tab, setTab] = useState("REQUESTS");
   const [requests, setRequests] = useState([]);
-  const [projects, setProjects] = useState([]);
+  const [deliveries, setDeliveries] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [toast, setToast] = useState(null);
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const [confirming, setConfirming] = useState(null);
+  const [statusFilter, setStatusFilter] = useState("ALL");
 
-  // Filters
-  const [filterProject, setFilterProject] = useState("ALL");
-  const [filterStatus, setFilterStatus] = useState("ALL");
-  const [filterUrgency, setFilterUrgency] = useState("ALL");
-  const [searchTerm, setSearchTerm] = useState("");
-
-  // Modals & Drawers
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingRequest, setEditingRequest] = useState(null); // null when creating
-  const [viewingRequest, setViewingRequest] = useState(null);
-  const [cancelModal, setCancelModal] = useState(null); // { id, requestNumber, reason }
-  const [submitting, setSubmitting] = useState(false);
-
-  // Form State
-  const [formProject, setFormProject] = useState("");
-  const [formUrgency, setFormUrgency] = useState("NORMAL");
-  const [formCategory, setFormCategory] = useState("Raw Materials");
-  const [formRequiredDate, setFormRequiredDate] = useState("");
-  const [formActivityId, setFormActivityId] = useState("");
-  const [formJustification, setFormJustification] = useState("");
-  const [formLocation, setFormLocation] = useState("Main Site Yard - Gate 1");
-  const [formItems, setFormItems] = useState([
-    { itemName: "", quantity: "100", unit: "Bags", category: "Raw Materials", estimatedUnitCost: "" },
-  ]);
-
-  const showToast = (type, message) => {
-    setToast({ type, message });
-    setTimeout(() => setToast(null), 4000);
-  };
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [requestRes, deliveryRes] = await Promise.all([
+      siteEngineerService.getActivityMaterialRequests(),
+      siteEngineerService.getMaterialDeliveries(),
+    ]);
+    if (requestRes.success) setRequests(requestRes.data || []);
+    if (deliveryRes.success) setDeliveries(deliveryRes.data || []);
+    if (!requestRes.success || !deliveryRes.success) {
+      setError(requestRes.error || deliveryRes.error || "Unable to load material data.");
+    } else {
+      setError("");
+    }
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
-    loadData();
-  }, [filterProject, filterStatus, filterUrgency]);
-
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      const [projRes, reqRes] = await Promise.all([
-        siteEngineerService.getProjects(),
-        siteEngineerService.getMaterialRequests({
-          projectId: filterProject === "ALL" ? "" : filterProject,
-          status: filterStatus === "ALL" ? "" : filterStatus,
-          urgency: filterUrgency === "ALL" ? "" : filterUrgency,
-        }),
-      ]);
-
-      if (projRes.success) {
-        const projs = projRes.data?.projects || projRes.data || [];
-        setProjects(projs);
-        if (!formProject && projs.length > 0) {
-          setFormProject(projs[0].id);
-        }
-      }
-
-      if (reqRes.success) {
-        setRequests(reqRes.data?.requests || reqRes.data || []);
-      }
-    } catch (err) {
-      showToast("error", "Failed to load material requests.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const openCreateModal = () => {
-    setEditingRequest(null);
-    setFormUrgency("NORMAL");
-    setFormCategory("Raw Materials");
-    setFormRequiredDate("");
-    setFormActivityId("");
-    setFormJustification("");
-    setFormLocation("Main Site Yard - Gate 1");
-    setFormItems([{ itemName: "", quantity: "100", unit: "Bags", category: "Raw Materials", estimatedUnitCost: "" }]);
-    if (projects.length > 0 && !formProject) {
-      setFormProject(projects[0].id);
-    }
-    setIsFormOpen(true);
-  };
-
-  const openEditModal = (req) => {
-    setEditingRequest(req);
-    setFormProject(req.projectId);
-    setFormUrgency(req.urgency || "NORMAL");
-    setFormCategory(req.category || "Raw Materials");
-    setFormRequiredDate(req.requiredDate ? req.requiredDate.split("T")[0] : "");
-    setFormActivityId(req.activityId || "");
-    setFormJustification(req.justification || "");
-    setFormLocation(req.deliveryLocation || "Main Site Yard");
-    if (req.items && req.items.length > 0) {
-      setFormItems(
-        req.items.map((it) => ({
-          itemName: it.itemName,
-          quantity: it.quantity,
-          unit: it.unit,
-          category: it.category || req.category || "Raw Materials",
-          estimatedUnitCost: it.estimatedUnitCost || "",
-        }))
+    let active = true;
+    Promise.all([
+      siteEngineerService.getActivityMaterialRequests(),
+      siteEngineerService.getMaterialDeliveries(),
+    ]).then(([requestRes, deliveryRes]) => {
+      if (!active) return;
+      if (requestRes.success) setRequests(requestRes.data || []);
+      if (deliveryRes.success) setDeliveries(deliveryRes.data || []);
+      setError(
+        !requestRes.success || !deliveryRes.success
+          ? requestRes.error || deliveryRes.error || "Unable to load material data."
+          : ""
       );
-    } else {
-      setFormItems([{ itemName: req.requestedMaterials || "", quantity: "1", unit: "Lot", category: "Raw Materials", estimatedUnitCost: "" }]);
-    }
-    setIsFormOpen(true);
-  };
-
-  const handleAddItem = () => {
-    setFormItems((prev) => [
-      ...prev,
-      { itemName: "", quantity: "50", unit: "Bags", category: formCategory, estimatedUnitCost: "" },
-    ]);
-  };
-
-  const handleRemoveItem = (index) => {
-    if (formItems.length === 1) return;
-    setFormItems((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const handleItemChange = (index, field, value) => {
-    setFormItems((prev) => {
-      const updated = [...prev];
-      updated[index] = { ...updated[index], [field]: value };
-      return updated;
+      setLoading(false);
     });
-  };
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const computedTotalCost = formItems.reduce((acc, it) => {
-    const qty = Number(it.quantity) || 0;
-    const cost = Number(it.estimatedUnitCost) || 0;
-    return acc + qty * cost;
-  }, 0);
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(""), 4000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
-  const handleSaveForm = async (asDraft = false) => {
-    if (!formProject) {
-      showToast("error", "Please select a project.");
-      return;
-    }
+  const awaitingReceipt = useMemo(
+    () => deliveries.filter((item) => item.remainingToReceive > 0).length,
+    [deliveries]
+  );
 
-    if (!asDraft) {
-      for (const item of formItems) {
-        if (!item.itemName.trim()) {
-          showToast("error", "Please specify item name for all materials.");
-          return;
-        }
-        if (!item.quantity || Number(item.quantity) <= 0) {
-          showToast("error", `Please provide a positive quantity for ${item.itemName || "all items"}.`);
-          return;
-        }
-      }
-    }
+  const pendingRequests = useMemo(
+    () =>
+      requests.filter((item) => ["PENDING", "PARTIALLY_APPROVED", "CHANGES_REQUESTED"].includes(item.status)).length,
+    [requests]
+  );
 
-    setSubmitting(true);
-    try {
-      const payload = {
-        projectId: formProject,
-        urgency: formUrgency,
-        category: formCategory,
-        requiredDate: formRequiredDate || null,
-        activityId: formActivityId || null,
-        justification: formJustification,
-        deliveryLocation: formLocation,
-        isDraft: asDraft,
-        status: asDraft ? "DRAFT" : "PENDING",
-        items: formItems.map((it) => ({
-          itemName: it.itemName.trim() || (asDraft ? "Draft Item" : "General Material"),
-          quantity: Number(it.quantity) || 1,
-          unit: it.unit.trim(),
-          category: it.category || formCategory,
-          estimatedUnitCost: it.estimatedUnitCost ? Number(it.estimatedUnitCost) : null,
-        })),
-      };
-
-      let res;
-      if (editingRequest) {
-        res = await siteEngineerService.updateMaterialRequest(editingRequest.id, payload);
-      } else {
-        res = await siteEngineerService.submitMaterialRequest(payload);
-      }
-
-      if (res.success) {
-        showToast("success", res.message || "Material requisition saved.");
-        setIsFormOpen(false);
-        setEditingRequest(null);
-        await loadData();
-      } else {
-        showToast("error", res.error || "Failed to save material request.");
-      }
-    } catch (err) {
-      showToast("error", err.message || "Failed to submit request.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleConfirmCancel = async () => {
-    if (!cancelModal) return;
-    setSubmitting(true);
-    try {
-      const res = await siteEngineerService.cancelMaterialRequest(cancelModal.id, {
-        reason: cancelModal.reason || "Cancelled by Site Engineer",
-      });
-      if (res.success) {
-        showToast("success", res.message || "Material request cancelled.");
-        setCancelModal(null);
-        await loadData();
-      } else {
-        showToast("error", res.error || "Failed to cancel request.");
-      }
-    } catch (err) {
-      showToast("error", err.message || "Cancellation failed.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Filtered requests list
-  const filteredRequests = requests.filter((r) => {
-    if (!searchTerm.trim()) return true;
-    const q = searchTerm.toLowerCase();
-    const num = (r.requestNumber || "").toLowerCase();
-    const mats = (r.requestedMaterials || "").toLowerCase();
-    const proj = (r.project?.projectName || "").toLowerCase();
-    return num.includes(q) || mats.includes(q) || proj.includes(q);
-  });
-
-  // KPI Calculations
-  const totalCount = requests.length;
-  const pendingCount = requests.filter((r) => r.status === "PENDING").length;
-  const approvedCount = requests.filter(
-    (r) => r.status === "APPROVED" || r.status === "PARTIALLY_APPROVED" || r.status === "SENT_TO_PROCUREMENT"
-  ).length;
-  const changesRequestedCount = requests.filter((r) => r.status === "CHANGES_REQUESTED").length;
-  const draftCount = requests.filter((r) => r.status === "DRAFT").length;
+  const visibleRequests = useMemo(
+    () =>
+      requests.filter((item) => statusFilter === "ALL" || item.status === statusFilter),
+    [requests, statusFilter]
+  );
 
   return (
-    <div className={`p-4 sm:p-6 lg:p-8 space-y-6 ${isDark ? "text-slate-100" : "text-slate-800"}`}>
-      {/* Toast Notification */}
+    <div className="space-y-6 max-w-7xl mx-auto pb-16">
       {toast && (
-        <div
-          className={`fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-xl shadow-xl text-white text-sm font-medium transition-all ${
-            toast.type === "success" ? "bg-emerald-600" : "bg-rose-600"
-          }`}
-        >
-          {toast.type === "success" ? <CheckCircle2 className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
-          <span>{toast.message}</span>
+        <div className="fixed bottom-6 right-6 z-[80]">
+          <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 text-white shadow-2xl border border-slate-700 text-sm font-medium">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+            <span>{toast}</span>
+          </div>
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400 mb-1">
-            <Boxes className="w-3.5 h-3.5" />
-            <span>Site Operations / Materials</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Material Requisitions</h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Submit site material requisitions, track PM approval status, and manage active material drafts.
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+            Material Requests & Deliveries
+          </h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Track the additional materials you requested per activity and confirm what actually arrived on site.
           </p>
         </div>
-
-        <div className="flex items-center gap-2.5">
-          <Link
-            to="/site-engineer/material-tracking"
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-          >
-            <Package className="w-4 h-4 text-blue-500" />
-            <span>Site Material Tracking</span>
-          </Link>
+        <div className="flex items-center gap-2">
           <button
-            onClick={openCreateModal}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-lg shadow-blue-600/25 transition cursor-pointer"
+            onClick={load}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold ${
+              isDark
+                ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
           >
-            <Plus className="w-4 h-4" />
-            <span>New Request</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
           </button>
+          <Link
+            to="/site-engineer/activities"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold"
+          >
+            <Package className="w-3.5 h-3.5" /> Request from Activity
+          </Link>
         </div>
       </div>
 
-      {/* Summary KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#111c38] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1">
-            <span>Total Requisitions</span>
-            <Package className="w-4 h-4 text-blue-500" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className={`p-4 rounded-2xl border flex items-center justify-between ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Requests awaiting approval</p>
+            <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{pendingRequests}</p>
           </div>
-          <div className="text-2xl font-black">{totalCount}</div>
-          <div className="text-[11px] text-slate-400 mt-1">Across assigned site projects</div>
+          <ClipboardList className="w-8 h-8 text-amber-500" />
         </div>
-
-        <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#111c38] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1">
-            <span>Pending PM Review</span>
-            <Clock className="w-4 h-4 text-amber-500" />
+        <div className={`p-4 rounded-2xl border flex items-center justify-between ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Deliveries awaiting receipt</p>
+            <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{awaitingReceipt}</p>
           </div>
-          <div className="text-2xl font-black text-amber-600 dark:text-amber-400">{pendingCount}</div>
-          <div className="text-[11px] text-amber-500/80 mt-1">Awaiting PM decision</div>
-        </div>
-
-        <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#111c38] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1">
-            <span>Approved / Procurement</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-          </div>
-          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{approvedCount}</div>
-          <div className="text-[11px] text-emerald-500/80 mt-1">Ready or in purchasing</div>
-        </div>
-
-        <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#111c38] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1">
-            <span>Needs Attention / Drafts</span>
-            <AlertTriangle className="w-4 h-4 text-orange-500" />
-          </div>
-          <div className="text-2xl font-black text-orange-500">{changesRequestedCount + draftCount}</div>
-          <div className="text-[11px] text-orange-400 mt-1">
-            {changesRequestedCount} changes requested • {draftCount} drafts
-          </div>
+          <Truck className="w-8 h-8 text-blue-500" />
         </div>
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${isDark ? "bg-[#111c38] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
-        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
-          {/* Search */}
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search by ID, material name..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className={`w-full pl-9 pr-3 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
-              }`}
-            />
-          </div>
-
-          {/* Project Filter */}
-          <select
-            value={filterProject}
-            onChange={(e) => setFilterProject(e.target.value)}
-            className={`px-3 py-2 text-xs rounded-xl border font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-              isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
+      <div className="flex items-center gap-1.5">
+        {[
+          { key: "REQUESTS", label: `Requests (${requests.length})` },
+          { key: "DELIVERIES", label: `Deliveries (${deliveries.length})` },
+        ].map((item) => (
+          <button
+            key={item.key}
+            onClick={() => setTab(item.key)}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+              tab === item.key
+                ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-600/30"
+                : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             }`}
           >
-            <option value="ALL">All Projects</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.projectName}
-              </option>
-            ))}
-          </select>
-
-          {/* Status Filter */}
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            className={`px-3 py-2 text-xs rounded-xl border font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-              isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
-            }`}
-          >
-            <option value="ALL">All Statuses</option>
-            <option value="DRAFT">Draft</option>
-            <option value="PENDING">Pending Approval</option>
-            <option value="APPROVED">Approved</option>
-            <option value="PARTIALLY_APPROVED">Partially Approved</option>
-            <option value="CHANGES_REQUESTED">Changes Requested</option>
-            <option value="SENT_TO_PROCUREMENT">Sent to Procurement</option>
-            <option value="REJECTED">Rejected</option>
-            <option value="CANCELLED">Cancelled</option>
-          </select>
-
-          {/* Urgency Filter */}
-          <select
-            value={filterUrgency}
-            onChange={(e) => setFilterUrgency(e.target.value)}
-            className={`px-3 py-2 text-xs rounded-xl border font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-              isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
-            }`}
-          >
-            <option value="ALL">All Priorities</option>
-            <option value="NORMAL">Normal</option>
-            <option value="HIGH">High</option>
-            <option value="CRITICAL">Critical</option>
-          </select>
-        </div>
+            {item.label}
+          </button>
+        ))}
       </div>
 
-      {/* Requests Table */}
-      <div className={`rounded-2xl border overflow-hidden ${isDark ? "bg-[#111c38] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className={`border-b font-bold uppercase tracking-wider ${isDark ? "bg-slate-900/60 border-slate-800 text-slate-400" : "bg-slate-50 border-slate-200 text-slate-500"}`}>
-                <th className="py-3 px-4">Request ID</th>
-                <th className="py-3 px-4">Material / Items</th>
-                <th className="py-3 px-4">Project</th>
-                <th className="py-3 px-4">Priority</th>
-                <th className="py-3 px-4">Required Date</th>
-                <th className="py-3 px-4">Submission Date</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-              {loading ? (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
-                    <div className="flex flex-col items-center justify-center gap-2">
-                      <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-                      <span>Loading material requisitions...</span>
-                    </div>
-                  </td>
-                </tr>
-              ) : filteredRequests.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
-                    <Package className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-                    <p className="font-semibold">No material requests found.</p>
-                    <p className="text-[11px] mt-0.5">Click "New Request" to create your first requisition.</p>
-                  </td>
-                </tr>
-              ) : (
-                filteredRequests.map((req) => {
-                  const isEligibleForEdit = ["DRAFT", "PENDING", "CHANGES_REQUESTED"].includes(req.status);
-                  const isEligibleForCancel = ["DRAFT", "PENDING", "CHANGES_REQUESTED"].includes(req.status);
-
-                  return (
-                    <tr
-                      key={req.id}
-                      className={`transition-colors hover:bg-slate-50/60 dark:hover:bg-slate-800/40`}
-                    >
-                      <td className="py-3 px-4 font-mono font-bold text-blue-600 dark:text-blue-400">
-                        {req.requestNumber}
-                      </td>
-                      <td className="py-3 px-4 max-w-xs">
-                        <div className="font-bold truncate text-slate-800 dark:text-slate-200">
-                          {req.requestedMaterials || req.items?.map((i) => `${i.quantity} ${i.unit} ${i.itemName}`).join(", ") || "Materials"}
-                        </div>
-                        <div className="text-[11px] text-slate-400 truncate">
-                          {req.category || "General"} • {req.items?.length || 1} item(s)
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 font-medium text-slate-700 dark:text-slate-300">
-                        {req.project?.projectName || "Assigned Project"}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className={`px-2 py-0.5 text-[10px] font-bold rounded-md border ${URGENCY_BADGES[req.urgency] || URGENCY_BADGES.NORMAL}`}>
-                          {req.urgency || "NORMAL"}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400">
-                        {req.requiredDate ? new Date(req.requiredDate).toLocaleDateString() : "Flexible"}
-                      </td>
-                      <td className="py-3 px-4 text-slate-500 dark:text-slate-400">
-                        {new Date(req.createdAt).toLocaleDateString()}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className={`px-2 py-0.5 text-[10px] font-bold rounded-md border ${STATUS_BADGES[req.status] || STATUS_BADGES.PENDING}`}>
-                          {STATUS_LABELS[req.status] || req.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {/* View details */}
-                          <button
-                            onClick={() => setViewingRequest(req)}
-                            title="View Details & History"
-                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* Edit (only if draft, pending, changes requested) */}
-                          {isEligibleForEdit && (
-                            <button
-                              onClick={() => openEditModal(req)}
-                              title="Edit Request"
-                              className="p-1.5 rounded-lg border border-blue-200 dark:border-blue-900 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950 transition"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          {/* Cancel (only if draft, pending, changes requested) */}
-                          {isEligibleForCancel && (
-                            <button
-                              onClick={() => setCancelModal({ id: req.id, requestNumber: req.requestNumber, reason: "" })}
-                              title="Cancel Request"
-                              className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950 transition"
-                            >
-                              <Ban className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-sm text-rose-700 dark:text-rose-300">
+          {error}
         </div>
-      </div>
+      )}
 
-      {/* CREATE / EDIT REQUISITION MODAL */}
-      {isFormOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-          <div className={`w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl p-6 border shadow-2xl ${isDark ? "bg-[#0f172a] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-800"}`}>
-            <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-blue-500/10 text-blue-500">
-                  <Package className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold">
-                    {editingRequest ? `Edit Requisition (${editingRequest.requestNumber})` : "Create Material Requisition"}
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    {editingRequest ? "Update your requisition details and submit to PM." : "Submit an itemized material request to the Project Manager."}
-                  </p>
-                </div>
-              </div>
+      {loading ? (
+        <div className="flex items-center justify-center py-16 text-slate-500 text-sm">
+          <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading material data...
+        </div>
+      ) : tab === "REQUESTS" ? (
+        <div className="space-y-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            {["ALL", "PENDING", "PARTIALLY_APPROVED", "APPROVED", "REJECTED", "SENT_TO_PROCUREMENT"].map((status) => (
               <button
-                onClick={() => setIsFormOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                key={status}
+                onClick={() => setStatusFilter(status)}
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap ${
+                  statusFilter === status
+                    ? "bg-slate-900 dark:bg-white text-white dark:text-slate-900"
+                    : "text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800"
+                }`}
               >
-                <X className="w-4 h-4" />
+                {status.replaceAll("_", " ")}
               </button>
+            ))}
+          </div>
+
+          {visibleRequests.length === 0 ? (
+            <div className={`p-10 rounded-2xl border text-center ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
+              <Package className="w-10 h-10 text-slate-400 mx-auto mb-2" />
+              <p className="text-sm font-bold text-slate-700 dark:text-slate-300">No material requests here</p>
+              <p className="text-xs text-slate-500 mt-1">
+                Open an activity in <Link to="/site-engineer/activities" className="text-blue-600 underline">My Activities</Link> →
+                Materials to request more material.
+              </p>
             </div>
-
-            {/* If PM requested changes, show warning banner with PM's notes */}
-            {editingRequest && editingRequest.status === "CHANGES_REQUESTED" && editingRequest.reviewNotes && (
-              <div className="mt-4 p-3.5 rounded-2xl bg-orange-500/10 border border-orange-500/30 text-xs text-orange-600 dark:text-orange-300">
-                <span className="font-bold flex items-center gap-1.5 mb-1">
-                  <AlertTriangle className="w-4 h-4" />
-                  PM Requested Changes:
-                </span>
-                <p className="text-slate-700 dark:text-slate-200">{editingRequest.reviewNotes}</p>
-              </div>
-            )}
-
-            <form className="mt-4 space-y-4">
-              {/* Project & Category */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
-                    Select Project <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={formProject}
-                    onChange={(e) => setFormProject(e.target.value)}
-                    className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                      isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
-                    }`}
-                  >
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.projectName} ({p.projectCode})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
-                    Material Category
-                  </label>
-                  <select
-                    value={formCategory}
-                    onChange={(e) => setFormCategory(e.target.value)}
-                    className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                      isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
-                    }`}
-                  >
-                    <option value="Raw Materials">Raw Materials (Cement, Aggregate, Sand)</option>
-                    <option value="Reinforcement">Reinforcement & Steel</option>
-                    <option value="Masonry">Masonry & Bricks</option>
-                    <option value="Finishing">Finishing & Paints</option>
-                    <option value="Plumbing">Plumbing & Piping</option>
-                    <option value="Electrical">Electrical Supplies</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Priority & Required Date */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
-                    Priority / Urgency
-                  </label>
-                  <select
-                    value={formUrgency}
-                    onChange={(e) => setFormUrgency(e.target.value)}
-                    className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                      isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
-                    }`}
-                  >
-                    <option value="NORMAL">Normal Priority (Standard Lead Time)</option>
-                    <option value="HIGH">High Priority (Needed Within 3 Days)</option>
-                    <option value="CRITICAL">Critical / Urgent (Site Work Blocked)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
-                    Required On-Site Date
-                  </label>
-                  <input
-                    type="date"
-                    value={formRequiredDate}
-                    onChange={(e) => setFormRequiredDate(e.target.value)}
-                    className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                      isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
-                    }`}
-                  />
-                </div>
-              </div>
-
-              {/* Delivery Location & Related Task */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
-                    Delivery Location / Gate
-                  </label>
-                  <input
-                    type="text"
-                    value={formLocation}
-                    onChange={(e) => setFormLocation(e.target.value)}
-                    placeholder="e.g. Block B Ground Yard - Gate 2"
-                    className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                      isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
-                    }`}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
-                    Related Activity / Milestone Code
-                  </label>
-                  <input
-                    type="text"
-                    value={formActivityId}
-                    onChange={(e) => setFormActivityId(e.target.value)}
-                    placeholder="e.g. ACT-Foundation-Poured or MS-02"
-                    className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                      isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
-                    }`}
-                  />
-                </div>
-              </div>
-
-              {/* Justification / Reason */}
-              <div>
-                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
-                  Justification / Purpose of Requisition
-                </label>
-                <textarea
-                  rows={2}
-                  value={formJustification}
-                  onChange={(e) => setFormJustification(e.target.value)}
-                  placeholder="Explain why materials are required now, work schedule implications, etc."
-                  className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                    isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
-                  }`}
-                />
-              </div>
-
-              {/* Itemized Materials List */}
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                    Requested Materials
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleAddItem}
-                    className="flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add Another Item
-                  </button>
-                </div>
-
-                <div className="space-y-2.5">
-                  {formItems.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className={`p-3 rounded-xl border flex flex-wrap sm:flex-nowrap items-center gap-2.5 ${
-                        isDark ? "bg-slate-900/60 border-slate-800" : "bg-slate-50 border-slate-200"
-                      }`}
-                    >
-                      <div className="flex-1 min-w-[140px]">
-                        <input
-                          type="text"
-                          placeholder="Material name (e.g. Portland Cement)"
-                          value={item.itemName}
-                          onChange={(e) => handleItemChange(idx, "itemName", e.target.value)}
-                          className={`w-full px-2.5 py-1.5 text-xs rounded-lg border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                            isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
-                          }`}
-                        />
-                      </div>
-
-                      <div className="w-20">
-                        <input
-                          type="number"
-                          placeholder="Qty"
-                          min="0.1"
-                          step="any"
-                          value={item.quantity}
-                          onChange={(e) => handleItemChange(idx, "quantity", e.target.value)}
-                          className={`w-full px-2.5 py-1.5 text-xs rounded-lg border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                            isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
-                          }`}
-                        />
-                      </div>
-
-                      <div className="w-24">
-                        <select
-                          value={item.unit}
-                          onChange={(e) => handleItemChange(idx, "unit", e.target.value)}
-                          className={`w-full px-2 py-1.5 text-xs rounded-lg border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                            isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
-                          }`}
-                        >
-                          <option value="Bags">Bags</option>
-                          <option value="Tons">Tons</option>
-                          <option value="m³">m³ (Cubic)</option>
-                          <option value="Pcs">Pcs</option>
-                          <option value="Meters">Meters</option>
-                          <option value="Rolls">Rolls</option>
-                          <option value="Liters">Liters</option>
-                        </select>
-                      </div>
-
-                      <div className="w-28">
-                        <input
-                          type="number"
-                          placeholder="Est. Cost (ETB)"
-                          min="0"
-                          value={item.estimatedUnitCost}
-                          onChange={(e) => handleItemChange(idx, "estimatedUnitCost", e.target.value)}
-                          className={`w-full px-2.5 py-1.5 text-xs rounded-lg border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                            isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
-                          }`}
-                        />
-                      </div>
-
-                      {formItems.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveItem(idx)}
-                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+          ) : (
+            visibleRequests.map((request) => (
+              <div
+                key={request.id}
+                className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80 pb-3 mb-3">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono font-bold text-sm text-slate-900 dark:text-white">{request.requestNumber}</span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${REQUEST_STATUS_STYLES[request.status] || "bg-slate-100 text-slate-600 border-slate-200"}`}>
+                        {request.status.replaceAll("_", " ")}
+                      </span>
                     </div>
+                    <p className="text-xs text-slate-500 font-semibold mt-0.5">
+                      {request.projectName} · {request.activityTitle || "Activity"}
+                    </p>
+                  </div>
+                  <div className="text-right text-[11px] text-slate-400">
+                    {request.createdAt ? new Date(request.createdAt).toLocaleDateString() : ""}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  {request.items.map((item) => (
+                    <p key={item.id} className="text-xs text-slate-600 dark:text-slate-300">
+                      {item.itemName}: requested <strong>{formatQty(item.quantity)} {item.unit}</strong>
+                      {item.approvedQuantity !== null && (
+                        <> · approved <strong className="text-emerald-600">{formatQty(item.approvedQuantity)} {item.unit}</strong></>
+                      )}
+                    </p>
                   ))}
                 </div>
 
-                {computedTotalCost > 0 && (
-                  <div className="text-right text-xs font-bold text-slate-500 mt-2">
-                    Total Estimated Cost: <span className="text-blue-600 dark:text-blue-400 font-mono">ETB {computedTotalCost.toLocaleString()}</span>
-                  </div>
+                {request.justification && (
+                  <p className="text-[11px] text-slate-500 italic mt-2">&ldquo;{request.justification}&rdquo;</p>
+                )}
+                {request.rejectionReason && (
+                  <p className="text-[11px] text-rose-600 dark:text-rose-400 mt-1">Reason: {request.rejectionReason}</p>
+                )}
+                {request.reviewNotes && !request.rejectionReason && (
+                  <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1">PM note: {request.reviewNotes}</p>
+                )}
+
+                {request.activityId && (
+                  <Link
+                    to={`/site-engineer/activities?activityId=${request.activityId}`}
+                    className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-cyan-400 hover:underline"
+                  >
+                    Open activity materials <ArrowRight className="w-3 h-3" />
+                  </Link>
                 )}
               </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-200 dark:border-slate-800">
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => setIsFormOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-xs hover:bg-slate-50 dark:hover:bg-slate-800 transition"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => handleSaveForm(true)}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-bold text-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                >
-                  <Save className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Save as Draft</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => handleSaveForm(false)}
-                  className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-600/20 transition cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{editingRequest ? "Resubmit to PM" : "Submit for Approval"}</span>
-                </button>
-              </div>
-            </form>
-          </div>
+            ))
+          )}
         </div>
-      )}
-
-      {/* VIEW DETAILS DRAWER / MODAL */}
-      {viewingRequest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-          <div className={`w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl p-6 border shadow-2xl ${isDark ? "bg-[#0f172a] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-800"}`}>
-            <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <span className="font-mono font-black text-blue-600 dark:text-blue-400 text-sm">
-                  {viewingRequest.requestNumber}
-                </span>
-                <span className={`px-2 py-0.5 text-[10px] font-bold rounded-md border ${STATUS_BADGES[viewingRequest.status]}`}>
-                  {STATUS_LABELS[viewingRequest.status] || viewingRequest.status}
-                </span>
-              </div>
-              <button
-                onClick={() => setViewingRequest(null)}
-                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      ) : (
+        <div className="space-y-3">
+          {deliveries.length === 0 ? (
+            <div className={`p-10 rounded-2xl border text-center ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
+              <Truck className="w-10 h-10 text-slate-400 mx-auto mb-2" />
+              <p className="text-sm font-bold text-slate-700 dark:text-slate-300">No deliveries on the way</p>
+              <p className="text-xs text-slate-500 mt-1">
+                Deliveries appear here once Procurement orders your approved requests.
+              </p>
             </div>
+          ) : (
+            deliveries.map((delivery) => (
+              <div
+                key={delivery.id}
+                className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono font-bold text-sm text-slate-900 dark:text-white">{delivery.deliveryNumber}</span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${DELIVERY_STATUS_STYLES[delivery.deliveryStatus] || "bg-slate-100 text-slate-600 border-slate-200"}`}>
+                        {String(delivery.deliveryStatus || "SCHEDULED").replaceAll("_", " ")}
+                      </span>
+                      {delivery.remainingToReceive === 0 && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-100 text-emerald-800 border-emerald-200">
+                          RECEIVED
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1">
+                      {delivery.materialName} · {delivery.projectName}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Supplier: {delivery.supplierName || "—"} · Expected: {delivery.expectedDeliveryDate ? new Date(delivery.expectedDeliveryDate).toLocaleDateString() : "—"}
+                    </p>
+                  </div>
 
-            <div className="mt-4 space-y-4 text-xs">
-              {/* Project & Dates */}
-              <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                <div>
-                  <span className="text-slate-400 font-bold block mb-0.5">Project</span>
-                  <span className="font-bold text-slate-800 dark:text-slate-200">{viewingRequest.project?.projectName}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 font-bold block mb-0.5">Priority</span>
-                  <span className={`px-2 py-0.5 text-[10px] font-bold rounded-md border ${URGENCY_BADGES[viewingRequest.urgency]}`}>
-                    {viewingRequest.urgency || "NORMAL"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 font-bold block mb-0.5">Submission Date</span>
-                  <span>{new Date(viewingRequest.createdAt).toLocaleString()}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 font-bold block mb-0.5">Required By</span>
-                  <span>{viewingRequest.requiredDate ? new Date(viewingRequest.requiredDate).toLocaleDateString() : "Flexible"}</span>
-                </div>
-              </div>
-
-              {/* Justification & Location */}
-              {viewingRequest.justification && (
-                <div>
-                  <span className="text-slate-400 font-bold block mb-1">Justification</span>
-                  <p className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300">
-                    {viewingRequest.justification}
-                  </p>
-                </div>
-              )}
-
-              {/* Items List */}
-              <div>
-                <span className="text-slate-400 font-bold block mb-1.5">Material Items</span>
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-100 dark:bg-slate-900/60 font-bold text-slate-500">
-                      <tr>
-                        <th className="p-2.5">Material</th>
-                        <th className="p-2.5">Requested</th>
-                        <th className="p-2.5">Approved Qty</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                      {viewingRequest.items?.map((it) => (
-                        <tr key={it.id}>
-                          <td className="p-2.5 font-bold text-slate-800 dark:text-slate-200">{it.itemName}</td>
-                          <td className="p-2.5">{it.quantity} {it.unit}</td>
-                          <td className="p-2.5 font-bold text-emerald-600 dark:text-emerald-400">
-                            {it.approvedQuantity !== null && it.approvedQuantity !== undefined
-                              ? `${it.approvedQuantity} ${it.unit}`
-                              : "—"}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* PM Review Notes */}
-              {viewingRequest.reviewNotes && (
-                <div className="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-700 dark:text-blue-300">
-                  <span className="font-bold block mb-1">Project Manager Comments:</span>
-                  <p>{viewingRequest.reviewNotes}</p>
-                </div>
-              )}
-
-              {/* Approval History Timeline */}
-              {Array.isArray(viewingRequest.approvalHistory) && viewingRequest.approvalHistory.length > 0 && (
-                <div>
-                  <span className="text-slate-400 font-bold block mb-2 flex items-center gap-1.5">
-                    <History className="w-3.5 h-3.5" /> Approval History
-                  </span>
-                  <div className="space-y-2 border-l-2 border-blue-500/30 pl-3 ml-2">
-                    {viewingRequest.approvalHistory.map((h, i) => (
-                      <div key={i} className="relative pb-2">
-                        <div className="absolute -left-[19px] top-1 w-2.5 h-2.5 rounded-full bg-blue-500 ring-4 ring-white dark:ring-slate-900" />
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-bold text-slate-800 dark:text-slate-200">{h.action}</span>
-                          <span className="text-slate-400">{new Date(h.timestamp).toLocaleString()}</span>
-                        </div>
-                        <div className="text-[11px] text-slate-500">By: {h.actorName || "User"}</div>
-                        {h.notes && <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{h.notes}</div>}
-                      </div>
-                    ))}
+                  <div className="flex items-center gap-4">
+                    <div className="text-xs text-right">
+                      <p className="text-[10px] uppercase font-bold text-slate-500">Ordered / Confirmed</p>
+                      <p className="font-black text-slate-800 dark:text-slate-100">
+                        {formatQty(delivery.orderedQuantity)} / {formatQty(delivery.confirmedQuantity)} {delivery.unit}
+                      </p>
+                      <p className="text-[10px] text-slate-500">
+                        Remaining {formatQty(delivery.remainingToReceive)} {delivery.unit}
+                      </p>
+                    </div>
+                    {delivery.remainingToReceive > 0 ? (
+                      <button
+                        onClick={() => setConfirming(delivery)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap"
+                      >
+                        <PackageCheck className="w-3.5 h-3.5" /> Confirm receipt
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Fully received
+                      </span>
+                    )}
                   </div>
                 </div>
-              )}
-            </div>
 
-            <div className="pt-4 mt-4 border-t border-slate-200 dark:border-slate-800 flex justify-end">
-              <button
-                onClick={() => setViewingRequest(null)}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold text-xs hover:bg-slate-200 dark:hover:bg-slate-700 transition"
-              >
-                Close
-              </button>
-            </div>
-          </div>
+                {(delivery.damagedQuantity > 0 || delivery.missingQuantity > 0) && (
+                  <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-2">
+                    Damaged {formatQty(delivery.damagedQuantity)} · Missing {formatQty(delivery.missingQuantity)} {delivery.unit}
+                    {delivery.discrepancyReason ? ` — ${delivery.discrepancyReason}` : ""}
+                  </p>
+                )}
+              </div>
+            ))
+          )}
         </div>
       )}
 
-      {/* CANCEL CONFIRMATION MODAL */}
-      {cancelModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-          <div className={`w-full max-w-md rounded-3xl p-6 border shadow-2xl ${isDark ? "bg-[#0f172a] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-800"}`}>
-            <div className="flex items-center gap-2.5 text-rose-500 mb-3">
-              <AlertCircle className="w-5 h-5" />
-              <h3 className="font-bold text-sm">Cancel Requisition {cancelModal.requestNumber}?</h3>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
-              Are you sure you want to cancel this requisition? This will update the status to Cancelled and stop PM review.
-            </p>
-            <textarea
-              rows={2}
-              placeholder="Reason for cancellation (optional)"
-              value={cancelModal.reason}
-              onChange={(e) => setCancelModal({ ...cancelModal, reason: e.target.value })}
-              className={`w-full px-3 py-2 text-xs rounded-xl border mb-4 focus:outline-none focus:ring-2 focus:ring-rose-500 ${
-                isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
-              }`}
-            />
-            <div className="flex items-center justify-end gap-2">
-              <button
-                onClick={() => setCancelModal(null)}
-                disabled={submitting}
-                className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                Keep Requisition
-              </button>
-              <button
-                onClick={handleConfirmCancel}
-                disabled={submitting}
-                className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md shadow-rose-600/20"
-              >
-                Confirm Cancellation
-              </button>
-            </div>
-          </div>
-        </div>
+      {confirming && (
+        <ConfirmDeliveryModal
+          delivery={confirming}
+          isDark={isDark}
+          onClose={() => setConfirming(null)}
+          onConfirmed={(message) => {
+            setToast(message);
+            load();
+          }}
+        />
       )}
     </div>
   );

@@ -1,4 +1,5 @@
 import prisma from "../../config/prisma.js";
+import { normalizeProjectSiteEngineers } from "../../utils/siteEngineersHelper.js";
 
 export const pmDashboardRepository = {
   /**
@@ -6,21 +7,117 @@ export const pmDashboardRepository = {
    */
   async getMetrics(managerId) {
     const where = {
-      OR: [
-        { projectManagerId: managerId },
-        { staffAssignments: { some: { userId: managerId, role: "PROJECT_MANAGER", status: "ACTIVE" } } },
-      ],
+      projectManagerId: managerId,
       archivedAt: null,
     };
 
     const now = new Date();
 
-    // 1. Group active projects by status
-    const statusGroups = await prisma.project.groupBy({
-      by: ["status"],
-      where,
-      _count: { id: true },
-    });
+    // Load independent datasets in parallel — the previous sequential chain made
+    // the overview wait on five separate remote database round-trips.
+    const [statusGroups, projectsDb, expenseGroups, milestonesDb, reportsDb, requestsDb] =
+      await Promise.all([
+        prisma.project.groupBy({
+          by: ["status"],
+          where,
+          _count: { id: true },
+        }),
+
+        prisma.project.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+          include: {
+            siteEngineer: {
+              select: { id: true, fullName: true, email: true, phone: true, profilePhotoUrl: true },
+            },
+            projectSiteEngineers: {
+              orderBy: [{ isLead: "desc" }, { assignedAt: "asc" }],
+              include: {
+                siteEngineer: {
+                  select: { id: true, fullName: true, email: true, phone: true, profilePhotoUrl: true },
+                },
+              },
+            },
+            milestones: {
+              include: {
+                assignedEngineer: {
+                  select: { id: true, fullName: true, email: true, phone: true },
+                },
+              },
+            },
+            activities: {
+              select: {
+                id: true,
+                assignees: {
+                  where: { isActive: true },
+                  select: {
+                    isLead: true,
+                    siteEngineer: {
+                      select: { id: true, fullName: true, email: true, phone: true, profilePhotoUrl: true },
+                    },
+                  },
+                },
+              },
+            },
+            progressReports: {
+              orderBy: { createdAt: "desc" },
+              take: 1,
+              include: {
+                siteEngineer: {
+                  select: { id: true, fullName: true, email: true, phone: true },
+                },
+              },
+            },
+          },
+        }),
+
+        prisma.projectExpense.groupBy({
+          by: ["projectId"],
+          where: { project: where },
+          _sum: { amount: true },
+        }),
+
+        prisma.milestone.findMany({
+          where: {
+            project: { projectManagerId: managerId, archivedAt: null },
+            status: "UPCOMING",
+          },
+          orderBy: { dueDate: "asc" },
+          take: 10,
+          include: {
+            project: { select: { id: true, projectName: true, projectCode: true } },
+            assignedEngineer: { select: { id: true, fullName: true, email: true } },
+          },
+        }),
+
+        prisma.progressReport.findMany({
+          where: {
+            project: { projectManagerId: managerId, archivedAt: null },
+            reviewStatus: "PENDING_REVIEW",
+          },
+          orderBy: { createdAt: "desc" },
+          take: 10,
+          include: {
+            project: { select: { id: true, projectName: true, projectCode: true } },
+            siteEngineer: { select: { id: true, fullName: true, email: true } },
+          },
+        }),
+
+        prisma.materialRequest.findMany({
+          where: {
+            project: { projectManagerId: managerId, archivedAt: null },
+            status: "PENDING",
+          },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          include: {
+            project: { select: { id: true, projectName: true, projectCode: true } },
+            requestedBy: { select: { id: true, fullName: true, email: true, phone: true } },
+            reviewedBy: { select: { id: true, fullName: true, email: true } },
+            items: true,
+          },
+        }),
+      ]);
 
     const statusCounts = {
       PLANNED: 0,
@@ -31,43 +128,15 @@ export const pmDashboardRepository = {
       DELAYED: 0,
     };
 
-    let assignedProjects = 0;
     for (const g of statusGroups) {
       if (g.status && statusCounts[g.status] !== undefined) {
         statusCounts[g.status] = g._count.id;
-        assignedProjects += g._count.id;
       }
     }
 
-    // 2. Fetch full project records with relations
-    const projectsDb = await prisma.project.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      include: {
-        siteEngineer: {
-          select: { id: true, fullName: true, email: true, phone: true },
-        },
-        milestones: {
-          include: {
-            assignedEngineer: {
-              select: { id: true, fullName: true, email: true, phone: true },
-            },
-          },
-        },
-        expenses: {
-          orderBy: { expenseDate: "desc" },
-        },
-        progressReports: {
-          orderBy: { createdAt: "desc" },
-          take: 1,
-          include: {
-            siteEngineer: {
-              select: { id: true, fullName: true, email: true, phone: true },
-            },
-          },
-        },
-      },
-    });
+    const expenseByProject = new Map(
+      expenseGroups.map((group) => [group.projectId, Number(group._sum?.amount || 0)])
+    );
 
     let totalPlannedBudget = 0;
     let actualExpenditure = 0;
@@ -76,7 +145,7 @@ export const pmDashboardRepository = {
 
     const projects = projectsDb.map((p) => {
       const planned = Number(p.budget || 0);
-      const spent = p.expenses.reduce((acc, exp) => acc + Number(exp.amount || 0), 0);
+      const spent = expenseByProject.get(p.id) || 0;
       totalPlannedBudget += planned;
       actualExpenditure += spent;
 
@@ -101,34 +170,18 @@ export const pmDashboardRepository = {
         scheduleStatus = "Ahead";
       }
 
-      // Site Engineer reference
-      const engUser =
-        p.siteEngineer ||
-        p.milestones[0]?.assignedEngineer ||
-        p.progressReports[0]?.siteEngineer;
-
-      const siteEngineer = engUser
-        ? {
-            id: engUser.id,
-            fullName: engUser.fullName,
-            role: "Lead Project Site Engineer",
-            email: engUser.email,
-            phone: engUser.phone || "+251 911 000000",
-            avatar: (engUser.fullName || "SE")
-              .split(" ")
-              .map((n) => n[0])
-              .join("")
-              .slice(0, 2)
-              .toUpperCase(),
-          }
-        : {
-            id: "unassigned",
-            fullName: "Unassigned Engineer",
-            role: "Site Engineer",
-            email: "pending@construction.local",
-            phone: "—",
-            avatar: "SE",
-          };
+      // Assigned Site Engineers (supports multiple engineers with one Lead Site Engineer)
+      const siteEngineers = normalizeProjectSiteEngineers(p);
+      const leadEngineer = siteEngineers.find((e) => e.isLead) || siteEngineers[0] || null;
+      const siteEngineer = leadEngineer || {
+        id: "unassigned",
+        fullName: "Unassigned",
+        role: "No Site Engineer Assigned",
+        email: "",
+        phone: "—",
+        avatar: "NA",
+        isLead: true,
+      };
 
       projectComparisons.push({
         id: p.id,
@@ -152,6 +205,7 @@ export const pmDashboardRepository = {
         location: p.location,
         client: "Client Organization",
         siteEngineer,
+        siteEngineers,
         completionPercent,
         completionPercentage: completionPercent,
         startDate: p.startDate ? p.startDate.toISOString().split("T")[0] : null,
@@ -171,19 +225,6 @@ export const pmDashboardRepository = {
     });
 
     statusCounts.DELAYED = delayedCount;
-
-    // 3. Upcoming Milestones
-    const milestonesDb = await prisma.milestone.findMany({
-      where: {
-        project: where,
-      },
-      orderBy: { dueDate: "asc" },
-      take: 10,
-      include: {
-        project: { select: { id: true, projectName: true, projectCode: true } },
-        assignedEngineer: { select: { id: true, fullName: true, email: true } },
-      },
-    });
 
     const upcomingMilestones = milestonesDb.map((m) => {
       const isOverdue = Boolean(m.dueDate && new Date(m.dueDate) < now && m.status !== "COMPLETED");
@@ -210,19 +251,6 @@ export const pmDashboardRepository = {
       };
     });
 
-    // 4. Recent Progress Reports
-    const reportsDb = await prisma.progressReport.findMany({
-      where: {
-        project: where,
-      },
-      orderBy: { createdAt: "desc" },
-      take: 10,
-      include: {
-        project: { select: { id: true, projectName: true, projectCode: true } },
-        siteEngineer: { select: { id: true, fullName: true, email: true } },
-      },
-    });
-
     const recentProgressReports = reportsDb.map((r) => {
       let reviewStatus = "Pending Review";
       if (r.reviewStatus === "REVIEWED") reviewStatus = "Reviewed";
@@ -233,65 +261,60 @@ export const pmDashboardRepository = {
         reportTitle: r.reportTitle,
         projectId: r.projectId,
         projectName: r.project?.projectName || "Construction Project",
-        siteEngineer: r.siteEngineer?.fullName || "Unassigned Engineer",
+        siteEngineer: r.siteEngineer?.fullName || "Site Engineer",
         siteEngineerObj: r.siteEngineer,
         submissionDate: r.createdAt ? r.createdAt.toISOString().split("T")[0] : null,
-        reportedProgress: r.reportedProgress || (r.progressPercentage ? `+${r.progressPercentage}% progress recorded` : "Progress recorded"),
-        progressPercentage: r.progressPercentage || 0,
-        completedWork: r.workCompleted || r.completedWork || "Structural work performed.",
+        reportedProgress:
+          r.reportedProgress ||
+          (r.progressPercentage !== undefined ? `+${r.progressPercentage}% progress recorded` : "Progress updated"),
+        progressPercentage: r.progressPercentage ?? null,
+        completedWork: r.workCompleted || r.completedWork || "",
         issuesOrDelays: r.issuesOrDelays || "None reported",
         reviewStatus,
         status: r.reviewStatus,
         weatherConditions: r.weatherConditions || "Clear (22°C)",
-        laborCount: r.laborCount || 35,
-        equipmentActive: r.equipmentActive || "Tower Crane, Mixer, Excavator",
-        photosAttached: 4,
+        laborCount: r.laborCount ?? 0,
+        equipmentActive: r.equipmentActive || "Standard Site Equipment",
+        photosAttached: r.photosAttached ?? 0,
         project: r.project,
       };
-    });
-
-    // 5. Material Requests
-    const requestsDb = await prisma.materialRequest.findMany({
-      where: {
-        project: where,
-      },
-      orderBy: { createdAt: "desc" },
-      take: 20,
-      include: {
-        project: { select: { id: true, projectName: true, projectCode: true } },
-        requestedBy: { select: { id: true, fullName: true, email: true, phone: true } },
-        reviewedBy: { select: { id: true, fullName: true, email: true } },
-        items: true,
-      },
     });
 
     const pendingMaterialRequests = requestsDb.map((req) => {
       const quantityDetails = req.items.map((it) => {
         const name = it.itemName || it.materialName || "Material Item";
-        const cost = Number(it.estimatedCost || 0);
-        const qty = Number(it.quantity || 1);
+        const qty = Number(it.quantity || 0);
+        const unitCost = Number(it.estimatedUnitCost ?? 0);
+        const lineCost =
+          it.estimatedCost !== undefined ? Number(it.estimatedCost || 0) : unitCost * qty;
         return {
           id: it.id,
           item: name,
           materialName: name,
-          quantity: qty.toString(),
-          unit: it.unit || "PCS",
-          costPerUnit: qty > 0 ? Math.round(cost / qty) : 0,
-          estimatedCost: cost,
+          quantity: it.quantity.toString(),
+          unit: it.unit,
+          costPerUnit: unitCost || (qty > 0 ? Math.round(lineCost / qty) : 0),
+          estimatedCost: lineCost,
         };
       });
 
-      const totalEstimatedCost = req.totalEstimatedCost ? Number(req.totalEstimatedCost) : quantityDetails.reduce((s, it) => s + (it.estimatedCost || 0), 0);
-      const requestedMaterials = req.requestedMaterials || (req.items.length > 0 ? req.items.map((it) => `${it.quantity} ${it.unit} ${it.itemName || it.materialName || "Item"}`).join(" & ") : "Materials Required");
+      const itemsTotal = quantityDetails.reduce((s, it) => s + (it.estimatedCost || 0), 0);
+      const totalEstimatedCost = Number(req.totalEstimatedCost ?? itemsTotal ?? 0);
+      const requestedMaterials =
+        req.requestedMaterials ||
+        req.items.map((it) => `${it.quantity} ${it.unit} ${it.itemName || it.materialName}`).join(" & ");
 
       let urgencyFormatted = "Medium";
-      if (req.urgency === "CRITICAL") urgencyFormatted = "Critical";
+      if (req.urgency === "CRITICAL" || req.urgency === "EMERGENCY") urgencyFormatted = "Critical";
       else if (req.urgency === "HIGH") urgencyFormatted = "High";
       else if (req.urgency === "LOW") urgencyFormatted = "Low";
+
+      const requesterName = req.requestedBy?.fullName || "Site Engineer";
 
       return {
         id: req.id,
         requestNumber: req.requestNumber,
+        activityId: req.activityId || null,
         projectId: req.projectId,
         projectName: req.project?.projectName || "Construction Project",
         project: req.project,
@@ -299,8 +322,9 @@ export const pmDashboardRepository = {
         quantityDetails,
         items: req.items,
         totalEstimatedCost,
-        siteEngineer: req.requestedBy?.fullName || "Eng. Yared Abebe",
-        requestingSiteEngineer: req.requestedBy?.fullName || "Eng. Yared Abebe",
+        siteEngineer: requesterName,
+        requestingEngineer: requesterName,
+        requestingSiteEngineer: requesterName,
         requestedBy: req.requestedBy,
         requestDate: req.createdAt ? req.createdAt.toISOString().split("T")[0] : null,
         requiredByDate: req.requiredByDate ? req.requiredByDate.toISOString().split("T")[0] : null,

@@ -1,9 +1,12 @@
 export { seProjectRepository } from "./projectRepository.js";
 export { seTaskRepository } from "./taskRepository.js";
 export { seActivityRepository } from "./activityRepository.js";
+export { seScheduleRepository } from "./scheduleRepository.js";
 export { seAttendanceRepository } from "./attendanceRepository.js";
 export { seProgressReportRepository } from "./progressReportRepository.js";
 export { seMaterialRequestRepository } from "./materialRequestRepository.js";
-export { seMaterialTrackingRepository } from "./materialTrackingRepository.js";
+export { seMaterialWorkflowRepository } from "./materialWorkflowRepository.js";
 export { seNotificationRepository } from "./notificationRepository.js";
 export { seDashboardRepository } from "./dashboardRepository.js";
+export { seWorkforceRepository } from "./workforceRepository.js";
+export { seEquipmentRepository } from "./equipmentRepository.js";

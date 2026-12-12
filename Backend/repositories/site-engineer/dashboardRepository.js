@@ -1,188 +1,128 @@
 import prisma from "../../config/prisma.js";
 import { seProjectRepository } from "./projectRepository.js";
 
+const userMini = { select: { id: true, fullName: true, email: true, phone: true } };
+const projectMini = { select: { id: true, projectName: true, projectCode: true, location: true } };
+
 export const seDashboardRepository = {
   /**
-   * Aggregate complete dashboard data for authenticated Site Engineer
+   * Raw operational data for the Site Engineer "Today at site" dashboard.
    */
-  async getDashboardData(engineerId) {
-    const now = new Date();
-    const fourteenDaysAhead = new Date(Date.now() + 14 * 86400000);
-
+  async getDashboardData(engineerId, today, weekStart) {
     const projectFilter = seProjectRepository.getAssignmentFilter(engineerId);
 
-    // Parallel fetch of core operational records
     const [
-      assignedProjects,
-      allTasks,
-      recentActivities,
-      reports,
-      materialRequests,
-      recentNotifications,
-      upcomingMilestones,
+      activities,
+      pendingLogs,
+      returnedLogs,
+      projects,
+      approvedLogsThisWeek,
     ] = await Promise.all([
-      // 1. Projects assigned to engineer
+      prisma.activity.findMany({
+        where: {
+          project: { archivedAt: null },
+          assignees: { some: { siteEngineerId: engineerId, isActive: true } },
+        },
+        orderBy: [{ plannedEndDate: "asc" }, { createdAt: "desc" }],
+        include: {
+          project: projectMini,
+          milestone: { select: { id: true, milestoneName: true, dueDate: true, status: true } },
+          assignees: {
+            where: { isActive: true },
+            select: {
+              id: true,
+              siteEngineerId: true,
+              isLead: true,
+              acceptanceStatus: true,
+              siteEngineer: userMini,
+            },
+          },
+          dependencies: {
+            select: {
+              id: true,
+              dependsOnActivityId: true,
+              dependsOnActivity: {
+                select: { id: true, title: true, status: true },
+              },
+            },
+          },
+          workLogs: {
+            where: { siteEngineerId: engineerId },
+            select: { id: true, workDate: true, status: true },
+          },
+        },
+      }),
+
+      prisma.activityWorkLog.findMany({
+        where: { siteEngineerId: engineerId, status: "PENDING_REVIEW" },
+        orderBy: [{ workDate: "desc" }, { submittedAt: "desc" }],
+        take: 5,
+        include: {
+          project: projectMini,
+          activity: { select: { id: true, title: true, quantityUnit: true } },
+        },
+      }),
+
+      prisma.activityWorkLog.findMany({
+        where: { siteEngineerId: engineerId, status: "RETURNED" },
+        orderBy: [{ reviewedAt: "desc" }, { workDate: "desc" }],
+        take: 5,
+        include: {
+          project: projectMini,
+          activity: { select: { id: true, title: true } },
+          reviewedBy: { select: { id: true, fullName: true } },
+        },
+      }),
+
       prisma.project.findMany({
         where: projectFilter,
         orderBy: { updatedAt: "desc" },
         include: {
-          projectManager: {
-            select: { id: true, fullName: true, email: true, phone: true },
+          projectManager: userMini,
+          projectSiteEngineers: {
+            orderBy: { isLead: "desc" },
+            select: {
+              id: true,
+              isLead: true,
+              specialty: true,
+              siteEngineer: userMini,
+            },
           },
           milestones: {
-            select: { id: true, milestoneName: true, dueDate: true, status: true, progressPercent: true },
+            select: {
+              id: true,
+              milestoneName: true,
+              dueDate: true,
+              status: true,
+              progressPercent: true,
+            },
           },
-          _count: {
-            select: { tasks: true, employees: true, dailyActivities: true, progressReports: true },
+          activities: {
+            where: { assignees: { some: { siteEngineerId: engineerId, isActive: true } } },
+            select: {
+              id: true,
+              status: true,
+              progressPercent: true,
+              plannedEndDate: true,
+              isMeasurable: true,
+              plannedQuantity: true,
+            },
           },
         },
       }),
 
-      // 2. Tasks assigned to this engineer
-      prisma.task.findMany({
-        where: { assignedToId: engineerId, project: { archivedAt: null } },
-        orderBy: [{ dueDate: "asc" }, { priority: "desc" }],
-        include: {
-          project: { select: { id: true, projectName: true, projectCode: true } },
-          milestone: { select: { id: true, milestoneName: true } },
-        },
-      }),
-
-      // 3. Recent daily site activities
-      prisma.dailySiteActivity.findMany({
-        where: {
-          project: projectFilter,
-        },
-        orderBy: [{ activityDate: "desc" }, { createdAt: "desc" }],
-        take: 5,
-        include: {
-          project: { select: { id: true, projectName: true, projectCode: true } },
-          task: { select: { id: true, taskName: true } },
-        },
-      }),
-
-      // 4. Progress reports submitted by engineer
-      prisma.progressReport.findMany({
-        where: { siteEngineerId: engineerId, project: { archivedAt: null } },
-        orderBy: { createdAt: "desc" },
-        take: 10,
-        include: {
-          project: { select: { id: true, projectName: true, projectCode: true } },
-          reviewedBy: { select: { id: true, fullName: true } },
-        },
-      }),
-
-      // 5. Material requests submitted by engineer
-      prisma.materialRequest.findMany({
-        where: { requestedById: engineerId, project: { archivedAt: null } },
-        orderBy: { createdAt: "desc" },
-        take: 10,
-        include: {
-          project: { select: { id: true, projectName: true, projectCode: true } },
-          items: true,
-          reviewedBy: { select: { id: true, fullName: true } },
-        },
-      }),
-
-      // 6. Recent notifications
-      prisma.notifications.findMany({
-        where: {
-          OR: [{ recipientUserId: engineerId }, { recipientRole: "SITE_ENGINEER" }],
-        },
-        orderBy: { createdAt: "desc" },
-        take: 5,
-      }),
-
-      // 7. Upcoming Milestones on assigned projects
-      prisma.milestone.findMany({
-        where: {
-          project: projectFilter,
-          dueDate: { gte: new Date(Date.now() - 7 * 86400000), lte: fourteenDaysAhead },
-        },
-        orderBy: { dueDate: "asc" },
-        take: 5,
-        include: {
-          project: { select: { id: true, projectName: true, projectCode: true } },
-        },
+      prisma.activityWorkLog.count({
+        where: { siteEngineerId: engineerId, status: "APPROVED", workDate: { gte: weekStart } },
       }),
     ]);
 
-    // Metric Calculations
-    const activeTasks = allTasks.filter((t) => t.status === "IN_PROGRESS" || t.status === "PENDING");
-    const completedTasks = allTasks.filter((t) => t.status === "COMPLETED");
-    const overdueTasks = allTasks.filter(
-      (t) => t.dueDate && new Date(t.dueDate) < now && t.status !== "COMPLETED"
-    );
-
-    // Upcoming deadlines in next 14 days
-    const upcomingDeadlines = [
-      ...allTasks
-        .filter((t) => t.dueDate && new Date(t.dueDate) >= now && new Date(t.dueDate) <= fourteenDaysAhead && t.status !== "COMPLETED")
-        .map((t) => ({
-          id: t.id,
-          type: "TASK",
-          title: t.taskName,
-          projectName: t.project.projectName,
-          dueDate: t.dueDate,
-          priority: t.priority,
-          status: t.status,
-          progressPercent: t.progressPercent,
-        })),
-      ...upcomingMilestones
-        .filter((m) => m.dueDate && new Date(m.dueDate) >= now && m.status !== "COMPLETED")
-        .map((m) => ({
-          id: m.id,
-          type: "MILESTONE",
-          title: m.milestoneName,
-          projectName: m.project.projectName,
-          dueDate: m.dueDate,
-          priority: "HIGH",
-          status: m.status,
-          progressPercent: m.progressPercent,
-        })),
-    ].sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate));
-
-    const pendingRequests = materialRequests.filter((r) => r.status === "PENDING").length;
-    const approvedRequests = materialRequests.filter((r) => r.status === "APPROVED").length;
-    const rejectedRequests = materialRequests.filter((r) => r.status === "REJECTED").length;
-
     return {
-      summaryMetrics: {
-        assignedProjects: assignedProjects.length,
-        activeTasks: activeTasks.length,
-        completedTasks: completedTasks.length,
-        overdueTasks: overdueTasks.length,
-        upcomingDeadlines: upcomingDeadlines.length,
-        submittedReports: reports.length,
-        pendingMaterialRequests: pendingRequests,
-        approvedMaterialRequests: approvedRequests,
-        rejectedMaterialRequests: rejectedRequests,
-      },
-      assignedProjects: assignedProjects.map((p) => {
-        const totalMilestones = p.milestones.length;
-        const avgProgress = totalMilestones > 0
-          ? Math.round(p.milestones.reduce((acc, m) => acc + (m.progressPercent || 0), 0) / totalMilestones)
-          : 0;
-
-        return {
-          id: p.id,
-          projectName: p.projectName,
-          projectCode: p.projectCode,
-          location: p.location,
-          status: p.status,
-          startDate: p.startDate,
-          endDate: p.endDate,
-          progressPercent: avgProgress,
-          projectManager: p.projectManager,
-          counts: p._count,
-        };
-      }),
-      activeTasks: activeTasks.slice(0, 8),
-      upcomingDeadlines: upcomingDeadlines.slice(0, 6),
-      recentActivities,
-      recentReports: reports.slice(0, 5),
-      recentMaterialRequests: materialRequests.slice(0, 5),
-      recentNotifications,
+      activities,
+      pendingLogs,
+      returnedLogs,
+      projects,
+      approvedLogsThisWeek,
+      today,
     };
   },
 };

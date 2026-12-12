@@ -24,8 +24,12 @@ enum ProjectStatus {
 
 enum TaskStatus {
   PENDING
+  PENDING_ACCEPTANCE
+  ACCEPTED
   IN_PROGRESS
   UNDER_REVIEW
+  SUBMITTED_FOR_REVIEW
+  REVISION_REQUESTED
   COMPLETED
   BLOCKED
   CANCELLED
@@ -43,6 +47,7 @@ enum RequestUrgency {
   NORMAL
   HIGH
   EMERGENCY
+  CRITICAL
 }
 
 enum MaterialRequestStatus {
@@ -97,7 +102,7 @@ model User {
   emailVerificationToken     String?
   emailVerificationExpiresAt DateTime?
     mustChangePassword         Boolean              @default(false)
-  employeeId                 String?              @unique
+  employeeId                 String?
   jobPosition                String?
   department                 String?
   address                    String?
@@ -154,6 +159,18 @@ model User {
   createdSuppliers      Supplier[]      @relation("SupplierCreator")
   createdStockMovements StockMovement[] @relation("StockMovementCreator")
   createdEquipment      Equipment[]     @relation("EquipmentCreator")
+
+  // Planning, Revisions, Quality, Closeout
+  uploadedDocuments        ProjectDocument[]   @relation("DocumentUploader")
+  reviewedDocuments        ProjectDocument[]   @relation("DocumentReviewer")
+  createdResourcePlans     ResourcePlanItem[]  @relation("ResourcePlanCreator")
+  equipmentAllocations     EquipmentAllocation[] @relation("EquipmentAllocator")
+  submittedRevisions       ChangeRevision[]    @relation("RevisionSubmitter")
+  reviewedRevisions        ChangeRevision[]    @relation("RevisionReviewer")
+  qualityInspections       QualityInspection[] @relation("QualityInspector")
+  createdQualityInspections QualityInspection[] @relation("QualityInspectionCreator")
+  closedProjects           ProjectCloseout[]   @relation("ProjectCloser")
+  labor_payments           labor_payments[]
 
 
   @@index([roleId])
@@ -249,6 +266,7 @@ model Supplier {
 model StockMovement {
   id           String       @id @default(uuid())
   materialId   String
+  projectId    String?
   movementType MovementType
   quantity     Decimal      @db.Decimal(10, 2)
   reference    String?
@@ -257,9 +275,11 @@ model StockMovement {
   createdAt    DateTime     @default(now())
 
   material  Material @relation(fields: [materialId], references: [id])
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
   createdBy User?    @relation("StockMovementCreator", fields: [createdById], references: [id])
 
   @@index([materialId])
+  @@index([projectId])
   @@index([movementType])
   @@index([createdAt])
   @@map("stock_movements")
@@ -293,10 +313,13 @@ model Project {
   projectName      String
   projectCode      String        @unique
   description      String?
+  scopeSummary     String?
+  clientName       String?
   location         String
   startDate        DateTime
   endDate          DateTime?
   budget           Decimal       @db.Decimal(15, 2)
+  contractValue    Decimal?      @db.Decimal(15, 2)
   currency         String        @default("ETB")
   status           ProjectStatus @default(PLANNED)
   projectManagerId String?
@@ -304,6 +327,9 @@ model Project {
   siteEngineerId   String?
   createdById      String
   archivedAt       DateTime?
+  closedAt         DateTime?
+  closedById       String?
+  closureNotes     String?
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
@@ -338,6 +364,15 @@ model Project {
   equipmentRequests  EquipmentRequest[]
   equipmentUsageLogs EquipmentUsageLog[]
   equipmentMaintenances EquipmentMaintenance[]
+  equipmentAllocations  EquipmentAllocation[]
+  documents             ProjectDocument[]
+  resourcePlanItems     ResourcePlanItem[]
+  stockMovements        StockMovement[]
+  changeRevisions       ChangeRevision[]
+  qualityInspections    QualityInspection[]
+  closeout              ProjectCloseout?
+  labor_payment_items   labor_payment_items[]
+  labor_payments        labor_payments[]
 
   @@index([projectManagerId])
   @@index([supervisorId])
@@ -353,7 +388,11 @@ model Milestone {
   projectId            String
   milestoneName        String
   description          String?
+  startDate            DateTime?
   dueDate              DateTime
+  weight               Decimal?        @default(0.00) @db.Decimal(5, 2)
+  notes                String?
+  archivedAt           DateTime?
   status               MilestoneStatus @default(UPCOMING)
   progressPercent      Int             @default(0)
   assignedEngineerId   String?
@@ -386,18 +425,25 @@ model Milestone {
 }
 
 model ProgressReport {
-  id                String             @id @default(uuid())
-  projectId         String
-  siteEngineerId    String
-  reportTitle       String
-  workCompleted     String
-  reportedProgress  String
-  issuesOrDelays    String?
-  weatherConditions String?
-  laborCount        Int?
-  equipmentActive   String?
-  photosAttached    Int                @default(0)
-  reviewStatus      ReportReviewStatus @default(PENDING_REVIEW)
+  id                   String             @id @default(uuid())
+  projectId            String
+  siteEngineerId       String
+  reportType           String             @default("WEEKLY")
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  reportTitle          String
+  workCompleted        String
+  reportedProgress     String
+  issuesOrDelays       String?
+  weatherConditions    String?
+  laborCount           Int?
+  equipmentActive      String?
+  photosAttached       Int                @default(0)
+  summaryData          Json?
+  recommendations      String?
+  majorAccomplishments String?
+  budgetObservations   String?
+  reviewStatus         ReportReviewStatus @default(PENDING_REVIEW)
   reviewedById      String?
   reviewedAt        DateTime?
   reviewerNotes     String?
@@ -427,8 +473,8 @@ model Employee {
   address               String?
   trade                 String
   employmentType        String              @default("DAILY_LABORER")
-  dailyRate             Decimal?            @db.Decimal(10, 2)
-  monthlySalary         Decimal?            @db.Decimal(10, 2)
+  dailyRate             Decimal?            @db.Decimal(15, 2)
+  monthlySalary         Decimal?            @db.Decimal(15, 2)
   currency              String              @default("ETB")
   status                String              @default("ACTIVE")
   nationalId            String?
@@ -441,6 +487,7 @@ model Employee {
   attendanceLogs        Attendance[]
   leaveRequests         LeaveRequest[]
   projectAssignments    ProjectAssignment[]
+  labor_payment_items   labor_payment_items[]
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @updatedAt
 
@@ -554,6 +601,8 @@ model Task {
   actualEndDate   DateTime?
   instructions    String?
   estimatedDuration Int?
+  plannedQuantity   Decimal?      @db.Decimal(12, 2)
+  unit              String?
   submittedForReviewAt DateTime?
   reviewedById    String?
   reviewedAt      DateTime?
@@ -640,6 +689,15 @@ model DailySiteActivity {
   issues              String?
   delayReason         String?
   weatherConditions   String?   @default("Clear")
+  siteConditions      String?
+  workingHours        Decimal?  @db.Decimal(5, 2)
+  workQuantity        Decimal?  @db.Decimal(12, 2)
+  workUnit            String?
+  laborBreakdown      Json?     @default("[]")
+  materialsBreakdown  Json?     @default("[]")
+  equipmentBreakdown  Json?     @default("[]")
+  downtimeHours       Decimal?  @default(0.00) @db.Decimal(6, 2)
+  submittedAt         DateTime?
   safetyObservations  String?   @default("Normal operations, PPE observed")
   notes               String?
   photos              Json?     @default("[]")
@@ -678,6 +736,11 @@ model SiteIncident {
   resolvedById    String?
   correctiveAction String?
   incidentType     String?   @default("SAFETY")
+  category         String    @default("OTHER")
+  assignedToId     String?
+  targetDate       DateTime?
+  pmDecision       String?
+  activityId       String?
   location         String?
   resolution       String?
   photos           Json?
@@ -759,6 +822,11 @@ model MaterialRequest {
   reviewedById       String?
   reviewedAt         DateTime?
   reviewNotes        String?
+  procurementStatus  String?               @default("NOT_ORDERED")
+  purchaseOrderRef   String?
+  supplierName       String?
+  orderedQuantity    Decimal?              @db.Decimal(10, 2)
+  expectedDeliveryDate DateTime?
   createdAt          DateTime              @default(now())
   updatedAt          DateTime              @updatedAt
 
@@ -777,12 +845,12 @@ model MaterialRequestItem {
   id                String          @id @default(uuid())
   materialRequestId String
   itemName          String
-  quantity          Decimal         @default(1.00) @db.Decimal(10, 2)
+  quantity          Decimal         @default(1.00) @db.Decimal(12, 2)
   approvedQuantity  Decimal?        @db.Decimal(10, 2)
   unit              String          @default("PCS")
   category          String?
   materialId        String?
-  estimatedUnitCost Decimal?        @db.Decimal(12, 2)
+  estimatedUnitCost Decimal?        @db.Decimal(15, 2)
   createdAt         DateTime        @default(now())
 
   materialRequest   MaterialRequest @relation(fields: [materialRequestId], references: [id], onDelete: Cascade)
@@ -802,8 +870,17 @@ model MaterialDelivery {
   unit                 String
   orderedQuantity      Decimal   @default(0.00) @db.Decimal(10, 2)
   receivedQuantity     Decimal   @default(0.00) @db.Decimal(10, 2)
+  acceptedQuantity     Decimal?  @db.Decimal(10, 2)
+  rejectedQuantity     Decimal?  @default(0.00) @db.Decimal(10, 2)
   damagedQuantity      Decimal   @default(0.00) @db.Decimal(10, 2)
   missingQuantity      Decimal   @default(0.00) @db.Decimal(10, 2)
+  receivedCondition    String?
+  inspectionStatus     String?   @default("PENDING")
+  inspectedById        String?
+  inspectedAt          DateTime?
+  inspectionNotes      String?
+  photos               Json?     @default("[]")
+  documents            Json?     @default("[]")
   discrepancyReason    String?
   purchaseOrderId      String?
   materialRequestId    String?
@@ -834,7 +911,10 @@ model MaterialConsumption {
   projectId       String
   materialName    String
   quantity        Decimal  @default(0.00) @db.Decimal(10, 2)
+  returnedQuantity Decimal? @default(0.00) @db.Decimal(10, 2)
+  wastedQuantity  Decimal? @default(0.00) @db.Decimal(10, 2)
   unit            String
+  attachments     Json?    @default("[]")
   consumptionDate DateTime @default(now())
   recordedById    String?
   recordedByName  String?
@@ -901,6 +981,8 @@ model ProjectBudget {
   overheadBudget     Decimal   @default(0.00) @db.Decimal(15, 2)
   otherBudget        Decimal   @default(0.00) @db.Decimal(15, 2)
   fiscalYear         Int
+  version            Int       @default(1)
+  isBaseline         Boolean   @default(true)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -952,6 +1034,8 @@ model BudgetRevision {
   approvedById        String?
   approvedByName      String?
   adjustmentRequestId String?
+  categoryAllocations Json?    @default("{}")
+  version             Int?     @default(1)
   revisionDate        DateTime @default(now())
   createdAt           DateTime @default(now())
 
@@ -967,6 +1051,8 @@ model ProjectExpense {
   id             String    @id @default(uuid())
   projectId      String
   recordedById   String?
+  activityId     String?
+  milestoneId    String?
   category       String
   description    String
   amount         Decimal   @db.Decimal(15, 2)
@@ -982,8 +1068,14 @@ model ProjectExpense {
   approvedById        String?
   approvedAt          DateTime?
   paymentStatus       String    @default("UNPAID")
-  expenseType         String    @default("DIRECT")
-  attendanceSheetDate DateTime? @db.Date
+  expenseType           String    @default("DIRECT")
+  sourceType            String?   @default("DIRECT")
+  sourceId              String?
+  grossLaborCost        Decimal?  @db.Decimal(15, 2)
+  netCashPaid           Decimal?  @db.Decimal(15, 2)
+  employeeDeductions    Decimal?  @db.Decimal(15, 2)
+  employerContributions Decimal?  @db.Decimal(15, 2)
+  attendanceSheetDate   DateTime? @db.Date
   invoiceId           String?
   paymentMethod       String    @default("BANK_TRANSFER")
   status         String    @default("PENDING")
@@ -993,6 +1085,8 @@ model ProjectExpense {
 
   project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   recordedBy   User?     @relation("RecordedExpenses", fields: [recordedById], references: [id])
+  labor_payment_items labor_payment_items[]
+  labor_payments      labor_payments[]
 
   @@index([projectId])
   @@index([category])
@@ -1247,6 +1341,7 @@ model Equipment {
   requests              EquipmentRequest[]
   usageLogs             EquipmentUsageLog[]
   maintenanceReports    EquipmentMaintenance[]
+  allocations           EquipmentAllocation[]
 
   @@index([projectId])
   @@index([status])
@@ -1364,4 +1459,279 @@ enum FuelRateType {
   DRY_RATE
   WET_RATE
   N_A
+}
+
+
+// ----------------------------------------------------
+// PHASE 1: PROJECT DOCUMENTS & RESOURCE PLANNING
+// ----------------------------------------------------
+
+model ProjectDocument {
+  id           String    @id @default(uuid())
+  projectId    String
+  title        String
+  category     String    @default("SUPPORTING") // BOQ, DRAWING, SPECIFICATION, SUPPORTING, HANDOVER_AS_BUILT, HANDOVER_REPORT, HANDOVER_PHOTO, HANDOVER_CERTIFICATE, OTHER
+  phase        String    @default("PLANNING")   // PLANNING, EXECUTION, CLOSEOUT
+  fileUrl      String
+  fileType     String?
+  fileSize     String?
+  version      String    @default("1.0")
+  description  String?
+  uploadedById String?
+  reviewStatus String    @default("APPROVED")   // PENDING, APPROVED, REVISION_REQUESTED
+  reviewedById String?
+  reviewedAt   DateTime?
+  reviewNotes  String?
+  archivedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  uploadedBy User?   @relation("DocumentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  reviewedBy User?   @relation("DocumentReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([category])
+  @@index([phase])
+  @@map("project_documents")
+}
+
+model ResourcePlanItem {
+  id                String    @id @default(uuid())
+  projectId         String
+  category          String    // LABOR, MATERIAL, EQUIPMENT, OTHER
+  subCategory       String?   // e.g. TRANSPORTATION, UTILITIES, PERMITS, SAFETY, ACCOMMODATION
+  name              String    // Trade, material name, equipment type, or expense item
+  specification     String?
+  unit              String
+  plannedQuantity   Decimal   @db.Decimal(12, 2)
+  expectedDuration  Decimal?  @db.Decimal(10, 2)
+  durationUnit      String?   @default("DAYS")
+  ownershipType     String?   // OWNED, RENTED, LEASED, SUBCONTRACTOR
+  estimatedUnitRate Decimal   @db.Decimal(15, 2)
+  estimatedTotalCost Decimal  @db.Decimal(15, 2)
+  requiredDate      DateTime?
+  activityId        String?
+  milestoneId       String?
+  notes             String?
+  status            String    @default("ACTIVE") // ACTIVE, ARCHIVED
+  version           Int       @default(1)
+  revisionHistory   Json?     @default("[]")
+  createdById       String?
+  archivedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy User?   @relation("ResourcePlanCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([category])
+  @@index([status])
+  @@index([activityId])
+  @@map("resource_plan_items")
+}
+
+// ----------------------------------------------------
+// PHASE 3: EQUIPMENT ALLOCATION LEDGER
+// ----------------------------------------------------
+
+model EquipmentAllocation {
+  id                String    @id @default(uuid())
+  equipmentId       String
+  projectId         String
+  activityId        String?
+  requestId         String?
+  startDate         DateTime
+  endDate           DateTime
+  status            String    @default("ACTIVE") // ACTIVE, RETURNED, CANCELLED
+  allocatedById     String?
+  handoverCondition String?
+  handoverNotes     String?
+  handoverAt        DateTime?
+  returnedAt        DateTime?
+  returnCondition   String?
+  finalHourMeter    Decimal?  @db.Decimal(10, 2)
+  returnNotes       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  equipment   Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  allocatedBy User?     @relation("EquipmentAllocator", fields: [allocatedById], references: [id], onDelete: SetNull)
+
+  @@index([equipmentId])
+  @@index([projectId])
+  @@index([status])
+  @@index([startDate, endDate])
+  @@map("equipment_allocations")
+}
+
+// ----------------------------------------------------
+// PHASE 5: CHANGE MANAGEMENT & REVISIONS
+// ----------------------------------------------------
+
+model ChangeRevision {
+  id             String    @id @default(uuid())
+  projectId      String
+  revisionNumber String    @unique
+  revisionType   String    // SCOPE, BUDGET, RESOURCE, SCHEDULE, MATERIAL_SPEC, ADDITIONAL_WORK
+  entityType     String?
+  entityId       String?
+  title          String
+  originalValue  Json?
+  proposedValue  Json
+  reason         String
+  submittedById  String
+  status         String    @default("PENDING") // PENDING, APPROVED, REJECTED
+  reviewedById   String?
+  reviewedAt     DateTime?
+  decisionNotes  String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  submittedBy User    @relation("RevisionSubmitter", fields: [submittedById], references: [id])
+  reviewedBy  User?   @relation("RevisionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([revisionType])
+  @@index([status])
+  @@map("change_revisions")
+}
+
+// ----------------------------------------------------
+// PHASE 6: QUALITY INSPECTIONS & PROJECT CLOSEOUT
+// ----------------------------------------------------
+
+model QualityInspection {
+  id                       String    @id @default(uuid())
+  projectId                String
+  inspectionNumber         String    @unique
+  title                    String
+  inspectionType           String    @default("ROUTINE") // ROUTINE, MILESTONE, FINAL, SAFETY
+  activityId               String?
+  milestoneId              String?
+  scheduledDate            DateTime?
+  inspectedDate            DateTime?
+  inspectorId              String?
+  status                   String    @default("PENDING") // PENDING, PASSED, FAILED, CONDITIONAL
+  findings                 String?
+  defectsFound             Json?     @default("[]")
+  correctiveActionRequired Boolean   @default(false)
+  attachments              Json?     @default("[]")
+  createdById              String?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  inspector User?   @relation("QualityInspector", fields: [inspectorId], references: [id], onDelete: SetNull)
+  createdBy User?   @relation("QualityInspectionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([status])
+  @@index([inspectionType])
+  @@map("quality_inspections")
+}
+
+model ProjectCloseout {
+  id                     String    @id @default(uuid())
+  projectId              String    @unique
+  status                 String    @default("NOT_STARTED") // NOT_STARTED, IN_PROGRESS, READY_FOR_CLOSURE, CLOSED
+  completionVerified     Boolean   @default(false)
+  qualityVerified        Boolean   @default(false)
+  resourcesReconciled    Boolean   @default(false)
+  financialsReconciled   Boolean   @default(false)
+  documentsVerified      Boolean   @default(false)
+  closureNotes           String?
+  closedById             String?
+  closedAt               DateTime?
+  reconciliationSnapshot Json?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  project  Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  closedBy User?   @relation("ProjectCloser", fields: [closedById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@map("project_closeouts")
+}
+
+model labor_payment_items {
+  id               String          @id
+  laborPaymentId   String
+  employeeId       String
+  employeeCode     String?
+  workerName       String
+  workerType       String
+  trade            String?
+  projectId        String
+  periodLabel      String
+  workingDays      Decimal?        @default(0.0) @db.Decimal(5, 1)
+  workHours        Decimal?        @default(0.0) @db.Decimal(6, 1)
+  rate             Decimal?        @default(0.00) @db.Decimal(12, 2)
+  grossAmount      Decimal         @default(0.00) @db.Decimal(15, 2)
+  payeTax          Decimal         @default(0.00) @db.Decimal(15, 2)
+  employeePension  Decimal         @default(0.00) @db.Decimal(15, 2)
+  employerPension  Decimal         @default(0.00) @db.Decimal(15, 2)
+  otherDeductions  Decimal         @default(0.00) @db.Decimal(15, 2)
+  totalDeductions  Decimal         @default(0.00) @db.Decimal(15, 2)
+  netAmount        Decimal         @default(0.00) @db.Decimal(15, 2)
+  paidAmount       Decimal         @default(0.00) @db.Decimal(15, 2)
+  remainingBalance Decimal         @default(0.00) @db.Decimal(15, 2)
+  status           String          @default("PAID")
+  paymentDate      DateTime        @default(now())
+  paymentMethod    String?         @default("BANK_TRANSFER")
+  referenceNumber  String?
+  expenseId        String?
+  notes            String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @default(now())
+  employees        Employee        @relation(fields: [employeeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  project_expenses ProjectExpense? @relation(fields: [expenseId], references: [id], onUpdate: NoAction)
+  labor_payments   labor_payments  @relation(fields: [laborPaymentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  projects         Project         @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([employeeId])
+  @@index([laborPaymentId])
+  @@index([projectId])
+}
+
+model labor_payments {
+  id                   String                @id
+  paymentNumber        String                @unique
+  projectId            String
+  workerType           String
+  periodType           String
+  periodLabel          String
+  periodStart          DateTime?             @db.Date
+  periodEnd            DateTime?             @db.Date
+  workerCount          Int                   @default(1)
+  totalGross           Decimal               @default(0.00) @db.Decimal(15, 2)
+  totalPaye            Decimal               @default(0.00) @db.Decimal(15, 2)
+  totalEmployeePension Decimal               @default(0.00) @db.Decimal(15, 2)
+  totalEmployerPension Decimal               @default(0.00) @db.Decimal(15, 2)
+  totalOtherDeductions Decimal               @default(0.00) @db.Decimal(15, 2)
+  totalDeductions      Decimal               @default(0.00) @db.Decimal(15, 2)
+  totalNet             Decimal               @default(0.00) @db.Decimal(15, 2)
+  totalPaid            Decimal               @default(0.00) @db.Decimal(15, 2)
+  remainingBalance     Decimal               @default(0.00) @db.Decimal(15, 2)
+  status               String                @default("PAID")
+  paymentDate          DateTime              @default(now())
+  paymentMethod        String?               @default("BANK_TRANSFER")
+  referenceNumber      String?
+  expenseId            String?
+  createdById          String?
+  notes                String?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @default(now())
+  labor_payment_items  labor_payment_items[]
+  users                User?                 @relation(fields: [createdById], references: [id], onUpdate: NoAction)
+  project_expenses     ProjectExpense?       @relation(fields: [expenseId], references: [id], onUpdate: NoAction)
+  projects             Project               @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([paymentDate])
+  @@index([projectId])
+  @@index([status])
+  @@index([workerType])
 }

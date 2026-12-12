@@ -1,90 +1,53 @@
-import { pmEquipmentService } from "../../services/project-manager/equipmentService.js";
+import { pmEquipmentService as service } from "../../services/project-manager/equipmentService.js";
+
+const handle = (res, error, fallback) => {
+  console.error("PM equipment error:", error);
+  res.status(error.statusCode || 500).json({ success: false, message: error.message || fallback });
+};
 
 export const pmEquipmentController = {
-  async getEquipmentOverview(req, res, next) {
+  async getOverview(req, res) {
     try {
-      const result = await pmEquipmentService.getEquipmentOverview(req.userId, req.query);
-      res.json({
-        success: true,
-        data: result
-      });
+      const data = await service.getOverview(req.userId, req.query);
+      res.json({ success: true, data });
     } catch (error) {
-      next(error);
+      handle(res, error, "Failed to load equipment");
     }
   },
 
-  async getEquipmentDetails(req, res, next) {
+  async createPlanItem(req, res) {
     try {
-      const equipment = await pmEquipmentService.getEquipmentById(req.params.equipmentId);
-      res.json({
-        success: true,
-        data: equipment
-      });
+      const data = await service.createPlanItem(req.userId, req.body || {});
+      res.status(201).json({ success: true, data, message: "Equipment plan line added" });
     } catch (error) {
-      next(error);
+      handle(res, error, "Failed to add equipment plan line");
     }
   },
 
-  async getEquipmentRequests(req, res, next) {
+  async updatePlanItem(req, res) {
     try {
-      const result = await pmEquipmentService.getEquipmentRequests(req.userId, req.query);
-      res.json({
-        success: true,
-        data: result
-      });
+      const data = await service.updatePlanItem(req.userId, req.params.planItemId, req.body || {});
+      res.json({ success: true, data, message: "Equipment plan updated" });
     } catch (error) {
-      next(error);
+      handle(res, error, "Failed to update equipment plan");
     }
   },
 
-  async approveEquipmentRequest(req, res, next) {
+  async deletePlanItem(req, res) {
     try {
-      const result = await pmEquipmentService.approveEquipmentRequest(req.params.requestId, req.userId, req.user || {}, req.body);
-      res.json({
-        success: true,
-        message: `Equipment requisition ${result.requestNumber} approved and forwarded to Procurement Officer.`,
-        data: result
-      });
+      const data = await service.deletePlanItem(req.userId, req.params.planItemId);
+      res.json({ success: true, data, message: "Equipment plan line removed" });
     } catch (error) {
-      next(error);
+      handle(res, error, "Failed to remove equipment plan line");
     }
   },
 
-  async rejectEquipmentRequest(req, res, next) {
+  async getEquipmentDetail(req, res) {
     try {
-      const result = await pmEquipmentService.rejectEquipmentRequest(req.params.requestId, req.userId, req.user || {}, req.body);
-      res.json({
-        success: true,
-        message: `Equipment requisition ${result.requestNumber} has been rejected.`,
-        data: result
-      });
+      const data = await service.getEquipmentDetail(req.userId, req.params.equipmentId);
+      res.json({ success: true, data });
     } catch (error) {
-      next(error);
+      handle(res, error, "Failed to load equipment details");
     }
   },
-
-  async requestChangesEquipmentRequest(req, res, next) {
-    try {
-      const result = await pmEquipmentService.requestChangesEquipmentRequest(req.params.requestId, req.userId, req.user || {}, req.body);
-      res.json({
-        success: true,
-        message: `Changes requested on equipment requisition ${result.requestNumber}.`,
-        data: result
-      });
-    } catch (error) {
-      next(error);
-    }
-  },
-
-  async getUtilizationAndMaintenance(req, res, next) {
-    try {
-      const result = await pmEquipmentService.getUtilizationAndMaintenance(req.userId, req.query);
-      res.json({
-        success: true,
-        data: result
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
 };

@@ -9,9 +9,7 @@ export const seProjectRepository = {
       archivedAt: null,
       OR: [
         { siteEngineerId: engineerId },
-        { staffAssignments: { some: { userId: engineerId, status: "ACTIVE" } } },
-        { milestones: { some: { assignedEngineerId: engineerId } } },
-        { tasks: { some: { assignedToId: engineerId } } },
+        { projectSiteEngineers: { some: { siteEngineerId: engineerId } } },
       ],
     };
   },
@@ -31,12 +29,23 @@ export const seProjectRepository = {
   },
 
   /**
+   * Lightweight project options for filters and selects
+   */
+  async findAssignedProjectOptions(engineerId) {
+    return prisma.project.findMany({
+      where: this.getAssignmentFilter(engineerId),
+      orderBy: { projectName: "asc" },
+      select: { id: true, projectName: true, projectCode: true },
+    });
+  },
+
+  /**
    * Find paginated projects assigned to the Site Engineer
    */
   async findAssignedProjects({
     engineerId,
     page = 1,
-    limit = 50,
+    limit = 10,
     search = "",
     status = "",
     sortBy = "createdAt",
@@ -85,6 +94,26 @@ export const seProjectRepository = {
             orderBy: { dueDate: "asc" },
             select: { id: true, milestoneName: true, dueDate: true, status: true, progressPercent: true },
           },
+          projectSiteEngineers: {
+            orderBy: { isLead: "desc" },
+            select: {
+              id: true,
+              isLead: true,
+              specialty: true,
+              siteEngineer: { select: { id: true, fullName: true, email: true, phone: true } },
+            },
+          },
+          activities: {
+            where: { assignees: { some: { siteEngineerId: engineerId, isActive: true } } },
+            select: {
+              id: true,
+              title: true,
+              status: true,
+              progressPercent: true,
+              plannedEndDate: true,
+              priority: true,
+            },
+          },
           tasks: {
             where: { assignedToId: engineerId },
             select: { id: true, taskName: true, priority: true, status: true, progressPercent: true, dueDate: true },
@@ -129,6 +158,15 @@ export const seProjectRepository = {
           orderBy: { dueDate: "asc" },
           include: {
             assignedEngineer: { select: { id: true, fullName: true, email: true } },
+          },
+        },
+        projectSiteEngineers: {
+          orderBy: { isLead: "desc" },
+          select: {
+            id: true,
+            isLead: true,
+            specialty: true,
+            siteEngineer: { select: { id: true, fullName: true, email: true, phone: true } },
           },
         },
         tasks: {

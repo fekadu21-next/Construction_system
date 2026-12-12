@@ -3,25 +3,27 @@ import {
   seDashboardController,
   seProjectController,
   seTaskController,
-  seActivityController,
+  seScheduleController,
   seAttendanceController,
   seProgressReportController,
-  seMaterialRequestController,
-  seMaterialTrackingController,
-  seEquipmentController,
+  seMaterialWorkflowController,
+  seResourceRequestController,
   seNotificationController,
+  seWorkforceController,
+  seEquipmentController,
 } from "../../controllers/site-engineer/index.js";
 import { authenticate, authorize } from "../../middlewares/authMiddleware.js";
 import { USER_ROLES } from "../../constants/roles.js";
 import {
   validateTaskProgressUpdate,
-  validateCreateActivity,
-  validateUpdateActivity,
   validateRecordAttendance,
   validateUpdateAttendance,
   validateCreateProgressReport,
-  validateCreateMaterialRequest,
-  validateUpdateMaterialRequest,
+  validateClarificationRequest,
+  validateBlockerReason,
+  validateCreateWorkLog,
+  validateUpdateWorkLog,
+  validatePeriodNote,
 } from "../../validations/site-engineer/index.js";
 
 const router = express.Router();
@@ -36,65 +38,79 @@ router.get("/dashboard", seDashboardController.getDashboard);
 // 2. Assigned Projects
 router.get("/projects", seProjectController.getProjects);
 router.get("/projects/:projectId", seProjectController.getProjectById);
+router.get("/projects/:projectId/schedule", seScheduleController.getProjectSchedule);
 router.get("/projects/:projectId/workers", seAttendanceController.getProjectWorkers);
-router.get("/projects/:projectId/schedule-activities", seActivityController.getScheduleActivities);
-router.get("/projects/:projectId/tasks", seActivityController.getProjectTasks);
 
-// 3. Assigned Tasks
+// 3. Assigned Tasks (legacy)
 router.get("/tasks", seTaskController.getTasks);
 router.get("/tasks/:taskId", seTaskController.getTaskById);
 router.patch("/tasks/:taskId/progress", validateTaskProgressUpdate, seTaskController.updateProgress);
-router.get("/tasks/:taskId/progress", seTaskController.getProgressHistory);
-router.get("/tasks/:taskId/history", seTaskController.getProgressHistory);
 
-// Milestone completion reporting by Site Engineer
-router.post("/milestones/:milestoneId/report-completion", seTaskController.reportMilestoneCompletion);
+// 4. Activity schedule workflow
+router.get("/site-diary", seScheduleController.getSiteDiary);
+router.get("/activities", seScheduleController.getMyActivities);
+router.get("/activities/:activityId", seScheduleController.getActivityById);
+router.patch("/activities/:activityId/accept", seScheduleController.acceptActivity);
+router.patch(
+  "/activities/:activityId/clarification",
+  validateClarificationRequest,
+  seScheduleController.requestClarification
+);
+router.patch("/activities/:activityId/start", seScheduleController.startActivity);
+router.patch(
+  "/activities/:activityId/blocker",
+  validateBlockerReason,
+  seScheduleController.reportBlocker
+);
+router.patch("/activities/:activityId/submit-review", seScheduleController.submitForReview);
+router.post(
+  "/activities/:activityId/work-logs",
+  validateCreateWorkLog,
+  seScheduleController.createWorkLog
+);
 
-// 4. Daily Site Activities
-router.get("/activities", seActivityController.getActivities);
-router.post("/activities", validateCreateActivity, seActivityController.createActivity);
-router.get("/activities/:activityId", seActivityController.getActivityById);
-router.patch("/activities/:activityId", validateUpdateActivity, seActivityController.updateActivity);
+// 4b. Activity materials (allocations, additional requests, usage recording)
+router.get("/activities/:activityId/materials", seMaterialWorkflowController.getActivityMaterials);
+router.post("/activities/:activityId/material-request", seMaterialWorkflowController.submitAdditionalRequest);
+router.post("/activities/:activityId/material-usage", seMaterialWorkflowController.recordUsage);
 
-// 5. Worker Attendance
+router.get("/activity-material-requests", seMaterialWorkflowController.listActivityRequests);
+
+// 4d. Unified resource requests (material, workforce, equipment)
+router.get("/activities/:activityId/resource-options", seResourceRequestController.getOptions);
+router.get("/activities/:activityId/resource-requests", seResourceRequestController.list);
+router.post("/activities/:activityId/resource-requests", seResourceRequestController.create);
+
+// 4c. Deliveries - Site Engineer confirms what actually arrived
+router.get("/material-deliveries", seMaterialWorkflowController.getDeliveries);
+router.post("/material-deliveries/:deliveryId/confirm", seMaterialWorkflowController.confirmDelivery);
+
+// 5. Daily work logs & reports
+router.get("/work-logs", seScheduleController.getMyWorkLogs);
+router.patch("/work-logs/:logId", validateUpdateWorkLog, seScheduleController.updateWorkLog);
+router.delete("/work-logs/:logId", seScheduleController.deleteWorkLog);
+router.get("/work-reports", seScheduleController.getReports);
+router.post("/period-notes", validatePeriodNote, seScheduleController.savePeriodNote);
+
+// 6. Worker Attendance
 router.get("/attendance", seAttendanceController.getAttendance);
 router.post("/attendance", validateRecordAttendance, seAttendanceController.recordAttendance);
 router.patch("/attendance/:attendanceId", validateUpdateAttendance, seAttendanceController.updateAttendance);
 
-// 6. Progress Reports
+// 6b. Workforce registration for Project Manager approval
+router.get("/workforce", seWorkforceController.getWorkspace);
+router.post("/workforce/registrations", seWorkforceController.register);
+
+// 6c. Project equipment status and usage history
+router.get("/equipment", seEquipmentController.getWorkspace);
+router.patch("/equipment/:equipmentId/status", seEquipmentController.updateStatus);
+
+// 7. Progress Reports (legacy)
 router.get("/progress-reports", seProgressReportController.getProgressReports);
 router.post("/progress-reports", validateCreateProgressReport, seProgressReportController.submitProgressReport);
 router.get("/progress-reports/:reportId", seProgressReportController.getProgressReportById);
 
-// 7. Material Requests
-router.get("/material-requests", seMaterialRequestController.getMaterialRequests);
-router.post("/material-requests", validateCreateMaterialRequest, seMaterialRequestController.submitMaterialRequest);
-router.get("/material-requests/:requestId", seMaterialRequestController.getMaterialRequestById);
-router.put("/material-requests/:requestId", validateUpdateMaterialRequest, seMaterialRequestController.updateMaterialRequest);
-router.patch("/material-requests/:requestId/cancel", seMaterialRequestController.cancelMaterialRequest);
-
-// 8. Material Tracking & Inventory
-router.get("/material-tracking", seMaterialTrackingController.getInventory);
-router.get("/material-tracking/deliveries", seMaterialTrackingController.getDeliveries);
-router.post("/material-tracking/deliveries/:deliveryId/confirm", seMaterialTrackingController.confirmDelivery);
-router.get("/material-tracking/consumptions", seMaterialTrackingController.getConsumptions);
-router.post("/material-tracking/consumptions", seMaterialTrackingController.recordConsumption);
-router.get("/material-tracking/transactions", seMaterialTrackingController.getTransactions);
-
-// 9. Equipment Management (Unified: Inventory, Requests, Usage & Maintenance)
-router.get("/equipment", seEquipmentController.getEquipmentOverview);
-router.get("/equipment/requests", seEquipmentController.getEquipmentRequests);
-router.post("/equipment/requests", seEquipmentController.createEquipmentRequest);
-router.put("/equipment/requests/:requestId", seEquipmentController.updateEquipmentRequest);
-router.patch("/equipment/requests/:requestId/cancel", seEquipmentController.cancelEquipmentRequest);
-router.post("/equipment/:equipmentId/confirm-arrival", seEquipmentController.confirmEquipmentArrival);
-router.post("/equipment/:equipmentId/usage", seEquipmentController.recordUsageLog);
-router.post("/equipment/:equipmentId/maintenance", seEquipmentController.reportMaintenanceBreakdown);
-router.post("/equipment/:equipmentId/confirm-return", seEquipmentController.confirmReturn);
-router.get("/equipment/usage-history", seEquipmentController.getUsageHistory);
-router.get("/equipment/:equipmentId", seEquipmentController.getEquipmentDetails);
-
-// 10. Notifications
+// 8. Notifications
 router.get("/notifications", seNotificationController.getNotifications);
 router.patch("/notifications/mark-all-read", seNotificationController.markAllAsRead);
 router.patch("/notifications/:notificationId/read", seNotificationController.markAsRead);

@@ -1,4 +1,7 @@
+import { randomUUID } from "crypto";
 import prisma from "../../config/prisma.js";
+
+const db = (tx) => tx || prisma;
 
 export const pmWorkforceRepository = {
   /**
@@ -38,7 +41,7 @@ export const pmWorkforceRepository = {
     tomorrow.setDate(tomorrow.getDate() + 1);
 
     // 2. Fetch workers assigned to these projects
-    const workersDb = await prisma.employee.findMany({
+    const workersDb = await prisma.employees.findMany({
       where: {
         assignedProjectId: { in: targetProjectIds },
         ...(trade ? { trade } : {}),
@@ -54,10 +57,10 @@ export const pmWorkforceRepository = {
           : {}),
       },
       include: {
-        assignedProject: {
+        projects: {
           select: { id: true, projectName: true, projectCode: true },
         },
-        attendanceLogs: {
+        attendances: {
           where: {
             date: {
               gte: today,
@@ -66,7 +69,7 @@ export const pmWorkforceRepository = {
           },
           take: 1,
         },
-        leaveRequests: {
+        leave_requests: {
           where: {
             status: "APPROVED",
             startDate: { lte: today },
@@ -93,14 +96,12 @@ export const pmWorkforceRepository = {
       let availabilityLabel = "Off Duty / Available";
       let todayAttendance = null;
 
-      const leaves = w.leaveRequests || w.leave_requests || [];
-      const atts = w.attendanceLogs || w.attendances || [];
-      if (leaves.length > 0) {
+      if (w.leave_requests && w.leave_requests.length > 0) {
         availability = "ON_LEAVE";
         availabilityLabel = "On Approved Leave";
         onLeaveToday++;
-      } else if (atts.length > 0) {
-        const att = atts[0];
+      } else if (w.attendances && w.attendances.length > 0) {
+        const att = w.attendances[0];
         todayAttendance = {
           status: att.status,
           checkInTime: att.checkInTime,
@@ -138,7 +139,7 @@ export const pmWorkforceRepository = {
         currency: w.currency || "ETB",
         status: w.status,
         assignedProjectId: w.assignedProjectId,
-        project: w.assignedProject || w.projects,
+        project: w.projects,
         availability,
         availabilityLabel,
         todayAttendance,
@@ -162,5 +163,190 @@ export const pmWorkforceRepository = {
       },
       projects: pmProjects,
     };
+  },
+
+  async findManagedProjects(managerId) {
+    return prisma.project.findMany({
+      where: { projectManagerId: managerId, archivedAt: null },
+      select: { id: true, projectName: true, projectCode: true, status: true, currency: true },
+      orderBy: { projectName: "asc" },
+    });
+  },
+
+  async findManagedProject(managerId, projectId) {
+    return prisma.project.findFirst({
+      where: { id: projectId, projectManagerId: managerId, archivedAt: null },
+      select: { id: true, projectName: true, projectCode: true, status: true, currency: true },
+    });
+  },
+
+  async findPlanItems(projectId) {
+    return prisma.$queryRaw`
+      SELECT id, "projectId", trade, "plannedWorkers", notes, "updatedAt"
+      FROM workforce_plan_items
+      WHERE "projectId" = ${projectId}
+      ORDER BY trade ASC
+    `;
+  },
+
+  async findPlanItem(planItemId, tx) {
+    const rows = await db(tx).$queryRaw`
+      SELECT id, "projectId", trade, "plannedWorkers", notes
+      FROM workforce_plan_items
+      WHERE id = ${planItemId}
+      LIMIT 1
+    `;
+    return rows[0] || null;
+  },
+
+  async findPlanItemByTrade(projectId, trade, tx) {
+    const rows = await db(tx).$queryRaw`
+      SELECT id, "projectId", trade, "plannedWorkers", notes
+      FROM workforce_plan_items
+      WHERE "projectId" = ${projectId}
+        AND LOWER(trade) = LOWER(${trade})
+      LIMIT 1
+    `;
+    return rows[0] || null;
+  },
+
+  async insertPlanItem({ projectId, trade, plannedWorkers, notes, createdById }, tx) {
+    const id = randomUUID();
+    await db(tx).$executeRaw`
+      INSERT INTO workforce_plan_items (
+        id, "projectId", trade, "plannedWorkers", notes, "createdById", "createdAt", "updatedAt"
+      ) VALUES (
+        ${id}, ${projectId}, ${trade}, ${plannedWorkers}, ${notes || null},
+        ${createdById || null}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+      )
+    `;
+    return this.findPlanItem(id, tx);
+  },
+
+  async updatePlanItem(id, { trade, plannedWorkers, notes }, tx) {
+    await db(tx).$executeRaw`
+      UPDATE workforce_plan_items
+      SET trade = ${trade},
+          "plannedWorkers" = ${plannedWorkers},
+          notes = ${notes || null},
+          "updatedAt" = CURRENT_TIMESTAMP
+      WHERE id = ${id}
+    `;
+    return this.findPlanItem(id, tx);
+  },
+
+  async deletePlanItem(id, tx) {
+    await db(tx).$executeRaw`DELETE FROM workforce_plan_items WHERE id = ${id}`;
+  },
+
+  async listRegistrations(projectId) {
+    return prisma.$queryRaw`
+      SELECT r.id,
+             r."registrationNumber",
+             r."projectId",
+             r."requestedById",
+             r."fullName",
+             r.phone,
+             r.trade,
+             r."dailyRate",
+             r.notes,
+             r.status,
+             r."reviewedById",
+             r."reviewedAt",
+             r."reviewNotes",
+             r."employeeId",
+             r."createdAt",
+             u."fullName" AS "requestedByName",
+             rv."fullName" AS "reviewedByName",
+             e."employeeCode"
+      FROM workforce_registrations r
+      LEFT JOIN users u ON u.id = r."requestedById"
+      LEFT JOIN users rv ON rv.id = r."reviewedById"
+      LEFT JOIN employees e ON e.id = r."employeeId"
+      WHERE r."projectId" = ${projectId}
+      ORDER BY r."createdAt" DESC
+    `;
+  },
+
+  async findRegistration(registrationId, tx) {
+    const rows = await db(tx).$queryRaw`
+      SELECT r.id,
+             r."registrationNumber",
+             r."projectId",
+             r."requestedById",
+             r."fullName",
+             r.phone,
+             r.trade,
+             r."dailyRate",
+             r.notes,
+             r.status,
+             r."employeeId",
+             r."createdAt",
+             p."projectManagerId",
+             p."projectName",
+             u."fullName" AS "requestedByName",
+             e."employeeCode"
+      FROM workforce_registrations r
+      JOIN projects p ON p.id = r."projectId"
+      LEFT JOIN users u ON u.id = r."requestedById"
+      LEFT JOIN employees e ON e.id = r."employeeId"
+      WHERE r.id = ${registrationId}
+      LIMIT 1
+    `;
+    return rows[0] || null;
+  },
+
+  async lockRegistration(registrationId, tx) {
+    const rows = await db(tx).$queryRaw`
+      SELECT r.id, r.status, r."projectId", r."requestedById", r."fullName",
+             p."projectManagerId"
+      FROM workforce_registrations r
+      JOIN projects p ON p.id = r."projectId"
+      WHERE r.id = ${registrationId}
+      FOR UPDATE OF r
+    `;
+    return rows[0] || null;
+  },
+
+  async findDuplicateRegistration(projectId, phone, tx) {
+    const rows = await db(tx).$queryRaw`
+      SELECT id, "registrationNumber"
+      FROM workforce_registrations
+      WHERE "projectId" = ${projectId}
+        AND LOWER(phone) = LOWER(${phone})
+        AND status <> 'REJECTED'
+      LIMIT 1
+    `;
+    return rows[0] || null;
+  },
+
+  async markRegistrationReviewed(
+    { registrationId, status, reviewerId, reviewNotes, employeeId },
+    tx
+  ) {
+    await db(tx).$executeRaw`
+      UPDATE workforce_registrations
+      SET status = ${status},
+          "reviewedById" = ${reviewerId},
+          "reviewedAt" = CURRENT_TIMESTAMP,
+          "reviewNotes" = ${reviewNotes || null},
+          "employeeId" = ${employeeId || null},
+          "updatedAt" = CURRENT_TIMESTAMP
+      WHERE id = ${registrationId}
+    `;
+  },
+
+  async generateEmployeeCode(tx) {
+    const rows = await db(tx).$queryRaw`
+      SELECT "employeeCode"
+      FROM employees
+      WHERE "employeeCode" LIKE 'EMP-%'
+    `;
+    let maxNum = 0;
+    for (const row of rows) {
+      const match = String(row.employeeCode || "").match(/^EMP-(\d+)$/);
+      if (match) maxNum = Math.max(maxNum, parseInt(match[1], 10));
+    }
+    return `EMP-${String(maxNum + 1).padStart(4, "0")}`;
   },
 };

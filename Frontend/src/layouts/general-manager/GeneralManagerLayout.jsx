@@ -8,6 +8,7 @@ import {
   Users,
   HardHat,
   Package,
+  Wrench,
   ShoppingCart,
   Coins,
   Sparkles,
@@ -57,6 +58,7 @@ export default function GeneralManagerLayout() {
     { label: t("users") || "User Management", path: "/general-manager/users", icon: Users },
     { label: t("workforce") || "Workforce", path: "/general-manager/workforce", icon: HardHat },
     { label: t("inventory") || "Materials & Inventory", path: "/general-manager/inventory", icon: Package },
+    { label: "Equipment & Machinery", path: "/general-manager/equipment", icon: Wrench },
     { label: t("procurement") || "Procurement & Suppliers", path: "/general-manager/procurement", icon: ShoppingCart },
     { label: t("finance") || "Finance & Expenses", path: "/general-manager/finance", icon: Coins },
     { label: t("aiInsights") || "AI Insights", path: "/general-manager/ai-insights", icon: Sparkles },
@@ -115,6 +117,13 @@ export default function GeneralManagerLayout() {
         badge: "Supply Chain",
         title: "Materials & Inventory Overview",
         subtitle: "Track warehouse stock levels, material consumption, and warehouse balances.",
+      };
+    }
+    if (pathname.includes("/general-manager/equipment")) {
+      return {
+        badge: "Fleet & Machinery",
+        title: "Equipment & Machinery Overview",
+        subtitle: "Monitor heavy equipment availability, site deployments, maintenance, and requests.",
       };
     }
     if (pathname.includes("/general-manager/procurement")) {

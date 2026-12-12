@@ -19,6 +19,10 @@ import CreateProjectPage from "./pages/general-manager/CreateProjectPage.jsx";
 import SettingsPage from "./pages/general-manager/SettingsPage.jsx";
 import PlaceholderPage from "./pages/general-manager/PlaceholderPage.jsx";
 import ProfilePage from "./pages/general-manager/ProfilePage.jsx";
+import GMWorkforcePage from "./pages/general-manager/WorkforcePage.jsx";
+import GMInventoryPage from "./pages/general-manager/InventoryPage.jsx";
+import GMEquipmentPage from "./pages/general-manager/EquipmentPage.jsx";
+import GMProcurementPage from "./pages/general-manager/ProcurementPage.jsx";
 
 // Auth & Roles
 import { ProtectedRoute, RoleProtectedRoute } from "./components/ProtectedRoute.jsx";
@@ -134,9 +138,10 @@ function AppRoutes() {
         <Route path="projects/create" element={<CreateProjectPage />} />
         <Route path="notifications" element={<PlaceholderPage title="Notifications" />} />
         <Route path="tasks" element={<PlaceholderPage title="Tasks & Progress" />} />
-        <Route path="workforce" element={<EmployeesPage />} />
-        <Route path="inventory" element={<PlaceholderPage title="Materials & Inventory" />} />
-        <Route path="procurement" element={<PlaceholderPage title="Procurement & Suppliers" />} />
+        <Route path="workforce" element={<GMWorkforcePage />} />
+        <Route path="inventory" element={<GMInventoryPage />} />
+        <Route path="equipment" element={<GMEquipmentPage />} />
+        <Route path="procurement" element={<GMProcurementPage />} />
         <Route path="finance" element={<PlaceholderPage title="Finance & Expenses" />} />
         <Route path="ai-insights" element={<PlaceholderPage title="AI Insights" />} />
         <Route path="reports" element={<PlaceholderPage title="Reports & Analytics" />} />

@@ -1,5 +1,4 @@
 import api from "./api.js";
-import { initialProjectManagerData } from "../data/projectManagerMockData.js";
 
 const STORAGE_KEY = "buildmanage_pm_data_v1";
 const DASHBOARD_CACHE_KEY = "buildmanage_pm_dashboard_cache_v1";

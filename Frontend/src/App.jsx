@@ -78,8 +78,35 @@ import AccountantProfilePage from "./pages/accountant/AccountantProfilePage.jsx"
 import AccountantSettingsPage from "./pages/accountant/AccountantSettingsPage.jsx";
 
 
-import { projectManagerRoutes } from "./routes/projectManager.routes.jsx";
-import { siteEngineerRoutes } from "./routes/siteEngineer.routes.jsx";
+// Project Manager
+import ProjectManagerLayout from "./layouts/ProjectManagerLayout.jsx";
+import PMDashboardPage from "./pages/project-manager/DashboardPage.jsx";
+import PMMyProjectsPage from "./pages/project-manager/MyProjectsPage.jsx";
+import PMManageMaterialsPage from "./pages/project-manager/ManageMaterialsPage.jsx";
+import PMManageEquipmentPage from "./pages/project-manager/ManageEquipmentPage.jsx";
+import PMScheduleMilestonesPage from "./pages/project-manager/ScheduleMilestonesPage.jsx";
+import PMActivitiesPage from "./pages/project-manager/ActivitiesPage.jsx";
+import PMSiteReportsPage from "./pages/project-manager/SiteReportsPage.jsx";
+import PMBudgetPage from "./pages/project-manager/BudgetPage.jsx";
+import PMReportsAnalyticsPage from "./pages/project-manager/ReportsAnalyticsPage.jsx";
+import PMNotificationsPage from "./pages/project-manager/NotificationsPage.jsx";
+import PMProfilePage from "./pages/project-manager/ProfilePage.jsx";
+import PMSettingsPage from "./pages/project-manager/SettingsPage.jsx";
+import PMWorkforceOverviewPage from "./pages/project-manager/WorkforceOverviewPage.jsx";
+import PMAiInsightsPage from "./pages/project-manager/AiInsightsPage.jsx";
+
+// Site Engineer
+import SiteEngineerLayout from "./layouts/SiteEngineerLayout.jsx";
+import SEDashboardPage from "./pages/site-engineer/DashboardPage.jsx";
+import SEMyProjectsPage from "./pages/site-engineer/MyProjectsPage.jsx";
+import SEMyActivitiesPage from "./pages/site-engineer/MyActivitiesPage.jsx";
+import SESiteDiaryPage from "./pages/site-engineer/SiteDiaryPage.jsx";
+import SEWorkerAttendancePage from "./pages/site-engineer/WorkerAttendancePage.jsx";
+import SEMaterialRequestsPage from "./pages/site-engineer/MaterialRequestsPage.jsx";
+import SEWorkforcePage from "./pages/site-engineer/WorkforcePage.jsx";
+import SEEquipmentPage from "./pages/site-engineer/EquipmentPage.jsx";
+import SENotificationsPage from "./pages/site-engineer/NotificationsPage.jsx";
+import SEProfilePage from "./pages/site-engineer/ProfilePage.jsx";
 
 function AppRoutes() {
   const { user, loading } = useAuth();
@@ -188,12 +215,60 @@ function AppRoutes() {
         <Route path="settings" element={<AccountantSettingsPage />} />
       </Route>
 
- 
-              {/* Project Manager Suite */}
-      {projectManagerRoutes}
+ {/* Project Manager Suite */}
+      <Route
+        path="/project-manager"
+        element={
+          <RoleProtectedRoute allowedRoles={[USER_ROLES.PROJECT_MANAGER, USER_ROLES.GENERAL_MANAGER]}>
+            <ProjectManagerLayout />
+          </RoleProtectedRoute>
+        }
+      >
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route path="dashboard" element={<PMDashboardPage />} />
+        <Route path="notifications" element={<PMNotificationsPage />} />
+        <Route path="projects" element={<PMMyProjectsPage />} />
+        <Route path="schedule" element={<PMScheduleMilestonesPage />} />
+        <Route path="activities" element={<PMActivitiesPage />} />
+        <Route path="site-reports" element={<PMSiteReportsPage />} />
+        <Route path="workforce" element={<PMWorkforceOverviewPage />} />
+        <Route path="ai-insights" element={<PMAiInsightsPage />} />
+        <Route path="materials" element={<PMManageMaterialsPage />} />
+        <Route path="equipment" element={<PMManageEquipmentPage />} />
+        <Route path="material-tracking" element={<Navigate to="materials" replace />} />
+        <Route path="progress-reports" element={<Navigate to="dashboard" replace />} />
+        <Route path="material-requests" element={<Navigate to="materials" replace />} />
+        <Route path="budget" element={<PMBudgetPage />} />
+        <Route path="budget-expenses" element={<Navigate to="budget" replace />} />
+        <Route path="reports" element={<PMReportsAnalyticsPage />} />
+        <Route path="profile" element={<PMProfilePage />} />
+        <Route path="settings" element={<PMSettingsPage />} />
+      </Route>
 
       {/* Site Engineer Suite */}
-      {siteEngineerRoutes}
+      <Route
+        path="/site-engineer"
+        element={
+          <RoleProtectedRoute allowedRoles={[USER_ROLES.SITE_ENGINEER, USER_ROLES.GENERAL_MANAGER]}>
+            <SiteEngineerLayout />
+          </RoleProtectedRoute>
+        }
+      >
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route path="dashboard" element={<SEDashboardPage />} />
+        <Route path="projects" element={<SEMyProjectsPage />} />
+        <Route path="tasks" element={<Navigate to="activities" replace />} />
+        <Route path="activities" element={<SEMyActivitiesPage />} />
+        <Route path="site-diary" element={<SESiteDiaryPage />} />
+        <Route path="attendance" element={<SEWorkerAttendancePage />} />
+        <Route path="workforce" element={<SEWorkforcePage />} />
+        <Route path="equipment" element={<SEEquipmentPage />} />
+        <Route path="progress-reports" element={<Navigate to="activities" replace />} />
+        <Route path="material-requests" element={<SEMaterialRequestsPage />} />
+        <Route path="notifications" element={<SENotificationsPage />} />
+        <Route path="profile" element={<SEProfilePage />} />
+      </Route>
+
 
       {/* Procurement Officer & Storekeeper Routes */}
       <Route

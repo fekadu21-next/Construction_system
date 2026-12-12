@@ -1,310 +1,377 @@
-import React, { useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { AlertCircle, AlertTriangle, CheckCircle2, Layers, Plus, ShieldCheck, TrendingUp } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Button,
-  ConfirmDialog,
-  DecisionModal,
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardList,
+  Flag,
+  Milestone,
+  Plus,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
+import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { projectManagerService } from "../../services/projectManagerService.js";
+import {
   EmptyState,
-  PageShell,
-  ProjectFilter,
-  RefreshButton,
-  StatGrid,
-  SummaryLine,
-  Tabs,
-} from "../../components/common/index.js";
-import { useProjectContext } from "../../contexts/ProjectContext.jsx";
-import { useDialogState } from "../../hooks/useDialogState.js";
-import { useServiceAction } from "../../hooks/useServiceAction.js";
-import { useToast } from "../../hooks/useToast.js";
-import MilestoneDrawer from "../../features/milestones/components/MilestoneDrawer.jsx";
-import MilestoneFormModal from "../../features/milestones/components/MilestoneFormModal.jsx";
-import ScheduleTimeline from "../../features/milestones/components/ScheduleTimeline.jsx";
-import TaskDetailsDrawer from "../../features/tasks/components/TaskDetailsDrawer.jsx";
-import ActivityFormModal from "../../features/tasks/pm/ActivityFormModal.jsx";
-import ReassignModal from "../../features/tasks/pm/ReassignModal.jsx";
-import { canReviewActivity } from "../../lib/schedule.js";
-import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
-import ActivitiesTab from "./schedule/ActivitiesTab.jsx";
-import MilestonesTab from "./schedule/MilestonesTab.jsx";
-import { useSchedule } from "./schedule/useSchedule.js";
-import { useScheduleActions } from "./schedule/useScheduleActions.js";
+  MILESTONE_STATUS_STYLES,
+  fieldClass,
+  label,
+  surfaceClass,
+} from "../../components/schedule/scheduleUi.jsx";
+import MilestonesTable from "../../components/project-manager/schedule/MilestonesTable.jsx";
+import MilestoneFormModal from "../../components/project-manager/schedule/MilestoneFormModal.jsx";
+import MilestoneDetailModal from "../../components/project-manager/schedule/MilestoneDetailModal.jsx";
+import ConfirmDeleteModal from "../../components/project-manager/schedule/ConfirmDeleteModal.jsx";
 
-const TABS = ["milestones", "activities", "timeline"];
-const loadHistory = (taskId) => projectManagerService.getActivityProgressHistory(taskId);
-// Drawers show the latest data after a reload, not the snapshot from when they opened.
-const fresh = (list, item) => list.find((x) => x.id === item?.id) ?? null;
+const MILESTONE_STATUS_OPTIONS = Object.keys(MILESTONE_STATUS_STYLES);
 
-export default function PMScheduleMilestonesPage({ defaultTab = "milestones" }) {
-  const [params, setParams] = useSearchParams();
-  const { projects, selectedProjectId, loadingProjects } = useProjectContext();
+function StatCard({ icon: Icon, caption, value, hint, tone = "blue", isDark }) {
+  const tones = {
+    blue: "bg-blue-600",
+    emerald: "bg-emerald-600",
+    amber: "bg-amber-500",
+    rose: "bg-rose-600",
+  };
+  return (
+    <div className={`p-3.5 ${surfaceClass(isDark)}`}>
+      <div className={`h-8 w-8 rounded-lg ${tones[tone]} text-white flex items-center justify-center shadow-sm`}>
+        <Icon className="w-4 h-4" />
+      </div>
+      <p className="text-xl font-black text-slate-900 dark:text-white mt-2 leading-none tabular-nums">{value}</p>
+      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 mt-1">{caption}</p>
+      {hint && <p className="text-[10px] text-slate-400 mt-0.5 truncate">{hint}</p>}
+    </div>
+  );
+}
 
-  // The URL is the source of truth: it keeps dashboard links working and survives refresh.
-  const projectId = params.get("projectId") || selectedProjectId || projects[0]?.id || "";
-  const requestedTab = params.get("tab");
-  const tab = TABS.includes(requestedTab) ? requestedTab : defaultTab;
-  const patchParams = (patch) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        Object.entries(patch).forEach(([key, value]) => next.set(key, value));
-        return next;
-      },
-      { replace: true }
+export default function ScheduleMilestonesPage() {
+  const { isDark } = useTheme();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [milestones, setMilestones] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [engineers, setEngineers] = useState([]);
+
+  const [projectFilter, setProjectFilter] = useState(searchParams.get("projectId") || "ALL");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [search, setSearch] = useState("");
+
+  const [milestoneForm, setMilestoneForm] = useState(null);
+  const [detailMilestone, setDetailMilestone] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
+
+  const notify = useCallback((type, message) => {
+    setToast({ type, message });
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 3800);
+  }, []);
+
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [assigneeResponse, milestoneResponse] = await Promise.all([
+      projectManagerService.getScheduleAssignees(),
+      projectManagerService.getScheduleMilestones(),
+    ]);
+
+    if (assigneeResponse.success) {
+      const data = assigneeResponse.data || {};
+      setProjects(data.projects || []);
+      setEngineers(data.engineers || []);
+    }
+    if (milestoneResponse.success) {
+      setMilestones(milestoneResponse.data || []);
+    }
+    setLoadError(
+      (!milestoneResponse.success && milestoneResponse.error) ||
+        (!assigneeResponse.success && assigneeResponse.error) ||
+        ""
     );
+    setLoading(false);
+  }, []);
 
-  const s = useSchedule(projectId);
-  const { toast, show, dismiss } = useToast();
-  const { run, busy } = useServiceAction({ toast: show, onDone: s.query.reload });
-  const act = useScheduleActions(run, projectId);
-  const dialog = useDialogState();
-  const [stageFilter, setStageFilter] = useState("ALL");
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const finish = async (pending) => {
-    if (await pending) dialog.close();
+  const filteredMilestones = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return milestones.filter((milestone) => {
+      if (projectFilter !== "ALL" && milestone.projectId !== projectFilter) return false;
+      if (statusFilter !== "ALL" && milestone.status !== statusFilter) return false;
+      if (!query) return true;
+      return [
+        milestone.milestoneName,
+        milestone.description,
+        milestone.project?.projectName,
+        milestone.project?.projectCode,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query));
+    });
+  }, [milestones, projectFilter, statusFilter, search]);
+
+  const goToActivities = (milestone) => {
+    const params = new URLSearchParams();
+    if (milestone?.projectId) params.set("projectId", milestone.projectId);
+    if (milestone?.id) params.set("milestoneId", milestone.id);
+    navigate(`/project-manager/activities${params.toString() ? `?${params.toString()}` : ""}`);
   };
-  const showActivities = (filter) => {
-    setStageFilter(filter);
-    patchParams({ tab: "activities" });
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError("");
+    const response = await projectManagerService.deleteMilestoneRecord(deleteTarget.id);
+    setDeleting(false);
+    if (response.success) {
+      notify("success", "Milestone deleted.");
+      setDeleteTarget(null);
+      if (detailMilestone?.id === deleteTarget.id) setDetailMilestone(null);
+      await load();
+    } else {
+      setDeleteError(response.error || "Unable to delete the milestone.");
+    }
   };
 
-  const milestoneActions = {
-    view: (m) => dialog.open("view-milestone", m),
-    edit: (m) => dialog.open("milestone-form", m),
-    verify: (m) => dialog.open("verify", m),
-    remove: (m) => dialog.open("delete-milestone", m),
-  };
-  const activityActions = {
-    view: (a) => dialog.open("view-activity", a),
-    edit: (a) => dialog.open("activity-form", { activity: a, milestoneId: a.milestoneId }),
-    review: (a) => dialog.open("review", a),
-    reassign: (a) => dialog.open("reassign", a),
-    remove: (a) => dialog.open("delete-activity", a),
+  const resetFilters = () => {
+    setProjectFilter("ALL");
+    setStatusFilter("ALL");
+    setSearch("");
   };
 
-  const k = s.kpis;
-  const kpis =
-    tab === "milestones"
-      ? [
-          { title: "Milestones", value: k.milestones.total, subtitle: "In this project", icon: Layers, color: "blue" },
-          { title: "Completed", value: k.milestones.completed, subtitle: "Verified complete", icon: CheckCircle2, color: "emerald" },
-          { title: "To verify", value: k.milestones.toVerify, subtitle: "Completion reported", icon: ShieldCheck, color: k.milestones.toVerify > 0 ? "amber" : "slate" },
-          { title: "Behind schedule", value: k.milestones.behind, subtitle: "Past the target date", icon: AlertTriangle, color: k.milestones.behind > 0 ? "rose" : "slate" },
-        ]
-      : [
-          { title: "Activities", value: k.activities.total, subtitle: "In this project", icon: Layers, color: "blue" },
-          { title: "In progress", value: k.activities.active, subtitle: "Being executed", icon: TrendingUp, color: "emerald", onClick: () => showActivities("IN_PROGRESS") },
-          { title: "Needs your action", value: k.activities.needsAction, subtitle: "Review or reassign", icon: AlertCircle, color: k.activities.needsAction > 0 ? "amber" : "slate", onClick: () => showActivities("NEEDS_ACTION") },
-          { title: "Overdue", value: k.activities.overdue, subtitle: "Past the due date", icon: AlertTriangle, color: k.activities.overdue > 0 ? "rose" : "slate", onClick: () => showActivities("OVERDUE") },
-        ];
+  const hasFilters = projectFilter !== "ALL" || statusFilter !== "ALL" || search.trim();
 
-  const tabs = [
-    { id: "milestones", label: "Milestones", count: s.milestones.length },
-    { id: "activities", label: "Activities", count: s.activities.length },
-    { id: "timeline", label: "Timeline" },
-  ];
-
-  const viewingMilestone = dialog.type === "view-milestone" ? fresh(s.milestones, dialog.item) : null;
-  const viewingActivity = dialog.type === "view-activity" ? fresh(s.activities, dialog.item) : null;
-  const noMilestones = s.milestones.length === 0;
-  const project = projects.find((p) => p.id === projectId);
+  const completed = milestones.filter((milestone) => milestone.status === "COMPLETED").length;
+  const behind = milestones.filter((milestone) => milestone.status === "BEHIND_SCHEDULE").length;
+  const upcoming = milestones.filter((milestone) => milestone.status === "UPCOMING").length;
 
   return (
-    <PageShell
-      title="Schedule & Milestones"
-      subtitle={project?.projectName}
-      actions={
-        <>
-          <ProjectFilter
-            projects={projects}
-            value={projectId}
-            onChange={(value) => patchParams({ projectId: value })}
-            includeAll={false}
-            label="Project"
-            className="font-bold"
-          />
-          <RefreshButton onClick={s.query.reload} loading={s.query.loading} />
-          {tab === "milestones" ? (
-            <Button icon={Plus} disabled={!projectId} onClick={() => dialog.open("milestone-form", null)}>
-              New milestone
-            </Button>
-          ) : (
-            <Button
-              icon={Plus}
-              disabled={!projectId || noMilestones}
-              title={noMilestones ? "Create a milestone first" : undefined}
-              onClick={() => dialog.open("activity-form", { activity: null, milestoneId: "" })}
+    <div className="space-y-5 max-w-7xl mx-auto pb-16">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+              Project Schedule
+            </h1>
+            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
+              Milestones
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Plan deliverables, track approved progress, and open the activities grouped under each milestone.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            onClick={() => navigate("/project-manager/activities")}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-xs hover:bg-slate-50 dark:hover:bg-slate-700"
+          >
+            <ClipboardList className="w-4 h-4 text-indigo-500" /> All activities
+          </button>
+          <button
+            onClick={load}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-xs hover:bg-slate-50 dark:hover:bg-slate-700"
+            title="Refresh schedule"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+          </button>
+          <button
+            onClick={() => setMilestoneForm({ presetProjectId: projectFilter !== "ALL" ? projectFilter : "" })}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 shadow-sm shadow-blue-600/30"
+          >
+            <Plus className="w-4 h-4" /> New milestone
+          </button>
+        </div>
+      </div>
+
+      {loadError && (
+        <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          {loadError}
+          <button onClick={load} className="ml-auto font-black underline">
+            Retry
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <StatCard isDark={isDark} icon={Milestone} caption="Milestones" value={milestones.length} hint={`${completed} completed`} tone="blue" />
+        <StatCard isDark={isDark} icon={CheckCircle2} caption="Upcoming" value={upcoming} hint="Not started yet" tone="emerald" />
+        <StatCard isDark={isDark} icon={Flag} caption="Behind schedule" value={behind} hint="Needs attention" tone="rose" />
+        <StatCard
+          isDark={isDark}
+          icon={ClipboardList}
+          caption="Activities"
+          value={milestones.reduce((total, milestone) => total + (milestone.activitiesCount || 0), 0)}
+          hint="Across all milestones"
+          tone="amber"
+        />
+      </div>
+
+      <div className={`${surfaceClass(isDark)} overflow-hidden`}>
+        <div className="flex flex-wrap items-center gap-2 p-3 border-b border-slate-200/70 dark:border-slate-800">
+          <div className="relative flex-1 min-w-[180px]">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search milestones or projects…"
+              className={`${fieldClass(isDark)} !pl-8 !py-1.5 text-xs`}
+            />
+          </div>
+
+          <select
+            value={projectFilter}
+            onChange={(event) => setProjectFilter(event.target.value)}
+            className={`${fieldClass(isDark)} !w-auto min-w-[160px] !py-1.5 text-xs`}
+          >
+            <option value="ALL">All projects</option>
+            {projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.projectCode ? `${project.projectCode} · ` : ""}
+                {project.projectName}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            className={`${fieldClass(isDark)} !w-auto !py-1.5 text-xs`}
+          >
+            <option value="ALL">All statuses</option>
+            {MILESTONE_STATUS_OPTIONS.map((status) => (
+              <option key={status} value={status}>
+                {label(status)}
+              </option>
+            ))}
+          </select>
+
+          {hasFilters && (
+            <button
+              onClick={resetFilters}
+              className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
             >
-              New activity
-            </Button>
+              <X className="w-3.5 h-3.5" /> Clear
+            </button>
           )}
-        </>
-      }
-      toast={toast}
-      onDismissToast={dismiss}
-      query={s.query}
-    >
-      {!projectId && !loadingProjects ? (
-        <EmptyState tone="neutral" title="No project to show" description="You have no assigned projects yet." />
-      ) : (
-        <>
-          <StatGrid items={kpis} />
-          <Tabs label="Schedule view" tabs={tabs} activeTab={tab} onChange={(id) => patchParams({ tab: id })} />
+        </div>
 
-          {s.truncated && (
-            <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
-              Showing the first {s.activities.length} activities. Totals may be incomplete.
-            </p>
-          )}
-
-          {tab === "milestones" && <MilestonesTab milestones={s.milestones} perMilestone={s.perMilestone} actions={milestoneActions} />}
-          {tab === "activities" && (
-            <ActivitiesTab
-              activities={s.activities}
-              milestones={s.milestones}
-              assignees={s.assignees}
-              stage={stageFilter}
-              onStageChange={setStageFilter}
-              actions={activityActions}
+        <div className="p-3">
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+              <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-2" />
+              <span className="text-xs font-semibold">Loading milestones…</span>
+            </div>
+          ) : filteredMilestones.length === 0 ? (
+            <EmptyState
+              isDark={isDark}
+              icon={Milestone}
+              title={hasFilters ? "No milestones match your filters" : "No milestones yet"}
+              description={
+                hasFilters
+                  ? "Try clearing the search or status filter."
+                  : "Create the first milestone to group and schedule site activities."
+              }
+              action={
+                !hasFilters && (
+                  <button
+                    onClick={() => setMilestoneForm({ presetProjectId: "" })}
+                    className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-blue-600 text-white hover:bg-blue-700"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> New milestone
+                  </button>
+                )
+              }
+            />
+          ) : (
+            <MilestonesTable
+              milestones={filteredMilestones}
+              isDark={isDark}
+              onView={setDetailMilestone}
+              onEdit={(milestone) => setMilestoneForm({ milestone })}
+              onDelete={(milestone) => {
+                setDeleteError("");
+                setDeleteTarget(milestone);
+              }}
+              onViewActivities={goToActivities}
             />
           )}
-          {tab === "timeline" && (
-            <ScheduleTimeline
-              milestones={s.milestones}
-              activities={s.activities}
-              onOpenMilestone={milestoneActions.view}
-              onOpenActivity={activityActions.view}
-            />
-          )}
-        </>
-      )}
+        </div>
+      </div>
 
-      {dialog.type === "milestone-form" && (
+      {milestoneForm && (
         <MilestoneFormModal
-          key={dialog.item?.id ?? "new"}
-          milestone={dialog.item}
-          submitting={busy}
-          onClose={dialog.close}
-          onSubmit={(values) => finish(act.saveMilestone(dialog.item, values))}
+          isDark={isDark}
+          initial={milestoneForm.milestone || null}
+          presetProjectId={milestoneForm.presetProjectId || ""}
+          projects={projects}
+          engineers={engineers}
+          onClose={() => setMilestoneForm(null)}
+          onSaved={() => load()}
+          notify={notify}
         />
       )}
 
-      {dialog.type === "activity-form" && (
-        <ActivityFormModal
-          key={dialog.item.activity?.id ?? "new"}
-          activity={dialog.item.activity}
-          defaultMilestoneId={dialog.item.milestoneId}
-          milestones={s.milestones}
-          assignees={s.assignees}
-          load={s.load}
-          submitting={busy}
-          onClose={dialog.close}
-          onSubmit={(values) => finish(act.saveActivity(dialog.item.activity, values))}
+      {detailMilestone && (
+        <MilestoneDetailModal
+          milestone={detailMilestone}
+          isDark={isDark}
+          onClose={() => setDetailMilestone(null)}
+          onEdit={(milestone) => {
+            setDetailMilestone(null);
+            setMilestoneForm({ milestone });
+          }}
+          onDelete={(milestone) => {
+            setDeleteError("");
+            setDeleteTarget(milestone);
+          }}
+          onViewActivities={goToActivities}
         />
       )}
 
-      {dialog.type === "reassign" && (
-        <ReassignModal
-          key={dialog.item.id}
-          activity={dialog.item}
-          assignees={s.assignees}
-          load={s.load}
-          submitting={busy}
-          onClose={dialog.close}
-          onSubmit={(values) => finish(act.reassign(dialog.item, values))}
+      {deleteTarget && (
+        <ConfirmDeleteModal
+          isDark={isDark}
+          title="Delete milestone"
+          description={`Delete “${deleteTarget.milestoneName}”? Milestones with activities must have those activities removed first.`}
+          confirmLabel="Delete milestone"
+          busy={deleting}
+          error={deleteError}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={confirmDelete}
         />
       )}
 
-      {dialog.type === "review" && (
-        <DecisionModal
-          key={dialog.item.id}
-          title="Review activity completion"
-          summary={
-            <>
-              <SummaryLine label="Activity">{dialog.item.name}</SummaryLine>
-              <SummaryLine label="Engineer">{dialog.item.assigneeName || "—"}</SummaryLine>
-              <SummaryLine label="Progress">{dialog.item.progress}%</SummaryLine>
-            </>
-          }
-          decisions={[
-            { value: "APPROVED", label: "Approve completion", tone: "success" },
-            { value: "REVISION_REQUESTED", label: "Request revision", tone: "warning" },
-          ]}
-          notesLabel="Reviewer notes"
-          notesRequired={(decision) => decision === "REVISION_REQUESTED"}
-          notesPlaceholder="Sign-off comments, or what must be corrected, documented or redone…"
-          submitLabel={(decision) => (decision === "APPROVED" ? "Approve and complete" : "Send back for revision")}
-          submitting={busy}
-          onClose={dialog.close}
-          onSubmit={(payload) => finish(act.reviewActivity(dialog.item, payload))}
-        />
+      {toast && (
+        <div
+          className={`fixed top-4 right-4 z-[80] flex items-center gap-2 px-3.5 py-2.5 rounded-xl border shadow-xl text-xs font-bold ${
+            toast.type === "error"
+              ? "bg-rose-600 border-rose-500 text-white"
+              : "bg-emerald-600 border-emerald-500 text-white"
+          }`}
+        >
+          {toast.type === "error" ? (
+            <AlertTriangle className="w-4 h-4" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4" />
+          )}
+          {toast.message}
+        </div>
       )}
-
-      {dialog.type === "verify" && (
-        <DecisionModal
-          key={dialog.item.id}
-          title="Verify milestone completion"
-          summary={
-            <>
-              <SummaryLine label="Milestone">{dialog.item.name}</SummaryLine>
-              {dialog.item.criteria && <SummaryLine label="Criteria">{dialog.item.criteria}</SummaryLine>}
-              {dialog.item.reportNotes && <SummaryLine label="Site report">{dialog.item.reportNotes}</SummaryLine>}
-            </>
-          }
-          decisions={[
-            { value: "VERIFIED", label: "Verify and approve", tone: "success" },
-            { value: "REJECTED", label: "Reject completion", tone: "danger" },
-          ]}
-          notesLabel="Inspection notes"
-          notesRequired
-          notesPlaceholder="Inspection findings, test results checked, or the reason for rejection…"
-          submitLabel={(decision) => (decision === "VERIFIED" ? "Confirm verified completion" : "Reject completion")}
-          submitting={busy}
-          onClose={dialog.close}
-          onSubmit={(payload) => finish(act.verifyMilestone(dialog.item, payload))}
-        />
-      )}
-
-      <ConfirmDialog
-        isOpen={dialog.type === "delete-milestone"}
-        type="danger"
-        title="Delete milestone?"
-        message={dialog.item ? `“${dialog.item.name}” will be permanently deleted. This cannot be undone.` : ""}
-        confirmLabel="Delete"
-        loading={busy}
-        onClose={dialog.close}
-        onConfirm={() => finish(act.deleteMilestone(dialog.item))}
-      />
-      <ConfirmDialog
-        isOpen={dialog.type === "delete-activity"}
-        type="danger"
-        title="Delete activity?"
-        message={dialog.item ? `“${dialog.item.name}” will be permanently deleted. This cannot be undone.` : ""}
-        confirmLabel="Delete"
-        loading={busy}
-        onClose={dialog.close}
-        onConfirm={() => finish(act.deleteActivity(dialog.item))}
-      />
-
-      <MilestoneDrawer
-        milestone={viewingMilestone}
-        activities={viewingMilestone ? s.activities.filter((a) => a.milestoneId === viewingMilestone.id) : []}
-        onClose={dialog.close}
-        onAddActivity={(m) => dialog.open("activity-form", { activity: null, milestoneId: m.id })}
-        onVerify={milestoneActions.verify}
-      />
-
-      <TaskDetailsDrawer
-        task={viewingActivity}
-        showAssignee
-        loadHistory={loadHistory}
-        onClose={dialog.close}
-        actions={
-          viewingActivity && canReviewActivity(viewingActivity) ? (
-            <Button onClick={() => activityActions.review(viewingActivity)}>Review completion</Button>
-          ) : undefined
-        }
-      />
-    </PageShell>
+    </div>
   );
 }

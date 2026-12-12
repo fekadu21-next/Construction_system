@@ -1,178 +1,147 @@
-import React, { useState } from "react";
-import { BarChart3, Calendar, Check, ChevronDown, DollarSign, FileText, Filter, Package, TrendingUp, Users } from "lucide-react";
-import { ConfirmDialog, PageShell, RefreshButton, Tabs } from "../../components/common/index.js";
-import { useReportsAnalytics } from "./reports/useReportsAnalytics.js";
-import OverviewTab from "./reports/OverviewTab.jsx";
-import ProgressTab from "./reports/ProgressTab.jsx";
-import MaterialsTab from "./reports/MaterialsTab.jsx";
-import WorkforceTab from "./reports/WorkforceTab.jsx";
-import FinancialTab from "./reports/FinancialTab.jsx";
-import GeneratedTab from "./reports/GeneratedTab.jsx";
-import { CustomDateModal, GenerateReportModal, ReportPreviewModal } from "./reports/ReportModals.jsx";
-
-const DATE_RANGES = ["Last 7 Days", "Last 30 Days", "Last 3 Months", "Last 6 Months", "Last 12 Months", "Custom Date Range"];
-
-const TABS = [
-  { id: "overview", label: "Overview", icon: BarChart3 },
-  { id: "progress", label: "Progress", icon: TrendingUp },
-  { id: "materials", label: "Materials", icon: Package },
-  { id: "workforce", label: "Workforce", icon: Users },
-  { id: "financial", label: "Financial", icon: DollarSign },
-  { id: "generated", label: "Generated", icon: FileText },
-];
+import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { Clock, BarChart3, ShieldCheck, Zap, Activity, ArrowLeft } from "lucide-react";
+import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { projectManagerService } from "../../services/projectManagerService.js";
 
 export default function ReportsAnalyticsPage() {
-  const r = useReportsAnalytics();
-  const [dropdown, setDropdown] = useState(null); // "date" | "project" | null
-  const [showCustomDate, setShowCustomDate] = useState(false);
-  const [showGenerate, setShowGenerate] = useState(false);
-  const [previewReport, setPreviewReport] = useState(null);
-  const [deleteTargetId, setDeleteTargetId] = useState(null);
+  const { isDark } = useTheme();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  const actions = (
-    <div className="flex flex-wrap items-center gap-2.5">
-      <RefreshButton onClick={r.query.reload} loading={r.query.loading} />
+  useEffect(() => {
+    loadData();
+  }, []);
 
-      <div className="relative">
-        <button
-          onClick={() => setDropdown(dropdown === "date" ? null : "date")}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
-        >
-          <Calendar className="w-3.5 h-3.5 text-slate-400" />
-          <span>{r.selectedDateRange}</span>
-          <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-        </button>
-        {dropdown === "date" && (
-          <div className="absolute right-0 mt-2 w-48 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b172d] text-slate-700 dark:text-slate-200 shadow-xl z-30 py-1.5">
-            {DATE_RANGES.map((range) => (
-              <button
-                key={range}
-                onClick={() => {
-                  if (range === "Custom Date Range") setShowCustomDate(true);
-                  else r.setSelectedDateRange(range);
-                  setDropdown(null);
-                }}
-                className="w-full text-left px-3.5 py-2 text-xs font-semibold hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center justify-between"
-              >
-                <span>{range}</span>
-                {r.selectedDateRange === range && <Check className="w-3.5 h-3.5 text-blue-600" />}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const res = await projectManagerService.getDashboardOverview();
+      if (res.success) {
+        setData(res.data);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
 
-      <div className="relative">
-        <button
-          onClick={() => setDropdown(dropdown === "project" ? null : "project")}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
-        >
-          <Filter className="w-3.5 h-3.5 text-slate-400" />
-          <span className="max-w-[140px] truncate">{r.currentProjectName}</span>
-          <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-        </button>
-        {dropdown === "project" && (
-          <div className="absolute right-0 mt-2 w-60 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b172d] text-slate-700 dark:text-slate-200 shadow-xl z-30 py-1.5 max-h-72 overflow-y-auto">
-            <button
-              onClick={() => {
-                r.setSelectedProjectId("ALL");
-                setDropdown(null);
-              }}
-              className="w-full text-left px-3.5 py-2 text-xs font-semibold hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center justify-between"
-            >
-              <span>All Projects</span>
-              {r.selectedProjectId === "ALL" && <Check className="w-3.5 h-3.5 text-blue-600" />}
-            </button>
-            <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
-            {r.assignedProjects.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => {
-                  r.setSelectedProjectId(p.id);
-                  setDropdown(null);
-                }}
-                className="w-full text-left px-3.5 py-2 text-xs hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center justify-between"
-              >
-                <span className="truncate">{p.name || p.projectName}</span>
-                {r.selectedProjectId === p.id && <Check className="w-3.5 h-3.5 text-blue-600" />}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  const kpis = [
+    { title: "Schedule Performance Index (SPI)", value: "1.04", status: "On Track / Optimal", icon: Clock, color: "text-emerald-600 dark:text-emerald-400" },
+    { title: "Cost Performance Index (CPI)", value: "0.98", status: "Within Tolerance", icon: BarChart3, color: "text-blue-600 dark:text-cyan-400" },
+    { title: "Lost Time Injury Frequency", value: "0.0", status: "Perfect Safety Record", icon: ShieldCheck, color: "text-emerald-600 dark:text-emerald-400" },
+    { title: "Avg Material Approval Time", value: "3.4 hrs", status: "High Agility", icon: Zap, color: "text-purple-600 dark:text-purple-400" },
+  ];
 
   return (
-    <PageShell
-      title="Reports & Analytics"
-      actions={actions}
-      toast={r.toast}
-      onDismissToast={r.dismissToast}
-      query={r.query}
-    >
-      <Tabs tabs={TABS} activeTab={r.activeTab} onChange={r.setActiveTab} />
+    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+              Reports & Performance Analytics
+            </h1>
+            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-cyan-300 border border-blue-200 dark:border-blue-800">
+              Q4 Portfolio Review
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Quantitative analysis of construction velocity, quality compliance, and resource productivity.
+          </p>
+        </div>
 
-      {r.activeTab === "overview" && (
-        <OverviewTab data={r.query.data} onSwitchTab={r.setActiveTab} onDownloadReport={r.downloadReport} />
+        <Link
+          to="/project-manager/dashboard"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-xs hover:bg-slate-50"
+        >
+          <span>← Back to Overview</span>
+        </Link>
+      </div>
+
+      {/* KPI Cards */}
+      {loading ? (
+        <div className="text-center py-16 text-slate-500">
+          <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+          <span className="text-xs font-semibold">Generating analytics...</span>
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {kpis.map((kpi, idx) => {
+              const IconComp = kpi.icon;
+              return (
+                <div
+                  key={idx}
+                  className={`p-6 rounded-2xl border ${
+                    isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80">
+                      <IconComp className="w-5 h-5 text-blue-600 dark:text-cyan-400" />
+                    </div>
+                    <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">KPI</span>
+                  </div>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-3">{kpi.title}</p>
+                  <p className={`text-3xl font-black mt-1 ${kpi.color}`}>{kpi.value}</p>
+                  <p className="text-[11px] font-semibold text-slate-400 mt-1">{kpi.status}</p>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Project Health Scorecard */}
+          <div
+            className={`p-6 rounded-2xl border ${
+              isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-sm"
+            }`}
+          >
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
+              <Activity className="w-5 h-5 text-blue-500" />
+              <span>Portfolio Health Assessment</span>
+            </h2>
+
+            <div className="space-y-3">
+              {(data?.projects || []).map((p) => {
+                const isHealthy = p.scheduleStatus !== "Delayed";
+                return (
+                  <div
+                    key={p.id}
+                    className={`p-4 rounded-xl border flex items-center justify-between ${
+                      isDark ? "bg-slate-900/40 border-slate-800" : "bg-slate-50 border-slate-200/60"
+                    }`}
+                  >
+                    <div>
+                      <h4 className="font-bold text-sm text-slate-900 dark:text-white">{p.projectName}</h4>
+                      <p className="text-xs text-slate-500">
+                        Assigned Engineer: {p.siteEngineer?.fullName} • Status: {p.status}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                      <div className="text-right hidden sm:block">
+                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                          {p.completionPercent}% Complete
+                        </span>
+                        <p className="text-[11px] text-slate-400">Schedule: {p.scheduleStatus}</p>
+                      </div>
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-bold ${
+                          isHealthy
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                            : "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
+                        }`}
+                      >
+                        {p.health || (isHealthy ? "Good Condition" : "Action Required")}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </>
       )}
-      {r.activeTab === "progress" && <ProgressTab data={r.query.data} />}
-      {r.activeTab === "materials" && <MaterialsTab data={r.query.data} />}
-      {r.activeTab === "workforce" && <WorkforceTab data={r.query.data} />}
-      {r.activeTab === "financial" && <FinancialTab data={r.query.data} />}
-      {r.activeTab === "generated" && (
-        <GeneratedTab
-          reports={r.query.data?.reports || []}
-          selectedProjectId={r.selectedProjectId}
-          onOpenGenerate={() => setShowGenerate(true)}
-          onPreview={setPreviewReport}
-          onDownload={r.downloadReport}
-          onDelete={setDeleteTargetId}
-        />
-      )}
-
-      {showGenerate && (
-        <GenerateReportModal
-          projects={r.assignedProjects}
-          busy={r.busy}
-          onClose={() => setShowGenerate(false)}
-          onSubmit={async (form) => {
-            const ok = await r.createReport(form);
-            if (ok) r.setActiveTab("generated");
-            return ok;
-          }}
-        />
-      )}
-
-      {showCustomDate && (
-        <CustomDateModal
-          startDate={r.customStartDate}
-          endDate={r.customEndDate}
-          onChangeStart={r.setCustomStartDate}
-          onChangeEnd={r.setCustomEndDate}
-          onClose={() => setShowCustomDate(false)}
-          onApply={() => {
-            r.setSelectedDateRange("Custom Date Range");
-            setShowCustomDate(false);
-          }}
-        />
-      )}
-
-      <ReportPreviewModal report={previewReport} onClose={() => setPreviewReport(null)} onDownload={r.downloadReport} />
-
-      <ConfirmDialog
-        isOpen={Boolean(deleteTargetId)}
-        type="danger"
-        title="Delete generated report?"
-        message="This report will be permanently removed from your generated reports list."
-        confirmLabel="Delete"
-        loading={r.busy}
-        onClose={() => setDeleteTargetId(null)}
-        onConfirm={async () => {
-          const ok = await r.deleteReport(deleteTargetId);
-          if (ok) setDeleteTargetId(null);
-        }}
-      />
-    </PageShell>
+    </div>
   );
 }

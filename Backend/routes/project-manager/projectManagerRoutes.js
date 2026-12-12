@@ -1,33 +1,128 @@
 import express from "express";
+import {
+  pmDashboardController,
+  pmProjectController,
+  pmMilestoneController,
+  pmProgressReportController,
+  pmBudgetController,
+  pmReportController,
+  pmTaskController,
+  pmWorkforceController,
+  pmAiInsightsController,
+  pmMaterialManagementController,
+  pmResourceRequestController,
+  pmSiteEngineerRequestController,
+  pmActivityController,
+  pmEquipmentController,
+} from "../../controllers/project-manager/index.js";
 import { authenticate, authorize } from "../../middlewares/authMiddleware.js";
 import { USER_ROLES } from "../../constants/roles.js";
-
-import overviewRoutes from "./modules/overviewRoutes.js";
-import projectRoutes from "./modules/projectRoutes.js";
-import scheduleRoutes from "./modules/scheduleRoutes.js";
-import taskRoutes from "./modules/taskRoutes.js";
-import materialRoutes from "./modules/materialRoutes.js";
-import siteReportingRoutes from "./modules/siteReportingRoutes.js";
-import financeRoutes from "./modules/financeRoutes.js";
-import reportRoutes from "./modules/reportRoutes.js";
-import equipmentRoutes from "./modules/equipmentRoutes.js";
-import monitoringCloseoutRoutes from "./modules/monitoringCloseoutRoutes.js";
+import {
+  validateProjectIdParam,
+  validateMilestoneUpdate,
+  validateCreateMilestone,
+  validateCreateActivity,
+  validateUpdateActivity,
+  validateCancelActivity,
+  validateWorkLogReview,
+  validateClarificationResponse,
+  validateProgressReportReview,
+  validateCreateSiteEngineerRequest,
+} from "../../validations/project-manager/index.js";
 
 const router = express.Router();
 
-// Project Manager & General Manager only
+// Role-based access control: Project Manager & General Manager only
 router.use(authenticate);
 router.use(authorize(USER_ROLES.PROJECT_MANAGER, USER_ROLES.GENERAL_MANAGER));
 
-router.use(overviewRoutes);
-router.use(projectRoutes);
-router.use(scheduleRoutes);
-router.use(taskRoutes);
-router.use(materialRoutes);
-router.use(siteReportingRoutes);
-router.use(financeRoutes);
-router.use(reportRoutes);
-router.use(equipmentRoutes);
-router.use(monitoringCloseoutRoutes);
+// 1. Dashboard Overview
+router.get("/dashboard", pmDashboardController.getDashboard);
+
+// 2. Assigned Projects
+router.get("/projects", pmProjectController.getProjects);
+router.get("/projects/:projectId", validateProjectIdParam, pmProjectController.getProjectById);
+router.get("/projects/:projectId/milestones", validateProjectIdParam, pmMilestoneController.getMilestones);
+
+// 3. Project Schedule - Milestones
+router.get("/schedule/milestones", pmMilestoneController.getScheduleMilestones);
+router.post("/milestones", validateCreateMilestone, pmMilestoneController.createMilestone);
+router.patch("/milestones/:milestoneId", validateMilestoneUpdate, pmMilestoneController.updateMilestone);
+router.delete("/milestones/:milestoneId", pmMilestoneController.deleteMilestone);
+
+// 4. Project Schedule - Activities & Work Logs
+router.get("/activities", pmActivityController.getActivities);
+router.get("/activities/assignees", pmActivityController.getAssignees);
+router.get("/work-logs", pmActivityController.getWorkLogs);
+router.get("/work-reports", pmActivityController.getWorkReports);
+router.post("/activities", validateCreateActivity, pmActivityController.createActivity);
+router.get("/activities/:activityId", pmActivityController.getActivityById);
+router.patch("/activities/:activityId", validateUpdateActivity, pmActivityController.updateActivity);
+router.delete("/activities/:activityId", pmActivityController.deleteActivity);
+router.patch("/activities/:activityId/cancel", validateCancelActivity, pmActivityController.cancelActivity);
+router.patch("/activities/:activityId/verify-completion", pmActivityController.verifyCompletion);
+router.patch(
+  "/activities/:activityId/clarification",
+  validateClarificationResponse,
+  pmActivityController.respondClarification
+);
+router.patch("/work-logs/:logId/review", validateWorkLogReview, pmActivityController.reviewWorkLog);
+
+// 5. Tasks & Assignments (legacy, retained for older clients)
+router.get("/tasks", pmTaskController.getTasks);
+router.get("/tasks/assignees", pmTaskController.getAssignees);
+router.post("/tasks", pmTaskController.createTask);
+router.patch("/tasks/:taskId", pmTaskController.updateTask);
+router.delete("/tasks/:taskId", pmTaskController.deleteTask);
+
+// 6. Workforce Management (planning, registrations, approved workers)
+router.get("/workforce", pmWorkforceController.getWorkforce);
+router.get("/workforce/overview", pmWorkforceController.getOverview);
+router.post("/workforce/plan", pmWorkforceController.createPlanItem);
+router.patch("/workforce/plan/:planItemId", pmWorkforceController.updatePlanItem);
+router.delete("/workforce/plan/:planItemId", pmWorkforceController.deletePlanItem);
+router.patch("/workforce/registrations/:registrationId/decision", pmWorkforceController.decideRegistration);
+
+// 7. Equipment Management (planning, project fleet, status history)
+router.get("/equipment/overview", pmEquipmentController.getOverview);
+router.post("/equipment/plan", pmEquipmentController.createPlanItem);
+router.patch("/equipment/plan/:planItemId", pmEquipmentController.updatePlanItem);
+router.delete("/equipment/plan/:planItemId", pmEquipmentController.deletePlanItem);
+router.get("/equipment/:equipmentId", pmEquipmentController.getEquipmentDetail);
+
+// 8. AI Insights
+router.get("/ai-insights", pmAiInsightsController.getAiInsights);
+
+// 8. Material Management (planning, activity allocations, stock & history - read only stock)
+router.get("/materials/overview", pmMaterialManagementController.getOverview);
+router.get("/materials/catalogue", pmMaterialManagementController.listCatalogue);
+router.get("/materials/plan-options", pmMaterialManagementController.getPlanOptions);
+router.post("/materials/plan", pmMaterialManagementController.createPlanItem);
+router.patch("/materials/plan/:planItemId", pmMaterialManagementController.updatePlanItem);
+router.delete("/materials/plan/:planItemId", pmMaterialManagementController.archivePlanItem);
+router.get("/activities/:activityId/materials", pmMaterialManagementController.getActivityMaterials);
+router.post("/activities/:activityId/materials", pmMaterialManagementController.allocateMaterial);
+router.delete("/materials/allocations/:allocationId", pmMaterialManagementController.removeAllocation);
+router.patch("/materials/requests/:requestId/decision", pmMaterialManagementController.decideRequest);
+
+// Unified resource requests (material, workforce, equipment)
+router.get("/resource-requests/pending", pmResourceRequestController.getPending);
+router.get("/activities/:activityId/resource-requests", pmResourceRequestController.getActivityRequests);
+router.patch("/resource-requests/:requestId/decision", pmResourceRequestController.decide);
+
+// 9. Site Engineer Progress Reports
+router.get("/progress-reports", pmProgressReportController.getProgressReports);
+router.patch("/progress-reports/:reportId/review", validateProgressReportReview, pmProgressReportController.reviewProgressReport);
+
+// 10. Budget & Expenditure Ledger
+router.get("/budget", pmBudgetController.getBudget);
+router.post("/budget/allocations", pmBudgetController.saveAllocation);
+
+// 12. Performance Reports & Analytics
+router.get("/reports", pmReportController.getReports);
+
+// 13. Site Engineer Staffing Requests (to General Manager)
+router.get("/site-engineer-requests", pmSiteEngineerRequestController.getRequests);
+router.post("/site-engineer-requests", validateCreateSiteEngineerRequest, pmSiteEngineerRequestController.createRequest);
 
 export default router;

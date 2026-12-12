@@ -1,54 +1,60 @@
-import { badRequest } from "../../services/shared/httpError.js";
-import { MR_URGENCY } from "../../services/shared/materialRequests/constants.js";
+export const validateCreateMaterialRequest = (req, res, next) => {
+  const { projectId, items, requestedMaterials, urgency, justification } = req.body || {};
 
-const isBlank = (v) => typeof v !== "string" || !v.trim();
-
-function assertUrgency({ urgency, priority }) {
-  const value = urgency ?? priority;
-  if (value !== undefined && !MR_URGENCY.includes(value)) {
-    throw badRequest(`Invalid priority '${value}'. Allowed: ${MR_URGENCY.join(", ")}.`);
+  if (!projectId || typeof projectId !== "string" || !projectId.trim()) {
+    return res.status(400).json({
+      success: false,
+      message: "Project ID is required.",
+    });
   }
-}
 
-// strict = a request being submitted; otherwise only validate fields that were sent
-function assertItems(items, { strict }) {
-  items.forEach((it, i) => {
-    if ((strict || it.itemName !== undefined) && isBlank(it.itemName)) {
-      throw badRequest(strict ? `Item at index ${i} requires an item name.` : `Item at index ${i} has an empty item name.`);
+  if (urgency !== undefined) {
+    const allowedUrgency = ["NORMAL", "HIGH", "CRITICAL"];
+    if (!allowedUrgency.includes(urgency)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid urgency '${urgency}'. Allowed: ${allowedUrgency.join(", ")}.`,
+      });
     }
-    if (strict || it.quantity !== undefined) {
+  }
+
+  // Support structured items array or single requestedMaterials description
+  if (items) {
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Material request items must be a non-empty list.",
+      });
+    }
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it.itemName || typeof it.itemName !== "string" || !it.itemName.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: `Item at index ${i} requires an itemName.`,
+        });
+      }
       const qty = Number(it.quantity);
-      if (!Number.isFinite(qty) || qty <= 0) {
-        throw badRequest(`Item '${it.itemName || i}' must have a positive quantity.`);
+      if (isNaN(qty) || qty <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: `Item '${it.itemName}' must have a positive quantity.`,
+        });
+      }
+      if (!it.unit || typeof it.unit !== "string" || !it.unit.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: `Item '${it.itemName}' requires a unit of measurement.`,
+        });
       }
     }
-    if (strict && isBlank(it.unit)) {
-      throw badRequest(`Item '${it.itemName}' requires a unit of measurement.`);
-    }
-  });
-}
-
-export const validateCreateMaterialRequest = (req, _res, next) => {
-  const body = req.body || {};
-
-  if (isBlank(body.projectId)) throw badRequest("Project ID is required.");
-  assertUrgency(body);
-
-  // Drafts may be saved with minimal info
-  if (body.isDraft === true || body.status === "DRAFT") return next();
-
-  if (Array.isArray(body.items) && body.items.length > 0) {
-    assertItems(body.items, { strict: true });
-  } else if (isBlank(body.materialName) && isBlank(body.requestedMaterials)) {
-    throw badRequest("Material name or structured items array is required.");
+  } else if (!requestedMaterials || typeof requestedMaterials !== "string" || !requestedMaterials.trim()) {
+    return res.status(400).json({
+      success: false,
+      message: "Either structured items array or requestedMaterials summary is required.",
+    });
   }
 
-  next();
-};
-
-export const validateUpdateMaterialRequest = (req, _res, next) => {
-  const body = req.body || {};
-  assertUrgency(body);
-  if (Array.isArray(body.items)) assertItems(body.items, { strict: false });
   next();
 };

@@ -115,10 +115,15 @@ export const NotificationProvider = ({ children }) => {
   const markAsRead = async (id) => {
     try {
       await notificationsApi.markAsRead(id);
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
-      );
-      setUnreadCount((prev) => Math.max(0, prev - 1));
+      let wasUnread = false;
+      setNotifications((prev) => {
+        const target = prev.find((n) => n.id === id);
+        wasUnread = target ? !target.isRead : false;
+        return prev.map((n) => (n.id === id ? { ...n, isRead: true } : n));
+      });
+      if (wasUnread) {
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+      }
     } catch (err) {
       console.error("Failed to mark notification as read:", err);
     }
@@ -164,10 +169,24 @@ export const NotificationProvider = ({ children }) => {
               {toast.category === "LEAVE"
                 ? "🏖️"
                 : toast.category === "ATTENDANCE"
-                ? "⏱️"
-                : toast.category === "WORKFORCE"
-                ? "👷"
-                : "🔔"}
+                  ? "⏱️"
+                  : toast.category === "WORKFORCE" || toast.category === "LABOR"
+                    ? "👷"
+                    : toast.category === "INCIDENT" || toast.category === "INCIDENTS" || toast.type === "WARNING" || toast.type === "ERROR"
+                      ? "⚠️"
+                      : toast.category === "BUDGET" || toast.category === "FINANCE" || toast.category === "FINANCIAL" || toast.category === "LABOR_COSTS"
+                        ? "💰"
+                        : toast.category === "MATERIALS" ||
+                            toast.category === "MATERIAL" ||
+                            toast.category === "MATERIAL_REQUESTS" ||
+                            toast.category === "RESOURCE_REQUESTS" ||
+                            toast.category === "INVENTORY"
+                          ? "📦"
+                          : toast.category === "EQUIPMENT"
+                            ? "🚜"
+                            : toast.category === "PROJECTS" || toast.category === "SCHEDULE"
+                              ? "🏗️"
+                              : "🔔"}
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-1">

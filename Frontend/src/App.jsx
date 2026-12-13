@@ -28,6 +28,7 @@ import GMTasksPage from "./pages/general-manager/TasksPage.jsx";
 import GMFinancePage from "./pages/general-manager/FinancePage.jsx";
 import GMReportsPage from "./pages/general-manager/ReportsPage.jsx";
 import GMAuditLogsPage from "./pages/general-manager/AuditLogsPage.jsx";
+import GMNotificationsPage from "./pages/general-manager/NotificationsPage.jsx";
 
 // Auth & Roles
 import { ProtectedRoute, RoleProtectedRoute } from "./components/ProtectedRoute.jsx";
@@ -116,6 +117,32 @@ import SEEquipmentPage from "./pages/site-engineer/EquipmentPage.jsx";
 import SENotificationsPage from "./pages/site-engineer/NotificationsPage.jsx";
 import SEProfilePage from "./pages/site-engineer/ProfilePage.jsx";
 
+const GM_LANDING_PAGES = [
+  "/general-manager/dashboard",
+  "/general-manager/notifications",
+  "/general-manager/projects",
+  "/general-manager/tasks",
+  "/general-manager/users",
+  "/general-manager/workforce",
+  "/general-manager/inventory",
+  "/general-manager/equipment",
+  "/general-manager/procurement",
+  "/general-manager/finance",
+  "/general-manager/reports",
+  "/general-manager/audit-logs",
+  "/general-manager/settings",
+  "/general-manager/profile",
+];
+
+function resolveLandingRoute(user) {
+  if (!user) return "/login";
+  if (user.role === USER_ROLES.GENERAL_MANAGER) {
+    const preferred = user.preferences?.defaultPage;
+    if (preferred && GM_LANDING_PAGES.includes(preferred)) return preferred;
+  }
+  return getDashboardRoute(user.role) || "/login";
+}
+
 function AppRoutes() {
   const { user, loading } = useAuth();
 
@@ -129,19 +156,26 @@ function AppRoutes() {
 
   return (
     <Routes>
-      <Route path="/login" element={user ? <Navigate to={getDashboardRoute(user.role) || "/login"} replace /> : <LoginPage />} />
+      <Route path="/login" element={user ? <Navigate to={resolveLandingRoute(user)} replace /> : <LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
 
       {/* General Manager Routes */}
-      <Route path="/general-manager" element={<GeneralManagerLayout />}>
+      <Route
+        path="/general-manager"
+        element={
+          <RoleProtectedRoute allowedRoles={[USER_ROLES.GENERAL_MANAGER]}>
+            <GeneralManagerLayout />
+          </RoleProtectedRoute>
+        }
+      >
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="projects" element={<ProjectsPage />} />
         <Route path="projects/create" element={<CreateProjectPage />} />
-        <Route path="notifications" element={<PlaceholderPage title="Notifications" />} />
+        <Route path="notifications" element={<GMNotificationsPage />} />
         <Route path="tasks" element={<GMTasksPage />} />
         <Route path="workforce" element={<GMWorkforcePage />} />
         <Route path="inventory" element={<GMInventoryPage />} />
@@ -308,7 +342,7 @@ function AppRoutes() {
         <Route path="*" element={<Navigate to="dashboard" replace />} />
       </Route>
 
-      <Route path="/" element={<Navigate to={user ? getDashboardRoute(user.role) || "/login" : "/login"} replace />} />
+      <Route path="/" element={<Navigate to={resolveLandingRoute(user)} replace />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes >
   );

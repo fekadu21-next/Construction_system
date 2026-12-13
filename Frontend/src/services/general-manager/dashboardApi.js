@@ -130,6 +130,46 @@ export const dashboardApi = {
       return { success: false, error: message };
     }
   },
+
+  async getTasksOverview() {
+    try {
+      const response = await api.get("/api/general-manager/tasks-overview");
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to fetch tasks & progress overview";
+      return { success: false, error: message };
+    }
+  },
+
+  async getFinanceOverview() {
+    try {
+      const response = await api.get("/api/general-manager/finance-overview");
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to fetch finance & expenses overview";
+      return { success: false, error: message };
+    }
+  },
+
+  async reviewBudgetAdjustment(id, payload) {
+    try {
+      const response = await api.patch(`/api/general-manager/budget-adjustments/${id}/review`, payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to review budget adjustment";
+      return { success: false, error: message };
+    }
+  },
+
+  async getReportsOverview() {
+    try {
+      const response = await api.get("/api/general-manager/reports-overview");
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to fetch reports & analytics overview";
+      return { success: false, error: message };
+    }
+  },
 };
 
 export default dashboardApi;

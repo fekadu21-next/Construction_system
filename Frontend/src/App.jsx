@@ -24,6 +24,10 @@ import GMWorkforcePage from "./pages/general-manager/WorkforcePage.jsx";
 import GMInventoryPage from "./pages/general-manager/InventoryPage.jsx";
 import GMEquipmentPage from "./pages/general-manager/EquipmentPage.jsx";
 import GMProcurementPage from "./pages/general-manager/ProcurementPage.jsx";
+import GMTasksPage from "./pages/general-manager/TasksPage.jsx";
+import GMFinancePage from "./pages/general-manager/FinancePage.jsx";
+import GMReportsPage from "./pages/general-manager/ReportsPage.jsx";
+import GMAuditLogsPage from "./pages/general-manager/AuditLogsPage.jsx";
 
 // Auth & Roles
 import { ProtectedRoute, RoleProtectedRoute } from "./components/ProtectedRoute.jsx";
@@ -138,15 +142,15 @@ function AppRoutes() {
         <Route path="projects" element={<ProjectsPage />} />
         <Route path="projects/create" element={<CreateProjectPage />} />
         <Route path="notifications" element={<PlaceholderPage title="Notifications" />} />
-        <Route path="tasks" element={<PlaceholderPage title="Tasks & Progress" />} />
+        <Route path="tasks" element={<GMTasksPage />} />
         <Route path="workforce" element={<GMWorkforcePage />} />
         <Route path="inventory" element={<GMInventoryPage />} />
         <Route path="equipment" element={<GMEquipmentPage />} />
         <Route path="procurement" element={<GMProcurementPage />} />
-        <Route path="finance" element={<PlaceholderPage title="Finance & Expenses" />} />
+        <Route path="finance" element={<GMFinancePage />} />
         <Route path="ai-insights" element={<PlaceholderPage title="AI Insights" />} />
-        <Route path="reports" element={<PlaceholderPage title="Reports & Analytics" />} />
-        <Route path="audit-logs" element={<PlaceholderPage title="Audit Logs" />} />
+        <Route path="reports" element={<GMReportsPage />} />
+        <Route path="audit-logs" element={<GMAuditLogsPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="profile" element={<ProfilePage />} />
       </Route>

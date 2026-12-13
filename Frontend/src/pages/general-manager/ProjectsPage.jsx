@@ -1,9 +1,129 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import {
+  Building2,
+  Plus,
+  RefreshCw,
+  Search,
+  CheckCircle2,
+  AlertTriangle,
+  Zap,
+  Users,
+  Eye,
+  Edit3,
+  Archive,
+  Trash2,
+  MapPin,
+  Calendar,
+  Wallet,
+  ChevronDown,
+  Check,
+  LayoutGrid,
+  List,
+  UserCheck,
+  X,
+  FolderKanban,
+} from "lucide-react";
 import { projectsApi } from "../../services/general-manager/projectsApi.js";
 import { usersApi } from "../../services/general-manager/usersApi.js";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+
+function ProjectFilterPopover({ label, value, options, onChange, icon: Icon, isDark }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const ref = useRef(null);
+
+  useEffect(() => {
+    const onDocClick = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) {
+        setOpen(false);
+        setQuery("");
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  const selected = options.find((o) => o.value === value);
+  const filteredOpts = options.filter((o) =>
+    o.label.toLowerCase().includes(query.trim().toLowerCase())
+  );
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        onClick={() => setOpen((p) => !p)}
+        className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+          value !== ""
+            ? "bg-[#2563eb]/10 border-[#2563eb]/40 text-[#2563eb]"
+            : isDark
+            ? "bg-slate-900/90 border-slate-800 text-slate-200 hover:border-slate-700"
+            : "bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300"
+        }`}
+      >
+        <span className="flex items-center gap-2 min-w-0">
+          {Icon && <Icon className="w-3.5 h-3.5 shrink-0 opacity-80" />}
+          <span className="truncate">{selected ? selected.label : label}</span>
+        </span>
+        <ChevronDown className={`w-3.5 h-3.5 shrink-0 opacity-60 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      {open && (
+        <div
+          className={`absolute left-0 mt-2 w-full min-w-[230px] rounded-2xl border backdrop-blur-xl shadow-2xl z-40 overflow-hidden ${
+            isDark ? "bg-slate-950/95 border-slate-800" : "bg-white/95 border-slate-200"
+          }`}
+        >
+          {options.length > 6 && (
+            <div className="p-2 border-b border-slate-200/70 dark:border-slate-800">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="Search..."
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className={`w-full pl-8 pr-3 py-1.5 rounded-xl text-xs focus:outline-none ${
+                    isDark ? "bg-slate-900 text-white placeholder-slate-500" : "bg-slate-100 text-slate-900"
+                  }`}
+                />
+              </div>
+            </div>
+          )}
+          <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
+            {filteredOpts.map((opt) => {
+              const isSelected = opt.value === value;
+              return (
+                <button
+                  key={opt.value || "__ALL__"}
+                  type="button"
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                    setQuery("");
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-left transition-colors cursor-pointer ${
+                    isSelected
+                      ? "bg-[#2563eb] text-white"
+                      : isDark
+                      ? "hover:bg-slate-800 text-slate-200"
+                      : "hover:bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  <span className="truncate">{opt.label}</span>
+                  {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function ProjectsPage({ defaultOpenCreate = false }) {
   const { t } = useLanguage();
@@ -26,6 +146,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
   });
 
   // UI & loading states
+  const [viewMode, setViewMode] = useState("cards");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -40,7 +161,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
   const [sortBy, setSortBy] = useState("createdAt");
   const [sortOrder, setSortOrder] = useState("desc");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
+  const [limit, setLimit] = useState(9);
   const [total, setTotal] = useState(0);
 
   // Modals & Drawers
@@ -503,16 +624,14 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
       {/* Header Area */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              {t("projectsTitle")}
-            </h1>
-            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-cyan-300 border border-blue-200 dark:border-blue-800">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-black tracking-tight">{t("projectsTitle")}</h1>
+            <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-[#2563eb]/15 text-[#2563eb] border border-[#2563eb]/30">
               {total} {t("projectsWord")}
             </span>
           </div>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Create, configure, and assign primary Project Managers and Site Engineers to projects.
+          <p className="mt-1 text-xs font-medium text-slate-400">
+            Create, configure, and assign primary Project Managers, Site Engineers, and Supervisors
           </p>
         </div>
 
@@ -520,21 +639,22 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
           <button
             onClick={handleManualRefresh}
             disabled={refreshing || loading}
-            className={`p-2.5 rounded-xl border transition-all duration-150 ${
+            className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
               isDark
-                ? "bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-200"
-                : "bg-white hover:bg-slate-50 border-slate-200 text-slate-700 shadow-xs"
+                ? "bg-slate-900/90 hover:bg-slate-800 border-slate-800 text-slate-200"
+                : "bg-white hover:bg-slate-50 border-slate-200 text-slate-700 shadow-sm"
             }`}
             title={t("refreshBtn")}
           >
-            <span className={`inline-block ${refreshing ? "animate-spin" : ""}`}>🔄</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            <span className="hidden sm:inline">Refresh</span>
           </button>
 
           <button
             onClick={openCreateModal}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-black shadow-md shadow-blue-600/30 transition-all hover:shadow-lg active:scale-95"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#2563eb] hover:bg-blue-500 text-white text-xs font-bold shadow-md shadow-blue-600/20 transition-all active:scale-95 cursor-pointer"
           >
-            <span className="text-base font-black">+</span>
+            <Plus className="w-4 h-4" />
             <span>{t("createProjectBtn")}</span>
           </button>
         </div>
@@ -542,156 +662,175 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
 
       {/* Success alert */}
       {successMessage && (
-        <div className="p-4 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-sm flex items-center justify-between shadow-xs">
+        <div className="p-4 rounded-2xl border border-[#16a34a]/30 bg-[#16a34a]/10 text-[#16a34a] text-xs flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="text-emerald-600 font-bold">✓</span>
-            <span className="font-semibold">{successMessage}</span>
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span className="font-bold">{successMessage}</span>
           </div>
-          <button
-            onClick={() => setSuccessMessage("")}
-            className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 text-lg leading-none p-1"
-          >
-            ×
+          <button onClick={() => setSuccessMessage("")} className="p-1 cursor-pointer">
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* Error alert */}
       {error && (
-        <div className="p-4 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 text-sm flex items-center justify-between shadow-xs">
+        <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-500 text-xs flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="text-red-600 text-base">⚠️</span>
-            <span className="font-semibold">{error}</span>
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span className="font-bold">{error}</span>
           </div>
-          <button
-            onClick={() => setError("")}
-            className="text-red-600 hover:text-red-800 text-lg leading-none p-1"
-          >
-            ×
+          <button onClick={() => setError("")} className="p-1 cursor-pointer">
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <div
           onClick={() => { setStatusFilter(""); setManagerFilter(""); setPage(1); }}
-          className={`cursor-pointer p-5 rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
-            isDark
-              ? "bg-[#0d1c33] border-slate-800 hover:border-blue-500/50"
-              : "bg-white border-slate-200/80 hover:border-blue-300 shadow-xs"
-          } ${statusFilter === "" && managerFilter === "" ? "ring-2 ring-blue-500" : ""}`}
+          className={`relative overflow-hidden cursor-pointer p-5 rounded-3xl border transition-all duration-300 hover:-translate-y-1 hover:shadow-xl ${
+            isDark ? "bg-slate-900/75 border-slate-800" : "bg-white border-slate-200 shadow-sm"
+          } ${statusFilter === "" && managerFilter === "" ? "ring-2 ring-[#2563eb]" : ""}`}
         >
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#2563eb] via-[#2daebf] to-transparent" />
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">
               {t("totalProjects")}
             </span>
-            <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-600 dark:text-cyan-400 flex items-center justify-center font-bold text-base">
-              📊
-            </div>
+            <span className="p-2 rounded-xl bg-[#2563eb]/15 text-[#2563eb]">
+              <FolderKanban className="w-4 h-4" />
+            </span>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-black tracking-tight">{metrics.totalProjects}</span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">{t("countFromDb")}</span>
+            <span className="text-2xl font-black tracking-tight tabular-nums">{metrics.totalProjects}</span>
+            <span className="text-xs text-slate-400">{t("countFromDb")}</span>
           </div>
         </div>
 
         <div
           onClick={() => { setStatusFilter("IN_PROGRESS"); setManagerFilter(""); setPage(1); }}
-          className={`cursor-pointer p-5 rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
-            isDark
-              ? "bg-[#0d1c33] border-slate-800 hover:border-emerald-500/50"
-              : "bg-white border-slate-200/80 hover:border-emerald-300 shadow-xs"
-          } ${statusFilter === "IN_PROGRESS" ? "ring-2 ring-emerald-500" : ""}`}
+          className={`relative overflow-hidden cursor-pointer p-5 rounded-3xl border transition-all duration-300 hover:-translate-y-1 hover:shadow-xl ${
+            isDark ? "bg-slate-900/75 border-slate-800" : "bg-white border-slate-200 shadow-sm"
+          } ${statusFilter === "IN_PROGRESS" ? "ring-2 ring-[#2daebf]" : ""}`}
         >
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#2daebf] via-[#2563eb] to-transparent" />
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+            <span className="text-[11px] font-black uppercase tracking-wider text-[#2daebf]">
               {t("inProgress")}
             </span>
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-base">
-              ⚡
-            </div>
+            <span className="p-2 rounded-xl bg-[#2daebf]/15 text-[#2daebf]">
+              <Zap className="w-4 h-4" />
+            </span>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
+            <span className="text-2xl font-black tracking-tight text-[#2daebf] tabular-nums">
               {metrics.inProgress}
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">{t("activeConstruction")}</span>
+            <span className="text-xs text-slate-400">{t("activeConstruction")}</span>
           </div>
         </div>
 
         <div
           onClick={() => { setStatusFilter("COMPLETED"); setManagerFilter(""); setPage(1); }}
-          className={`cursor-pointer p-5 rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
-            isDark
-              ? "bg-[#0d1c33] border-slate-800 hover:border-purple-500/50"
-              : "bg-white border-slate-200/80 hover:border-purple-300 shadow-xs"
-          } ${statusFilter === "COMPLETED" ? "ring-2 ring-purple-500" : ""}`}
+          className={`relative overflow-hidden cursor-pointer p-5 rounded-3xl border transition-all duration-300 hover:-translate-y-1 hover:shadow-xl ${
+            isDark ? "bg-slate-900/75 border-slate-800" : "bg-white border-slate-200 shadow-sm"
+          } ${statusFilter === "COMPLETED" ? "ring-2 ring-[#16a34a]" : ""}`}
         >
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#16a34a] via-[#22c55e] to-transparent" />
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
+            <span className="text-[11px] font-black uppercase tracking-wider text-[#16a34a]">
               {t("completed")}
             </span>
-            <div className="w-9 h-9 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold text-base">
-              ✅
-            </div>
+            <span className="p-2 rounded-xl bg-[#16a34a]/15 text-[#16a34a]">
+              <CheckCircle2 className="w-4 h-4" />
+            </span>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-black tracking-tight text-purple-600 dark:text-purple-400">
+            <span className="text-2xl font-black tracking-tight text-[#16a34a] tabular-nums">
               {metrics.completed}
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">{t("completedProjects")}</span>
+            <span className="text-xs text-slate-400">{t("completedProjects")}</span>
           </div>
         </div>
 
         <div
           onClick={() => { setManagerFilter("unassigned"); setStatusFilter(""); setPage(1); }}
-          className={`cursor-pointer p-5 rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
-            isDark
-              ? "bg-[#0d1c33] border-slate-800 hover:border-amber-500/50"
-              : "bg-white border-slate-200/80 hover:border-amber-300 shadow-xs"
-          } ${managerFilter === "unassigned" ? "ring-2 ring-amber-500" : ""}`}
+          className={`relative overflow-hidden cursor-pointer p-5 rounded-3xl border transition-all duration-300 hover:-translate-y-1 hover:shadow-xl ${
+            isDark ? "bg-slate-900/75 border-slate-800" : "bg-white border-slate-200 shadow-sm"
+          } ${managerFilter === "unassigned" ? "ring-2 ring-[#ff5c00]" : ""}`}
         >
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#ff5c00] via-amber-500 to-transparent" />
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+            <span className="text-[11px] font-black uppercase tracking-wider text-[#ff5c00]">
               {t("unassigned")}
             </span>
-            <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-base">
-              👤
-            </div>
+            <span className="p-2 rounded-xl bg-[#ff5c00]/15 text-[#ff5c00]">
+              <AlertTriangle className="w-4 h-4" />
+            </span>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-black tracking-tight text-amber-600 dark:text-amber-400">
+            <span className="text-2xl font-black tracking-tight text-[#ff5c00] tabular-nums">
               {metrics.unassigned}
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">{t("noProjectManager")}</span>
+            <span className="text-xs text-slate-400">{t("noProjectManager")}</span>
           </div>
         </div>
       </div>
 
-      {/* Filters Section */}
+      {/* Filters & View Switcher */}
       <div
-        className={`p-5 rounded-2xl border ${
-          isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
+        className={`p-5 rounded-3xl border ${
+          isDark ? "bg-slate-900/75 border-slate-800" : "bg-white border-slate-200 shadow-sm"
         }`}
       >
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            {t("filtersLabel")}
-          </h3>
-          {(search || statusFilter || managerFilter || startDateFrom || startDateTo) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="flex items-center gap-3">
+            <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">
+              {t("filtersLabel")}
+            </h3>
+            {(search || statusFilter || managerFilter || startDateFrom || startDateTo) && (
+              <button
+                onClick={clearFilters}
+                className="text-xs font-bold text-[#ff5c00] hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" /> {t("clearFilters")}
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80">
             <button
-              onClick={clearFilters}
-              className="text-xs font-semibold text-blue-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
+              type="button"
+              onClick={() => setViewMode("cards")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                viewMode === "cards"
+                  ? "bg-[#2563eb] text-white"
+                  : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+              }`}
             >
-              <span>✕</span> {t("clearFilters")}
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Cards</span>
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                viewMode === "table"
+                  ? "bg-[#2563eb] text-white"
+                  : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>Table</span>
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           <div className="relative">
-            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">🔍</span>
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder={t("searchPlaceholder")}
@@ -700,81 +839,213 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              className={`w-full pl-9 pr-3.5 py-2.5 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
+              className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-xs font-medium transition-all focus:outline-none focus:border-[#2563eb] ${
                 isDark
-                  ? "bg-slate-900/80 border-slate-700 text-white placeholder-slate-500"
+                  ? "bg-slate-950 border-slate-800 text-white placeholder-slate-500"
                   : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400"
               }`}
             />
           </div>
 
-          <div>
-            <select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(1);
-              }}
-              className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
-                isDark
-                  ? "bg-slate-900/80 border-slate-700 text-white"
-                  : "bg-slate-50 border-slate-200 text-slate-900"
-              }`}
-            >
-              <option value="">{t("allStatus")}</option>
-              <option value="PLANNED">📋 {t("status_PLANNED")}</option>
-              <option value="IN_PROGRESS">⚡ {t("status_IN_PROGRESS")}</option>
-              <option value="ON_HOLD">⏸️ {t("status_ON_HOLD")}</option>
-              <option value="COMPLETED">✅ {t("status_COMPLETED")}</option>
-              <option value="CANCELLED">🛑 {t("status_CANCELLED")}</option>
-            </select>
-          </div>
+          <ProjectFilterPopover
+            label={t("allStatus")}
+            value={statusFilter}
+            icon={Zap}
+            isDark={isDark}
+            onChange={(val) => {
+              setStatusFilter(val);
+              setPage(1);
+            }}
+            options={[
+              { value: "", label: t("allStatus") },
+              { value: "PLANNED", label: t("status_PLANNED") },
+              { value: "IN_PROGRESS", label: t("status_IN_PROGRESS") },
+              { value: "ON_HOLD", label: t("status_ON_HOLD") },
+              { value: "COMPLETED", label: t("status_COMPLETED") },
+              { value: "CANCELLED", label: t("status_CANCELLED") },
+            ]}
+          />
 
-          <div>
-            <select
-              value={managerFilter}
-              onChange={(e) => {
-                setManagerFilter(e.target.value);
-                setPage(1);
-              }}
-              className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
-                isDark
-                  ? "bg-slate-900/80 border-slate-700 text-white"
-                  : "bg-slate-50 border-slate-200 text-slate-900"
-              }`}
-            >
-              <option value="">{t("allManagers")}</option>
-              <option value="unassigned">⚠️ {t("unassignedOption")}</option>
-              {projectManagers.map((pm) => (
-                <option key={pm.id} value={pm.id}>
-                  👤 {pm.fullName}
-                </option>
-              ))}
-            </select>
-          </div>
+          <ProjectFilterPopover
+            label={t("allManagers")}
+            value={managerFilter}
+            icon={UserCheck}
+            isDark={isDark}
+            onChange={(val) => {
+              setManagerFilter(val);
+              setPage(1);
+            }}
+            options={[
+              { value: "", label: t("allManagers") },
+              { value: "unassigned", label: t("unassignedOption") },
+              ...projectManagers.map((pm) => ({ value: pm.id, label: pm.fullName })),
+            ]}
+          />
 
-          <div>
-            <input
-              type="date"
-              value={startDateFrom}
-              onChange={(e) => {
-                setStartDateFrom(e.target.value);
-                setPage(1);
-              }}
-              className={`w-full px-3.5 py-2.5 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
-                isDark
-                  ? "bg-slate-900/80 border-slate-700 text-white"
-                  : "bg-slate-50 border-slate-200 text-slate-900"
-              }`}
-            />
-          </div>
+          <input
+            type="date"
+            value={startDateFrom}
+            onChange={(e) => {
+              setStartDateFrom(e.target.value);
+              setPage(1);
+            }}
+            className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-medium transition-all focus:outline-none focus:border-[#2563eb] ${
+              isDark
+                ? "bg-slate-950 border-slate-800 text-white"
+                : "bg-slate-50 border-slate-200 text-slate-900"
+            }`}
+          />
         </div>
       </div>
 
+      {/* Executive Cards View */}
+      {viewMode === "cards" && (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          {loading ? (
+            [1, 2, 3].map((i) => (
+              <div key={i} className="h-60 rounded-3xl bg-slate-200/60 dark:bg-slate-800/60 animate-pulse" />
+            ))
+          ) : projects.length === 0 ? (
+            <div className={`col-span-full py-14 rounded-3xl border text-center ${isDark ? "bg-slate-900/75 border-slate-800" : "bg-white border-slate-200"}`}>
+              <Building2 className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+              <p className="text-sm font-bold">{t("noProjectsFound")}</p>
+            </div>
+          ) : (
+            projects.map((project) => {
+              const statusConf = STATUS_CONFIG[project.status] || STATUS_CONFIG.PLANNED;
+              const formattedBudget = `${project.currency || "ETB"} ${parseFloat(project.budget || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+              const startDateStr = project.startDate ? new Date(project.startDate).toLocaleDateString() : "—";
+              const endDateStr = project.endDate ? new Date(project.endDate).toLocaleDateString() : "Open";
+              const activeEngineers = project.siteEngineers || [];
+
+              return (
+                <div
+                  key={project.id}
+                  className={`group relative overflow-hidden rounded-3xl border p-5 flex flex-col justify-between gap-4 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl ${
+                    isDark ? "bg-slate-900/75 border-slate-800" : "bg-white border-slate-200 shadow-sm"
+                  }`}
+                >
+                  <div
+                    className={`absolute top-0 left-0 right-0 h-1 ${
+                      project.status === "COMPLETED"
+                        ? "bg-[#16a34a]"
+                        : project.status === "IN_PROGRESS"
+                        ? "bg-[#2daebf]"
+                        : project.status === "ON_HOLD"
+                        ? "bg-[#ff5c00]"
+                        : "bg-[#2563eb]"
+                    }`}
+                  />
+
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-black tracking-wider text-[#2563eb]">
+                          {project.projectCode}
+                        </span>
+                        <h3
+                          onClick={() => openViewDrawer(project)}
+                          className="text-base font-black truncate mt-0.5 cursor-pointer hover:text-[#2563eb] transition-colors"
+                        >
+                          {project.projectName}
+                        </h3>
+                      </div>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${statusConf.badge || "bg-blue-500/15 text-[#2563eb]"}`}>
+                        {t(`status_${project.status}`) || project.status}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                      <span className="flex items-center gap-1 truncate">
+                        <MapPin className="w-3.5 h-3.5 text-[#2daebf] shrink-0" />
+                        <span className="truncate">{project.location || "Main Site"}</span>
+                      </span>
+                      <span className="flex items-center gap-1 shrink-0">
+                        <Wallet className="w-3.5 h-3.5 text-[#16a34a]" />
+                        <span className="font-bold text-slate-600 dark:text-slate-200">{formattedBudget}</span>
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                      <Calendar className="w-3.5 h-3.5 shrink-0" />
+                      <span>{startDateStr} → {endDateStr}</span>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-400">Project Manager:</span>
+                        {project.projectManager ? (
+                          <span className="font-bold truncate">{project.projectManager.fullName}</span>
+                        ) : (
+                          <button
+                            onClick={() => openAssignModal(project)}
+                            className="text-[11px] font-bold text-[#ff5c00] hover:underline cursor-pointer"
+                          >
+                            Assign PM
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-400">Site Engineers:</span>
+                        <span className="font-bold">{activeEngineers.length} assigned</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-400">Supervisor:</span>
+                        <span className="font-bold truncate">
+                          {project.siteSupervisor ? project.siteSupervisor.fullName : "Unassigned"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-end gap-1.5">
+                    <button
+                      onClick={() => openViewDrawer(project)}
+                      className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-white hover:bg-[#2563eb] hover:border-[#2563eb] transition-colors cursor-pointer"
+                      title={t("viewAction")}
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => openAssignModal(project)}
+                      className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-white hover:bg-[#2daebf] hover:border-[#2daebf] transition-colors cursor-pointer"
+                      title="Manage Project Team"
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => openEditModal(project)}
+                      className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-white hover:bg-[#16a34a] hover:border-[#16a34a] transition-colors cursor-pointer"
+                      title={t("editAction")}
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => setArchivingProject(project)}
+                      className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-white hover:bg-[#ff5c00] hover:border-[#ff5c00] transition-colors cursor-pointer"
+                      title={t("archiveAction")}
+                    >
+                      <Archive className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => setDeletingProject(project)}
+                      className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-white hover:bg-rose-600 hover:border-rose-600 transition-colors cursor-pointer"
+                      title={t("deleteAction")}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
       {/* Projects Table */}
       <div
-        className={`rounded-2xl border overflow-hidden ${
-          isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
+        className={`${viewMode === "table" ? "block" : "hidden"} rounded-3xl border overflow-hidden ${
+          isDark ? "bg-slate-900/75 border-slate-800" : "bg-white border-slate-200 shadow-sm"
         }`}
       >
         <div className="overflow-x-auto">
@@ -989,46 +1260,46 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                           {/* View details */}
                           <button
                             onClick={() => openViewDrawer(project)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#2563eb] hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                             title={t("viewAction")}
                           >
-                            👁️
+                            <Eye className="w-4 h-4" />
                           </button>
 
                           {/* Manage Team Assignments */}
                           <button
                             onClick={() => openAssignModal(project)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-slate-800 transition-colors"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#2daebf] hover:bg-cyan-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                             title="Manage Project Team"
                           >
-                            👥
+                            <Users className="w-4 h-4" />
                           </button>
 
                           {/* Edit */}
                           <button
                             onClick={() => openEditModal(project)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-slate-800 transition-colors"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#16a34a] hover:bg-emerald-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                             title={t("editAction")}
                           >
-                            ✏️
+                            <Edit3 className="w-4 h-4" />
                           </button>
 
                           {/* Archive */}
                           <button
                             onClick={() => setArchivingProject(project)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-slate-800 transition-colors"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#ff5c00] hover:bg-orange-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                             title={t("archiveAction")}
                           >
-                            📦
+                            <Archive className="w-4 h-4" />
                           </button>
 
                           {/* Delete */}
                           <button
                             onClick={() => setDeletingProject(project)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-slate-800 transition-colors"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                             title={t("deleteAction")}
                           >
-                            🗑️
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       </td>
@@ -1039,46 +1310,48 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
             </tbody>
           </table>
         </div>
+      </div>
 
-        {/* Pagination */}
-        <div
-          className={`px-6 py-4 border-t flex flex-col sm:flex-row items-center justify-between gap-4 ${
-            isDark ? "border-slate-800 bg-slate-900/50" : "border-slate-200 bg-slate-50/50"
-          }`}
-        >
-          <div className="text-xs text-slate-500 dark:text-slate-400">
-            {t("showingResults")}{" "}
-            <span className="font-bold text-slate-700 dark:text-slate-200">
-              {total === 0 ? 0 : (page - 1) * limit + 1}
-            </span>{" "}
-            {t("to")}{" "}
-            <span className="font-bold text-slate-700 dark:text-slate-200">
-              {Math.min(page * limit, total)}
-            </span>{" "}
-            {t("of")}{" "}
-            <span className="font-bold text-slate-700 dark:text-slate-200">{total}</span>{" "}
-            {t("projectsWord")}
-          </div>
+      {/* Pagination (Shared for Cards & Table Views) */}
+      <div
+        className={`px-6 py-4 rounded-2xl border flex flex-col sm:flex-row items-center justify-between gap-4 ${
+          isDark ? "border-slate-800 bg-slate-900/75" : "border-slate-200 bg-white shadow-sm"
+        }`}
+      >
+        <div className="text-xs text-slate-500 dark:text-slate-400">
+          {t("showingResults")}{" "}
+          <span className="font-bold text-slate-700 dark:text-slate-200">
+            {total === 0 ? 0 : (page - 1) * limit + 1}
+          </span>{" "}
+          {t("to")}{" "}
+          <span className="font-bold text-slate-700 dark:text-slate-200">
+            {Math.min(page * limit, total)}
+          </span>{" "}
+          {t("of")}{" "}
+          <span className="font-bold text-slate-700 dark:text-slate-200">{total}</span>{" "}
+          {t("projectsWord")}
+        </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page <= 1}
-              className="px-3 py-1.5 rounded-lg border text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-              ← {t("previous")}
-            </button>
-            <span className="text-xs font-bold px-2 py-1">
-              {page} / {totalPages}
-            </span>
-            <button
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages}
-              className="px-3 py-1.5 rounded-lg border text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-              {t("next")} →
-            </button>
-          </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1}
+            className={`px-4 py-2 rounded-xl border text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer ${
+              isDark ? "border-slate-700 text-slate-200 hover:bg-slate-800" : "border-slate-200 text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            ← {t("previous")}
+          </button>
+          <span className="text-xs font-black px-2.5 py-1 tabular-nums">
+            {page} / {totalPages}
+          </span>
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages}
+            className="px-4 py-2 rounded-xl bg-[#2563eb] hover:bg-blue-500 text-white text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          >
+            {t("next")} →
+          </button>
         </div>
       </div>
 

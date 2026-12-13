@@ -20,13 +20,16 @@ export const dashboardController = {
 
   async getAuditLogs(req, res, next) {
     try {
-      const { page, limit, action, entityType, sortBy, sortOrder } = req.query;
+      const { page, limit, action, entityType, actorUserId, search, criticalOnly, sortBy, sortOrder } = req.query;
 
       const result = await dashboardService.getAuditLogs({
         page: parseInt(page) || 1,
-        limit: parseInt(limit) || 20,
+        limit: parseInt(limit) || 15,
         action: action || "",
         entityType: entityType || "",
+        actorUserId: actorUserId || "",
+        search: search || "",
+        criticalOnly: criticalOnly === "true" || criticalOnly === true,
         sortBy: sortBy || "createdAt",
         sortOrder: sortOrder || "desc",
       });
@@ -134,6 +137,68 @@ export const dashboardController = {
       res.status(500).json({
         success: false,
         message: "Unable to fetch workforce overview. Please try again.",
+      });
+    }
+  },
+
+  async getTasksOverview(req, res) {
+    try {
+      const data = await dashboardService.getTasksOverview();
+      res.json({ success: true, data });
+    } catch (error) {
+      console.error("Get GM tasks overview error:", error);
+      res.status(500).json({
+        success: false,
+        message: "Unable to fetch tasks & progress overview.",
+      });
+    }
+  },
+
+  async getFinanceOverview(req, res) {
+    try {
+      const data = await dashboardService.getFinanceOverview();
+      res.json({ success: true, data });
+    } catch (error) {
+      console.error("Get GM finance overview error:", error);
+      res.status(500).json({
+        success: false,
+        message: "Unable to fetch finance & expenses overview.",
+      });
+    }
+  },
+
+  async reviewBudgetAdjustment(req, res) {
+    try {
+      const { id } = req.params;
+      const { status, reviewComment } = req.body;
+      const data = await dashboardService.reviewBudgetAdjustment(
+        id,
+        { status, reviewComment },
+        req.user
+      );
+      res.json({
+        success: true,
+        message: `Budget adjustment request ${status.toLowerCase()} successfully.`,
+        data,
+      });
+    } catch (error) {
+      console.error("Review budget adjustment error:", error);
+      res.status(error.status || 500).json({
+        success: false,
+        message: error.message || "Unable to review budget adjustment request.",
+      });
+    }
+  },
+
+  async getReportsOverview(req, res) {
+    try {
+      const data = await dashboardService.getReportsOverview();
+      res.json({ success: true, data });
+    } catch (error) {
+      console.error("Get GM reports overview error:", error);
+      res.status(500).json({
+        success: false,
+        message: "Unable to fetch reports & analytics overview.",
       });
     }
   },

@@ -62,19 +62,57 @@ export const dashboardService = {
     };
   },
 
-  async getAuditLogs({ page = 1, limit = 20, action = "", entityType = "", sortBy = "createdAt", sortOrder = "desc" }) {
+  async getAuditLogs({
+    page = 1,
+    limit = 15,
+    action = "",
+    entityType = "",
+    actorUserId = "",
+    search = "",
+    criticalOnly = false,
+    sortBy = "createdAt",
+    sortOrder = "desc",
+  }) {
     const skip = (page - 1) * limit;
     const where = {};
 
-    if (action) {
-      where.action = action;
+    if (action) where.action = action;
+    if (entityType) where.entityType = entityType;
+    if (actorUserId) where.actorUserId = actorUserId;
+
+    if (criticalOnly) {
+      where.OR = [
+        { action: { contains: "REJECT", mode: "insensitive" } },
+        { action: { contains: "DELETE", mode: "insensitive" } },
+        { action: { contains: "ADJUST", mode: "insensitive" } },
+        { action: { contains: "DEACTIVATE", mode: "insensitive" } },
+        { action: { contains: "SUSPEND", mode: "insensitive" } },
+        { action: { contains: "FLAG", mode: "insensitive" } },
+      ];
     }
 
-    if (entityType) {
-      where.entityType = entityType;
+    if (search && search.trim()) {
+      const q = search.trim();
+      const searchConditions = [
+        { action: { contains: q, mode: "insensitive" } },
+        { entityType: { contains: q, mode: "insensitive" } },
+        { entityId: { contains: q, mode: "insensitive" } },
+        { actor: { fullName: { contains: q, mode: "insensitive" } } },
+        { actor: { email: { contains: q, mode: "insensitive" } } },
+      ];
+      if (where.OR) {
+        where.AND = [{ OR: where.OR }, { OR: searchConditions }];
+        delete where.OR;
+      } else {
+        where.OR = searchConditions;
+      }
     }
 
-    const [logs, total] = await Promise.all([
+    const now = new Date();
+    const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+    const [logs, total, allMeta] = await Promise.all([
       prisma.auditLog.findMany({
         where,
         skip,
@@ -86,14 +124,112 @@ export const dashboardService = {
               id: true,
               fullName: true,
               email: true,
+              role: { select: { name: true } },
             },
           },
         },
       }),
       prisma.auditLog.count({ where }),
+      prisma.auditLog.findMany({
+        select: {
+          action: true,
+          entityType: true,
+          actorUserId: true,
+          createdAt: true,
+          actor: {
+            select: {
+              id: true,
+              fullName: true,
+              role: { select: { name: true } },
+            },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
     ]);
 
-    return { logs, total, page, limit };
+    const actionCounts = new Map();
+    const entityCounts = new Map();
+    const actorMap = new Map();
+    const dailyMap = new Map();
+
+    let last24hEvents = 0;
+    let last7dEvents = 0;
+    let criticalActionsCount = 0;
+
+    for (const row of allMeta) {
+      const dt = new Date(row.createdAt);
+      if (dt >= dayAgo) last24hEvents += 1;
+      if (dt >= weekAgo) last7dEvents += 1;
+
+      const actUpper = String(row.action || "").toUpperCase();
+      if (
+        actUpper.includes("REJECT") ||
+        actUpper.includes("DELETE") ||
+        actUpper.includes("ADJUST") ||
+        actUpper.includes("DEACTIVATE") ||
+        actUpper.includes("SUSPEND") ||
+        actUpper.includes("FLAG")
+      ) {
+        criticalActionsCount += 1;
+      }
+
+      actionCounts.set(row.action, (actionCounts.get(row.action) || 0) + 1);
+      entityCounts.set(row.entityType, (entityCounts.get(row.entityType) || 0) + 1);
+
+      if (row.actorUserId && row.actor) {
+        if (!actorMap.has(row.actorUserId)) {
+          actorMap.set(row.actorUserId, {
+            id: row.actorUserId,
+            fullName: row.actor.fullName,
+            roleName: row.actor.role?.name || "USER",
+            count: 0,
+          });
+        }
+        actorMap.get(row.actorUserId).count += 1;
+      }
+
+      const dayKey = dt.toISOString().slice(0, 10);
+      dailyMap.set(dayKey, (dailyMap.get(dayKey) || 0) + 1);
+    }
+
+    const dailyTrend = Array.from(dailyMap.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .slice(-14)
+      .map(([date, count]) => ({
+        date,
+        label: new Date(date).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+        count,
+      }));
+
+    const mappedLogs = logs.map((l) => ({
+      ...l,
+      actorName: l.actor?.fullName || "System",
+      actorEmail: l.actor?.email || "",
+      actorRole: l.actor?.role?.name || "SYSTEM",
+    }));
+
+    return {
+      logs: mappedLogs,
+      total,
+      page,
+      limit,
+      summary: {
+        totalEvents: allMeta.length,
+        last24hEvents,
+        last7dEvents,
+        uniqueActorsCount: actorMap.size,
+        criticalActionsCount,
+        actionsList: Array.from(actionCounts.entries())
+          .map(([value, count]) => ({ value, count }))
+          .sort((a, b) => b.count - a.count),
+        entitiesList: Array.from(entityCounts.entries())
+          .map(([value, count]) => ({ value, count }))
+          .sort((a, b) => b.count - a.count),
+        actorsList: Array.from(actorMap.values()).sort((a, b) => b.count - a.count),
+        dailyTrend,
+      },
+    };
   },
 
   async getInventoryOverview() {
@@ -1014,6 +1150,805 @@ export const dashboardService = {
       todayKey,
       workers: enrichedWorkers,
       projects: enrichedProjects,
+    };
+  },
+
+  async getTasksOverview() {
+    const now = new Date();
+    const projects = await prisma.project.findMany({
+      where: { archivedAt: null },
+      select: {
+        id: true,
+        projectName: true,
+        projectCode: true,
+        location: true,
+        status: true,
+        projectManager: { select: { id: true, fullName: true } },
+        siteEngineer: { select: { id: true, fullName: true } },
+      },
+      orderBy: { projectName: "asc" },
+    });
+
+    const projectMap = new Map(projects.map((p) => [p.id, p]));
+
+    const [tasks, milestones, progressReports] = await Promise.all([
+      prisma.task.findMany({
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true, location: true } },
+          milestone: { select: { id: true, milestoneName: true } },
+          assignedTo: { select: { id: true, fullName: true } },
+          progressUpdates: {
+            orderBy: { createdAt: "desc" },
+            take: 10,
+            include: {
+              submittedBy: { select: { id: true, fullName: true } },
+            },
+          },
+        },
+        orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
+      }),
+      prisma.milestone.findMany({
+        include: {
+          project: {
+            select: {
+              id: true,
+              projectName: true,
+              projectCode: true,
+              location: true,
+              siteEngineer: { select: { fullName: true } },
+            },
+          },
+        },
+        orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
+      }),
+      prisma.progressReport.findMany({
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true, location: true } },
+          siteEngineer: { select: { id: true, fullName: true } },
+          reviewedBy: { select: { id: true, fullName: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+
+    const mappedProjects = projects.map((p) => ({
+      id: p.id,
+      projectName: p.projectName,
+      projectCode: p.projectCode,
+      siteName: p.location || "Main Site",
+      status: p.status,
+      projectManagerName: p.projectManager?.fullName || "Unassigned",
+      siteEngineerName: p.siteEngineer?.fullName || "Unassigned",
+    }));
+
+    const mappedTasks = tasks.map((t) => {
+      const proj = t.project || projectMap.get(t.projectId);
+      const isOverdue = Boolean(
+        t.dueDate &&
+          new Date(t.dueDate) < now &&
+          t.status !== "COMPLETED" &&
+          t.status !== "CANCELLED"
+      );
+      const isDelayedOrBlocked = Boolean(
+        isOverdue ||
+          t.status === "DELAYED" ||
+          t.status === "BLOCKED" ||
+          t.status === "ON_HOLD" ||
+          (t.issues && String(t.issues).trim().length > 0)
+      );
+      return {
+        id: t.id,
+        taskName: t.taskName,
+        wbsCode: t.wbsCode || "",
+        description: t.description || "",
+        instructions: t.instructions || "",
+        issues: t.issues || "",
+        projectId: t.projectId,
+        projectName: proj?.projectName || "Unknown Project",
+        projectCode: proj?.projectCode || "",
+        siteName: proj?.location || "Main Site",
+        milestoneId: t.milestoneId,
+        milestoneName: t.milestone?.milestoneName || "General",
+        assignedToId: t.assignedToId,
+        assignedToName: t.assignedTo?.fullName || "Unassigned",
+        status: t.status,
+        priority: t.priority,
+        progressPercent: Number(t.progressPercent || 0),
+        startDate: t.startDate,
+        dueDate: t.dueDate,
+        completedAt: t.completedAt,
+        isOverdue,
+        isDelayedOrBlocked,
+        progressUpdates: (t.progressUpdates || []).map((u) => ({
+          id: u.id,
+          previousPercent: Number(u.previousPercent ?? u.previousProgress ?? 0),
+          progressPercent: Number(u.progressPercent ?? u.newProgress ?? 0),
+          notes: u.notes || "",
+          issues: u.issues || "",
+          submittedByName: u.submittedBy?.fullName || "Site Engineer",
+          createdAt: u.createdAt,
+        })),
+      };
+    });
+
+    const mappedMilestones = milestones.map((m) => {
+      const proj = m.project || projectMap.get(m.projectId);
+      const isOverdue = Boolean(
+        m.status === "DELAYED" ||
+          (m.dueDate && new Date(m.dueDate) < now && m.status !== "COMPLETED")
+      );
+      return {
+        id: m.id,
+        milestoneName: m.milestoneName,
+        description: m.description || "",
+        completionCriteria: m.completionCriteria || "",
+        projectId: m.projectId,
+        projectName: proj?.projectName || "Unknown Project",
+        projectCode: proj?.projectCode || "",
+        siteName: proj?.location || "Main Site",
+        assignedEngineerName: proj?.siteEngineer?.fullName || "Unassigned",
+        weight: Number(m.weight || 0),
+        dueDate: m.dueDate,
+        progressPercent: Number(m.progressPercent || 0),
+        status: m.status,
+        verificationStatus: m.verificationStatus || "NONE",
+        isOverdue,
+      };
+    });
+
+    const mappedReports = progressReports.map((r) => {
+      const proj = r.project || projectMap.get(r.projectId);
+      return {
+        id: r.id,
+        reportNumber: r.id.slice(0, 8).toUpperCase(),
+        reportType: "FIELD REPORT",
+        reportTitle: r.reportTitle || "Progress Report",
+        createdAt: r.createdAt,
+        projectId: r.projectId,
+        projectName: proj?.projectName || "Unknown Project",
+        projectCode: proj?.projectCode || "",
+        siteName: proj?.location || "Main Site",
+        siteEngineerName: r.siteEngineer?.fullName || "Site Engineer",
+        reviewedByName: r.reviewedBy?.fullName || null,
+        reportedProgress: r.reportedProgress ?? "",
+        workCompleted: r.workCompleted || "",
+        issuesOrDelays: r.issuesOrDelays || "",
+        reviewerNotes: r.reviewerNotes || "",
+        reviewStatus: r.reviewStatus || "PENDING_REVIEW",
+        reviewedAt: r.reviewedAt,
+      };
+    });
+
+    return {
+      projects: mappedProjects,
+      tasks: mappedTasks,
+      milestones: mappedMilestones,
+      progressReports: mappedReports,
+    };
+  },
+
+  async getFinanceOverview() {
+    const [projects, budgets, expenses, adjustmentRequests, revisions, invoices, tasks] = await Promise.all([
+      prisma.project.findMany({
+        where: { archivedAt: null },
+        select: {
+          id: true,
+          projectName: true,
+          projectCode: true,
+          location: true,
+          status: true,
+          budget: true,
+        },
+        orderBy: { projectName: "asc" },
+      }),
+      prisma.projectBudget.findMany({
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.projectExpense.findMany({
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true } },
+        },
+        orderBy: { expenseDate: "desc" },
+      }),
+      prisma.budgetAdjustmentRequest.findMany({
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true } },
+          projectManager: { select: { id: true, fullName: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.budgetRevision.findMany({
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true } },
+        },
+        orderBy: { revisionDate: "desc" },
+      }),
+      prisma.supplierInvoice.findMany({
+        select: {
+          id: true,
+          projectId: true,
+          totalAmount: true,
+          paidAmount: true,
+          status: true,
+        },
+      }),
+      prisma.task.findMany({
+        select: {
+          projectId: true,
+          progressPercent: true,
+        },
+      }),
+    ]);
+
+    const budgetByProject = new Map();
+    for (const b of budgets) {
+      if (!budgetByProject.has(b.projectId)) {
+        budgetByProject.set(b.projectId, {
+          originalBudget: 0,
+          plannedBudget: 0,
+          spentAmount: 0,
+          contingencyReserve: 0,
+          materialsBudget: 0,
+          laborBudget: 0,
+          equipmentBudget: 0,
+        });
+      }
+      const agg = budgetByProject.get(b.projectId);
+      const orig = Number(b.allocatedAmount || 0);
+      const rev = b.revisedAmount != null ? Number(b.revisedAmount) : orig;
+      agg.originalBudget += orig;
+      agg.plannedBudget += rev;
+      agg.spentAmount += Number(b.spentAmount || 0);
+      agg.contingencyReserve += Number(b.contingencyReserve || 0);
+      agg.materialsBudget += Number(b.materialsBudget || 0);
+      agg.laborBudget += Number(b.laborBudget || 0);
+      agg.equipmentBudget += Number(b.equipmentBudget || 0);
+    }
+
+    const revisionsByProject = new Map();
+    for (const r of revisions) {
+      revisionsByProject.set(r.projectId, (revisionsByProject.get(r.projectId) || 0) + 1);
+    }
+
+    const invoicesByProject = new Map();
+    for (const inv of invoices) {
+      const due = Math.max(0, Number(inv.totalAmount || 0) - Number(inv.paidAmount || 0));
+      if (!invoicesByProject.has(inv.projectId)) {
+        invoicesByProject.set(inv.projectId, { total: 0, paid: 0, due: 0 });
+      }
+      const bucket = invoicesByProject.get(inv.projectId);
+      bucket.total += Number(inv.totalAmount || 0);
+      bucket.paid += Number(inv.paidAmount || 0);
+      bucket.due += due;
+    }
+
+    const progressByProject = new Map();
+    for (const t of tasks) {
+      if (!progressByProject.has(t.projectId)) {
+        progressByProject.set(t.projectId, { sum: 0, count: 0 });
+      }
+      const p = progressByProject.get(t.projectId);
+      p.sum += Number(t.progressPercent || 0);
+      p.count += 1;
+    }
+
+    const expensesByProject = new Map();
+    for (const e of expenses) {
+      if (!expensesByProject.has(e.projectId)) {
+        expensesByProject.set(e.projectId, {
+          total: 0,
+          paid: 0,
+          unpaid: 0,
+          pendingApproval: 0,
+          materials: 0,
+          labor: 0,
+          equipment: 0,
+          other: 0,
+        });
+      }
+      const bucket = expensesByProject.get(e.projectId);
+      const amt = Number(e.amount || 0);
+      bucket.total += amt;
+
+      const isPaid = e.paymentStatus === "PAID" || e.status === "PAID";
+      if (isPaid) bucket.paid += amt;
+      else bucket.unpaid += amt;
+
+      if (e.approvalStatus === "PENDING") {
+        bucket.pendingApproval += amt;
+      }
+
+      const cat = String(e.category || "").toUpperCase();
+      if (cat.includes("MATERIAL")) bucket.materials += amt;
+      else if (cat.includes("LABOR") || cat.includes("WAGE") || cat.includes("PAYROLL")) bucket.labor += amt;
+      else if (cat.includes("EQUIPMENT") || cat.includes("MACHINE")) bucket.equipment += amt;
+      else bucket.other += amt;
+    }
+
+    const projectHealth = projects.map((p) => {
+      const b = budgetByProject.get(p.id);
+      const exp = expensesByProject.get(p.id) || {
+        total: 0,
+        paid: 0,
+        unpaid: 0,
+        pendingApproval: 0,
+        materials: 0,
+        labor: 0,
+        equipment: 0,
+        other: 0,
+      };
+      const inv = invoicesByProject.get(p.id) || { total: 0, paid: 0, due: 0 };
+      const prog = progressByProject.get(p.id);
+
+      const originalBudget = b && b.originalBudget > 0 ? b.originalBudget : Number(p.budget || 0);
+      const plannedBudget = b && b.plannedBudget > 0 ? b.plannedBudget : Number(p.budget || 0);
+      const actualSpent = exp.total > 0 ? exp.total : Number(b?.spentAmount || 0);
+      const remainingBudget = plannedBudget - actualSpent;
+      const utilizationPct = plannedBudget > 0 ? Math.round((actualSpent / plannedBudget) * 100) : 0;
+      const physicalProgressPct = prog && prog.count > 0 ? Math.round(prog.sum / prog.count) : 0;
+      const varianceGap = utilizationPct - physicalProgressPct;
+
+      return {
+        projectId: p.id,
+        projectName: p.projectName,
+        projectCode: p.projectCode,
+        siteName: p.location || "Main Site",
+        status: p.status,
+        originalBudget,
+        plannedBudget,
+        contingencyReserve: b?.contingencyReserve || 0,
+        actualSpent,
+        paidOutflow: exp.paid + inv.paid,
+        unpaidPayables: exp.unpaid + inv.due,
+        pendingApprovalAmount: exp.pendingApproval,
+        remainingBudget,
+        utilizationPct,
+        physicalProgressPct,
+        varianceGap,
+        isBurnAheadOfProgress: varianceGap >= 25 && utilizationPct >= 30,
+        isHighBurn: utilizationPct >= 85,
+        isOverBudget: plannedBudget > 0 && actualSpent > plannedBudget,
+        materialsBudget: b?.materialsBudget || 0,
+        laborBudget: b?.laborBudget || 0,
+        equipmentBudget: b?.equipmentBudget || 0,
+        materialsSpent: exp.materials,
+        laborSpent: exp.labor,
+        equipmentSpent: exp.equipment,
+        otherSpent: exp.other,
+        revisionsCount: revisionsByProject.get(p.id) || 0,
+      };
+    });
+
+    const mappedExpenses = expenses.map((e) => ({
+      id: e.id,
+      projectId: e.projectId,
+      projectName: e.project?.projectName || "Unknown Project",
+      projectCode: e.project?.projectCode || "",
+      category: e.category || "Other",
+      description: e.description || "",
+      vendor: e.vendor || e.payee || "",
+      amount: Number(e.amount || 0),
+      expenseDate: e.expenseDate,
+      status: e.status,
+      approvalStatus: e.approvalStatus || "PENDING",
+      paymentStatus: e.paymentStatus || "UNPAID",
+    }));
+
+    const mappedAdjustments = adjustmentRequests.map((req) => {
+      const b = budgetByProject.get(req.projectId);
+      const currentBudget = Number(req.currentBudget ?? b?.plannedBudget ?? 0);
+      const requestedAmount = Number(req.requestedAmount || 0);
+      return {
+        id: req.id,
+        requestNumber: req.requestNumber || req.id.slice(0, 8).toUpperCase(),
+        projectId: req.projectId,
+        projectName: req.project?.projectName || "Unknown Project",
+        projectCode: req.project?.projectCode || "",
+        requestedByName: req.projectManager?.fullName || "Project Manager",
+        reviewedByName: req.reviewedByName || null,
+        currentBudget,
+        requestedAmount,
+        newBudget: currentBudget + requestedAmount,
+        reason: req.reason || "",
+        status: req.status,
+        reviewComment: req.reviewComment || "",
+        reviewedAt: req.reviewedAt,
+        createdAt: req.createdAt,
+      };
+    });
+
+    const mappedRevisions = revisions.map((r) => ({
+      id: r.id,
+      projectId: r.projectId,
+      projectName: r.project?.projectName || "Unknown Project",
+      projectCode: r.project?.projectCode || "",
+      previousBudget: Number(r.previousBudget || 0),
+      revisedBudget: Number(r.revisedBudget || 0),
+      changeAmount: Number(r.changeAmount || 0),
+      reason: r.reason || "",
+      approvedByName: r.approvedByName || "General Manager",
+      revisionDate: r.revisionDate,
+    }));
+
+    return {
+      projects: projects.map((p) => ({
+        id: p.id,
+        projectName: p.projectName,
+        projectCode: p.projectCode,
+        siteName: p.location || "Main Site",
+        status: p.status,
+      })),
+      projectHealth,
+      expenses: mappedExpenses,
+      adjustmentRequests: mappedAdjustments,
+      revisions: mappedRevisions,
+    };
+  },
+
+  async reviewBudgetAdjustment(id, { status, reviewComment }, user) {
+    const allowed = ["APPROVED", "REJECTED"];
+    if (!allowed.includes(status)) {
+      const err = new Error("Invalid adjustment review status");
+      err.status = 400;
+      throw err;
+    }
+
+    const existing = await prisma.budgetAdjustmentRequest.findUnique({
+      where: { id },
+      include: { project: { select: { id: true, projectName: true } } },
+    });
+    if (!existing) {
+      const err = new Error("Budget adjustment request not found");
+      err.status = 404;
+      throw err;
+    }
+
+    const updated = await prisma.budgetAdjustmentRequest.update({
+      where: { id },
+      data: {
+        status,
+        reviewedById: user?.id || null,
+        reviewedByName: user?.fullName || "General Manager",
+        reviewedAt: new Date(),
+        reviewComment: reviewComment ? String(reviewComment).trim() : existing.reviewComment,
+      },
+      include: {
+        project: { select: { id: true, projectName: true, projectCode: true } },
+        projectManager: { select: { id: true, fullName: true } },
+      },
+    });
+
+    if (status === "APPROVED" && existing.projectId && Number(existing.requestedAmount || 0) !== 0) {
+      const existingBudget = await prisma.projectBudget.findFirst({
+        where: { projectId: existing.projectId },
+        orderBy: { createdAt: "desc" },
+      });
+
+      const prevBudget = Number(
+        existingBudget?.revisedAmount ?? existingBudget?.allocatedAmount ?? existing.currentBudget ?? 0
+      );
+      const changeAmt = Number(existing.requestedAmount || 0);
+      const nextBudget = prevBudget + changeAmt;
+
+      if (existingBudget) {
+        await prisma.projectBudget.update({
+          where: { id: existingBudget.id },
+          data: {
+            revisedAmount: nextBudget,
+            revisionReason: existing.reason,
+          },
+        });
+      }
+
+      await prisma.budgetRevision.create({
+        data: {
+          projectId: existing.projectId,
+          previousBudget: prevBudget,
+          revisedBudget: nextBudget,
+          changeAmount: changeAmt,
+          reason: existing.reason,
+          approvedById: user?.id || null,
+          approvedByName: user?.fullName || "General Manager",
+          adjustmentRequestId: id,
+        },
+      });
+    }
+
+    if (user?.id) {
+      await prisma.auditLog.create({
+        data: {
+          actorUserId: user.id,
+          action: `BUDGET_ADJUSTMENT_${status}`,
+          entityType: "BudgetAdjustmentRequest",
+          entityId: id,
+          details: {
+            requestNumber: existing.requestNumber,
+            projectName: existing.project?.projectName,
+            requestedAmount: Number(existing.requestedAmount || 0),
+            reviewComment: reviewComment || "",
+          },
+        },
+      });
+    }
+
+    return updated;
+  },
+
+  async getReportsOverview() {
+    const now = new Date();
+    const [
+      projects,
+      tasks,
+      milestones,
+      budgets,
+      expenses,
+      employees,
+      attendances,
+      materials,
+      deliveries,
+      equipment,
+      generatedReports,
+    ] = await Promise.all([
+      prisma.project.findMany({
+        where: { archivedAt: null },
+        select: {
+          id: true,
+          projectName: true,
+          projectCode: true,
+          location: true,
+          status: true,
+          budget: true,
+          projectManager: { select: { fullName: true } },
+          siteEngineer: { select: { fullName: true } },
+        },
+        orderBy: { projectName: "asc" },
+      }),
+      prisma.task.findMany({
+        select: { id: true, projectId: true, status: true, progressPercent: true, dueDate: true },
+      }),
+      prisma.milestone.findMany({
+        select: { id: true, projectId: true, status: true },
+      }),
+      prisma.projectBudget.findMany({
+        select: { projectId: true, allocatedAmount: true, revisedAmount: true, spentAmount: true },
+      }),
+      prisma.projectExpense.findMany({
+        select: { projectId: true, amount: true },
+      }),
+      prisma.employee.findMany({
+        select: { id: true, assignedProjectId: true, status: true },
+      }),
+      prisma.attendance.findMany({
+        select: { employeeId: true, status: true },
+      }),
+      prisma.material.findMany({
+        select: { id: true, currentStock: true, reorderLevel: true },
+      }),
+      prisma.materialDelivery.findMany({
+        select: {
+          id: true,
+          projectId: true,
+          deliveryStatus: true,
+          expectedDeliveryDate: true,
+          actualDeliveryDate: true,
+          damagedQuantity: true,
+          missingQuantity: true,
+        },
+      }),
+      prisma.equipment.findMany({
+        select: { id: true, projectId: true, status: true },
+      }),
+      prisma.generatedReport.findMany({
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true } },
+          generatedBy: { select: { id: true, fullName: true, role: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+
+    const empProjectMap = new Map(employees.map((e) => [e.id, e.assignedProjectId]));
+
+    // Aggregate per project
+    const taskByProj = new Map();
+    for (const t of tasks) {
+      if (!taskByProj.has(t.projectId)) taskByProj.set(t.projectId, { sum: 0, count: 0, overdue: 0 });
+      const b = taskByProj.get(t.projectId);
+      b.sum += Number(t.progressPercent || 0);
+      b.count += 1;
+      if (t.dueDate && new Date(t.dueDate) < now && t.status !== "COMPLETED" && t.status !== "CANCELLED") {
+        b.overdue += 1;
+      }
+    }
+
+    const budgetByProj = new Map();
+    for (const b of budgets) {
+      const amt = Number(b.revisedAmount ?? b.allocatedAmount ?? 0);
+      if (!budgetByProj.has(b.projectId)) budgetByProj.set(b.projectId, { planned: 0, spentFallback: 0 });
+      const agg = budgetByProj.get(b.projectId);
+      agg.planned += amt;
+      agg.spentFallback += Number(b.spentAmount || 0);
+    }
+
+    const expByProj = new Map();
+    for (const e of expenses) {
+      expByProj.set(e.projectId, (expByProj.get(e.projectId) || 0) + Number(e.amount || 0));
+    }
+
+    const workersByProj = new Map();
+    for (const e of employees) {
+      if (!e.assignedProjectId) continue;
+      workersByProj.set(e.assignedProjectId, (workersByProj.get(e.assignedProjectId) || 0) + 1);
+    }
+
+    const attByProj = new Map();
+    for (const a of attendances) {
+      const pid = empProjectMap.get(a.employeeId);
+      if (!pid) continue;
+      if (!attByProj.has(pid)) attByProj.set(pid, { attended: 0, total: 0 });
+      const b = attByProj.get(pid);
+      b.total += 1;
+      if (a.status === "PRESENT" || a.status === "LATE") b.attended += 1;
+      else if (a.status === "HALF_DAY") b.attended += 0.5;
+    }
+
+    let globalLowStockMaterials = 0;
+    for (const m of materials) {
+      const avail = Number(m.currentStock || 0);
+      const reorder = Number(m.reorderLevel || 0);
+      if (avail <= 0 || avail <= reorder) {
+        globalLowStockMaterials += 1;
+      }
+    }
+
+    const delivByProj = new Map();
+    for (const d of deliveries) {
+      if (!d.projectId) continue;
+      if (!delivByProj.has(d.projectId)) delivByProj.set(d.projectId, { total: 0, onTime: 0, delivered: 0, issues: 0 });
+      const b = delivByProj.get(d.projectId);
+      b.total += 1;
+      if (d.deliveryStatus === "DELIVERED") {
+        b.delivered += 1;
+        if (d.actualDeliveryDate && d.expectedDeliveryDate && new Date(d.actualDeliveryDate) <= new Date(d.expectedDeliveryDate)) {
+          b.onTime += 1;
+        }
+      } else if (d.expectedDeliveryDate && new Date(d.expectedDeliveryDate) < now) {
+        b.issues += 1;
+      }
+      if (Number(d.damagedQuantity || 0) > 0 || Number(d.missingQuantity || 0) > 0) {
+        b.issues += 1;
+      }
+    }
+
+    const equipByProj = new Map();
+    for (const eq of equipment) {
+      if (!eq.projectId) continue;
+      if (!equipByProj.has(eq.projectId)) equipByProj.set(eq.projectId, { total: 0, operational: 0 });
+      const b = equipByProj.get(eq.projectId);
+      b.total += 1;
+      if (eq.status !== "OUT_OF_SERVICE" && eq.status !== "MAINTENANCE") b.operational += 1;
+    }
+
+    const projectScorecard = projects.map((p) => {
+      const t = taskByProj.get(p.id) || { sum: 0, count: 0, overdue: 0 };
+      const b = budgetByProj.get(p.id);
+      const spent = expByProj.get(p.id) || b?.spentFallback || 0;
+      const planned = b && b.planned > 0 ? b.planned : Number(p.budget || 0);
+      const scheduleProgressPct = t.count > 0 ? Math.round(t.sum / t.count) : 0;
+      const budgetBurnPct = planned > 0 ? Math.round((spent / planned) * 100) : 0;
+
+      const att = attByProj.get(p.id) || { attended: 0, total: 0 };
+      const attendanceRatePct = att.total > 0 ? Math.round((att.attended / att.total) * 100) : 100;
+
+      const lowStockCount = 0;
+      const deliv = delivByProj.get(p.id) || { total: 0, onTime: 0, delivered: 0, issues: 0 };
+      const onTimeDeliveryPct = deliv.delivered > 0 ? Math.round((deliv.onTime / deliv.delivered) * 100) : 100;
+
+      const eq = equipByProj.get(p.id) || { total: 0, operational: 0 };
+      const equipmentReadyPct = eq.total > 0 ? Math.round((eq.operational / eq.total) * 100) : 100;
+
+      const totalBlockers = t.overdue + lowStockCount + deliv.issues;
+      const burnGap = budgetBurnPct - scheduleProgressPct;
+
+      let riskLevel = "HEALTHY";
+      if (budgetBurnPct >= 85 || (burnGap >= 25 && budgetBurnPct >= 30) || totalBlockers >= 5) {
+        riskLevel = "CRITICAL";
+      } else if (t.overdue > 0 || lowStockCount > 0 || deliv.issues > 0 || burnGap >= 15) {
+        riskLevel = "WATCH";
+      }
+
+      const budgetControlScore = Math.max(0, Math.min(100, 100 - Math.max(0, burnGap)));
+      const healthScore = Math.round(
+        scheduleProgressPct * 0.3 +
+          budgetControlScore * 0.3 +
+          attendanceRatePct * 0.2 +
+          onTimeDeliveryPct * 0.2
+      );
+
+      return {
+        projectId: p.id,
+        projectName: p.projectName,
+        projectCode: p.projectCode,
+        siteName: p.location || "Main Site",
+        status: p.status,
+        projectManagerName: p.projectManager?.fullName || "Unassigned",
+        siteEngineerName: p.siteEngineer?.fullName || "Unassigned",
+        scheduleProgressPct,
+        budgetPlanned: planned,
+        budgetSpent: spent,
+        budgetBurnPct,
+        attendanceRatePct,
+        onTimeDeliveryPct,
+        equipmentReadyPct,
+        workersCount: workersByProj.get(p.id) || 0,
+        overdueTasks: t.overdue,
+        lowStockCount,
+        deliveryIssues: deliv.issues,
+        totalBlockers,
+        riskLevel,
+        healthScore,
+      };
+    });
+
+    const milestonesSummary = {
+      total: milestones.length,
+      completed: milestones.filter((m) => m.status === "COMPLETED").length,
+      inProgress: milestones.filter((m) => m.status === "IN_PROGRESS").length,
+      delayed: milestones.filter((m) => m.status === "DELAYED").length,
+      upcoming: milestones.filter((m) => m.status === "UPCOMING").length,
+    };
+
+    const deliveredList = deliveries.filter((d) => d.deliveryStatus === "DELIVERED");
+    const onTimeDelivered = deliveredList.filter(
+      (d) => d.actualDeliveryDate && d.expectedDeliveryDate && new Date(d.actualDeliveryDate) <= new Date(d.expectedDeliveryDate)
+    ).length;
+    const cleanDelivered = deliveredList.filter(
+      (d) => Number(d.damagedQuantity || 0) === 0 && Number(d.missingQuantity || 0) === 0
+    ).length;
+
+    const supplySummary = {
+      totalDeliveries: deliveries.length,
+      onTimeRatePct: deliveredList.length > 0 ? Math.round((onTimeDelivered / deliveredList.length) * 100) : 100,
+      cleanRatePct: deliveredList.length > 0 ? Math.round((cleanDelivered / deliveredList.length) * 100) : 100,
+      operationalEquipmentPct:
+        equipment.length > 0
+          ? Math.round(
+              (equipment.filter((eq) => eq.status !== "OUT_OF_SERVICE" && eq.status !== "MAINTENANCE").length /
+                equipment.length) *
+                100
+            )
+          : 100,
+    };
+
+    const mappedGeneratedReports = generatedReports.map((r) => ({
+      id: r.id,
+      reportNumber: r.reportNumber,
+      title: r.title,
+      reportType: r.reportType,
+      projectId: r.projectId,
+      projectName: r.project?.projectName || "All Projects",
+      projectCode: r.project?.projectCode || "",
+      reportingPeriod: r.reportingPeriod || "",
+      description: r.description || "",
+      fileFormat: r.fileFormat || "PDF",
+      generatedByName: r.generatedBy?.fullName || "System User",
+      generatedByRole: r.generatedBy?.role?.name || r.generatedBy?.role || "MANAGER",
+      summaryData: r.summaryData || null,
+      createdAt: r.createdAt,
+    }));
+
+    return {
+      projects: projects.map((p) => ({
+        id: p.id,
+        projectName: p.projectName,
+        projectCode: p.projectCode,
+        siteName: p.location || "Main Site",
+      })),
+      globalLowStockMaterials,
+      milestonesSummary,
+      supplySummary,
+      projectScorecard,
+      generatedReports: mappedGeneratedReports,
     };
   },
 };

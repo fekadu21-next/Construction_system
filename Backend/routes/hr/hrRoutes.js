@@ -78,6 +78,11 @@ router.get("/system-users", authorize(...HR_AND_GM), hrController.getSystemUsers
 router.patch("/system-users/:id/projects", authorize(...HR_AND_GM), hrController.assignProjectsToSystemUser);
 router.post("/employees/import-users", authorize(...HR_AND_GM), hrController.importUsersToEmployees);
 
+// Dedicated Accountant Project Assignments & History (HR & GM)
+router.get("/accountant-assignments", authorize(...HR_AND_GM), hrController.getAccountantAssignments);
+router.post("/accountant-assignments", authorize(...HR_AND_GM), hrController.assignAccountantProjects);
+router.post("/accountant-assignments/reassign", authorize(...HR_AND_GM), hrController.reassignProjectAccountant);
+
 // Workforce CRUD (HR & GM)
 router.get("/employees", authorize(...ATTENDANCE_VIEWERS), hrController.getEmployees);
 router.get("/employees/:id", authorize(...ATTENDANCE_VIEWERS), hrController.getEmployeeById);

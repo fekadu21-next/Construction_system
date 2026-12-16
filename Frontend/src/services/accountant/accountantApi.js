@@ -37,6 +37,24 @@ export const accountantApi = {
     }
   },
 
+  async getBudgetAdjustments(params = {}) {
+    try {
+      const response = await api.get("/api/accountant/budget-adjustments", { params });
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load budget adjustment requests" };
+    }
+  },
+
+  async reviewBudgetAdjustment(id, data) {
+    try {
+      const response = await api.patch(`/api/accountant/budget-adjustments/${id}/review`, data);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to review budget adjustment request" };
+    }
+  },
+
   async getExpenses(params = {}) {
     try {
       const response = await api.get("/api/accountant/expenses", { params });
@@ -52,6 +70,24 @@ export const accountantApi = {
       return { success: true, data: response.data.data };
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to record expense" };
+    }
+  },
+
+  async updateExpense(id, data) {
+    try {
+      const response = await api.patch(`/api/accountant/expenses/${id}`, data);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to update expense" };
+    }
+  },
+
+  async deleteExpense(id) {
+    try {
+      const response = await api.delete(`/api/accountant/expenses/${id}`);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to delete expense" };
     }
   },
 
@@ -237,6 +273,60 @@ export const accountantApi = {
       return { success: true, data: response.data.data };
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to load suppliers" };
+    }
+  },
+
+  async getProcurementCosts(params = {}) {
+    try {
+      const response = await api.get("/api/accountant/procurement-costs", { params });
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load procurement costs" };
+    }
+  },
+
+  async getEquipmentOtherCosts(params = {}) {
+    try {
+      const response = await api.get("/api/accountant/equipment-other-costs", { params });
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load equipment and other costs" };
+    }
+  },
+
+  async getFinancialAnalysis(params = {}) {
+    try {
+      const response = await api.get("/api/accountant/analysis", { params });
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load financial analysis" };
+    }
+  },
+
+  async getNotifications(params = {}) {
+    try {
+      const response = await api.get("/api/notifications", { params });
+      return { success: true, data: response.data.data || response.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load notifications" };
+    }
+  },
+
+  async markNotificationRead(id) {
+    try {
+      const response = await api.patch(`/api/notifications/${id}/read`);
+      return { success: true, data: response.data.data || response.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to mark notification as read" };
+    }
+  },
+
+  async markAllNotificationsRead() {
+    try {
+      const response = await api.patch("/api/notifications/read-all");
+      return { success: true, data: response.data.data || response.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to mark all notifications as read" };
     }
   },
 };

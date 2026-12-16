@@ -1,41 +1,64 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { accountantApi } from "../../services/accountant/accountantApi.js";
-import { useAuth } from "../../contexts/AuthContext.jsx";
-import { useTheme } from "../../contexts/ThemeContext.jsx";
-import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import {
-  getActiveCalendarType,
-  formatSiteDate,
-} from "../../utils/ethiopianCalendar.js";
+  Briefcase,
+  Calculator,
+  CreditCard,
+  ShieldCheck,
+  Users,
+  ShoppingCart,
+  Building,
+  ChevronDown,
+  AlertTriangle,
+  AlertCircle,
+  CheckCircle2,
+  ArrowRight,
+  RefreshCw,
+  BarChart3,
+  Clock,
+} from "lucide-react";
+import { accountantApi } from "../../services/accountant/accountantApi.js";
+import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { useAuth } from "../../contexts/AuthContext.jsx";
 
 export default function AccountantDashboardPage() {
-  const { user } = useAuth();
   const { isDark } = useTheme();
-  const { language } = useLanguage();
+  const { user } = useAuth();
   const navigate = useNavigate();
 
+  const isGM = ["GENERAL_MANAGER", "ADMIN"].includes((user?.role || "").toUpperCase());
+
   const [metrics, setMetrics] = useState(null);
+  const [projectsList, setProjectsList] = useState([]);
   const [selectedProjectId, setSelectedProjectId] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const calendarType = getActiveCalendarType();
-  const todayFormatted = useMemo(
-    () => formatSiteDate(new Date(), calendarType, language),
-    [calendarType, language]
-  );
+  useEffect(() => {
+    loadProjects();
+  }, []);
 
   useEffect(() => {
     fetchFinancialData();
   }, [selectedProjectId]);
+
+  const loadProjects = async () => {
+    const res = await accountantApi.getBudgets();
+    if (res.success && res.data?.projects) {
+      const list = res.data.projects;
+      setProjectsList(list);
+      if (!isGM && list.length === 1) {
+        setSelectedProjectId(list[0].id);
+      }
+    }
+  };
 
   const fetchFinancialData = async () => {
     setLoading(true);
     setError("");
     try {
       const res = await accountantApi.getDashboard(selectedProjectId);
-      if (res.success) {
+      if (res.success && res.data) {
         setMetrics(res.data);
       } else {
         setError(res.error || "Failed to load financial overview");
@@ -47,587 +70,500 @@ export default function AccountantDashboardPage() {
     }
   };
 
-  // Helper for big numbers in ETB format
-  const formatAmount = (val) => {
-    if (val === undefined || val === null) return "ETB 0";
-    const num = Number(val);
-    if (isNaN(num) || num === 0) return "ETB 0";
-    if (num >= 1_000_000) return `ETB ${(num / 1_000_000).toFixed(2)}M`;
-    if (num >= 1_000) return `ETB ${(num / 1_000).toFixed(1)}K`;
-    return `ETB ${num.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  const fmtETB = (val) => `ETB ${Number(val || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  const fmtShortDate = (dateStr) => {
+    if (!dateStr) return "—";
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return "—";
+    return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
   };
 
-  // Real financial metrics directly from database
+  const totalProjects = Number(metrics?.totalProjects ?? metrics?.projects?.length ?? 0);
   const totalBudget = Number(metrics?.totalBudget || 0);
   const actualExpenses = Number(metrics?.actualExpenses || 0);
-  const remainingBudget = Number(metrics?.remainingBudget || Math.max(0, totalBudget - actualExpenses));
-  const budgetUtilization = Number(
-    metrics?.budgetUtilization !== undefined
-      ? metrics.budgetUtilization
-      : totalBudget > 0
-      ? Math.round((actualExpenses / totalBudget) * 100)
-      : 0
-  );
+  const remainingBudget = Number(metrics?.remainingBudget ?? Math.max(0, totalBudget - actualExpenses));
+  const totalLaborCosts = Number(metrics?.totalLaborCosts ?? metrics?.categoryTotals?.labor ?? 0);
+  const totalProcurementCosts = Number(metrics?.totalProcurementCosts ?? metrics?.categoryTotals?.materials ?? 0);
+  const budgetUtilization = Number(metrics?.budgetUtilization || 0);
 
-  // Real today's project expenses by category from database
-  const todayMaterial = Number(metrics?.todayExpenses?.categories?.materials || 0);
-  const todayTransport = Number(metrics?.todayExpenses?.categories?.transportation || 0);
-  const todayLabor = Number(metrics?.todayExpenses?.categories?.labor || 0);
-  const todayEquipment = Number(metrics?.todayExpenses?.categories?.equipment || 0);
-  const todayFuel = Number(metrics?.todayExpenses?.categories?.fuel || 0);
-  const todayOther = Number(metrics?.todayExpenses?.categories?.other || 0);
+  const projectBudgetRows = useMemo(() => {
+    return (metrics?.projects || []).map((p) => {
+      const util = Number(p.utilization || 0);
+      let statusLabel = "Within Budget";
+      let statusClass =
+        "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30";
+      if (util > 100) {
+        statusLabel = "Over Budget";
+        statusClass =
+          "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30";
+      } else if (util >= 85) {
+        statusLabel = "Near Limit";
+        statusClass =
+          "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/30";
+      }
+      return { ...p, util, statusLabel, statusClass };
+    });
+  }, [metrics]);
 
-  const todayExpenseBoxes = [
+  const recentTransactions = metrics?.recentTransactions || [];
+  const financialAlerts = metrics?.financialAlerts || [];
+  const monthlyTrends = metrics?.monthlyTrends || [];
+  const maxTrend = Math.max(1, ...monthlyTrends.map((m) => Number(m.total || 0)));
+
+  const kpis = [
     {
-      id: "materials",
-      title: "Material Expenses",
-      amTitle: "የማቴሪያል ወጪ",
-      amount: todayMaterial,
-      icon: "🧱",
-      desc: "Cement, rebar, gravel & bulk site inventory",
-      color: "text-amber-500",
-      bg: "bg-amber-500/10 dark:bg-amber-500/15",
-      border: "border-amber-500/30",
-      pillBg: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+      label: !isGM && projectsList.length === 1 ? "Assigned Project" : "Total Projects",
+      value: !isGM && projectsList.length === 1 ? projectsList[0].projectCode : totalProjects,
+      icon: Briefcase,
+      color: "text-slate-900 dark:text-white",
+      iconColor: "text-blue-600 dark:text-blue-400",
     },
     {
-      id: "transportation",
-      title: "Transport & Freight",
-      amTitle: "የትራንስፖርት ወጪ",
-      amount: todayTransport,
-      icon: "🚚",
-      desc: "Freight, dump trucks & material haulage",
-      color: "text-blue-500",
-      bg: "bg-blue-500/10 dark:bg-blue-500/15",
-      border: "border-blue-500/30",
-      pillBg: "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300",
+      label: "Total Allocated Budget",
+      value: fmtETB(totalBudget),
+      icon: Calculator,
+      color: "text-blue-600 dark:text-blue-400",
+      iconColor: "text-blue-600 dark:text-blue-400",
     },
     {
-      id: "labor",
-      title: "Labor & Daily Wages",
-      amTitle: "የጉልበት እና የቀን ደመወዝ",
-      amount: todayLabor,
-      icon: "👷‍♂️",
-      desc: "Daily muster roll, site crew & tradesmen",
-      color: "text-emerald-500",
-      bg: "bg-emerald-500/10 dark:bg-emerald-500/15",
-      border: "border-emerald-500/30",
-      pillBg: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+      label: "Total Project Expenses",
+      value: fmtETB(actualExpenses),
+      icon: CreditCard,
+      color: "text-rose-600 dark:text-rose-400",
+      iconColor: "text-rose-500",
     },
     {
-      id: "equipment",
-      title: "Equipment & Machinery",
-      amTitle: "የማሽነሪ እና መሣሪያ ኪራይ",
-      amount: todayEquipment,
-      icon: "🚜",
-      desc: "Excavator, crane & plant operating hours",
-      color: "text-purple-500",
-      bg: "bg-purple-500/10 dark:bg-purple-500/15",
-      border: "border-purple-500/30",
-      pillBg: "bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300",
+      label: "Remaining Budget",
+      value: fmtETB(remainingBudget),
+      icon: ShieldCheck,
+      color: "text-emerald-600 dark:text-emerald-400",
+      iconColor: "text-emerald-500",
     },
     {
-      id: "fuel",
-      title: "Fuel & Power",
-      amTitle: "የነዳጅ እና ኃይል ወጪ",
-      amount: todayFuel,
-      icon: "⛽",
-      desc: "Generator diesel & heavy vehicle fueling",
-      color: "text-cyan-500",
-      bg: "bg-cyan-500/10 dark:bg-cyan-500/15",
-      border: "border-cyan-500/30",
-      pillBg: "bg-cyan-100 text-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-300",
+      label: "Total Labor Costs",
+      value: fmtETB(totalLaborCosts),
+      icon: Users,
+      color: "text-slate-900 dark:text-white",
+      iconColor: "text-indigo-500",
     },
     {
-      id: "other",
-      title: "Site Utilities & Other",
-      amTitle: "ጥገና እና ሌሎች ወጪዎች",
-      amount: todayOther,
-      icon: "⚡",
-      desc: "Safety PPE, site water & minor consumables",
-      color: "text-rose-500",
-      bg: "bg-rose-500/10 dark:bg-rose-500/15",
-      border: "border-rose-500/30",
-      pillBg: "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300",
+      label: "Total Procurement Costs",
+      value: fmtETB(totalProcurementCosts),
+      icon: ShoppingCart,
+      color: "text-amber-600 dark:text-amber-400",
+      iconColor: "text-amber-500",
+    },
+    {
+      label: "Pending Financial Reviews",
+      value: `${Number(metrics?.pendingExpensesCount || 0)} (${fmtETB(metrics?.pendingExpensesAmount || 0)})`,
+      icon: Clock,
+      color: "text-amber-600 dark:text-amber-400",
+      iconColor: "text-amber-500",
     },
   ];
-
-  const totalTodayExpenses =
-    metrics?.todayExpenses?.total !== undefined
-      ? Number(metrics.todayExpenses.total)
-      : todayExpenseBoxes.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-
-  // Cumulative expense breakdown by category from database
-  const expenseBreakdown = [
-    {
-      category: "Labor costs",
-      amount: Number(metrics?.categoryTotals?.labor || 0),
-      icon: "👷‍♂️",
-      color: "text-blue-500",
-      bg: "bg-blue-500/10",
-      border: "border-blue-500/20",
-    },
-    {
-      category: "Material costs",
-      amount: Number(metrics?.categoryTotals?.materials || 0),
-      icon: "🧱",
-      color: "text-amber-500",
-      bg: "bg-amber-500/10",
-      border: "border-amber-500/20",
-    },
-    {
-      category: "Equipment costs",
-      amount: Number(metrics?.categoryTotals?.equipment || 0),
-      icon: "🚜",
-      color: "text-purple-500",
-      bg: "bg-purple-500/10",
-      border: "border-purple-500/20",
-    },
-    {
-      category: "Transportation",
-      amount: Number(metrics?.categoryTotals?.transportation || 0),
-      icon: "🚚",
-      color: "text-cyan-500",
-      bg: "bg-cyan-500/10",
-      border: "border-cyan-500/20",
-    },
-    {
-      category: "Fuel & Power",
-      amount: Number(metrics?.categoryTotals?.fuel || 0),
-      icon: "⛽",
-      color: "text-orange-500",
-      bg: "bg-orange-500/10",
-      border: "border-orange-500/20",
-    },
-    {
-      category: "Other costs",
-      amount: Number(metrics?.categoryTotals?.other || 0),
-      icon: "⚡",
-      color: "text-emerald-500",
-      bg: "bg-emerald-500/10",
-      border: "border-emerald-500/20",
-    },
-  ];
-
-  // Real projects list from database
-  const projectList = (metrics?.projects || []).map((p) => {
-    const util = p.utilization || (p.budget > 0 ? Math.round((p.spent / p.budget) * 100) : 0);
-    let status = "Within budget";
-    let statusColor =
-      "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/40";
-    if (util > 100) {
-      status = "Over budget";
-      statusColor =
-        "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-200 dark:border-rose-800/40";
-    } else if (util >= 85) {
-      status = "Near budget";
-      statusColor =
-        "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800/40";
-    }
-    return {
-      id: p.id,
-      name: p.projectName || p.name || "Untitled Project",
-      code: p.projectCode || "PRJ",
-      budget: Number(p.budget || 0),
-      spent: Number(p.spent || 0),
-      status,
-      statusColor,
-      util,
-    };
-  });
-
-  // Real recent financial activities from database
-  const recentActivities = metrics?.recentActivities || [];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <div className="space-y-5 max-w-7xl mx-auto pb-10">
+      {/* Top Filter Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-sm font-semibold text-slate-500 dark:text-slate-400">
+          <span>Overall Utilization:</span>
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+              budgetUtilization > 100
+                ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-400"
+                : budgetUtilization >= 85
+                ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400"
+                : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400"
+            }`}
+          >
+            {budgetUtilization}%
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <div className="relative">
+            <Building className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+            <select
+              value={selectedProjectId}
+              onChange={(e) => setSelectedProjectId(e.target.value)}
+              disabled={!isGM && projectsList.length <= 1}
+              className={`pl-9 pr-8 py-2 rounded-xl border text-sm font-semibold outline-none appearance-none transition cursor-pointer disabled:opacity-80 disabled:cursor-default ${
+                isDark
+                  ? "bg-[#0d1c33] border-slate-700 text-slate-100 focus:border-blue-500"
+                  : "bg-white border-slate-200 text-slate-800 focus:border-blue-500 shadow-2xs"
+              }`}
+            >
+              {(isGM || projectsList.length > 1) && <option value="all">All Projects</option>}
+              {projectsList.length === 0 && <option value="all">No Project Assigned</option>}
+              {projectsList.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.projectName}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+          </div>
+
+          <button
+            type="button"
+            onClick={fetchFinancialData}
+            disabled={loading}
+            className={`px-3.5 py-2 rounded-xl border text-sm font-semibold flex items-center gap-1.5 cursor-pointer transition ${
+              isDark
+                ? "bg-[#0d1c33] border-slate-700 text-slate-200 hover:bg-slate-800"
+                : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs"
+            }`}
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin text-blue-500" : "text-slate-400"}`} />
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+
       {error && (
         <div className="p-4 rounded-xl border border-rose-300 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 text-sm flex items-center justify-between">
-          <span>⚠️ {error}</span>
-          <button
-            onClick={fetchFinancialData}
-            className="underline font-bold text-xs cursor-pointer"
-          >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button onClick={fetchFinancialData} className="underline font-bold text-xs cursor-pointer">
             Retry
           </button>
         </div>
       )}
 
-      {/* Financial Summary Cards (Real database totals) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Total Project Budgets */}
-        <div
-          className={`p-5 rounded-2xl border transition-all ${
-            isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
-          } shadow-xs`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Total Project Budgets
-            </span>
-            <span className="text-lg">💼</span>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mt-2">
-            {formatAmount(totalBudget)}
-          </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Approved allocation in database
-          </div>
-        </div>
-
-        {/* Card 2: Actual Expenses */}
-        <div
-          className={`p-5 rounded-2xl border transition-all ${
-            isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
-          } shadow-xs`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-rose-400">
-              Actual Expenses
-            </span>
-            <span className="text-lg">📉</span>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-rose-500 mt-2">
-            {formatAmount(actualExpenses)}
-          </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Recorded project disbursements
-          </div>
-        </div>
-
-        {/* Card 3: Remaining Budget */}
-        <div
-          className={`p-5 rounded-2xl border transition-all ${
-            isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
-          } shadow-xs`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-              Remaining Budget
-            </span>
-            <span className="text-lg">🛡️</span>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-emerald-500 mt-2">
-            {formatAmount(remainingBudget)}
-          </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Available budget reserve
-          </div>
-        </div>
-
-        {/* Card 4: Budget Utilization */}
-        <div
-          className={`p-5 rounded-2xl border transition-all ${
-            isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
-          } shadow-xs`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-400">
-              Budget Utilization
-            </span>
-            <span className="text-lg">📊</span>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-blue-500 dark:text-cyan-400 mt-2">
-            {budgetUtilization}%
-          </div>
-          <div className="w-full bg-slate-200 dark:bg-slate-700/60 rounded-full h-1.5 mt-2 overflow-hidden">
+      {/* 6 KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        {kpis.map((kpi) => {
+          const Icon = kpi.icon;
+          return (
             <div
-              className={`h-full rounded-full transition-all ${
-                budgetUtilization >= 90
-                  ? "bg-rose-500"
-                  : budgetUtilization >= 80
-                  ? "bg-amber-500"
-                  : "bg-blue-600"
+              key={kpi.label}
+              className={`p-4 rounded-xl border ${
+                isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"
               }`}
-              style={{ width: `${Math.min(100, budgetUtilization)}%` }}
-            />
-          </div>
-        </div>
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {kpi.label}
+                </span>
+                <Icon className={`h-4 w-4 shrink-0 ${kpi.iconColor}`} />
+              </div>
+              <p className={`text-2xl font-black mt-1.5 font-mono tracking-tight truncate ${kpi.color}`}>
+                {loading ? "—" : kpi.value}
+              </p>
+            </div>
+          );
+        })}
       </div>
 
-      {/* TODAY'S PROJECT EXPENSES (Real records from database, each in a different box) */}
-      <div
-        className={`p-6 rounded-2xl border ${
-          isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
-        } shadow-xs space-y-4`}
-      >
-        {/* Section Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800/80">
-          <div>
+      {/* Budget Utilization Visualization + Financial Alerts */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* Budget Utilization Chart (Allocated vs Spent) */}
+        <div
+          className={`lg:col-span-2 p-5 rounded-2xl border ${
+            isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
+          } space-y-4`}
+        >
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
             <div className="flex items-center gap-2">
-              <span className="text-lg">📅</span>
-              <h2 className="text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-white">
-                {language === "am" ? "የዛሬ የፕሮጀክት ወጪዎች በየዘርፉ" : "Today's Project Expenses"}
+              <BarChart3 className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                Budget Utilization Visualization
               </h2>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-cyan-400 border border-blue-500/20">
-                Database Verified
-              </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              {language === "am"
-                ? "በዛሬው ዕለት ከመረጃ ቋቱ የተመዘገቡ ትክክለኛ የፕሮጀክት ወጪዎች በየዘርፉ"
-                : "Real expenditures recorded in the database today broken down by cost category."}
-            </p>
+            <Link
+              to="/accountant/analysis"
+              className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
+            >
+              <span>View All</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-400">
-              {language === "am" ? "የዛሬ ድምር:" : "Total Today:"}
-            </span>
-            <span className="px-3 py-1.5 rounded-xl font-black text-xs sm:text-sm bg-blue-600 text-white shadow-xs">
-              ETB {totalTodayExpenses.toLocaleString()}
-            </span>
-          </div>
-        </div>
-
-        {/* 6 Category Boxes */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
-          {todayExpenseBoxes.map((box) => {
-            const share =
-              totalTodayExpenses > 0
-                ? Math.round((box.amount / totalTodayExpenses) * 100)
-                : 0;
-            return (
-              <div
-                key={box.id}
-                className={`p-4 rounded-xl border flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${box.bg} ${box.border}`}
-              >
-                <div>
-                  {/* Top Bar: Icon & Share Pill */}
-                  <div className="flex items-center justify-between mb-2.5">
-                    <span className="text-2xl">{box.icon}</span>
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold font-mono ${box.pillBg}`}
-                    >
-                      {share}%
-                    </span>
+          {loading ? (
+            <div className="py-12 text-center text-sm text-slate-400 animate-pulse">Loading chart data...</div>
+          ) : projectBudgetRows.length === 0 ? (
+            <div className="py-12 text-center text-sm text-slate-400">No project budget data available.</div>
+          ) : (
+            <div className="space-y-3.5">
+              {projectBudgetRows.slice(0, 6).map((p) => {
+                const pct = Math.min(100, Math.max(0, p.util));
+                return (
+                  <div key={p.id} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[240px]" title={p.projectName}>
+                        {p.projectName}
+                      </span>
+                      <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                        {fmtETB(p.spent)} / {fmtETB(p.budget)} ({p.util}%)
+                      </span>
+                    </div>
+                    <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          p.util > 100 ? "bg-rose-500" : p.util >= 85 ? "bg-amber-500" : "bg-blue-600"
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
                   </div>
+                );
+              })}
 
-                  {/* Title */}
-                  <h3 className="text-xs font-extrabold text-slate-900 dark:text-slate-100 leading-tight">
-                    {language === "am" ? box.amTitle : box.title}
-                  </h3>
-
-                  {/* Amount */}
-                  <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-1.5 font-mono">
-                    ETB {Number(box.amount).toLocaleString()}
+              {/* 6-Month Spending Trend */}
+              {monthlyTrends.length > 0 && (
+                <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800">
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
+                    Monthly Spending Trend
+                  </div>
+                  <div className="grid grid-cols-6 gap-2 items-end h-28">
+                    {monthlyTrends.map((m) => {
+                      const heightPct = Math.max(6, Math.round((Number(m.total || 0) / maxTrend) * 100));
+                      return (
+                        <div key={m.monthName} className="flex flex-col items-center justify-end h-full gap-1.5">
+                          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate max-w-full">
+                            {Number(m.total || 0) >= 1000
+                              ? `${(Number(m.total) / 1000).toFixed(0)}k`
+                              : Number(m.total || 0)}
+                          </span>
+                          <div className="w-full flex-1 flex items-end">
+                            <div
+                              className="w-full rounded-t-md bg-blue-600/85 dark:bg-blue-500/80 transition-all"
+                              style={{ height: `${heightPct}%` }}
+                              title={`${m.monthName}: ${fmtETB(m.total)}`}
+                            />
+                          </div>
+                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            {m.monthName}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
-
-                {/* Subtitle / Description */}
-                <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400 mt-2.5 pt-2 border-t border-slate-200/50 dark:border-slate-800/80">
-                  {box.desc}
-                </p>
-              </div>
-            );
-          })}
+              )}
+            </div>
+          )}
         </div>
 
-        {totalTodayExpenses === 0 && !loading && (
-          <div className="py-2 text-center text-xs text-slate-400 italic">
-            ℹ️ No expenditures have been posted with today&apos;s date in the database yet. New expenses logged will appear here in real-time.
-          </div>
-        )}
-      </div>
-
-      {/* Grid: Section A (Expense Breakdown) & Section C (Recent Financial Activities) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Section A: Expense Breakdown (2 cols) */}
-        <div className="lg:col-span-2 space-y-4">
-          <div
-            className={`p-6 rounded-2xl border ${
-              isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
-            } shadow-xs`}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <span>📑</span> Section A: Cumulative Expense Breakdown
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Total categorized expenses queried directly from the ledger database
-                </p>
+        {/* Financial Alerts */}
+        <div
+          className={`p-5 rounded-2xl border ${
+            isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
+          } flex flex-col justify-between space-y-4`}
+        >
+          <div>
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-3">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5 text-amber-500" />
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                  Financial Alerts
+                </h2>
               </div>
               <Link
-                to="/accountant/expenses"
-                className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline"
+                to="/accountant/notifications"
+                className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
               >
-                View Ledger →
+                <span>View All</span>
+                <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {expenseBreakdown.map((item) => (
-                <div
-                  key={item.category}
-                  className={`p-4 rounded-xl border flex items-center justify-between transition-all ${
-                    isDark
-                      ? "bg-slate-900/60 border-slate-800 hover:border-slate-700"
-                      : "bg-slate-50/70 border-slate-200/80 hover:bg-slate-100/70"
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`w-10 h-10 rounded-xl ${item.bg} ${item.border} border flex items-center justify-center text-lg`}
-                    >
-                      {item.icon}
-                    </div>
-                    <div>
-                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300 block">
-                        {item.category}
-                      </span>
-                      <span className="text-sm font-black text-slate-900 dark:text-white mt-0.5 block">
-                        ETB {Number(item.amount).toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
-                  <span className="text-xs font-mono font-semibold text-slate-400">
-                    {actualExpenses > 0
-                      ? `${Math.round((item.amount / actualExpenses) * 100)}%`
-                      : "0%"}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Section B: Project Financial Overview Table */}
-          <div
-            className={`p-6 rounded-2xl border ${
-              isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
-            } shadow-xs`}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <span>🏗️</span> Section B: Project Financial Overview
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Click on any project to examine and investigate its detailed expenditures
-                </p>
-              </div>
-              <span className="text-xs text-slate-400 font-medium">
-                {projectList.length} Active Projects in DB
-              </span>
-            </div>
-
-            {projectList.length === 0 ? (
-              <div className="py-8 text-center text-xs text-slate-400">
-                No active projects found in database.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr
-                      className={`border-b font-bold uppercase tracking-wider text-slate-400 ${
-                        isDark ? "border-slate-800" : "border-slate-100"
-                      }`}
-                    >
-                      <th className="py-3 px-3">Project</th>
-                      <th className="py-3 px-3">Budget</th>
-                      <th className="py-3 px-3">Actual Expenses</th>
-                      <th className="py-3 px-3 text-center">Utilization</th>
-                      <th className="py-3 px-3 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                    {projectList.map((p) => (
-                      <tr
-                        key={p.id}
-                        onClick={() => navigate(`/accountant/budgets?projectId=${p.id}`)}
-                        className="hover:bg-blue-50/50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group"
-                        title="Click to investigate project budget and expenses"
-                      >
-                        <td className="py-3 px-3">
-                          <span className="font-bold block text-slate-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-cyan-400">
-                            {p.name}
-                          </span>
-                          <span className="text-[10px] font-mono text-slate-400">{p.code}</span>
-                        </td>
-                        <td className="py-3 px-3 font-semibold text-slate-800 dark:text-slate-200">
-                          ETB {Number(p.budget).toLocaleString()}
-                        </td>
-                        <td className="py-3 px-3 font-bold text-rose-500">
-                          ETB {Number(p.spent).toLocaleString()}
-                        </td>
-                        <td className="py-3 px-3 text-center font-bold text-slate-700 dark:text-slate-300">
-                          {p.util}%
-                        </td>
-                        <td className="py-3 px-3 text-right">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${p.statusColor}`}
-                          >
-                            <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                            {p.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Section C: Recent Financial Activities (1 col, real from database) */}
-        <div className="space-y-6">
-          <div
-            className={`p-6 rounded-2xl border h-full ${
-              isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
-            } shadow-xs flex flex-col`}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <span>⚡</span> Section C: Recent Financial Activities
-              </h3>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-              Live automated ledger updates and transactions fetched from database
-            </p>
-
-            <div className="space-y-3.5 flex-1">
-              {recentActivities.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400">
-                  No recent financial transactions logged yet in the database.
+            <div className="space-y-2.5">
+              {loading ? (
+                <div className="py-8 text-center text-sm text-slate-400 animate-pulse">Checking alerts...</div>
+              ) : financialAlerts.length === 0 ? (
+                <div className="p-4 rounded-xl border border-emerald-200/70 bg-emerald-50/50 dark:border-emerald-800/40 dark:bg-emerald-950/20 flex items-center gap-2.5 text-sm text-emerald-700 dark:text-emerald-400">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>All project budgets are within healthy limits.</span>
                 </div>
               ) : (
-                recentActivities.map((act) => (
-                  <div
-                    key={act.id}
-                    className={`p-3.5 rounded-xl border flex items-start gap-3 transition-colors ${
-                      isDark
-                        ? "bg-slate-900/60 border-slate-800/80 hover:border-slate-700"
-                        : "bg-slate-50/70 border-slate-200/80 hover:bg-slate-100/70"
+                financialAlerts.slice(0, 5).map((alert) => (
+                  <button
+                    key={alert.id}
+                    type="button"
+                    onClick={() => alert.link && navigate(alert.link)}
+                    className={`w-full text-left p-3 rounded-xl border transition cursor-pointer ${
+                      alert.severity === "CRITICAL"
+                        ? "border-rose-200 bg-rose-50/70 dark:border-rose-800/60 dark:bg-rose-950/30"
+                        : alert.severity === "WARNING"
+                        ? "border-amber-200 bg-amber-50/70 dark:border-amber-800/60 dark:bg-amber-950/30"
+                        : "border-blue-200 bg-blue-50/70 dark:border-blue-800/60 dark:bg-blue-950/30"
                     }`}
                   >
-                    <span className="text-lg shrink-0 mt-0.5">{act.icon}</span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
-                        {act.title}
-                      </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-normal">
-                        {act.desc}
-                      </p>
-                      <span className="text-[10px] font-mono text-slate-400 mt-1.5 block">
-                        {act.time}
-                      </span>
-                    </div>
-                  </div>
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">{alert.title}</div>
+                    <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">{alert.message}</div>
+                  </button>
                 ))
               )}
             </div>
-
-            <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
-              <Link
-                to="/accountant/notifications"
-                className="w-full py-2 rounded-xl text-center block text-xs font-bold text-blue-600 dark:text-cyan-400 bg-blue-50 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-slate-700 transition"
-              >
-                View All Financial Alerts & Updates →
-              </Link>
-            </div>
           </div>
+        </div>
+      </div>
+
+      {/* Project Budget Overview Table */}
+      <div
+        className={`p-5 rounded-2xl border ${
+          isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
+        } space-y-4`}
+      >
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center gap-2">
+            <Briefcase className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+              Project Budget Overview
+            </h2>
+          </div>
+          <Link
+            to="/accountant/budgets"
+            className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
+          >
+            <span>View All</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        <div className={`overflow-x-auto rounded-xl border ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+          <table className="w-full text-left text-sm border-collapse">
+            <thead className={isDark ? "bg-[#0e1d35]" : "bg-slate-50"}>
+              <tr
+                className={`border-b text-xs font-bold uppercase tracking-wider whitespace-nowrap ${
+                  isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-600"
+                }`}
+              >
+                <th className="py-2.5 px-3">Project Name</th>
+                <th className="py-2.5 px-3">Project Code</th>
+                <th className="py-2.5 px-3 text-right">Allocated Budget</th>
+                <th className="py-2.5 px-3 text-right">Total Expenses</th>
+                <th className="py-2.5 px-3 text-center">Utilization</th>
+                <th className="py-2.5 px-3 text-right">Remaining Budget</th>
+                <th className="py-2.5 px-3 text-center">Budget Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+              {loading ? (
+                <tr>
+                  <td colSpan="7" className="py-10 text-center text-sm text-slate-400 animate-pulse">
+                    Loading project budgets...
+                  </td>
+                </tr>
+              ) : projectBudgetRows.length === 0 ? (
+                <tr>
+                  <td colSpan="7" className="py-10 text-center text-sm text-slate-500">
+                    No active projects found.
+                  </td>
+                </tr>
+              ) : (
+                projectBudgetRows.slice(0, 6).map((p) => (
+                  <tr
+                    key={p.id}
+                    onClick={() => navigate(`/accountant/budgets?projectId=${p.id}`)}
+                    className="whitespace-nowrap hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                  >
+                    <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100 max-w-[220px]">
+                      <span className="block truncate" title={p.projectName}>{p.projectName}</span>
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-slate-500 dark:text-slate-400">{p.projectCode}</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums">{fmtETB(p.budget)}</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-rose-600 dark:text-rose-400 font-semibold">
+                      {fmtETB(p.spent)}
+                    </td>
+                    <td className="py-2.5 px-3 text-center font-mono font-bold">{p.util}%</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-semibold">
+                      {fmtETB(p.remaining)}
+                    </td>
+                    <td className="py-2.5 px-3 text-center">
+                      <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold border ${p.statusClass}`}>
+                        {p.statusLabel}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Recent Financial Transactions */}
+      <div
+        className={`p-5 rounded-2xl border ${
+          isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
+        } space-y-4`}
+      >
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center gap-2">
+            <Clock className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+              Recent Financial Transactions
+            </h2>
+          </div>
+          <Link
+            to="/accountant/expenses"
+            className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
+          >
+            <span>View All</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        <div className={`overflow-x-auto rounded-xl border ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+          <table className="w-full text-left text-sm border-collapse">
+            <thead className={isDark ? "bg-[#0e1d35]" : "bg-slate-50"}>
+              <tr
+                className={`border-b text-xs font-bold uppercase tracking-wider whitespace-nowrap ${
+                  isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-600"
+                }`}
+              >
+                <th className="py-2.5 px-3">Date</th>
+                <th className="py-2.5 px-3">Project</th>
+                <th className="py-2.5 px-3">Category</th>
+                <th className="py-2.5 px-3">Description</th>
+                <th className="py-2.5 px-3 text-right">Amount</th>
+                <th className="py-2.5 px-3">Recorded By</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+              {loading ? (
+                <tr>
+                  <td colSpan="6" className="py-10 text-center text-sm text-slate-400 animate-pulse">
+                    Loading recent transactions...
+                  </td>
+                </tr>
+              ) : recentTransactions.length === 0 ? (
+                <tr>
+                  <td colSpan="6" className="py-10 text-center text-sm text-slate-500">
+                    No financial transactions recorded yet.
+                  </td>
+                </tr>
+              ) : (
+                recentTransactions.map((tx) => (
+                  <tr key={tx.id} className="whitespace-nowrap hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                    <td className="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-300">
+                      {fmtShortDate(tx.transactionDate)}
+                    </td>
+                    <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100 max-w-[180px]">
+                      <span className="block truncate" title={tx.projectName}>{tx.projectName}</span>
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        {tx.category}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300 max-w-[240px]">
+                      <span className="block truncate" title={tx.description}>{tx.description}</span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-white">
+                      {fmtETB(tx.amount)}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">{tx.recordedBy}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

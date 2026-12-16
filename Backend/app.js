@@ -124,11 +124,22 @@ app.use("/api/procurement/suppliers", supplierRoutes);
 app.use("/api/procurement/dashboard", procurementDashboardRoutes);
 app.use("/api/procurement/equipment", equipmentRoutes);
 
-// Shared project list endpoint (for dropdowns - accessible to any authenticated user)
+// Shared project list endpoint (for dropdowns - accessible to any authenticated user, scoped for Accountant)
 app.get("/api/shared/projects", authenticate, async (req, res) => {
   try {
+    const where = {
+      archivedAt: null,
+      status: { in: ["PLANNED", "IN_PROGRESS", "ON_HOLD"] },
+    };
+    if (req.userRole === "ACCOUNTANT") {
+      const assignments = await prisma.projectStaffAssignment.findMany({
+        where: { userId: req.userId, role: "ACCOUNTANT", status: "ACTIVE" },
+        select: { projectId: true },
+      });
+      where.id = { in: assignments.map((a) => a.projectId) };
+    }
     const projects = await prisma.project.findMany({
-      where: { status: { in: ["PLANNED", "IN_PROGRESS", "ON_HOLD"] } },
+      where,
       select: {
         id: true,
         projectName: true,

@@ -4,12 +4,74 @@ import { notificationService } from "../notificationService.js";
 
 export const accountantService = {
   /**
+   * Resolve project scope for the logged-in user.
+   * General Manager & Admin retain unrestricted access to all projects.
+   * Accountants are strictly restricted to their ACTIVE ProjectStaffAssignment projects.
+   */
+  async resolveAuthorizedProjectScope(userContext = {}, requestedProjectId = null) {
+    const { actorId, userRole } = userContext || {};
+    const normRole = (userRole || "").toUpperCase();
+    const isRequestedSpecific =
+      requestedProjectId &&
+      requestedProjectId !== "all" &&
+      requestedProjectId !== "ALL" &&
+      requestedProjectId !== "undefined" &&
+      requestedProjectId !== "null" &&
+      String(requestedProjectId).trim() !== "";
+
+    if (!actorId || normRole === "GENERAL_MANAGER" || normRole === "ADMIN") {
+      return {
+        isUnrestricted: true,
+        assignedProjectIds: null,
+        scopedProjectIds: isRequestedSpecific ? [requestedProjectId] : null,
+      };
+    }
+
+    const assignments = await prisma.projectStaffAssignment.findMany({
+      where: {
+        userId: actorId,
+        role: "ACCOUNTANT",
+        status: "ACTIVE",
+        project: { archivedAt: null },
+      },
+      select: { projectId: true },
+    });
+
+    const assignedProjectIds = [...new Set(assignments.map((a) => a.projectId))];
+
+    if (isRequestedSpecific) {
+      if (!assignedProjectIds.includes(requestedProjectId)) {
+        const err = new Error("Access denied: You are not assigned to this project.");
+        err.statusCode = 403;
+        throw err;
+      }
+      return {
+        isUnrestricted: false,
+        assignedProjectIds,
+        scopedProjectIds: [requestedProjectId],
+      };
+    }
+
+    return {
+      isUnrestricted: false,
+      assignedProjectIds,
+      scopedProjectIds: assignedProjectIds,
+    };
+  },
+
+  async assertProjectAccess(projectId, actorId, userRole) {
+    if (!projectId) return;
+    await this.resolveAuthorizedProjectScope({ actorId, userRole }, projectId);
+  },
+
+  /**
    * Financial Dashboard Overview
    */
-  async getDashboardMetrics(projectId) {
+  async getDashboardMetrics(projectId, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
     const projWhere = { archivedAt: null };
-    if (projectId && projectId !== "all") {
-      projWhere.id = projectId;
+    if (scope.scopedProjectIds !== null) {
+      projWhere.id = { in: scope.scopedProjectIds };
     }
 
     const projects = await prisma.project.findMany({
@@ -20,27 +82,41 @@ export const accountantService = {
     const projectIds = projects.map((p) => p.id);
     const totalApprovedBudget = projects.reduce((sum, p) => sum + Number(p.budget || 0), 0);
 
-    // Actual recorded expenses (All non-rejected expenses in the database)
-    const expenses = await prisma.projectExpense.findMany({
-      where: {
-        projectId: { in: projectIds },
-        approvalStatus: { notIn: ["REJECTED", "CANCELLED"] },
-      },
-      select: {
-        id: true,
-        projectId: true,
-        category: true,
-        description: true,
-        amount: true,
-        expenseDate: true,
-        createdAt: true,
-        approvalStatus: true,
-        project: {
-          select: { projectName: true, projectCode: true },
+    // Financially recognized expenses (APPROVED or POSTED) — unified across Overview, Budgets, Analysis & Reports
+    const [expenses, pendingExpenseStats] = await Promise.all([
+      prisma.projectExpense.findMany({
+        where: {
+          projectId: { in: projectIds },
+          approvalStatus: { in: ["APPROVED", "POSTED"] },
         },
-      },
-      orderBy: { expenseDate: "desc" },
-    });
+        select: {
+          id: true,
+          projectId: true,
+          referenceNumber: true,
+          category: true,
+          description: true,
+          amount: true,
+          expenseDate: true,
+          createdAt: true,
+          approvalStatus: true,
+          project: {
+            select: { projectName: true, projectCode: true },
+          },
+          recordedBy: {
+            select: { id: true, fullName: true },
+          },
+        },
+        orderBy: { expenseDate: "desc" },
+      }),
+      prisma.projectExpense.aggregate({
+        where: {
+          projectId: { in: projectIds },
+          approvalStatus: { in: ["PENDING", "SUBMITTED", "DRAFT"] },
+        },
+        _count: { id: true },
+        _sum: { amount: true },
+      }),
+    ]);
 
     const actualRecordedExpenses = expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
     const remainingBudget = Math.max(0, totalApprovedBudget - actualRecordedExpenses);
@@ -224,17 +300,69 @@ export const accountantService = {
       })
     );
 
+    const recentTransactions = expenses.slice(0, 8).map((e) => ({
+      id: e.id,
+      referenceNumber: e.referenceNumber || "-",
+      transactionDate: e.expenseDate || e.createdAt,
+      projectId: e.projectId,
+      projectName: e.project?.projectName || "Project",
+      projectCode: e.project?.projectCode || "",
+      category: e.category || "OTHER",
+      description: e.description || e.category || "Expense",
+      amount: Math.round(Number(e.amount || 0) * 100) / 100,
+      recordedBy: e.recordedBy?.fullName || "System",
+      approvalStatus: e.approvalStatus,
+    }));
+
+    const financialAlerts = [];
+    projectSummaries.forEach((ps) => {
+      if (ps.utilization > 100) {
+        financialAlerts.push({
+          id: `over-${ps.id}`,
+          severity: "CRITICAL",
+          title: `Budget Exceeded: ${ps.projectName}`,
+          message: `Spending at ${ps.utilization}% (${ps.spent.toLocaleString()} / ${ps.budget.toLocaleString()} ETB)`,
+          projectId: ps.id,
+          link: `/accountant/budgets?projectId=${ps.id}`,
+        });
+      } else if (ps.utilization >= 85) {
+        financialAlerts.push({
+          id: `near-${ps.id}`,
+          severity: "WARNING",
+          title: `Approaching Budget Limit: ${ps.projectName}`,
+          message: `${ps.utilization}% of allocated budget utilized`,
+          projectId: ps.id,
+          link: `/accountant/budgets?projectId=${ps.id}`,
+        });
+      }
+    });
+    if (pendingExpensesCount > 0) {
+      financialAlerts.push({
+        id: "pending-expenses",
+        severity: "INFO",
+        title: `${pendingExpensesCount} Pending Expense Approval(s)`,
+        message: "Submitted expense entries awaiting accountant review.",
+        link: "/accountant/expenses?approvalStatus=SUBMITTED",
+      });
+    }
+
     return {
+      totalProjects: projects.length,
       totalBudget: Math.round(totalApprovedBudget * 100) / 100,
       approvedBudget: Math.round(totalApprovedBudget * 100) / 100,
       actualExpenses: Math.round(actualRecordedExpenses * 100) / 100,
       remainingBudget: Math.round(remainingBudget * 100) / 100,
+      totalLaborCosts: Math.round(categoryTotals.LABOR * 100) / 100,
+      totalProcurementCosts: Math.round(categoryTotals.MATERIALS * 100) / 100,
       budgetUtilization,
       budgetUtilizationPercentage: budgetUtilization,
       committedProcurementCosts: Math.round(committedProcurementCosts * 100) / 100,
       outstandingSupplierPayables: Math.round(outstandingSupplierPayables * 100) / 100,
       totalPaymentsRecorded: Math.round(totalPaymentsRecorded * 100) / 100,
       pendingExpensesCount,
+      pendingExpensesAmount: Math.round(Number(pendingExpenseStats?._sum?.amount || 0) * 100) / 100,
+      recentTransactions,
+      financialAlerts,
       todayExpenses: {
         total: Math.round(todayTotalExpenses * 100) / 100,
         count: todayExpensesList.length,
@@ -267,10 +395,11 @@ export const accountantService = {
   /**
    * Budget Management & Revisions
    */
-  async getBudgets(projectId) {
+  async getBudgets(projectId, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
     const projWhere = { archivedAt: null };
-    if (projectId && projectId !== "all") {
-      projWhere.id = projectId;
+    if (scope.scopedProjectIds !== null) {
+      projWhere.id = { in: scope.scopedProjectIds };
     }
 
     const projects = await prisma.project.findMany({
@@ -313,8 +442,8 @@ export const accountantService = {
 
     // Get category budgets
     const where = {};
-    if (projectId && projectId !== "all") {
-      where.projectId = projectId;
+    if (scope.scopedProjectIds !== null) {
+      where.projectId = { in: scope.scopedProjectIds };
     }
 
     const categoryBudgets = await prisma.projectBudget.findMany({
@@ -336,15 +465,25 @@ export const accountantService = {
       // Category breakdown for this project
       const pCategoryBudgets = categoryBudgets.filter((b) => b.projectId === p.id);
 
-      // Check for any category labor budget planned
       let laborBudget = 0;
+      let procurementBudget = 0;
+      let equipmentBudget = 0;
+      let otherBudget = 0;
+
       pCategoryBudgets.forEach((b) => {
-        if (Number(b.laborBudget || 0) > 0) {
-          laborBudget += Number(b.laborBudget);
-        } else if (b.category === "LABOR" && Number(b.allocatedAmount || 0) > 0) {
-          laborBudget += Number(b.allocatedAmount);
-        }
+        laborBudget += Number(b.laborBudget || 0);
+        procurementBudget += Number(b.materialsBudget || 0);
+        equipmentBudget += Number(b.equipmentBudget || 0);
+        otherBudget += Number(b.otherBudget || 0) + Number(b.transportationBudget || 0) + Number(b.overheadBudget || 0);
+        const cat = (b.category || "").toUpperCase();
+        const alloc = Number(b.revisedAmount || b.allocatedAmount || 0);
+        if (cat === "LABOR" && Number(b.laborBudget || 0) === 0) laborBudget += alloc;
+        else if ((cat === "MATERIALS" || cat === "PROCUREMENT") && Number(b.materialsBudget || 0) === 0) procurementBudget += alloc;
+        else if (cat === "EQUIPMENT" && Number(b.equipmentBudget || 0) === 0) equipmentBudget += alloc;
+        else if (["OTHER", "TRANSPORTATION", "FUEL", "MAINTENANCE", "UTILITIES"].includes(cat) && Number(b.otherBudget || 0) === 0) otherBudget += alloc;
       });
+
+      const budgetStatus = utilization > 100 ? "OVER_BUDGET" : utilization >= 85 ? "NEAR_LIMIT" : "WITHIN_BUDGET";
 
       return {
         id: p.id,
@@ -354,9 +493,13 @@ export const accountantService = {
         budget: allocatedBudget,
         plannedBudget: allocatedBudget,
         laborBudget: Math.round(laborBudget * 100) / 100,
+        procurementBudget: Math.round(procurementBudget * 100) / 100,
+        equipmentBudget: Math.round(equipmentBudget * 100) / 100,
+        otherBudget: Math.round(otherBudget * 100) / 100,
         spent: Math.round(spent * 100) / 100,
         remaining: Math.round(remaining * 100) / 100,
         utilization,
+        budgetStatus,
         currency: p.currency || "ETB",
         status: p.status,
         projectManager: p.projectManager ? p.projectManager.fullName : null,
@@ -384,10 +527,11 @@ export const accountantService = {
     };
   },
 
-  async updateProjectAllocatedBudget(projectId, { budget, reason }, actorId) {
+  async updateProjectAllocatedBudget(projectId, { budget, reason }, actorId, userRole = null) {
     if (!projectId || budget === undefined || budget === null) {
       throw new Error("Project ID and allocated budget amount are required");
     }
+    await this.assertProjectAccess(projectId, actorId, userRole);
     const numBudget = Number(budget);
     if (isNaN(numBudget) || numBudget < 0) {
       throw new Error("Budget must be a valid positive number");
@@ -438,12 +582,13 @@ export const accountantService = {
     return updated;
   },
 
-  async createOrReviseBudget(data, actorId) {
+  async createOrReviseBudget(data, actorId, userRole = null) {
     const { projectId, category, allocatedAmount, revisedAmount, revisionReason, fiscalPeriod = "2026", updateProjectBudget } = data;
 
     if (!projectId || !category || allocatedAmount === undefined) {
       throw new Error("Project ID, category, and allocated budget amount are required");
     }
+    await this.assertProjectAccess(projectId, actorId, userRole);
 
     const project = await prisma.project.findUnique({
       where: { id: projectId },
@@ -493,6 +638,7 @@ export const accountantService = {
 
       await notificationService.createNotification({
         recipientRole: "GENERAL_MANAGER",
+        projectId,
         title: "Budget Allocation Recorded",
         message: `${category} budget of ${numAllocated} ETB recorded for "${budget.project.projectName}"`,
         type: "INFO",
@@ -507,15 +653,146 @@ export const accountantService = {
   },
 
   /**
+   * Budget Adjustment Requests (Submitted by Project Managers)
+   */
+  async getBudgetAdjustmentRequests({ projectId, status } = {}, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
+    const where = {};
+    if (scope.scopedProjectIds !== null) {
+      where.projectId = { in: scope.scopedProjectIds };
+    }
+    if (status && status !== "all" && status !== "ALL") {
+      where.status = status.toUpperCase();
+    }
+
+    const requests = await prisma.budgetAdjustmentRequest.findMany({
+      where,
+      include: {
+        project: { select: { id: true, projectName: true, projectCode: true, budget: true, currency: true } },
+        projectManager: { select: { id: true, fullName: true, email: true } },
+      },
+      orderBy: [{ submissionDate: "desc" }, { createdAt: "desc" }],
+    });
+
+    return requests;
+  },
+
+  async reviewBudgetAdjustmentRequest(requestId, { status, reviewComment }, actorId, userRole = null) {
+    const decision = (status || "").toUpperCase();
+    if (!["APPROVED", "REJECTED"].includes(decision)) {
+      throw new Error("Decision status must be APPROVED or REJECTED");
+    }
+
+    const existing = await prisma.budgetAdjustmentRequest.findUnique({
+      where: { id: requestId },
+      include: {
+        project: { select: { id: true, projectName: true, projectCode: true, budget: true } },
+      },
+    });
+    if (!existing) {
+      throw new Error("Budget adjustment request not found");
+    }
+    await this.assertProjectAccess(existing.projectId, actorId, userRole);
+
+    if (existing.status !== "PENDING") {
+      throw new Error(`Budget adjustment request is already ${existing.status}`);
+    }
+
+    const reviewer = actorId
+      ? await prisma.user.findUnique({ where: { id: actorId }, select: { id: true, fullName: true } })
+      : null;
+
+    const now = new Date();
+    const updated = await prisma.$transaction(async (tx) => {
+      const reqUpdated = await tx.budgetAdjustmentRequest.update({
+        where: { id: requestId },
+        data: {
+          status: decision,
+          reviewedById: actorId || null,
+          reviewedByName: reviewer?.fullName || "Accountant",
+          reviewedAt: now,
+          reviewComment: reviewComment || null,
+        },
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true, budget: true } },
+          projectManager: { select: { id: true, fullName: true, email: true } },
+        },
+      });
+
+      if (decision === "APPROVED") {
+        const prevBudget = Number(existing.project?.budget || existing.currentBudget || 0);
+        const newBudget = Number(existing.proposedBudget || 0);
+        const changeAmt = newBudget - prevBudget;
+
+        await tx.project.update({
+          where: { id: existing.projectId },
+          data: { budget: newBudget },
+        });
+
+        await tx.budgetRevision.create({
+          data: {
+            projectId: existing.projectId,
+            previousBudget: prevBudget,
+            revisedBudget: newBudget,
+            changeAmount: changeAmt,
+            reason: existing.reason || `Approved adjustment ${existing.requestNumber}`,
+            approvedById: actorId || null,
+            approvedByName: reviewer?.fullName || "Accountant",
+            adjustmentRequestId: existing.id,
+            revisionDate: now,
+          },
+        });
+      }
+
+      if (actorId) {
+        await tx.auditLog.create({
+          data: {
+            actorUserId: actorId,
+            action: decision === "APPROVED" ? "APPROVE_BUDGET_ADJUSTMENT" : "REJECT_BUDGET_ADJUSTMENT",
+            entityType: "BudgetAdjustmentRequest",
+            entityId: requestId,
+            details: {
+              requestNumber: existing.requestNumber,
+              projectId: existing.projectId,
+              proposedBudget: existing.proposedBudget,
+              reviewComment: reviewComment || null,
+            },
+          },
+        });
+      }
+
+      return reqUpdated;
+    });
+
+    try {
+      await notificationService.createNotification({
+        recipientRole: "PROJECT_MANAGER",
+        recipientUserId: existing.projectManagerId,
+        projectId: existing.projectId,
+        title: `Budget Adjustment ${decision === "APPROVED" ? "Approved" : "Rejected"}`,
+        message: `Request ${existing.requestNumber} for "${existing.project?.projectName}" was ${decision.toLowerCase()}.`,
+        type: decision === "APPROVED" ? "SUCCESS" : "WARNING",
+        category: "BUDGET",
+        link: "/project-manager/budget",
+      });
+    } catch {}
+
+    return updated;
+  },
+
+  /**
    * Expense Management
    */
-  async getExpenses({ projectId, category, approvalStatus, paymentStatus, startDate, endDate, page = 1, limit = 20 }) {
+  async getExpenses({ projectId, category, approvalStatus, paymentStatus, startDate, endDate, search, page = 1, limit = 20 }, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
     const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 20));
     const skip = (pageNum - 1) * limitNum;
 
     const where = {};
-    if (projectId && projectId !== "all") where.projectId = projectId;
+    if (scope.scopedProjectIds !== null) {
+      where.projectId = { in: scope.scopedProjectIds };
+    }
     if (category && category !== "all") where.category = category;
     if (approvalStatus && approvalStatus !== "all") where.approvalStatus = approvalStatus;
     if (paymentStatus && paymentStatus !== "all") where.paymentStatus = paymentStatus;
@@ -523,18 +800,41 @@ export const accountantService = {
     if (startDate || endDate) {
       where.expenseDate = {};
       if (startDate) where.expenseDate.gte = new Date(startDate);
-      if (endDate) where.expenseDate.lte = new Date(endDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setUTCHours(23, 59, 59, 999);
+        where.expenseDate.lte = end;
+      }
     }
 
-    const [expenses, total] = await Promise.all([
+    if (search && search.trim() !== "") {
+      const q = search.trim();
+      where.OR = [
+        { referenceNumber: { contains: q, mode: "insensitive" } },
+        { description: { contains: q, mode: "insensitive" } },
+        { payee: { contains: q, mode: "insensitive" } },
+        { vendor: { contains: q, mode: "insensitive" } },
+        { project: { projectName: { contains: q, mode: "insensitive" } } },
+      ];
+    }
+
+    const now = new Date();
+    const monthStart = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
+    const monthEnd = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999));
+
+    const summaryScope = {};
+    if (scope.scopedProjectIds !== null) summaryScope.projectId = { in: scope.scopedProjectIds };
+
+    const [expenses, total, allSummaryRows] = await Promise.all([
       prisma.projectExpense.findMany({
         where,
         skip,
         take: limitNum,
-        orderBy: { expenseDate: "desc" },
+        orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
         select: {
           id: true,
           projectId: true,
+          recordedById: true,
           category: true,
           description: true,
           amount: true,
@@ -552,13 +852,38 @@ export const accountantService = {
           notes: true,
           createdAt: true,
           project: { select: { id: true, projectName: true, projectCode: true } },
+          recordedBy: { select: { id: true, fullName: true } },
         },
       }),
       prisma.projectExpense.count({ where }),
+      prisma.projectExpense.findMany({
+        where: { ...summaryScope, approvalStatus: { notIn: ["REJECTED", "CANCELLED"] } },
+        select: { amount: true, approvalStatus: true, expenseDate: true },
+      }),
     ]);
+
+    const totalExpenses = allSummaryRows.reduce((s, r) => s + Number(r.amount || 0), 0);
+    const thisMonthExpenses = allSummaryRows
+      .filter((r) => {
+        const d = new Date(r.expenseDate);
+        return d >= monthStart && d <= monthEnd;
+      })
+      .reduce((s, r) => s + Number(r.amount || 0), 0);
+    const pendingExpenses = allSummaryRows
+      .filter((r) => ["DRAFT", "SUBMITTED", "PENDING"].includes(r.approvalStatus))
+      .reduce((s, r) => s + Number(r.amount || 0), 0);
+    const approvedExpenses = allSummaryRows
+      .filter((r) => ["APPROVED", "POSTED"].includes(r.approvalStatus))
+      .reduce((s, r) => s + Number(r.amount || 0), 0);
 
     return {
       expenses,
+      summary: {
+        totalExpenses: Math.round(totalExpenses * 100) / 100,
+        thisMonthExpenses: Math.round(thisMonthExpenses * 100) / 100,
+        pendingExpenses: Math.round(pendingExpenses * 100) / 100,
+        approvedExpenses: Math.round(approvedExpenses * 100) / 100,
+      },
       pagination: {
         page: pageNum,
         limit: limitNum,
@@ -568,7 +893,73 @@ export const accountantService = {
     };
   },
 
-  async createExpense(data, actorId) {
+  async updateExpense(expenseId, data, actorId, userRole = null) {
+    const existing = await prisma.projectExpense.findUnique({ where: { id: expenseId } });
+    if (!existing) throw new Error("Expense record not found");
+    await this.assertProjectAccess(existing.projectId, actorId, userRole);
+    if (data.projectId && data.projectId !== existing.projectId) {
+      await this.assertProjectAccess(data.projectId, actorId, userRole);
+    }
+    if (!["DRAFT", "SUBMITTED", "PENDING"].includes(existing.approvalStatus)) {
+      throw new Error("Only pending or draft expense records can be edited.");
+    }
+
+    const updated = await prisma.projectExpense.update({
+      where: { id: expenseId },
+      data: {
+        ...(data.projectId ? { projectId: data.projectId } : {}),
+        ...(data.category ? { category: data.category } : {}),
+        ...(data.amount !== undefined ? { amount: Number(data.amount) } : {}),
+        ...(data.description !== undefined ? { description: data.description } : {}),
+        ...(data.expenseDate ? { expenseDate: new Date(data.expenseDate) } : {}),
+        ...(data.payee !== undefined ? { payee: data.payee } : {}),
+        ...(data.paymentMethod ? { paymentMethod: data.paymentMethod } : {}),
+        ...(data.notes !== undefined ? { notes: data.notes } : {}),
+      },
+      include: {
+        project: { select: { id: true, projectName: true, projectCode: true } },
+        recordedBy: { select: { id: true, fullName: true } },
+      },
+    });
+
+    try {
+      await prisma.auditLog.create({
+        data: {
+          actorUserId: actorId,
+          action: "UPDATE_PROJECT_EXPENSE",
+          entityType: "ProjectExpense",
+          entityId: expenseId,
+          details: data,
+        },
+      });
+    } catch {}
+
+    return updated;
+  },
+
+  async deleteExpense(expenseId, actorId, userRole = null) {
+    const existing = await prisma.projectExpense.findUnique({ where: { id: expenseId } });
+    if (!existing) throw new Error("Expense record not found");
+    await this.assertProjectAccess(existing.projectId, actorId, userRole);
+    if (!["DRAFT", "SUBMITTED", "PENDING"].includes(existing.approvalStatus) || existing.paymentStatus === "PAID") {
+      throw new Error("Approved or paid expenses cannot be deleted.");
+    }
+    await prisma.projectExpense.delete({ where: { id: expenseId } });
+    try {
+      await prisma.auditLog.create({
+        data: {
+          actorUserId: actorId,
+          action: "DELETE_PROJECT_EXPENSE",
+          entityType: "ProjectExpense",
+          entityId: expenseId,
+          details: { referenceNumber: existing.referenceNumber, amount: existing.amount },
+        },
+      });
+    } catch {}
+    return { deleted: true, id: expenseId };
+  },
+
+  async createExpense(data, actorId, userRole = null) {
     const {
       projectId,
       category,
@@ -585,6 +976,7 @@ export const accountantService = {
     if (!projectId || !category || !amount) {
       throw new Error("Project, category, and expense amount are required");
     }
+    await this.assertProjectAccess(projectId, actorId, userRole);
 
     const project = await prisma.project.findUnique({
       where: { id: projectId },
@@ -594,8 +986,30 @@ export const accountantService = {
       throw new Error("Project not found");
     }
 
-    const count = await prisma.projectExpense.count();
-    const refNum = `EXP-${new Date().getFullYear()}-${String(count + 1).padStart(4, "0")}`;
+    const expDateObj = expenseDate ? new Date(expenseDate) : new Date();
+    const dayStart = new Date(expDateObj);
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const dayEnd = new Date(expDateObj);
+    dayEnd.setUTCHours(23, 59, 59, 999);
+
+    const duplicate = await prisma.projectExpense.findFirst({
+      where: {
+        projectId,
+        category,
+        amount: Number(amount),
+        expenseDate: { gte: dayStart, lte: dayEnd },
+        approvalStatus: { notIn: ["REJECTED", "CANCELLED"] },
+        ...(description ? { description } : {}),
+      },
+      select: { id: true, referenceNumber: true },
+    });
+    if (duplicate) {
+      throw new Error(
+        `Duplicate expense detected: an identical ${category} expense (${duplicate.referenceNumber}) already exists for this project and date.`
+      );
+    }
+
+    const refNum = `EXP-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 
     const expense = await prisma.projectExpense.create({
       data: {
@@ -630,6 +1044,7 @@ export const accountantService = {
 
       await notificationService.createNotification({
         recipientRole: "ACCOUNTANT",
+        projectId,
         title: "New Expense Submitted for Review",
         message: `${category} expense of ${amount} ETB (${refNum}) submitted for "${project.projectName}"`,
         type: "INFO",
@@ -657,6 +1072,7 @@ export const accountantService = {
     if (!expense) {
       throw new Error("Expense record not found");
     }
+    await this.assertProjectAccess(expense.projectId, actorId, userRole);
 
     // Enforce separation of duties: A user cannot approve their own expense unless GM/Admin
     if (expense.recordedById === actorId && userRole !== "GENERAL_MANAGER") {
@@ -693,7 +1109,7 @@ export const accountantService = {
   /**
    * Record payment for an approved expense
    */
-  async recordExpensePayment(expenseId, { paymentMethod = "BANK_TRANSFER", paymentDate, receiptUrl, notes }, actorId) {
+  async recordExpensePayment(expenseId, { paymentMethod = "BANK_TRANSFER", paymentDate, receiptUrl, notes }, actorId, userRole = null) {
     const expense = await prisma.projectExpense.findUnique({
       where: { id: expenseId },
       include: { project: true },
@@ -702,13 +1118,16 @@ export const accountantService = {
     if (!expense) {
       throw new Error("Expense not found");
     }
+    await this.assertProjectAccess(expense.projectId, actorId, userRole);
 
     if (expense.approvalStatus !== "APPROVED") {
       throw new Error("Cannot pay an expense that has not been approved");
     }
+    if (expense.paymentStatus === "PAID") {
+      throw new Error("This expense has already been marked as PAID");
+    }
 
-    const count = await prisma.payment.count();
-    const payNum = `PAY-${new Date().getFullYear()}-${String(count + 1).padStart(4, "0")}`;
+    const payNum = `PAY-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 
     const [updatedExpense, payment] = await prisma.$transaction([
       prisma.projectExpense.update({
@@ -729,7 +1148,7 @@ export const accountantService = {
           paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
           paymentMethod,
           referenceNumber: expense.referenceNumber,
-          recipientName: expense.paidTo || "Payee",
+          recipientName: expense.payee || "Payee",
           notes: notes || `Payment for expense ${expense.referenceNumber}`,
           recordedById: actorId,
         },
@@ -743,7 +1162,7 @@ export const accountantService = {
    * Labor Cost Review & Authorized Posting
    * Integrates site supervisor attendance logs with accounting ledger & date filters
    */
-  async getEligibleAttendanceSheets(query = {}) {
+  async getEligibleAttendanceSheets(query = {}, userContext = {}) {
     await this.ensureSystemUsersAsSalariedWorkers();
 
     const {
@@ -754,16 +1173,10 @@ export const accountantService = {
       posted = "all",
     } = typeof query === "string" ? { projectId: query } : (query || {});
 
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
     const where = {};
-    if (
-      projectId &&
-      projectId !== "all" &&
-      projectId !== "ALL" &&
-      projectId !== "undefined" &&
-      projectId !== "null" &&
-      String(projectId).trim() !== ""
-    ) {
-      where.projectId = projectId;
+    if (scope.scopedProjectIds !== null) {
+      where.projectId = { in: scope.scopedProjectIds };
     }
     if (status && status !== "ALL" && status !== "all") {
       where.status = status.toUpperCase();
@@ -1036,10 +1449,11 @@ export const accountantService = {
   /**
    * Post authorized labor cost to Project Expenses
    */
-  async postLaborCost({ projectId, date, authorizedAmount, notes }, actorId) {
+  async postLaborCost({ projectId, date, authorizedAmount, notes }, actorId, userRole = null) {
     if (!projectId || !date) {
       throw new Error("Project ID and attendance date are required");
     }
+    await this.assertProjectAccess(projectId, actorId, userRole);
 
     const targetDate = new Date(date);
     targetDate.setUTCHours(0, 0, 0, 0);
@@ -1171,9 +1585,12 @@ export const accountantService = {
   /**
    * Procurement & Supplier Invoices
    */
-  async getInvoices(projectId) {
+  async getInvoices(projectId, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
     const where = {};
-    if (projectId && projectId !== "all") where.projectId = projectId;
+    if (scope.scopedProjectIds !== null) {
+      where.projectId = { in: scope.scopedProjectIds };
+    }
 
     const invoices = await prisma.supplierInvoice.findMany({
       where,
@@ -1202,7 +1619,7 @@ export const accountantService = {
     return enriched;
   },
 
-  async createInvoice(data, actorId) {
+  async createInvoice(data, actorId, userRole = null) {
     const {
       invoiceNumber,
       supplierId,
@@ -1221,6 +1638,7 @@ export const accountantService = {
     if (!invoiceNumber || !supplierId || !projectId || !totalAmount) {
       throw new Error("Invoice number, supplier, project, and total amount are required");
     }
+    await this.assertProjectAccess(projectId, actorId, userRole);
 
     const existing = await prisma.supplierInvoice.findUnique({
       where: { invoiceNumber },
@@ -1259,13 +1677,14 @@ export const accountantService = {
     return invoice;
   },
 
-  async payInvoice(invoiceId, { amount, paymentMethod = "BANK_TRANSFER", referenceNumber, notes }, actorId) {
+  async payInvoice(invoiceId, { amount, paymentMethod = "BANK_TRANSFER", referenceNumber, notes }, actorId, userRole = null) {
     const invoice = await prisma.supplierInvoice.findUnique({
       where: { id: invoiceId },
     });
     if (!invoice) {
       throw new Error("Invoice not found");
     }
+    await this.assertProjectAccess(invoice.projectId, actorId, userRole);
 
     const payAmount = Number(amount);
     if (isNaN(payAmount) || payAmount <= 0) {
@@ -1316,27 +1735,57 @@ export const accountantService = {
   /**
    * Financial Reports Generator
    */
-  async getFinancialReports({ projectId, startDate, endDate }) {
-    const where = {};
-    if (projectId && projectId !== "all") where.projectId = projectId;
+  async getFinancialReports({ reportType = "OVERALL_SUMMARY", projectId, startDate, endDate, category, paymentStatus }, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
+    const projWhere = { archivedAt: null };
+    if (scope.scopedProjectIds !== null) projWhere.id = { in: scope.scopedProjectIds };
+
+    const projects = await prisma.project.findMany({
+      where: projWhere,
+      select: { id: true, projectName: true, projectCode: true, budget: true, status: true },
+    });
+    const projectIds = projects.map((p) => p.id);
+    const allocatedBudget = projects.reduce((s, p) => s + Number(p.budget || 0), 0);
+
+    const where = {
+      projectId: { in: projectIds },
+      approvalStatus: { in: ["APPROVED", "POSTED"] },
+    };
+    if (category && category !== "all") where.category = category;
+    if (paymentStatus && paymentStatus !== "all") where.paymentStatus = paymentStatus;
+    if (reportType === "LABOR_COST") where.category = "LABOR";
+    else if (reportType === "PROCUREMENT_COST") where.category = { in: ["MATERIALS", "MATERIAL", "PROCUREMENT"] };
+    else if (reportType === "EQUIPMENT_COST") {
+      where.category = { in: ["EQUIPMENT", "EQUIPMENT_RENTAL", "EQUIPMENT_PURCHASE", "MAINTENANCE", "EQUIPMENT_MAINTENANCE", "REPAIRS", "EQUIPMENT_REPAIRS", "TRANSPORTATION", "EQUIPMENT_TRANSPORTATION", "FUEL"] };
+    }
+    // PROJECT_BUDGET, PROJECT_EXPENSE, MONTHLY_FINANCIAL, CATEGORY_WISE, OVERALL_SUMMARY use all recognized expenses in scope
+
     if (startDate || endDate) {
       where.expenseDate = {};
       if (startDate) where.expenseDate.gte = new Date(startDate);
-      if (endDate) where.expenseDate.lte = new Date(endDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setUTCHours(23, 59, 59, 999);
+        where.expenseDate.lte = end;
+      }
     }
 
     const expenses = await prisma.projectExpense.findMany({
-      where: {
-        ...where,
-        approvalStatus: { in: ["APPROVED", "POSTED"] },
-      },
+      where,
       select: {
         id: true,
+        referenceNumber: true,
+        projectId: true,
         category: true,
         amount: true,
         expenseDate: true,
         description: true,
+        approvalStatus: true,
+        paymentStatus: true,
+        paymentMethod: true,
+        payee: true,
         project: { select: { projectName: true, projectCode: true, budget: true } },
+        recordedBy: { select: { fullName: true } },
       },
       orderBy: { expenseDate: "desc" },
     });
@@ -1344,15 +1793,21 @@ export const accountantService = {
     const categorySummary = {};
     expenses.forEach((e) => {
       const cat = e.category || "OTHER";
-      categorySummary[cat] = (categorySummary[cat] || 0) + Number(e.amount);
+      categorySummary[cat] = Math.round(((categorySummary[cat] || 0) + Number(e.amount || 0)) * 100) / 100;
     });
 
-    const totalExpenditure = expenses.reduce((s, e) => s + Number(e.amount), 0);
+    const totalExpenditure = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+    const remainingBudget = Math.max(0, allocatedBudget - totalExpenditure);
+    const budgetUtilization = allocatedBudget > 0 ? Math.round((totalExpenditure / allocatedBudget) * 10000) / 100 : 0;
 
     return {
+      reportType,
       generatedAt: new Date().toISOString(),
       totalExpensesCount: expenses.length,
       totalExpenditure: Math.round(totalExpenditure * 100) / 100,
+      allocatedBudget: Math.round(allocatedBudget * 100) / 100,
+      remainingBudget: Math.round(remainingBudget * 100) / 100,
+      budgetUtilization,
       categorySummary,
       currency: "ETB",
       records: expenses,
@@ -1375,10 +1830,11 @@ export const accountantService = {
   /**
    * Material Costs tracking & analytics
    */
-  async getMaterialCosts(projectId) {
+  async getMaterialCosts(projectId, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
     const projWhere = { archivedAt: null };
-    if (projectId && projectId !== "all") {
-      projWhere.id = projectId;
+    if (scope.scopedProjectIds !== null) {
+      projWhere.id = { in: scope.scopedProjectIds };
     }
 
     const projects = await prisma.project.findMany({
@@ -1463,7 +1919,7 @@ export const accountantService = {
   /**
    * Record Material Purchase / Receipt Cost into Project Ledger
    */
-  async recordMaterialCost(data, actorId) {
+  async recordMaterialCost(data, actorId, userRole = null) {
     const {
       projectId,
       amount,
@@ -1479,6 +1935,7 @@ export const accountantService = {
     if (!projectId || !amount) {
       throw new Error("Project ID and Amount are required to record a material cost");
     }
+    await this.assertProjectAccess(projectId, actorId, userRole);
 
     const referenceNumber = receiptNumber || `MAT-${Date.now().toString().slice(-6)}`;
 
@@ -1713,22 +2170,16 @@ export const accountantService = {
   /**
    * Worker Payment Management - Fetch eligible workers by category & period
    */
-  async getEligibleLaborPaymentWorkers({ projectId, workerType = "PERMANENT", period, search }) {
+  async getEligibleLaborPaymentWorkers({ projectId, workerType = "PERMANENT", period, search }, userContext = {}) {
     await this.ensureSystemUsersAsSalariedWorkers();
 
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
     const empWhere = { status: "ACTIVE" };
-    if (
-      projectId &&
-      projectId !== "all" &&
-      projectId !== "ALL" &&
-      projectId !== "undefined" &&
-      projectId !== "null" &&
-      String(projectId).trim() !== ""
-    ) {
+    if (scope.scopedProjectIds !== null) {
       empWhere.OR = [
-        { assignedProjectId: projectId },
-        { projectAssignments: { some: { projectId, status: "ACTIVE" } } },
-        { attendanceLogs: { some: { projectId } } },
+        { assignedProjectId: { in: scope.scopedProjectIds } },
+        { projectAssignments: { some: { projectId: { in: scope.scopedProjectIds }, status: "ACTIVE" } } },
+        { attendanceLogs: { some: { projectId: { in: scope.scopedProjectIds } } } },
       ];
     }
 
@@ -2076,12 +2527,15 @@ export const accountantService = {
    * 3. CONTRACTUAL: Milestone Payment CSV (13 columns)
    * Does NOT modify database, create expenses, or reduce budgets.
    */
-  async generateLaborPaymentCSV(workerType = "PERMANENT", query = {}) {
+  async generateLaborPaymentCSV(workerType = "PERMANENT", query = {}, userContext = {}) {
     const typeNormalized = (workerType || "PERMANENT").toUpperCase();
-    const result = await this.getEligibleLaborPaymentWorkers({
-      ...query,
-      workerType: typeNormalized,
-    });
+    const result = await this.getEligibleLaborPaymentWorkers(
+      {
+        ...query,
+        workerType: typeNormalized,
+      },
+      userContext
+    );
 
     let workers = result.workers || [];
 
@@ -2251,7 +2705,7 @@ export const accountantService = {
    * Worker Payment Management - Confirm and Record Payment
    * Automatically creates corresponding ProjectExpense in transaction without duplicates
    */
-  async confirmLaborPayment(data, actorId) {
+  async confirmLaborPayment(data, actorId, userRole = null) {
     const {
       projectId,
       workerType,
@@ -2269,6 +2723,7 @@ export const accountantService = {
     if (!projectId || !items || items.length === 0) {
       throw new Error("Project and at least one worker payment line item are required");
     }
+    await this.assertProjectAccess(projectId, actorId, userRole);
 
     const project = await prisma.project.findUnique({
       where: { id: projectId },
@@ -2639,8 +3094,13 @@ export const accountantService = {
   /**
    * Worker Payment Management - Payment History
    */
-  async getLaborPaymentHistory(query = {}) {
+  async getLaborPaymentHistory(query = {}, userContext = {}) {
     const { projectId, workerType, search, startDate, endDate, status } = query;
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
+    if (scope.scopedProjectIds !== null && scope.scopedProjectIds.length === 0) {
+      return [];
+    }
+
     let sql = `
       SELECT lp.*, p."projectName", p."projectCode", u."fullName" AS "recordedByName"
       FROM "labor_payments" lp
@@ -2651,16 +3111,9 @@ export const accountantService = {
     const params = [];
     let pIdx = 1;
 
-    if (
-      projectId &&
-      projectId !== "all" &&
-      projectId !== "ALL" &&
-      projectId !== "undefined" &&
-      projectId !== "null" &&
-      String(projectId).trim() !== ""
-    ) {
-      sql += ` AND lp."projectId" = $${pIdx++}`;
-      params.push(projectId);
+    if (scope.scopedProjectIds !== null) {
+      sql += ` AND lp."projectId" = ANY($${pIdx++})`;
+      params.push(scope.scopedProjectIds);
     }
     if (workerType && workerType !== "all" && workerType !== "ALL") {
       sql += ` AND lp."workerType" = $${pIdx++}`;
@@ -2736,7 +3189,7 @@ export const accountantService = {
   /**
    * Worker Payment Management - Single Payment Detail
    */
-  async getLaborPaymentById(id) {
+  async getLaborPaymentById(id, userContext = {}) {
     const payRes = await pool.query(
       `SELECT lp.*, p."projectName", p."projectCode", u."fullName" AS "recordedByName"
        FROM "labor_payments" lp
@@ -2751,6 +3204,7 @@ export const accountantService = {
     }
 
     const payment = payRes.rows[0];
+    await this.assertProjectAccess(payment.projectId, userContext.actorId, userContext.userRole);
 
     const itemsRes = await pool.query(
       `SELECT * FROM "labor_payment_items"
@@ -2766,7 +3220,8 @@ export const accountantService = {
   /**
    * Worker Payment Management - Complete Worker Details (Personal, Assignment, Attendance, Payment, Status, History)
    */
-  async getWorkerPaymentDetails(employeeId, { period, workerType } = {}) {
+  async getWorkerPaymentDetails(employeeId, { period, workerType } = {}, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, null);
     const emp = await prisma.employee.findUnique({
       where: { id: employeeId },
       include: {
@@ -2782,6 +3237,23 @@ export const accountantService = {
         },
       },
     });
+
+    if (!emp) {
+      throw new Error("Worker record not found");
+    }
+
+    if (!scope.isUnrestricted) {
+      const workerProjectIds = [
+        emp.assignedProjectId,
+        ...(emp.projectAssignments || []).map((a) => a.projectId),
+      ].filter(Boolean);
+      const hasAccess = workerProjectIds.some((pid) => scope.assignedProjectIds.includes(pid));
+      if (!hasAccess) {
+        const err = new Error("Access denied: This worker is not assigned to your projects.");
+        err.statusCode = 403;
+        throw err;
+      }
+    }
 
     if (!emp) {
       throw new Error("Worker record not found");
@@ -3039,6 +3511,419 @@ export const accountantService = {
         referenceNumber: h.referenceNumber || h.batchRef || null,
         status: h.status || "PAID",
       })),
+    };
+  },
+
+  /**
+   * Procurement Costs Management (Real records from MaterialDelivery, SupplierInvoice, MaterialRequest & MATERIALS expenses)
+   */
+  async getProcurementCosts({ projectId, paymentStatus, search, startDate, endDate } = {}, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
+    const projWhere = { archivedAt: null };
+    if (scope.scopedProjectIds !== null) projWhere.id = { in: scope.scopedProjectIds };
+
+    const projects = await prisma.project.findMany({
+      where: projWhere,
+      select: { id: true, projectName: true, projectCode: true },
+    });
+    const projectIds = projects.map((p) => p.id);
+
+    const [invoices, deliveries, materialExpenses, materialRequests, suppliers] = await Promise.all([
+      prisma.supplierInvoice.findMany({
+        where: { projectId: { in: projectIds } },
+        include: { project: { select: { id: true, projectName: true, projectCode: true } } },
+        orderBy: { invoiceDate: "desc" },
+      }),
+      prisma.materialDelivery.findMany({
+        where: { projectId: { in: projectIds } },
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true } },
+          material: { select: { id: true, name: true, unit: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.projectExpense.findMany({
+        where: {
+          projectId: { in: projectIds },
+          category: { in: ["MATERIALS", "MATERIAL", "PROCUREMENT"] },
+          approvalStatus: { notIn: ["REJECTED", "CANCELLED"] },
+        },
+        include: { project: { select: { id: true, projectName: true, projectCode: true } } },
+        orderBy: { expenseDate: "desc" },
+      }),
+      prisma.materialRequest.findMany({
+        where: { projectId: { in: projectIds } },
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true } },
+          items: true,
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.$queryRawUnsafe('SELECT id, name FROM suppliers').catch(() => []),
+    ]);
+
+    const supplierNameById = new Map();
+    (suppliers || []).forEach((s) => supplierNameById.set(s.id, s.name));
+
+    const records = [];
+
+    invoices.forEach((inv) => {
+      records.push({
+        id: `inv-${inv.id}`,
+        sourceType: "SUPPLIER_INVOICE",
+        reference: inv.invoiceNumber,
+        projectId: inv.projectId,
+        projectName: inv.project?.projectName || "Project",
+        projectCode: inv.project?.projectCode || "",
+        supplier: inv.supplierName || supplierNameById.get(inv.supplierId) || "Supplier",
+        item: inv.notes || "Material Invoice",
+        quantity: 1,
+        unit: "Lot",
+        unitPrice: Number(inv.totalAmount || 0),
+        totalAmount: Number(inv.totalAmount || 0),
+        paidAmount: Number(inv.paidAmount || 0),
+        balanceDue: Number(inv.balanceDue || 0),
+        purchaseDate: inv.issueDate || inv.invoiceDate,
+        paymentStatus: inv.status,
+      });
+    });
+
+    deliveries.forEach((del) => {
+      const qty = Number(del.receivedQuantity || del.orderedQuantity || 0);
+      let unitP = 0;
+      if (del.materialRequestId) {
+        const reqMatch = materialRequests.find((r) => r.id === del.materialRequestId);
+        const itemMatch = reqMatch?.items?.find(
+          (it) =>
+            it.materialId === del.materialId ||
+            (it.materialName || "").toLowerCase() === (del.materialName || del.material?.name || "").toLowerCase()
+        );
+        if (itemMatch?.estimatedUnitCost) unitP = Number(itemMatch.estimatedUnitCost);
+      }
+      records.push({
+        id: `del-${del.id}`,
+        sourceType: "MATERIAL_DELIVERY",
+        reference: del.deliveryNumber,
+        projectId: del.projectId,
+        projectName: del.project?.projectName || "Project",
+        projectCode: del.project?.projectCode || "",
+        supplier: del.supplierName || "Supplier",
+        item: del.materialName || del.material?.name || "Material",
+        quantity: qty,
+        unit: del.unit || del.material?.unit || "Unit",
+        unitPrice: unitP,
+        totalAmount: Math.round(qty * unitP * 100) / 100,
+        purchaseDate: del.actualDeliveryDate || del.expectedDeliveryDate || del.createdAt,
+        paymentStatus: del.deliveryStatus === "DELIVERED" ? "APPROVED" : "PENDING",
+      });
+    });
+
+    materialExpenses.forEach((exp) => {
+      records.push({
+        id: `exp-${exp.id}`,
+        sourceType: "MATERIAL_EXPENSE",
+        reference: exp.referenceNumber || exp.invoiceNumber || exp.id.slice(0, 8),
+        projectId: exp.projectId,
+        projectName: exp.project?.projectName || "Project",
+        projectCode: exp.project?.projectCode || "",
+        supplier: exp.vendor || exp.payee || "Material Vendor",
+        item: exp.description || "Material Purchase",
+        quantity: 1,
+        unit: "Lot",
+        unitPrice: Number(exp.amount || 0),
+        totalAmount: Number(exp.amount || 0),
+        purchaseDate: exp.expenseDate,
+        paymentStatus: exp.paymentStatus === "PAID" ? "PAID" : exp.approvalStatus === "APPROVED" ? "APPROVED" : "PENDING",
+      });
+    });
+
+    materialRequests.forEach((req) => {
+      const qty = req.items?.reduce((s, it) => s + Number(it.approvedQuantity ?? it.quantity ?? 0), 0) || 1;
+      const totalEst = Number(req.totalEstimatedCost || 0);
+      records.push({
+        id: `req-${req.id}`,
+        sourceType: "MATERIAL_REQUEST",
+        reference: req.requestNumber,
+        projectId: req.projectId,
+        projectName: req.project?.projectName || "Project",
+        projectCode: req.project?.projectCode || "",
+        supplier: "Requisition",
+        item: req.requestedMaterials || "Material Request",
+        quantity: qty,
+        unit: "Items",
+        unitPrice: qty > 0 ? Math.round((totalEst / qty) * 100) / 100 : totalEst,
+        totalAmount: totalEst,
+        purchaseDate: req.createdAt,
+        paymentStatus: req.status,
+      });
+    });
+
+    let filtered = records;
+    if (paymentStatus && paymentStatus !== "all") {
+      filtered = filtered.filter((r) => (r.paymentStatus || "").toUpperCase() === paymentStatus.toUpperCase());
+    }
+    if (startDate) {
+      const s = new Date(startDate);
+      filtered = filtered.filter((r) => new Date(r.purchaseDate) >= s);
+    }
+    if (endDate) {
+      const e = new Date(endDate);
+      e.setUTCHours(23, 59, 59, 999);
+      filtered = filtered.filter((r) => new Date(r.purchaseDate) <= e);
+    }
+    if (search && search.trim() !== "") {
+      const q = search.trim().toLowerCase();
+      filtered = filtered.filter(
+        (r) =>
+          (r.reference || "").toLowerCase().includes(q) ||
+          (r.supplier || "").toLowerCase().includes(q) ||
+          (r.projectName || "").toLowerCase().includes(q) ||
+          (r.item || "").toLowerCase().includes(q)
+      );
+    }
+
+    filtered.sort((a, b) => new Date(b.purchaseDate) - new Date(a.purchaseDate));
+
+    const totalMaterialPurchases = materialExpenses
+      .filter((e) => !e.invoiceId)
+      .reduce((s, e) => s + Number(e.amount || 0), 0);
+    const recognizedInvoices = invoices
+      .filter((i) => ["PAID", "PARTIALLY_PAID", "APPROVED"].includes((i.status || "").toUpperCase()))
+      .reduce((s, i) => s + Number(i.paidAmount || i.totalAmount || 0), 0);
+    const pendingProcurementCosts = invoices
+      .filter((i) => ["PENDING", "PENDING_APPROVAL", "PARTIALLY_PAID"].includes((i.status || "").toUpperCase()))
+      .reduce((s, i) => s + Number(i.balanceDue ?? i.totalAmount ?? 0), 0);
+    const approvedProcurementCosts = materialExpenses
+      .filter((e) => ["APPROVED", "POSTED"].includes(e.approvalStatus))
+      .reduce((s, e) => s + Number(e.amount || 0), 0);
+
+    return {
+      summary: {
+        totalProcurementCosts: Math.round((approvedProcurementCosts + recognizedInvoices) * 100) / 100,
+        totalMaterialPurchases: Math.round(totalMaterialPurchases * 100) / 100,
+        pendingProcurementCosts: Math.round(pendingProcurementCosts * 100) / 100,
+        approvedProcurementCosts: Math.round(approvedProcurementCosts * 100) / 100,
+      },
+      records: filtered,
+      projects,
+    };
+  },
+
+  /**
+   * Equipment & Other Costs Management
+   */
+  async getEquipmentOtherCosts({ projectId, category, paymentStatus, search, startDate, endDate } = {}, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
+    const equipCategories = [
+      "EQUIPMENT",
+      "EQUIPMENT_RENTAL",
+      "MAINTENANCE",
+      "EQUIPMENT_MAINTENANCE",
+      "TRANSPORTATION",
+      "EQUIPMENT_TRANSPORTATION",
+      "FUEL",
+      "UTILITIES",
+      "OTHER",
+    ];
+
+    const where = {
+      category: category && category !== "all" ? category : { in: equipCategories },
+      approvalStatus: { notIn: ["REJECTED", "CANCELLED"] },
+    };
+    if (scope.scopedProjectIds !== null) where.projectId = { in: scope.scopedProjectIds };
+    if (paymentStatus && paymentStatus !== "all") where.paymentStatus = paymentStatus;
+    if (startDate || endDate) {
+      where.expenseDate = {};
+      if (startDate) where.expenseDate.gte = new Date(startDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setUTCHours(23, 59, 59, 999);
+        where.expenseDate.lte = end;
+      }
+    }
+    if (search && search.trim() !== "") {
+      const q = search.trim();
+      where.OR = [
+        { referenceNumber: { contains: q, mode: "insensitive" } },
+        { description: { contains: q, mode: "insensitive" } },
+        { payee: { contains: q, mode: "insensitive" } },
+        { project: { projectName: { contains: q, mode: "insensitive" } } },
+      ];
+    }
+
+    const [expenses, equipmentList] = await Promise.all([
+      prisma.projectExpense.findMany({
+        where,
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true } },
+          recordedBy: { select: { id: true, fullName: true } },
+        },
+        orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
+      }),
+      prisma.equipment.findMany({
+        where: scope.scopedProjectIds !== null ? { projectId: { in: scope.scopedProjectIds } } : {},
+        select: { id: true, code: true, name: true, category: true, projectId: true, rentalRateDailyETB: true, ownership: true },
+        orderBy: { name: "asc" },
+      }),
+    ]);
+
+    let rentalCosts = 0;
+    let maintenanceCosts = 0;
+    let otherExpenses = 0;
+
+    expenses.forEach((e) => {
+      const cat = (e.category || "").toUpperCase();
+      const amt = Number(e.amount || 0);
+      if (cat === "EQUIPMENT" || cat === "EQUIPMENT_RENTAL") rentalCosts += amt;
+      else if (cat === "MAINTENANCE" || cat === "EQUIPMENT_MAINTENANCE") maintenanceCosts += amt;
+      else otherExpenses += amt;
+    });
+
+    const totalEquipmentCosts = rentalCosts + maintenanceCosts;
+
+    return {
+      summary: {
+        totalEquipmentCosts: Math.round(totalEquipmentCosts * 100) / 100,
+        rentalCosts: Math.round(rentalCosts * 100) / 100,
+        maintenanceCosts: Math.round(maintenanceCosts * 100) / 100,
+        otherExpenses: Math.round(otherExpenses * 100) / 100,
+      },
+      records: expenses,
+      equipmentList,
+    };
+  },
+
+  /**
+   * Financial Analysis (Real DB aggregations without double counting)
+   */
+  async getFinancialAnalysis({ projectId, startDate, endDate, category } = {}, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
+    const projWhere = { archivedAt: null };
+    if (scope.scopedProjectIds !== null) projWhere.id = { in: scope.scopedProjectIds };
+
+    const projects = await prisma.project.findMany({
+      where: projWhere,
+      select: { id: true, projectName: true, projectCode: true, budget: true, status: true },
+      orderBy: { createdAt: "desc" },
+    });
+    const projectIds = projects.map((p) => p.id);
+    const totalBudget = projects.reduce((s, p) => s + Number(p.budget || 0), 0);
+
+    const expWhere = {
+      projectId: { in: projectIds },
+      approvalStatus: { in: ["APPROVED", "POSTED"] },
+    };
+    if (category && category !== "all") expWhere.category = category;
+    if (startDate || endDate) {
+      expWhere.expenseDate = {};
+      if (startDate) expWhere.expenseDate.gte = new Date(startDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setUTCHours(23, 59, 59, 999);
+        expWhere.expenseDate.lte = end;
+      }
+    }
+
+    const expenses = await prisma.projectExpense.findMany({
+      where: expWhere,
+      select: { id: true, projectId: true, category: true, amount: true, expenseDate: true },
+    });
+
+    let totalLabor = 0;
+    let totalProcurement = 0;
+    let totalEquipment = 0;
+    let totalOther = 0;
+
+    expenses.forEach((e) => {
+      const cat = (e.category || "OTHER").toUpperCase();
+      const amt = Number(e.amount || 0);
+      if (cat === "LABOR") totalLabor += amt;
+      else if (["MATERIALS", "MATERIAL", "PROCUREMENT"].includes(cat)) totalProcurement += amt;
+      else if (["EQUIPMENT", "EQUIPMENT_RENTAL", "MAINTENANCE", "EQUIPMENT_MAINTENANCE", "TRANSPORTATION", "EQUIPMENT_TRANSPORTATION", "FUEL"].includes(cat)) {
+        totalEquipment += amt;
+      } else {
+        totalOther += amt;
+      }
+    });
+
+    const totalExpenses = totalLabor + totalProcurement + totalEquipment + totalOther;
+    const remainingBudget = Math.max(0, totalBudget - totalExpenses);
+    const overallUtilization = totalBudget > 0 ? Math.round((totalExpenses / totalBudget) * 10000) / 100 : 0;
+
+    // Monthly trends (last 6 months)
+    const monthlyTrends = [];
+    const now = new Date();
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const mStart = new Date(Date.UTC(d.getFullYear(), d.getMonth(), 1));
+      const mEnd = new Date(Date.UTC(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999));
+      const mExp = expenses.filter((e) => {
+        const ed = new Date(e.expenseDate);
+        return ed >= mStart && ed <= mEnd;
+      });
+      monthlyTrends.push({
+        monthName: d.toLocaleDateString("en-US", { month: "short", year: "2-digit" }),
+        total: Math.round(mExp.reduce((s, e) => s + Number(e.amount || 0), 0) * 100) / 100,
+        labor: Math.round(mExp.filter((e) => (e.category || "").toUpperCase() === "LABOR").reduce((s, e) => s + Number(e.amount || 0), 0) * 100) / 100,
+        procurement: Math.round(mExp.filter((e) => ["MATERIALS", "MATERIAL", "PROCUREMENT"].includes((e.category || "").toUpperCase())).reduce((s, e) => s + Number(e.amount || 0), 0) * 100) / 100,
+        equipment: Math.round(mExp.filter((e) => ["EQUIPMENT", "EQUIPMENT_RENTAL", "MAINTENANCE", "EQUIPMENT_MAINTENANCE", "TRANSPORTATION", "EQUIPMENT_TRANSPORTATION", "FUEL"].includes((e.category || "").toUpperCase())).reduce((s, e) => s + Number(e.amount || 0), 0) * 100) / 100,
+      });
+    }
+
+    const projectPerformance = projects.map((p) => {
+      const pExp = expenses.filter((e) => e.projectId === p.id);
+      let laborCosts = 0;
+      let procurementCosts = 0;
+      let equipmentCosts = 0;
+      let otherCosts = 0;
+      pExp.forEach((e) => {
+        const cat = (e.category || "OTHER").toUpperCase();
+        const amt = Number(e.amount || 0);
+        if (cat === "LABOR") laborCosts += amt;
+        else if (["MATERIALS", "MATERIAL", "PROCUREMENT"].includes(cat)) procurementCosts += amt;
+        else if (["EQUIPMENT", "EQUIPMENT_RENTAL", "MAINTENANCE", "EQUIPMENT_MAINTENANCE", "TRANSPORTATION", "EQUIPMENT_TRANSPORTATION", "FUEL"].includes(cat)) {
+          equipmentCosts += amt;
+        } else {
+          otherCosts += amt;
+        }
+      });
+      const projTotal = laborCosts + procurementCosts + equipmentCosts + otherCosts;
+      const alloc = Number(p.budget || 0);
+      const rem = Math.max(0, alloc - projTotal);
+      const util = alloc > 0 ? Math.round((projTotal / alloc) * 10000) / 100 : 0;
+      const financialStatus = util > 100 ? "OVER_BUDGET" : util >= 85 ? "WARNING" : "HEALTHY";
+
+      return {
+        id: p.id,
+        projectName: p.projectName,
+        projectCode: p.projectCode,
+        allocatedBudget: alloc,
+        laborCosts: Math.round(laborCosts * 100) / 100,
+        procurementCosts: Math.round(procurementCosts * 100) / 100,
+        equipmentCosts: Math.round(equipmentCosts * 100) / 100,
+        otherCosts: Math.round(otherCosts * 100) / 100,
+        totalExpenses: Math.round(projTotal * 100) / 100,
+        remainingBudget: Math.round(rem * 100) / 100,
+        utilization: util,
+        financialStatus,
+      };
+    });
+
+    return {
+      summary: {
+        totalBudget: Math.round(totalBudget * 100) / 100,
+        totalExpenses: Math.round(totalExpenses * 100) / 100,
+        remainingBudget: Math.round(remainingBudget * 100) / 100,
+        overallUtilization,
+      },
+      categoryComparison: {
+        labor: Math.round(totalLabor * 100) / 100,
+        procurement: Math.round(totalProcurement * 100) / 100,
+        equipment: Math.round(totalEquipment * 100) / 100,
+        other: Math.round(totalOther * 100) / 100,
+      },
+      monthlyTrends,
+      projectPerformance,
     };
   },
 };

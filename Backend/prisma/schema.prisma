@@ -269,6 +269,7 @@ model Notification {
   id              String   @id @default(uuid())
   recipientRole   String?
   recipientUserId String?
+  projectId       String?
   title           String
   message         String
   type            String   @default("INFO")
@@ -279,6 +280,8 @@ model Notification {
   updatedAt       DateTime @updatedAt
 
   @@index([recipientRole])
+  @@index([recipientUserId])
+  @@index([projectId])
   @@index([isRead])
   @@index([createdAt])
   @@map("notifications")

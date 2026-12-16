@@ -29,8 +29,14 @@ export default function AccountantLayout() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Real-time pending approvals & unposted expenses badge counter
+  // Real-time pending approvals & unposted expenses badge counter + assigned project
   const [pendingCount, setPendingCount] = useState(0);
+  const [assignedProjects, setAssignedProjects] = useState([]);
+  const [scopeLoaded, setScopeLoaded] = useState(false);
+
+  const normalizedRole = (user?.role || "").toUpperCase();
+  const isGM = normalizedRole === "GENERAL_MANAGER" || normalizedRole === "ADMIN";
+  const activeAssignedProject = assignedProjects[0] || null;
 
   useEffect(() => {
     let isMounted = true;
@@ -40,6 +46,8 @@ export default function AccountantLayout() {
         if (isMounted && res.success && res.data) {
           const count = Number(res.data.pendingExpensesCount || 0);
           setPendingCount(count);
+          setAssignedProjects(res.data.projects || []);
+          setScopeLoaded(true);
         }
       } catch {
         // silent fallback
@@ -322,8 +330,28 @@ export default function AccountantLayout() {
                 </h1>
               </div>
 
-              {/* Right: User Avatar & Profile Dropdown */}
+              {/* Right: Assigned Project Indicator + User Profile Dropdown */}
               <div className="flex items-center gap-3 shrink-0">
+                {scopeLoaded && (
+                  isGM ? (
+                    <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                      <Briefcase className="w-3.5 h-3.5" />
+                      <span>All Projects (GM)</span>
+                    </span>
+                  ) : activeAssignedProject ? (
+                    <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 max-w-xs truncate">
+                      <Briefcase className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">
+                        {activeAssignedProject.projectName} ({activeAssignedProject.projectCode})
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
+                      <Briefcase className="w-3.5 h-3.5" />
+                      <span>No Project Assigned</span>
+                    </span>
+                  )
+                )}
                 {/* User Profile Pill Dropdown */}
                 <div className="relative" ref={profileMenuRef}>
                   <button
@@ -413,6 +441,17 @@ export default function AccountantLayout() {
 
         {/* Dynamic Page Outlet */}
         <main className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 lg:p-8 custom-scrollbar">
+          {scopeLoaded && !isGM && assignedProjects.length === 0 && (
+            <div className="mb-5 p-4 rounded-2xl border border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-200 flex items-center gap-3 text-sm font-semibold">
+              <Briefcase className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <div>
+                <p className="font-bold">No Construction Project Assigned</p>
+                <p className="text-xs opacity-90 mt-0.5">
+                  Your Accountant account is not currently assigned to a project. Please contact HR to assign your project so you can view and manage financial records.
+                </p>
+              </div>
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

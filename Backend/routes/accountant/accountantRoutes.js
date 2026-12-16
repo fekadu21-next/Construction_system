@@ -22,10 +22,14 @@ router.get("/budgets", accountantController.getBudgets);
 router.post("/budgets", accountantController.createBudget);
 router.patch("/budgets/project/:projectId", accountantController.updateProjectBudget);
 router.put("/budgets/project/:projectId", accountantController.updateProjectBudget);
+router.get("/budget-adjustments", accountantController.getBudgetAdjustments);
+router.patch("/budget-adjustments/:id/review", accountantController.reviewBudgetAdjustment);
 
 // Expenses management
 router.get("/expenses", accountantController.getExpenses);
 router.post("/expenses", accountantController.createExpense);
+router.patch("/expenses/:id", accountantController.updateExpense);
+router.delete("/expenses/:id", accountantController.deleteExpense);
 router.patch("/expenses/:id/approval", accountantController.reviewExpense);
 router.patch("/expenses/:id/payment", accountantController.recordPayment);
 
@@ -51,6 +55,9 @@ router.post("/invoices/:id/pay", accountantController.payInvoice);
 // Material costs & requisition tracking
 router.get("/material-costs", accountantController.getMaterialCosts);
 router.post("/material-costs/record", accountantController.recordMaterialCost);
+router.get("/procurement-costs", accountantController.getProcurementCosts);
+router.get("/equipment-other-costs", accountantController.getEquipmentOtherCosts);
+router.get("/analysis", accountantController.getFinancialAnalysis);
 
 // Reports & lookups
 router.get("/reports", accountantController.getReports);

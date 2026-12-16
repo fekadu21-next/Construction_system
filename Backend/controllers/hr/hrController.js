@@ -52,9 +52,9 @@ export const hrController = {
   async assignProjectsToSystemUser(req, res, next) {
     try {
       const { id } = req.params;
-      const { projectIds } = req.body || {};
+      const { projectIds, notes } = req.body || {};
       const actorId = req.userId;
-      const result = await hrService.assignProjectsToSystemUser(id, { projectIds }, actorId);
+      const result = await hrService.assignProjectsToSystemUser(id, { projectIds, notes }, actorId);
       res.json({
         success: true,
         data: result,
@@ -65,6 +65,61 @@ export const hrController = {
       res.status(500).json({
         success: false,
         message: error.message || "Failed to update project assignments for system user",
+      });
+    }
+  },
+
+  async getAccountantAssignments(req, res, next) {
+    try {
+      const data = await hrService.getAccountantAssignments();
+      res.json({ success: true, data });
+    } catch (error) {
+      console.error("Get accountant assignments error:", error);
+      res.status(500).json({
+        success: false,
+        message: error.message || "Unable to fetch accountant assignments",
+      });
+    }
+  },
+
+  async assignAccountantProjects(req, res, next) {
+    try {
+      const { accountantId, projectIds, notes } = req.body || {};
+      const result = await hrService.assignAccountantProjects(
+        { accountantId, projectIds, notes },
+        req.userId
+      );
+      res.json({
+        success: true,
+        data: result,
+        message: "Accountant project assignments updated successfully",
+      });
+    } catch (error) {
+      console.error("Assign accountant projects error:", error);
+      res.status(400).json({
+        success: false,
+        message: error.message || "Failed to assign projects to accountant",
+      });
+    }
+  },
+
+  async reassignProjectAccountant(req, res, next) {
+    try {
+      const { projectId, accountantId, notes } = req.body || {};
+      const result = await hrService.reassignProjectAccountant(
+        { projectId, accountantId, notes },
+        req.userId
+      );
+      res.json({
+        success: true,
+        data: result,
+        message: "Project accountant reassigned successfully",
+      });
+    } catch (error) {
+      console.error("Reassign project accountant error:", error);
+      res.status(400).json({
+        success: false,
+        message: error.message || "Failed to reassign project accountant",
       });
     }
   },

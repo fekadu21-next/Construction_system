@@ -159,7 +159,8 @@ export const hrService = {
   /**
    * Assign / Reassign construction projects to a system user
    * Rule:
-   * - Every operational role (Accountants, Site Engineers, Supervisors, Project Managers, Procurement Officers) is assigned to ONE active project.
+   * - Accountants can be assigned to two or more projects (while each project has 1 active Accountant).
+   * - Site Engineers, Supervisors, Project Managers, Procurement Officers are assigned to ONE active project.
    */
   async assignProjectsToSystemUser(userId, { projectIds = [], notes = null }, actorId) {
     const user = await prisma.user.findUnique({
@@ -172,8 +173,8 @@ export const hrService = {
     const rawProjectIds = Array.isArray(projectIds) ? projectIds.filter(Boolean) : (projectIds ? [projectIds] : []);
     const safeProjectIds = [...new Set(rawProjectIds)];
 
-    // Enforce single-project limit for all roles (1 Accountant -> 1 active project)
-    const targetProjectIds = safeProjectIds.slice(0, 1);
+    // Only Accountants can manage 2+ projects; other operational roles are limited to 1 active project
+    const targetProjectIds = userRole === "ACCOUNTANT" ? safeProjectIds : safeProjectIds.slice(0, 1);
 
     const now = new Date();
     const displacedAssignments = [];
@@ -466,9 +467,6 @@ export const hrService = {
       throw new Error("Accountant user ID is required");
     }
     const safeIds = Array.isArray(projectIds) ? [...new Set(projectIds.filter(Boolean))] : (projectIds ? [projectIds] : []);
-    if (safeIds.length > 1) {
-      throw new Error("An Accountant can only be assigned to one active project.");
-    }
     const user = await prisma.user.findUnique({
       where: { id: accountantId },
       include: { role: true },
@@ -522,22 +520,6 @@ export const hrService = {
       }
 
       if (accountantId) {
-        // Enforce 1 active project per Accountant: deactivate any other active project held by this Accountant
-        await tx.projectStaffAssignment.updateMany({
-          where: {
-            userId: accountantId,
-            role: "ACCOUNTANT",
-            status: "ACTIVE",
-            projectId: { not: projectId },
-          },
-          data: {
-            status: "INACTIVE",
-            unassignedAt: now,
-            unassignedById: actorId || null,
-            notes: notes || `Transferred to ${project.projectName}`,
-          },
-        });
-
         const alreadyActive = previousActive.some((a) => a.userId === accountantId);
         if (!alreadyActive) {
           await tx.projectStaffAssignment.create({

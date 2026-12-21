@@ -50,8 +50,8 @@ const HR_CREATABLE_ROLES = [
     bg: "bg-indigo-500/10",
     border: "border-indigo-500/30",
     desc: "Manages financial ledgers, subcontractor payouts & payroll",
-    multi: false,
-    policyText: "Single project assignment (one active project per Accountant)",
+    multi: true,
+    policyText: "Multi-project assignment (Accountants can manage two or more projects)",
   },
   {
     role: "PROCUREMENT_OFFICER",
@@ -290,7 +290,7 @@ export default function AssignmentsPage() {
 
   const toggleAccProject = (projectId) => {
     setAccSelectedProjectIds((prev) =>
-      prev.includes(projectId) ? [] : [projectId]
+      prev.includes(projectId) ? prev.filter((id) => id !== projectId) : [...prev, projectId]
     );
   };
 
@@ -1213,9 +1213,9 @@ export default function AssignmentsPage() {
           <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">Assign Project to Accountant</h2>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">Assign Projects to Accountant</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Strict 1-to-1 assignment: each Accountant manages only one active project, and each project has only one active responsible Accountant.
+                  One Accountant can manage two or more active projects, while each project has one active responsible Accountant. Selecting a project owned by another Accountant will reassign it and record history.
                 </p>
               </div>
               <button
@@ -1269,7 +1269,7 @@ export default function AssignmentsPage() {
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
-                      Select Single Project ({accSelectedProjectIds.length === 1 ? "1 selected" : "None selected"})
+                      Select Projects ({accSelectedProjectIds.length} selected)
                     </label>
                     {accSelectedProjectIds.length > 0 && (
                       <button
@@ -1277,7 +1277,7 @@ export default function AssignmentsPage() {
                         onClick={() => setAccSelectedProjectIds([])}
                         className="text-[11px] font-semibold text-rose-500 hover:underline"
                       >
-                        Clear Selection (Unassign)
+                        Clear All
                       </button>
                     )}
                   </div>
@@ -1296,11 +1296,10 @@ export default function AssignmentsPage() {
                             }`}
                         >
                           <input
-                            type="radio"
-                            name="accountantSingleProject"
+                            type="checkbox"
                             checked={checked}
-                            onChange={() => setAccSelectedProjectIds([p.id])}
-                            className="mt-0.5 border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                            onChange={() => toggleAccProject(p.id)}
+                            className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                           />
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{p.projectName}</p>

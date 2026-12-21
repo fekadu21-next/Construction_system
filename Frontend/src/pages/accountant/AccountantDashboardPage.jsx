@@ -112,7 +112,7 @@ export default function AccountantDashboardPage() {
 
   const kpis = [
     {
-      label: !isGM && projectsList.length === 1 ? "Assigned Project" : "Total Projects",
+      label: !isGM && projectsList.length === 1 ? "Assigned Project" : !isGM ? "Assigned Projects" : "Total Projects",
       value: !isGM && projectsList.length === 1 ? projectsList[0].projectCode : totalProjects,
       icon: Briefcase,
       color: "text-slate-900 dark:text-white",
@@ -194,7 +194,9 @@ export default function AccountantDashboardPage() {
                   : "bg-white border-slate-200 text-slate-800 focus:border-blue-500 shadow-2xs"
               }`}
             >
-              {(isGM || projectsList.length > 1) && <option value="all">All Projects</option>}
+              {(isGM || projectsList.length > 1) && (
+                <option value="all">{isGM ? "All Projects" : "All Assigned Projects"}</option>
+              )}
               {projectsList.length === 0 && <option value="all">No Project Assigned</option>}
               {projectsList.map((p) => (
                 <option key={p.id} value={p.id}>

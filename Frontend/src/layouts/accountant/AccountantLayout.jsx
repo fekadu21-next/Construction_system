@@ -339,10 +339,15 @@ export default function AccountantLayout() {
                       <span>All Projects (GM)</span>
                     </span>
                   ) : activeAssignedProject ? (
-                    <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 max-w-xs truncate">
+                    <span
+                      title={assignedProjects.map((p) => `${p.projectName} (${p.projectCode})`).join(", ")}
+                      className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 max-w-xs truncate"
+                    >
                       <Briefcase className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">
-                        {activeAssignedProject.projectName} ({activeAssignedProject.projectCode})
+                        {assignedProjects.length === 1
+                          ? `${activeAssignedProject.projectName} (${activeAssignedProject.projectCode})`
+                          : `${assignedProjects.length} Assigned Projects`}
                       </span>
                     </span>
                   ) : (

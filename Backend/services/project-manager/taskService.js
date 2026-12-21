@@ -5,15 +5,6 @@ export const pmTaskService = {
     return pmTaskRepository.getTasks(managerId, query);
   },
 
-  async getTaskById(managerId, taskId) {
-    if (!taskId) {
-      const error = new Error("Task ID is required.");
-      error.statusCode = 400;
-      throw error;
-    }
-    return pmTaskRepository.getTaskById(managerId, taskId);
-  },
-
   async getAssignees(managerId, projectId) {
     return pmTaskRepository.getAssignees(managerId, projectId);
   },
@@ -24,23 +15,12 @@ export const pmTaskService = {
       error.statusCode = 400;
       throw error;
     }
-    const name = taskData.taskName || taskData.name || taskData.title;
-    if (!name || !name.trim()) {
-      const error = new Error("Task title is required.");
+    if (!taskData.taskName || !taskData.taskName.trim()) {
+      const error = new Error("Task name is required.");
       error.statusCode = 400;
       throw error;
     }
-    if (!taskData.assignedToId) {
-      const error = new Error("Assigned Site Engineer is required.");
-      error.statusCode = 400;
-      throw error;
-    }
-    if (!taskData.dueDate) {
-      const error = new Error("Due date is required.");
-      error.statusCode = 400;
-      throw error;
-    }
-    return pmTaskRepository.createTask(managerId, { ...taskData, taskName: name.trim() });
+    return pmTaskRepository.createTask(managerId, taskData);
   },
 
   async updateTask(managerId, taskId, updateData) {
@@ -50,52 +30,6 @@ export const pmTaskService = {
       throw error;
     }
     return pmTaskRepository.updateTask(managerId, taskId, updateData);
-  },
-
-  async reassignTask(managerId, taskId, data) {
-    if (!taskId) {
-      const error = new Error("Task ID is required.");
-      error.statusCode = 400;
-      throw error;
-    }
-    if (!data.assignedToId) {
-      const error = new Error("New assigned engineer is required.");
-      error.statusCode = 400;
-      throw error;
-    }
-    return pmTaskRepository.reassignTask(managerId, taskId, data);
-  },
-
-  async reviewTask(managerId, taskId, data) {
-    if (!taskId) {
-      const error = new Error("Task ID is required.");
-      error.statusCode = 400;
-      throw error;
-    }
-    if (!data.decision || !["APPROVED", "REVISION_REQUESTED"].includes(data.decision)) {
-      const error = new Error("Review decision must be 'APPROVED' or 'REVISION_REQUESTED'.");
-      error.statusCode = 400;
-      throw error;
-    }
-    return pmTaskRepository.reviewTask(managerId, taskId, data);
-  },
-
-  async cancelTask(managerId, taskId, data = {}) {
-    if (!taskId) {
-      const error = new Error("Task ID is required.");
-      error.statusCode = 400;
-      throw error;
-    }
-    return pmTaskRepository.cancelTask(managerId, taskId, data);
-  },
-
-  async addAttachment(managerId, taskId, data) {
-    if (!taskId) {
-      const error = new Error("Task ID is required.");
-      error.statusCode = 400;
-      throw error;
-    }
-    return pmTaskRepository.addAttachment(managerId, taskId, data);
   },
 
   async deleteTask(managerId, taskId) {

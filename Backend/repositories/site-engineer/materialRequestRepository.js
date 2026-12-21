@@ -95,8 +95,6 @@ export const seMaterialRequestRepository = {
               itemName: it.itemName,
               quantity: it.quantity,
               unit: it.unit,
-              category: it.category || null,
-              materialId: it.materialId || null,
               estimatedUnitCost: it.estimatedUnitCost || null,
             })),
           },
@@ -111,119 +109,18 @@ export const seMaterialRequestRepository = {
       await tx.auditLog.create({
         data: {
           actorUserId: data.requestedById,
-          action: data.status === "DRAFT" ? "MATERIAL_REQUEST_DRAFTED" : "MATERIAL_REQUEST_SUBMITTED",
+          action: "MATERIAL_REQUEST_SUBMITTED",
           entityType: "MaterialRequest",
           entityId: request.id,
           details: {
             requestNumber: request.requestNumber,
             projectId: request.projectId,
             itemCount: items.length,
-            status: request.status,
           },
         },
       });
 
       return request;
-    });
-  },
-
-  /**
-   * Update material request
-   */
-  async update(requestId, data, items = []) {
-    return prisma.$transaction(async (tx) => {
-      if (items && items.length > 0) {
-        await tx.materialRequestItem.deleteMany({
-          where: { materialRequestId: requestId },
-        });
-
-        await tx.materialRequestItem.createMany({
-          data: items.map((it) => ({
-            materialRequestId: requestId,
-            itemName: it.itemName,
-            quantity: it.quantity,
-            unit: it.unit,
-            category: it.category || null,
-            materialId: it.materialId || null,
-            estimatedUnitCost: it.estimatedUnitCost || null,
-          })),
-        });
-      }
-
-      const updated = await tx.materialRequest.update({
-        where: { id: requestId },
-        data,
-        include: {
-          project: { select: { id: true, projectName: true, projectCode: true } },
-          requestedBy: { select: { id: true, fullName: true, email: true } },
-          reviewedBy: { select: { id: true, fullName: true } },
-          items: true,
-        },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          actorUserId: data.requestedById || updated.requestedById,
-          action: "MATERIAL_REQUEST_UPDATED",
-          entityType: "MaterialRequest",
-          entityId: requestId,
-          details: {
-            requestNumber: updated.requestNumber,
-            status: updated.status,
-          },
-        },
-      });
-
-      return updated;
-    });
-  },
-
-  /**
-   * Cancel material request
-   */
-  async cancel(requestId, engineerId, reason = "") {
-    return prisma.$transaction(async (tx) => {
-      const existing = await tx.materialRequest.findUnique({
-        where: { id: requestId },
-      });
-
-      const prevHistory = Array.isArray(existing.approvalHistory) ? existing.approvalHistory : [];
-      const historyEntry = {
-        action: "CANCELLED",
-        actorName: "Site Engineer",
-        actorId: engineerId,
-        timestamp: new Date().toISOString(),
-        notes: reason || "Cancelled by Site Engineer",
-      };
-
-      const cancelled = await tx.materialRequest.update({
-        where: { id: requestId },
-        data: {
-          status: "CANCELLED",
-          approvalHistory: [...prevHistory, historyEntry],
-        },
-        include: {
-          project: { select: { id: true, projectName: true, projectCode: true } },
-          requestedBy: { select: { id: true, fullName: true, email: true } },
-          reviewedBy: { select: { id: true, fullName: true } },
-          items: true,
-        },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          actorUserId: engineerId,
-          action: "MATERIAL_REQUEST_CANCELLED",
-          entityType: "MaterialRequest",
-          entityId: requestId,
-          details: {
-            requestNumber: cancelled.requestNumber,
-            reason,
-          },
-        },
-      });
-
-      return cancelled;
     });
   },
 };

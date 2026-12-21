@@ -1,831 +1,361 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Search,
-  Filter,
-  Calendar,
-  Building2,
-  Play,
-  Clock,
-  CheckCircle2,
-  MapPin,
-  ArrowRight,
-  AlertCircle,
-  Check,
-  X,
-  ChevronRight,
-  ChevronLeft,
-  RotateCcw,
-  ExternalLink,
-} from "lucide-react";
+import { Building2 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
-import { projectManagerService } from "../../services/project-manager/projectManagerService.js";
+import { projectManagerService } from "../../services/projectManagerService.js";
+import { getProjectSiteEngineers } from "../../utils/pmHelpers.js";
+import ProjectStatusCards from "../../components/project-manager/projects/ProjectStatusCards.jsx";
+import ProjectsToolbar from "../../components/project-manager/projects/ProjectsToolbar.jsx";
+import ProjectsTable from "../../components/project-manager/projects/ProjectsTable.jsx";
+import ProjectDetailsModal from "../../components/project-manager/projects/ProjectDetailsModal.jsx";
+import RequestSiteEngineerModal from "../../components/project-manager/projects/RequestSiteEngineerModal.jsx";
+import SiteEngineerRequestsPanel from "../../components/project-manager/projects/SiteEngineerRequestsPanel.jsx";
 
-// Curated high-resolution construction imagery matching design mockup
-const DEFAULT_PROJECT_IMAGES = [
-  "https://images.unsplash.com/photo-1541888946425-d0fbb1861564?auto=format&fit=crop&w=600&q=80", // High-rise Building Construction
-  "https://images.unsplash.com/photo-1584463699042-321151676662?auto=format&fit=crop&w=600&q=80", // Road Paver & Rollers
-  "https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=600&q=80", // Concrete Structural Frame
-  "https://images.unsplash.com/photo-1545558014-8692077e9b5c?auto=format&fit=crop&w=600&q=80", // Elevated Highway Bridge Overpass
-  "https://images.unsplash.com/photo-1580587771525-78b9dba3b914?auto=format&fit=crop&w=600&q=80", // School Campus Building
-  "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=600&q=80", // Commercial Plaza Complex
-  "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=600&q=80", // Logistics Terminal
-  "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=600&q=80", // Eco-Lodge Center
-];
-
-
-// Helper to determine accurate thumbnail for project
-function getProjectImage(project, index = 0) {
-  if (project.imageUrl) return project.imageUrl;
-  const name = (project.projectName || "").toLowerCase();
-  if (name.includes("road")) return DEFAULT_PROJECT_IMAGES[1];
-  if (name.includes("bridge")) return DEFAULT_PROJECT_IMAGES[3];
-  if (name.includes("school")) return DEFAULT_PROJECT_IMAGES[4];
-  if (name.includes("commercial")) return DEFAULT_PROJECT_IMAGES[5];
-  if (name.includes("logistics") || name.includes("warehouse")) return DEFAULT_PROJECT_IMAGES[6];
-  if (name.includes("lodge") || name.includes("eco")) return DEFAULT_PROJECT_IMAGES[7];
-  if (name.includes("building c") || name.includes("residential")) return DEFAULT_PROJECT_IMAGES[2];
-  return DEFAULT_PROJECT_IMAGES[index % DEFAULT_PROJECT_IMAGES.length];
-}
-
-// Formats date string cleanly as "Jan 15, 2025"
-function formatDate(dateStr) {
-  if (!dateStr) return "TBD";
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "2-digit",
-    year: "numeric",
-  });
-}
-
-// Currency formatter
-function formatCurrency(val) {
-  return `ETB ${Number(val || 0).toLocaleString(undefined, {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  })}`;
-}
-
-// Mini bar chart graphic shown on right of KPI cards
-function MiniBarChart({ color = "blue" }) {
-  const barColors = {
-    blue: "bg-blue-200 dark:bg-blue-800/60",
-    green: "bg-emerald-200 dark:bg-emerald-800/60",
-    red: "bg-rose-200 dark:bg-rose-800/60",
-    amber: "bg-amber-200 dark:bg-amber-800/60",
-  };
-  return (
-    <div className="flex items-end gap-1.5 h-10 shrink-0">
-      <div className={`w-2 h-4 rounded-t-sm ${barColors[color]}`} />
-      <div className={`w-2 h-6 rounded-t-sm ${barColors[color]}`} />
-      <div className={`w-2 h-8 rounded-t-sm ${barColors[color]}`} />
-      <div className={`w-2 h-10 rounded-t-sm ${barColors[color]}`} />
-    </div>
-  );
-}
-
-// Status badge evaluator
-function getStatusBadge(project) {
-  const status = (project.status || "").toUpperCase();
-  const schedule = (project.scheduleStatus || "").toLowerCase();
-
-  if (status === "DELAYED" || schedule === "delayed" || status === "ON_HOLD") {
-    return {
-      type: "delayed",
-      label: "Delayed",
-      badgeClass:
-        "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/80",
-    };
-  }
-
-  if (schedule === "on track" || schedule === "ahead") {
-    return {
-      type: "on_track",
-      label: "On Track",
-      badgeClass:
-        "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/80",
-      dotClass: "bg-emerald-500",
-    };
-  }
-
-  if (status === "PLANNED" || schedule === "planning") {
-    return {
-      type: "planning",
-      label: "Planning",
-      badgeClass:
-        "bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800/80",
-      dotClass: "bg-purple-500",
-    };
-  }
-
-  if (status === "COMPLETED" || schedule === "completed") {
-    return {
-      type: "completed",
-      label: "Completed",
-      badgeClass:
-        "bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300 border border-teal-200/80 dark:border-teal-800/80",
-    };
-  }
-
-  return {
-    type: "in_progress",
-    label: "In Progress",
-    badgeClass:
-      "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/80",
-    dotClass: "bg-blue-500",
-  };
-}
+const EMPTY_COUNTS = { ALL: 0, PENDING: 0, APPROVED: 0, REJECTED: 0 };
 
 export default function MyProjectsPage() {
   const { isDark } = useTheme();
+
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const [error, setError] = useState("");
+  const [staleAt, setStaleAt] = useState(null);
+
   const [statusFilter, setStatusFilter] = useState("ALL");
-  const [sortBy, setSortBy] = useState("DEFAULT");
-  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [search, setSearch] = useState("");
+
   const [selectedProject, setSelectedProject] = useState(null);
-  const [currentPage, setCurrentPage] = useState(1);
-  const filterRef = useRef(null);
+  const [requestProject, setRequestProject] = useState(null);
 
-  const ITEMS_PER_PAGE = 6;
+  const [requests, setRequests] = useState([]);
+  const [requestCounts, setRequestCounts] = useState(EMPTY_COUNTS);
+  const [requestsLoading, setRequestsLoading] = useState(true);
+  const [requestStatusFilter, setRequestStatusFilter] = useState("ALL");
+  const [submittingRequest, setSubmittingRequest] = useState(false);
+  const [requestError, setRequestError] = useState("");
 
-  // Close filter dropdown on outside click
-  useEffect(() => {
-    function handleClickOutside(event) {
-      if (filterRef.current && !filterRef.current.contains(event.target)) {
-        setIsFilterOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  const [toastMessage, setToastMessage] = useState("");
 
-  // Fetch project list
-  useEffect(() => {
-    loadProjects();
-  }, []);
+  const showToast = (msg) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(""), 4000);
+  };
 
-  const loadProjects = async () => {
+  const loadProjects = useCallback(async ({ force = true } = {}) => {
     setLoading(true);
+    setError("");
     try {
-      const res = await projectManagerService.getProjects();
-      const list = res.success
-        ? Array.isArray(res.data)
-          ? res.data
-          : res.data?.projects || []
-        : [];
-      setProjects(list);
-    } catch (err) {
-      console.error("Failed to load PM projects:", err);
-      setProjects([]);
+      const res = await projectManagerService.getDashboardOverview({ force });
+      if (res.success) {
+        setProjects(res.data?.projects || []);
+        setStaleAt(res.isStale ? res.cachedAt || Date.now() : null);
+      } else {
+        setError(res.error || "Unable to load your assigned projects.");
+      }
+    } catch {
+      setError("Failed to load your assigned projects.");
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  // KPI Calculations
-  const metrics = useMemo(() => {
-    const total = projects.length;
-    const active = projects.filter(
-      (p) =>
-        p.status === "IN_PROGRESS" ||
-        p.scheduleStatus === "On Track" ||
-        p.scheduleStatus === "Ahead" ||
-        p.scheduleStatus === "In Progress"
-    ).length;
-    const delayed = projects.filter(
-      (p) =>
-        p.status === "DELAYED" ||
-        p.status === "ON_HOLD" ||
-        p.scheduleStatus === "Delayed"
-    ).length;
-    const completed = projects.filter(
-      (p) => p.status === "COMPLETED" || p.scheduleStatus === "Completed"
-    ).length;
+  const loadRequests = useCallback(async () => {
+    setRequestsLoading(true);
+    try {
+      const res = await projectManagerService.getSiteEngineerRequests({});
+      if (res.success) {
+        setRequests(res.data?.requests || []);
+        setRequestCounts(res.data?.counts || EMPTY_COUNTS);
+      }
+    } catch {
+      setToastMessage("Unable to sync site engineer requests.");
+    } finally {
+      setRequestsLoading(false);
+    }
+  }, []);
 
-    return {
-      total,
-      active,
-      delayed,
-      completed,
+  useEffect(() => {
+    let active = true;
+
+    (async () => {
+      try {
+        const res = await projectManagerService.getDashboardOverview({ force: false });
+        if (!active) return;
+        if (res.success) {
+          setProjects(res.data?.projects || []);
+          setStaleAt(res.isStale ? res.cachedAt || Date.now() : null);
+        } else {
+          setError(res.error || "Unable to load your assigned projects.");
+        }
+      } catch {
+        if (active) setError("Failed to load your assigned projects.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+
+    (async () => {
+      try {
+        const res = await projectManagerService.getSiteEngineerRequests({});
+        if (!active) return;
+        if (res.success) {
+          setRequests(res.data?.requests || []);
+          setRequestCounts(res.data?.counts || EMPTY_COUNTS);
+        }
+      } catch {
+        if (active) setToastMessage("Unable to sync site engineer requests.");
+      } finally {
+        if (active) setRequestsLoading(false);
+      }
+    })();
+
+    return () => {
+      active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    const handleOnline = () => loadProjects({ force: true });
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
+  }, [loadProjects]);
+
+  const statusCounts = useMemo(() => {
+    const counts = { PLANNED: 0, IN_PROGRESS: 0, ON_HOLD: 0, COMPLETED: 0, DELAYED: 0 };
+    for (const project of projects) {
+      const status = project.status === "DELAYED" || project.scheduleStatus === "Delayed"
+        ? "DELAYED"
+        : project.status;
+      if (counts[status] !== undefined) counts[status] += 1;
+    }
+    return counts;
   }, [projects]);
 
-  // Filtered & Sorted Projects
   const filteredProjects = useMemo(() => {
-    let result = projects.filter((p) => {
-      // Status filter
-      if (statusFilter !== "ALL") {
-        const badge = getStatusBadge(p);
-        if (statusFilter === "ON_TRACK" && badge.type !== "on_track") return false;
-        if (statusFilter === "IN_PROGRESS" && badge.type !== "in_progress") return false;
-        if (statusFilter === "DELAYED" && badge.type !== "delayed") return false;
-        if (statusFilter === "PLANNING" && badge.type !== "planning") return false;
-        if (statusFilter === "COMPLETED" && badge.type !== "completed") return false;
-      }
+    const query = search.trim().toLowerCase();
+    return projects.filter((project) => {
+      const matchesStatus =
+        statusFilter === "ALL"
+          ? true
+          : statusFilter === "DELAYED"
+          ? project.status === "DELAYED" || project.scheduleStatus === "Delayed"
+          : project.status === statusFilter;
 
-      // Search query
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        const matchName = p.projectName?.toLowerCase().includes(q);
-        const matchCode = p.projectCode?.toLowerCase().includes(q);
-        const matchLoc = p.location?.toLowerCase().includes(q);
-        const matchScope = (p.scope || p.description || "").toLowerCase().includes(q);
-        const matchEng = p.siteEngineer?.fullName?.toLowerCase().includes(q);
-        if (!matchName && !matchCode && !matchLoc && !matchScope && !matchEng) {
-          return false;
-        }
-      }
+      if (!matchesStatus) return false;
+      if (!query) return true;
 
-      return true;
+      const engineerNames = getProjectSiteEngineers(project)
+        .map((eng) => eng.fullName || "")
+        .join(" ")
+        .toLowerCase();
+
+      return (
+        (project.projectName || "").toLowerCase().includes(query) ||
+        (project.projectCode || "").toLowerCase().includes(query) ||
+        (project.location || "").toLowerCase().includes(query) ||
+        engineerNames.includes(query)
+      );
     });
+  }, [projects, statusFilter, search]);
 
-    // Sorting
-    if (sortBy === "PROGRESS_DESC") {
-      result = [...result].sort((a, b) => (b.completionPercent || 0) - (a.completionPercent || 0));
-    } else if (sortBy === "PROGRESS_ASC") {
-      result = [...result].sort((a, b) => (a.completionPercent || 0) - (b.completionPercent || 0));
-    } else if (sortBy === "NAME_ASC") {
-      result = [...result].sort((a, b) => (a.projectName || "").localeCompare(b.projectName || ""));
-    } else if (sortBy === "DUE_SOON") {
-      result = [...result].sort((a, b) => new Date(a.expectedEndDate || a.endDate || 0) - new Date(b.expectedEndDate || b.endDate || 0));
+  const filteredRequests = useMemo(() => {
+    if (requestStatusFilter === "ALL") return requests;
+    return requests.filter((req) => req.status === requestStatusFilter);
+  }, [requests, requestStatusFilter]);
+
+  const handleOpenRequest = (project) => {
+    setSelectedProject(null);
+    setRequestError("");
+    setRequestProject(project);
+  };
+
+  const handleSubmitRequest = async ({ numberOfEngineers, requiredSkills, reason }) => {
+    if (!requestProject) return;
+    setSubmittingRequest(true);
+    setRequestError("");
+    try {
+      const res = await projectManagerService.createSiteEngineerRequest({
+        projectId: requestProject.id,
+        projectName: requestProject.projectName,
+        projectCode: requestProject.projectCode,
+        numberOfEngineers,
+        requiredSkills,
+        reason,
+      });
+
+      if (res.success) {
+        showToast(res.message || "Request submitted to the General Manager.");
+        setRequestProject(null);
+        await loadRequests();
+      } else {
+        setRequestError(res.message || "Failed to submit request.");
+      }
+    } catch {
+      setRequestError("Failed to submit request. Please try again.");
+    } finally {
+      setSubmittingRequest(false);
     }
+  };
 
-    return result;
-  }, [projects, search, statusFilter, sortBy]);
-
-  // Pagination slicing
-  const totalPages = Math.max(1, Math.ceil(filteredProjects.length / ITEMS_PER_PAGE));
-  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-  const paginatedProjects = filteredProjects.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  const resetFilters = () => {
+    setStatusFilter("ALL");
+    setSearch("");
+  };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
-      {/* 1. Header with Title, Search, Filter and View Schedule */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        {/* Left: Heading & Description */}
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-blue-500/25 shrink-0">
-            <Building2 className="w-6 h-6 text-white" />
+    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 animate-in fade-in slide-in-from-bottom-3 duration-200">
+          <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 text-white shadow-2xl border border-slate-700 text-sm font-medium">
+            <span className="text-emerald-400 font-bold">✓</span>
+            <span>{toastMessage}</span>
           </div>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+        </div>
+      )}
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               My Projects
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              View and manage all projects assigned to you by the General Manager.
-            </p>
+            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-cyan-300 border border-blue-200 dark:border-blue-800">
+              {filteredProjects.length} of {projects.length} Projects
+            </span>
           </div>
-        </div>
-
-        {/* Right: Search, Filter, View Schedule Button */}
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
-          {/* Search Box */}
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
-            <input
-              type="text"
-              placeholder="Search projects..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setCurrentPage(1);
-              }}
-              className={`w-full pl-9 pr-8 py-2 text-xs rounded-xl border transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${isDark
-                  ? "bg-[#0d1c33] border-slate-700/80 text-white placeholder-slate-400"
-                  : "bg-white border-slate-200 text-slate-900 placeholder-slate-400 shadow-xs"
-                }`}
-            />
-            {search && (
-              <button
-                onClick={() => {
-                  setSearch("");
-                  setCurrentPage(1);
-                }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                title="Clear search"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          {/* Filter Popover Trigger */}
-          <div className="relative" ref={filterRef}>
-            <button
-              onClick={() => setIsFilterOpen(!isFilterOpen)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all shadow-xs ${statusFilter !== "ALL" || sortBy !== "DEFAULT"
-                  ? "border-blue-500 bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300"
-                  : isDark
-                    ? "border-slate-700/80 bg-[#0d1c33] text-slate-200 hover:bg-slate-800"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                }`}
-            >
-              <Filter className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-              <span>Filter</span>
-              {statusFilter !== "ALL" && (
-                <span className="w-2 h-2 rounded-full bg-blue-600" />
-              )}
-            </button>
-
-            {/* Filter Dropdown Popover */}
-            {isFilterOpen && (
-              <div
-                className={`absolute right-0 mt-2 w-72 p-4 rounded-2xl border shadow-xl z-30 space-y-3.5 ${isDark
-                    ? "bg-[#0b172d] border-slate-700 text-white"
-                    : "bg-white border-slate-200 text-slate-900"
-                  }`}
-              >
-                <div className="flex items-center justify-between border-b pb-2 border-slate-100 dark:border-slate-800">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Filter Projects
-                  </span>
-                  {(statusFilter !== "ALL" || sortBy !== "DEFAULT") && (
-                    <button
-                      onClick={() => {
-                        setStatusFilter("ALL");
-                        setSortBy("DEFAULT");
-                        setCurrentPage(1);
-                      }}
-                      className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1 hover:underline"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>Reset</span>
-                    </button>
-                  )}
-                </div>
-
-                {/* Status Selection */}
-                <div>
-                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1.5">
-                    Status
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      { key: "ALL", label: "All" },
-                      { key: "ON_TRACK", label: "On Track" },
-                      { key: "IN_PROGRESS", label: "In Progress" },
-                      { key: "DELAYED", label: "Delayed" },
-                      { key: "PLANNING", label: "Planning" },
-                      { key: "COMPLETED", label: "Completed" },
-                    ].map((tab) => (
-                      <button
-                        key={tab.key}
-                        onClick={() => {
-                          setStatusFilter(tab.key);
-                          setCurrentPage(1);
-                        }}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${statusFilter === tab.key
-                            ? "bg-blue-600 text-white"
-                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-                          }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Sort Option */}
-                <div>
-                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1.5">
-                    Sort Order
-                  </span>
-                  <select
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value)}
-                    className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none ${isDark
-                        ? "bg-slate-900 border-slate-700 text-white"
-                        : "bg-slate-50 border-slate-200 text-slate-800"
-                      }`}
-                  >
-                    <option value="DEFAULT">Default Order</option>
-                    <option value="PROGRESS_DESC">Highest Progress</option>
-                    <option value="PROGRESS_ASC">Lowest Progress</option>
-                    <option value="NAME_ASC">Project Name (A-Z)</option>
-                    <option value="DUE_SOON">Due Date: Soonest</option>
-                  </select>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* View Schedule Button */}
-          <Link
-            to="/project-manager/schedule"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all hover:scale-[1.02] shrink-0"
-          >
-            <Calendar className="w-4 h-4" />
-            <span>View Schedule</span>
-          </Link>
-        </div>
-      </div>
-
-      {/* 2. KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-        {/* Card 1: Total Projects */}
-        <div
-          className={`p-4 sm:p-5 rounded-2xl border flex items-center justify-between transition-all duration-200 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
-            }`}
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <Building2 className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Total Projects</p>
-              <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{metrics.total}</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">Assigned to you</p>
-            </div>
-          </div>
-          <MiniBarChart color="blue" />
-        </div>
-
-        {/* Card 2: Active Projects */}
-        <div
-          className={`p-4 sm:p-5 rounded-2xl border flex items-center justify-between transition-all duration-200 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
-            }`}
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <Play className="w-5 h-5 fill-emerald-600 dark:fill-emerald-400" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Active Projects</p>
-              <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{metrics.active}</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">Currently in progress</p>
-            </div>
-          </div>
-          <MiniBarChart color="green" />
-        </div>
-
-        {/* Card 3: Delayed Projects */}
-        <div
-          className={`p-4 sm:p-5 rounded-2xl border flex items-center justify-between transition-all duration-200 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
-            }`}
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-500 dark:text-rose-400 flex items-center justify-center shrink-0">
-              <Clock className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Delayed Projects</p>
-              <p className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-0.5">{metrics.delayed}</p>
-              <p className="text-[11px] text-rose-500 font-medium mt-0.5">Need attention</p>
-            </div>
-          </div>
-          <MiniBarChart color="red" />
-        </div>
-
-        {/* Card 4: Completed Projects */}
-        <div
-          className={`p-4 sm:p-5 rounded-2xl border flex items-center justify-between transition-all duration-200 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
-            }`}
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-500 dark:text-amber-400 flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Completed Projects</p>
-              <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{metrics.completed}</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">Successfully finished</p>
-            </div>
-          </div>
-          <MiniBarChart color="amber" />
-        </div>
-      </div>
-
-      {/* 3. Projects Grid Cards (2 columns on desktop) */}
-      {loading ? (
-        <div className="text-center py-20 text-slate-500">
-          <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <span className="text-xs font-bold uppercase tracking-wider">Loading project portfolio...</span>
-        </div>
-      ) : paginatedProjects.length === 0 ? (
-        <div
-          className={`p-12 text-center rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"
-            }`}
-        >
-          <Building2 className="w-10 h-10 text-slate-400 mx-auto mb-2" />
-          <p className="text-base font-bold text-slate-800 dark:text-slate-200">No projects found</p>
-          <p className="text-xs text-slate-400 mt-1">
-            Try adjusting your search query or status filter.
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Review project status, assigned Site Engineers, timelines, progress, and expenditure.
           </p>
+        </div>
+
+        <Link
+          to="/project-manager/dashboard"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-xs hover:bg-slate-50 dark:hover:bg-slate-700"
+        >
+          <span>← Back to Overview</span>
+        </Link>
+      </div>
+
+      {staleAt && (
+        <div className="p-4 rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-3 text-sm">
+          <span className="text-xs font-semibold">
+            Offline — showing the last saved projects from{" "}
+            {new Date(staleAt).toLocaleString()}. Changes may be out of date.
+          </span>
           <button
-            onClick={() => {
-              setSearch("");
-              setStatusFilter("ALL");
-              setSortBy("DEFAULT");
-            }}
-            className="mt-4 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition-all"
+            type="button"
+            onClick={() => loadProjects({ force: true })}
+            className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
           >
-            Reset Filters
+            Try again
           </button>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4.5 sm:gap-5">
-          {paginatedProjects.map((p, index) => {
-            const statusInfo = getStatusBadge(p);
-            const percent = p.completionPercent ?? p.completionPercentage ?? 0;
-            const projectImg = getProjectImage(p, startIndex + index);
-
-            return (
-              <div
-                key={p.id || index}
-                className={`p-4 sm:p-4.5 rounded-2xl border flex flex-col sm:flex-row gap-4 items-stretch transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
-                  }`}
-              >
-                {/* Construction Project Thumbnail Image */}
-                <div className="relative w-full sm:w-44 md:w-48 h-36 sm:h-auto rounded-xl overflow-hidden shrink-0 border border-slate-100 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 group">
-                  <img
-                    src={projectImg}
-                    alt={p.projectName}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    onError={(e) => {
-                      e.target.src = DEFAULT_PROJECT_IMAGES[index % DEFAULT_PROJECT_IMAGES.length];
-                    }}
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                </div>
-
-                {/* Right: Project Details */}
-                <div className="flex-1 flex flex-col justify-between py-0.5 min-w-0">
-                  <div>
-                    {/* Top Row: Name and Status Badge */}
-                    <div className="flex items-start justify-between gap-2">
-                      <h3
-                        className="font-bold text-sm sm:text-base text-slate-900 dark:text-white leading-tight truncate"
-                        title={p.projectName}
-                      >
-                        {p.projectName}
-                      </h3>
-
-                      {/* Status Badge */}
-                      {statusInfo.type === "delayed" ? (
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${statusInfo.badgeClass}`}>
-                          <AlertCircle className="w-3 h-3 text-rose-500 shrink-0" />
-                          <span>Delayed</span>
-                        </span>
-                      ) : statusInfo.type === "completed" ? (
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${statusInfo.badgeClass}`}>
-                          <Check className="w-3 h-3 text-teal-600 shrink-0" />
-                          <span>Completed</span>
-                        </span>
-                      ) : (
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${statusInfo.badgeClass}`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dotClass}`} />
-                          <span>{statusInfo.label}</span>
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Location */}
-                    <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      <MapPin className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                      <span className="truncate">{p.location || "Addis Ababa, Ethiopia"}</span>
-                    </div>
-
-                    {/* Short Description */}
-                    <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1 mt-1 leading-relaxed">
-                      {p.scope || p.description || "Construction of infrastructure and structural elements..."}
-                    </p>
-
-                    {/* Dates */}
-                    <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 mt-2 font-medium">
-                      <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span>{formatDate(p.startDate)}</span>
-                      <span className="text-slate-400">➔</span>
-                      <span>{formatDate(p.expectedEndDate || p.endDate)}</span>
-                    </div>
-                  </div>
-
-                  {/* Bottom Row: Completion Percentage & View Details Action */}
-                  <div className="flex items-end justify-between mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80">
-                    <div>
-                      <span className="text-base font-black text-slate-900 dark:text-white">
-                        {percent}%
-                      </span>
-                      {/* Progress Bar with status-aware color */}
-                      <div className="w-28 sm:w-36 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden mt-1">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${statusInfo.type === "delayed"
-                              ? "bg-gradient-to-r from-orange-400 to-rose-500"
-                              : statusInfo.type === "completed"
-                                ? "bg-teal-500"
-                                : percent >= 60
-                                  ? "bg-gradient-to-r from-blue-600 to-emerald-500"
-                                  : percent > 0
-                                    ? "bg-blue-600"
-                                    : "bg-slate-300 dark:bg-slate-700"
-                            }`}
-                          style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    {/* View Details Action Button */}
-                    <button
-                      onClick={() => setSelectedProject(p)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:border-blue-300 dark:hover:border-blue-600 transition-all hover:scale-[1.02]"
-                    >
-                      <span>View Details</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
       )}
 
-      {/* 4. Pagination (Showing 1–6 of 8 projects) */}
-      {!loading && filteredProjects.length > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-slate-200/80 dark:border-slate-800">
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Showing {startIndex + 1}–{Math.min(startIndex + ITEMS_PER_PAGE, filteredProjects.length)} of {filteredProjects.length} projects
-          </p>
-
-          <div className="flex items-center gap-1.5">
-            {currentPage > 1 && (
-              <button
-                onClick={() => setCurrentPage(currentPage - 1)}
-                className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-center text-xs font-bold transition-all"
-                title="Previous page"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-            )}
-
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((pg) => (
-              <button
-                key={pg}
-                onClick={() => setCurrentPage(pg)}
-                className={`w-8 h-8 rounded-lg text-xs font-bold transition-all ${currentPage === pg
-                    ? "bg-blue-600 text-white shadow-xs"
-                    : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
-                  }`}
-              >
-                {pg}
-              </button>
-            ))}
-
-            {currentPage < totalPages && (
-              <button
-                onClick={() => setCurrentPage(currentPage + 1)}
-                className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-center text-xs font-bold transition-all"
-                title="Next page"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* 5. Project Details Modal */}
-      {selectedProject && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div
-            className={`w-full max-w-2xl rounded-2xl shadow-2xl border overflow-hidden max-h-[90vh] flex flex-col ${isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
-              }`}
+      {error && (
+        <div className="p-4 rounded-2xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 flex items-center justify-between text-sm">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => loadProjects({ force: true })}
+            className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold"
           >
-            {/* Modal Image Header Banner */}
-            <div className="relative h-44 w-full bg-slate-900 shrink-0">
-              <img
-                src={getProjectImage(selectedProject)}
-                alt={selectedProject.projectName}
-                className="w-full h-full object-cover opacity-80"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent" />
-
-              <button
-                onClick={() => setSelectedProject(null)}
-                className="absolute top-3.5 right-3.5 text-white/80 hover:text-white p-1.5 rounded-full bg-black/40 hover:bg-black/60 backdrop-blur-xs transition-colors"
-                title="Close modal"
-              >
-                <X className="w-5 h-5" />
-              </button>
-
-              <div className="absolute bottom-3.5 left-5 right-5">
-                <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-blue-600/90 text-white uppercase tracking-wider">
-                  {selectedProject.projectCode}
-                </span>
-                <h2 className="text-xl font-extrabold text-white mt-1 leading-snug">
-                  {selectedProject.projectName}
-                </h2>
-                <p className="text-xs text-slate-300 flex items-center gap-1.5 mt-0.5">
-                  <MapPin className="w-3.5 h-3.5 text-blue-400" />
-                  <span>{selectedProject.location}</span>
-                </p>
-              </div>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-5 space-y-4 overflow-y-auto text-xs">
-              {/* Progress & Status Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Completion</span>
-                  <p className="text-base font-black text-blue-600 dark:text-cyan-400 mt-0.5">
-                    {selectedProject.completionPercent ?? selectedProject.completionPercentage ?? 0}%
-                  </p>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Schedule</span>
-                  <p className="text-xs font-bold text-slate-800 dark:text-slate-200 mt-1">
-                    {selectedProject.scheduleStatus || "On Track"}
-                  </p>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Start Date</span>
-                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 mt-1">
-                    {formatDate(selectedProject.startDate)}
-                  </p>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Target End Date</span>
-                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 mt-1">
-                    {formatDate(selectedProject.expectedEndDate || selectedProject.endDate)}
-                  </p>
-                </div>
-              </div>
-
-              {/* Scope Description */}
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                  Scope of Works
-                </span>
-                <p className="text-slate-700 dark:text-slate-300 leading-relaxed text-xs">
-                  {selectedProject.scope || selectedProject.description || "Full construction operations and engineering oversight."}
-                </p>
-              </div>
-
-              {/* Financial Breakdown */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/20">
-                  <span className="text-[10px] uppercase font-bold text-blue-600 dark:text-blue-400">
-                    Allocated Budget
-                  </span>
-                  <p className="text-sm sm:text-base font-black text-blue-700 dark:text-blue-300 mt-0.5">
-                    {formatCurrency(selectedProject.plannedBudget)}
-                  </p>
-                </div>
-                <div className="p-3.5 rounded-xl bg-purple-500/10 border border-purple-500/20">
-                  <span className="text-[10px] uppercase font-bold text-purple-600 dark:text-purple-400">
-                    Actual Expenditure
-                  </span>
-                  <p className="text-sm sm:text-base font-black text-purple-700 dark:text-purple-300 mt-0.5">
-                    {formatCurrency(selectedProject.actualExpenditure)}
-                  </p>
-                </div>
-              </div>
-
-              {/* Assigned Site Engineer */}
-              {selectedProject.siteEngineer && (
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-blue-600/20 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-xs">
-                      {selectedProject.siteEngineer.fullName.charAt(0)}
-                    </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                        Assigned Lead Site Engineer
-                      </span>
-                      <p className="font-bold text-slate-900 dark:text-white">
-                        {selectedProject.siteEngineer.fullName}
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        {selectedProject.siteEngineer.email} • {selectedProject.siteEngineer.phone}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
-              <Link
-                to="/project-manager/schedule"
-                className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
-              >
-                <span>View Full Schedule & Milestones</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </Link>
-              <button
-                onClick={() => setSelectedProject(null)}
-                className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold text-xs transition-colors"
-              >
-                Close
-              </button>
-            </div>
-          </div>
+            Retry
+          </button>
         </div>
+      )}
+
+      {/* Projects by Status (moved from overview) */}
+      <section
+        className={`p-6 rounded-2xl border ${
+          isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-sm"
+        }`}
+      >
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Building2 className="w-5 h-5 text-blue-600 dark:text-cyan-400" />
+            <span>Projects by Status</span>
+            {statusFilter !== "ALL" && (
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-cyan-300">
+                Filtered: {statusFilter.replace("_", " ")}
+              </span>
+            )}
+          </h2>
+          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            Total: {projects.length}
+          </span>
+        </div>
+
+        <ProjectStatusCards
+          statusCounts={statusCounts}
+          activeStatus={statusFilter}
+          onSelect={setStatusFilter}
+        />
+      </section>
+
+      <ProjectsToolbar
+        search={search}
+        onSearch={setSearch}
+        activeStatus={statusFilter}
+        onClearFilters={resetFilters}
+        filteredCount={filteredProjects.length}
+        totalCount={projects.length}
+        onRefresh={() => {
+          loadProjects();
+          loadRequests();
+        }}
+        loading={loading}
+        isDark={isDark}
+      />
+
+      {loading ? (
+        <div className="text-center py-16 text-slate-500">
+          <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+          <span className="text-xs font-semibold">Loading projects...</span>
+        </div>
+      ) : (
+        <ProjectsTable
+          projects={filteredProjects}
+          onView={setSelectedProject}
+          onRequestEngineer={handleOpenRequest}
+          onResetFilters={resetFilters}
+          isDark={isDark}
+        />
+      )}
+
+      <SiteEngineerRequestsPanel
+        requests={filteredRequests}
+        counts={requestCounts}
+        statusFilter={requestStatusFilter}
+        onStatusChange={setRequestStatusFilter}
+        onRequestEngineer={() => {
+          if (projects.length > 0) handleOpenRequest(selectedProject || projects[0]);
+        }}
+        loading={requestsLoading}
+        isDark={isDark}
+      />
+
+      <ProjectDetailsModal
+        project={selectedProject}
+        requests={requests}
+        onClose={() => setSelectedProject(null)}
+        onRequestEngineer={handleOpenRequest}
+        isDark={isDark}
+      />
+
+      {requestProject && (
+        <RequestSiteEngineerModal
+          key={requestProject.id}
+          project={requestProject}
+          onClose={() => {
+            setRequestProject(null);
+            setRequestError("");
+          }}
+          onSubmit={handleSubmitRequest}
+          submitting={submittingRequest}
+          error={requestError}
+          isDark={isDark}
+        />
       )}
     </div>
   );

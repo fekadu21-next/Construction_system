@@ -101,6 +101,30 @@ class EmailService {
     return '"BuildManage System" <noreply@buildmanage.local>';
   }
 
+  async sendNotificationEmail({ to, title, message, link, category }) {
+    if (!to || !title) return false;
+    try {
+      const transporter = await this.getTransporter();
+      const from = this.getFromHeader();
+      const subject = `BuildManage: ${title}`;
+      const safeMessage = String(message || "").replace(/</g, "&lt;");
+      const safeTitle = String(title).replace(/</g, "&lt;");
+      const html = `
+        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
+          <h2 style="color: #1e3a8a; margin-top: 0;">${safeTitle}</h2>
+          ${category ? `<p style="color: #64748b; font-size: 12px; text-transform: uppercase;">${String(category).replace(/</g, "&lt;")}</p>` : ""}
+          <p style="color: #334155; line-height: 1.6;">${safeMessage}</p>
+          ${link ? `<p><a href="${String(link).replace(/"/g, "&quot;")}" style="color: #2563eb; font-weight: bold;">Open in BuildManage</a></p>` : ""}
+          <p style="color: #94a3b8; font-size: 12px;">You received this email because notification emails are enabled in your BuildManage settings.</p>
+        </div>`;
+      await transporter.sendMail({ from, to, subject, text: `${title}\n\n${message || ""}`, html });
+      return true;
+    } catch (error) {
+      console.warn("[EmailService] Notification email failed:", error.message);
+      return false;
+    }
+  }
+
   /**
    * Sends a styled password reset email.
    */

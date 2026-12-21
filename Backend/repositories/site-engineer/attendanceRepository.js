@@ -5,7 +5,7 @@ export const seAttendanceRepository = {
    * Find eligible workers assigned to project
    */
   async findEligibleWorkers(projectId) {
-    return prisma.employee.findMany({
+    return prisma.employees.findMany({
       where: {
         assignedProjectId: projectId,
         status: "ACTIVE",

@@ -1,13 +1,12 @@
 import prisma from "../../config/prisma.js";
-import { seNotificationRepository } from "./notificationRepository.js";
 
 export const seTaskRepository = {
   /**
    * Find paginated tasks assigned to the Site Engineer
    */
-  async findAssignedTasks(engineerId, { projectId, status, priority, search, page = 1, limit = 50 }) {
+  async findAssignedTasks(engineerId, { projectId, status, priority, search, page = 1, limit = 10 }) {
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 50));
+    const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 10));
     const skip = (pageNum - 1) * limitNum;
 
     const where = {
@@ -42,50 +41,8 @@ export const seTaskRepository = {
         take: limitNum,
         orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
         include: {
-          project: {
-            select: {
-              id: true,
-              projectName: true,
-              projectCode: true,
-              location: true,
-              projectManagerId: true,
-            },
-          },
-          milestone: {
-            select: {
-              id: true,
-              milestoneName: true,
-              dueDate: true,
-              status: true,
-              progressPercent: true,
-            },
-          },
-          parentTask: {
-            select: {
-              id: true,
-              taskName: true,
-              wbsCode: true,
-              status: true,
-              progressPercent: true,
-              dueDate: true,
-            },
-          },
-          reviewedBy: {
-            select: {
-              id: true,
-              fullName: true,
-              email: true,
-            },
-          },
-          progressUpdates: {
-            orderBy: { createdAt: "desc" },
-            take: 5,
-            include: {
-              submittedBy: {
-                select: { id: true, fullName: true, email: true },
-              },
-            },
-          },
+          project: { select: { id: true, projectName: true, projectCode: true } },
+          milestone: { select: { id: true, milestoneName: true, dueDate: true, status: true } },
         },
       }),
       prisma.task.count({ where }),
@@ -110,199 +67,22 @@ export const seTaskRepository = {
         ...(engineerId ? { assignedToId: engineerId } : {}),
       },
       include: {
-        project: {
-          select: {
-            id: true,
-            projectName: true,
-            projectCode: true,
-            location: true,
-            projectManagerId: true,
-          },
-        },
-        milestone: {
-          select: {
-            id: true,
-            milestoneName: true,
-            dueDate: true,
-            status: true,
-            progressPercent: true,
-          },
-        },
-        parentTask: {
-          select: {
-            id: true,
-            taskName: true,
-            wbsCode: true,
-            status: true,
-            progressPercent: true,
-            dueDate: true,
-          },
-        },
-        reviewedBy: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-          },
-        },
-        progressUpdates: {
-          orderBy: { createdAt: "desc" },
-          include: {
-            submittedBy: {
-              select: { id: true, fullName: true, email: true },
-            },
-          },
-        },
+        project: { select: { id: true, projectName: true, projectCode: true, location: true } },
+        milestone: { select: { id: true, milestoneName: true, dueDate: true, status: true } },
       },
     });
   },
 
   /**
-   * Update task progress, work descriptions, attachments, and status flow
-   * Pending -> In Progress -> Under Review -> Completed (PM only)
+   * Update task progress, status, and completion notes
    */
-  async updateProgress(taskId, engineerId, data) {
-    const task = await this.findById(taskId, engineerId);
-    if (!task) {
-      const err = new Error("Task not found or not assigned to you.");
-      err.statusCode = 404;
-      throw err;
-    }
-
-    let rawPercent = data.progressPercent !== undefined ? parseInt(data.progressPercent, 10) : task.progressPercent;
-    let newProgress = Math.max(0, Math.min(100, isNaN(rawPercent) ? task.progressPercent : rawPercent));
-
-    // Determine status according to flow rules
-    let newStatus = task.status;
-
-    if (data.submitForReview === true || data.status === "UNDER_REVIEW" || (data.status === "COMPLETED" && task.status !== "COMPLETED")) {
-      // Site Engineer cannot directly mark task COMPLETED; submit for PM review
-      newStatus = "UNDER_REVIEW";
-      if (newProgress < 100) {
-        newProgress = 100;
-      }
-    } else if (data.status === "BLOCKED") {
-      newStatus = "BLOCKED";
-    } else if (data.status === "IN_PROGRESS" || (newProgress > 0 && task.status === "PENDING")) {
-      newStatus = "IN_PROGRESS";
-    } else if (data.status && data.status !== "COMPLETED") {
-      newStatus = data.status;
-    }
-
-    // Merge attachments if provided
-    let updatedAttachments = Array.isArray(task.attachments) ? [...task.attachments] : [];
-    if (Array.isArray(data.attachments) && data.attachments.length > 0) {
-      updatedAttachments = [...updatedAttachments, ...data.attachments];
-    } else if (data.attachment) {
-      updatedAttachments.push(data.attachment);
-    }
-
-    return prisma.$transaction(async (tx) => {
-      // 1. Create audit trail in task_progress_updates
-      const updateEntry = await tx.taskProgressUpdate.create({
-        data: {
-          taskId,
-          submittedById: engineerId,
-          progressPercent: newProgress,
-          previousPercent: task.progressPercent,
-          status: newStatus,
-          notes: data.completionNotes || data.notes || (newStatus === "UNDER_REVIEW" ? "Submitted for PM completion approval" : "Progress recorded on site"),
-          delayReason: data.delayReason || null,
-          issues: data.issues || null,
-          photosAttached: Array.isArray(data.attachments) ? data.attachments.length : 0,
-          attachments: data.attachments || [],
-        },
-      });
-
-      // 2. Update task record
-      const updateFields = {
-        progressPercent: newProgress,
-        status: newStatus,
-        completionNotes: data.completionNotes !== undefined ? data.completionNotes : task.completionNotes,
-        issues: data.issues !== undefined ? data.issues : task.issues,
-        attachments: updatedAttachments,
-      };
-
-      if (newStatus === "UNDER_REVIEW") {
-        updateFields.submittedForReviewAt = new Date();
-      }
-
-      if (newStatus === "IN_PROGRESS" && !task.actualStartDate) {
-        updateFields.actualStartDate = new Date();
-      }
-
-      const updatedTask = await tx.task.update({
-        where: { id: taskId },
-        data: updateFields,
-        include: {
-          project: {
-            select: {
-              id: true,
-              projectName: true,
-              projectCode: true,
-              projectManagerId: true,
-            },
-          },
-          milestone: {
-            select: { id: true, milestoneName: true },
-          },
-          parentTask: {
-            select: { id: true, taskName: true },
-          },
-          reviewedBy: {
-            select: { id: true, fullName: true },
-          },
-        },
-      });
-
-      // 3. Notify Project Manager if submitted for review, blocked, or issue reported
-      const pmId = task.project?.projectManagerId;
-      if (pmId) {
-        try {
-          if (newStatus === "UNDER_REVIEW") {
-            await seNotificationRepository.createNotification({
-              recipientUserId: pmId,
-              recipientRole: "PROJECT_MANAGER",
-              title: "Task Submitted for Approval",
-              message: `Site Engineer submitted task "${task.taskName}" for Project "${task.project.projectName}" for completion review.`,
-              type: "INFO",
-              category: "TASK_REVIEW",
-              link: `/project-manager/tasks`,
-            });
-          } else if (newStatus === "BLOCKED" || data.issues || data.delayReason) {
-            await seNotificationRepository.createNotification({
-              recipientUserId: pmId,
-              recipientRole: "PROJECT_MANAGER",
-              title: "Site Task Blocked / Issue Reported",
-              message: `Task "${task.taskName}" on "${task.project.projectName}" was reported with issues: ${data.issues || data.delayReason || "Site roadblock"}`,
-              type: "WARNING",
-              category: "TASK_BLOCKED",
-              link: `/project-manager/tasks`,
-            });
-          }
-        } catch (notifErr) {
-          console.warn("Notification error:", notifErr.message);
-        }
-      }
-
-      return {
-        updateEntry,
-        task: updatedTask,
-      };
-    });
-  },
-
-  /**
-   * Get progress update history for task
-   */
-  async getProgressHistory(taskId) {
-    return prisma.taskProgressUpdate.findMany({
-      where: { taskId },
-      orderBy: { createdAt: "desc" },
+  async updateProgress(taskId, updateData) {
+    return prisma.task.update({
+      where: { id: taskId },
+      data: updateData,
       include: {
-        submittedBy: {
-          select: { id: true, fullName: true, email: true },
-        },
+        project: { select: { id: true, projectName: true, projectCode: true } },
+        milestone: { select: { id: true, milestoneName: true } },
       },
     });
   },

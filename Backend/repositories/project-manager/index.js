@@ -7,6 +7,8 @@ export { pmBudgetRepository } from "./budgetRepository.js";
 export { pmTaskRepository } from "./taskRepository.js";
 export { pmWorkforceRepository } from "./workforceRepository.js";
 export { pmAiInsightsRepository } from "./aiInsightsRepository.js";
-export { pmMaterialTrackingRepository } from "./materialTrackingRepository.js";
-export { pmScheduleRepository } from "./scheduleRepository.js";
-export { pmReportRepository } from "./reportRepository.js";
+export { pmMaterialManagementRepository } from "./materialManagementRepository.js";
+export { pmSiteEngineerRequestRepository } from "./siteEngineerRequestRepository.js";
+export { pmEquipmentRepository } from "./equipmentRepository.js";
+
+export { pmActivityRepository } from "./activityRepository.js";

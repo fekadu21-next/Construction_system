@@ -1,4 +1,5 @@
 import prisma from "../../config/prisma.js";
+import { normalizeProjectSiteEngineers } from "../../utils/siteEngineersHelper.js";
 
 export const pmProjectRepository = {
   /**
@@ -18,10 +19,7 @@ export const pmProjectRepository = {
     const skip = (pageNum - 1) * limitNum;
 
     const where = {
-      OR: [
-        { projectManagerId: managerId },
-        { staffAssignments: { some: { userId: managerId, role: "PROJECT_MANAGER", status: "ACTIVE" } } },
-      ],
+      projectManagerId: managerId,
       archivedAt: null,
     };
 
@@ -31,14 +29,10 @@ export const pmProjectRepository = {
 
     if (search && search.trim()) {
       const q = search.trim();
-      where.AND = [
-        {
-          OR: [
-            { projectName: { contains: q, mode: "insensitive" } },
-            { projectCode: { contains: q, mode: "insensitive" } },
-            { location: { contains: q, mode: "insensitive" } },
-          ],
-        },
+      where.OR = [
+        { projectName: { contains: q, mode: "insensitive" } },
+        { projectCode: { contains: q, mode: "insensitive" } },
+        { location: { contains: q, mode: "insensitive" } },
       ];
     }
 
@@ -46,7 +40,7 @@ export const pmProjectRepository = {
     const sortField = allowedSort.includes(sortBy) ? sortBy : "createdAt";
     const orderDirection = sortOrder.toLowerCase() === "asc" ? "asc" : "desc";
 
-    const [projectsDb, total] = await Promise.all([
+    const [projects, total] = await Promise.all([
       prisma.project.findMany({
         where,
         skip,
@@ -57,62 +51,55 @@ export const pmProjectRepository = {
             select: { id: true, fullName: true, email: true, profilePhotoUrl: true, phone: true },
           },
           siteEngineer: {
-            select: { id: true, fullName: true, email: true, phone: true },
+            select: { id: true, fullName: true, email: true, profilePhotoUrl: true, phone: true },
+          },
+          projectSiteEngineers: {
+            orderBy: [{ isLead: "desc" }, { assignedAt: "asc" }],
+            include: {
+              siteEngineer: {
+                select: { id: true, fullName: true, email: true, profilePhotoUrl: true, phone: true },
+              },
+            },
           },
           milestones: {
             select: { id: true, milestoneName: true, dueDate: true, status: true, progressPercent: true },
+          },
+          activities: {
+            select: {
+              id: true,
+              assignees: {
+                where: { isActive: true },
+                select: {
+                  isLead: true,
+                  siteEngineer: {
+                    select: { id: true, fullName: true, email: true, profilePhotoUrl: true, phone: true },
+                  },
+                },
+              },
+            },
           },
           expenses: {
             select: { id: true, amount: true, category: true, expenseDate: true },
           },
           _count: {
-            select: { milestones: true, progressReports: true, materialRequests: true },
+            select: { milestones: true, progressReports: true, materialRequests: true, siteEngineerRequests: true },
           },
         },
       }),
       prisma.project.count({ where }),
     ]);
 
-    const now = new Date();
-    const projects = projectsDb.map((p) => {
-      const plannedBudget = Number(p.budget || 0);
-      const actualExpenditure = p.expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
-
-      let completionPercent = 0;
-      if (p.milestones && p.milestones.length > 0) {
-        const sum = p.milestones.reduce((s, m) => s + (m.progressPercent || 0), 0);
-        completionPercent = Math.round(sum / p.milestones.length);
-      } else if (p.status === "COMPLETED") {
-        completionPercent = 100;
-      }
-
-      const hasBehindMilestone = p.milestones.some((m) => m.status === "BEHIND_SCHEDULE");
-      const isPastDue = p.endDate && new Date(p.endDate) < now && p.status !== "COMPLETED";
-      let scheduleStatus = "On Track";
-      if (p.status === "ON_HOLD" || p.status === "DELAYED" || hasBehindMilestone || isPastDue) {
-        scheduleStatus = "Delayed";
-      } else if (p.status === "PLANNED") {
-        scheduleStatus = "Planning";
-      } else if (p.status === "COMPLETED") {
-        scheduleStatus = "Completed";
-      } else if (completionPercent >= 80 && !isPastDue) {
-        scheduleStatus = "Ahead";
-      }
-
+    const normalizedProjects = projects.map((p) => {
+      const siteEngineers = normalizeProjectSiteEngineers(p);
       return {
         ...p,
-        plannedBudget,
-        actualExpenditure,
-        completionPercent,
-        completionPercentage: completionPercent,
-        scheduleStatus,
-        scope: p.description,
-        expectedEndDate: p.endDate,
+        siteEngineers,
+        siteEngineer: siteEngineers.find((e) => e.isLead) || siteEngineers[0] || p.siteEngineer || null,
       };
     });
 
     return {
-      projects,
+      projects: normalizedProjects,
       total,
       page: pageNum,
       limit: limitNum,
@@ -130,25 +117,50 @@ export const pmProjectRepository = {
     };
 
     if (managerId) {
-      where.OR = [
-        { projectManagerId: managerId },
-        { staffAssignments: { some: { userId: managerId, role: "PROJECT_MANAGER", status: "ACTIVE" } } },
-      ];
+      where.projectManagerId = managerId;
     }
 
-    return prisma.project.findFirst({
+    const project = await prisma.project.findFirst({
       where,
       include: {
         projectManager: {
           select: { id: true, fullName: true, email: true, profilePhotoUrl: true, phone: true },
         },
         siteEngineer: {
-          select: { id: true, fullName: true, email: true, phone: true },
+          select: { id: true, fullName: true, email: true, profilePhotoUrl: true, phone: true },
+        },
+        projectSiteEngineers: {
+          orderBy: [{ isLead: "desc" }, { assignedAt: "asc" }],
+          include: {
+            siteEngineer: {
+              select: { id: true, fullName: true, email: true, profilePhotoUrl: true, phone: true },
+            },
+          },
+        },
+        siteEngineerRequests: {
+          orderBy: { createdAt: "desc" },
+          include: {
+            reviewedBy: { select: { id: true, fullName: true, email: true } },
+          },
         },
         milestones: {
           orderBy: { dueDate: "asc" },
           include: {
             assignedEngineer: { select: { id: true, fullName: true, email: true } },
+          },
+        },
+        activities: {
+          select: {
+            id: true,
+            assignees: {
+              where: { isActive: true },
+              select: {
+                isLead: true,
+                siteEngineer: {
+                  select: { id: true, fullName: true, email: true, profilePhotoUrl: true, phone: true },
+                },
+              },
+            },
           },
         },
         progressReports: {
@@ -171,5 +183,12 @@ export const pmProjectRepository = {
         },
       },
     });
+    if (!project) return null;
+    const siteEngineers = normalizeProjectSiteEngineers(project);
+    return {
+      ...project,
+      siteEngineers,
+      siteEngineer: siteEngineers.find((e) => e.isLead) || siteEngineers[0] || project.siteEngineer || null,
+    };
   },
 };

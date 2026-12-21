@@ -1,0 +1,847 @@
+import api from "./api.js";
+
+const STORAGE_KEY = "buildmanage_pm_data_v1";
+const DASHBOARD_CACHE_KEY = "buildmanage_pm_dashboard_cache_v1";
+const DASHBOARD_FRESH_MS = 30000;
+
+const inFlightGets = new Map();
+let dashboardInFlight = null;
+
+function currentUserId() {
+  const token = localStorage.getItem("accessToken") || "";
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return "";
+    const json = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
+    return json.userId || json.id || "";
+  } catch {
+    return "";
+  }
+}
+
+function readDashboardCache(userId) {
+  try {
+    const raw = localStorage.getItem(DASHBOARD_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.userId === userId ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDashboardCache(userId, data) {
+  try {
+    localStorage.setItem(
+      DASHBOARD_CACHE_KEY,
+      JSON.stringify({ userId, data, at: Date.now() })
+    );
+  } catch (e) {
+    console.warn("Could not cache PM dashboard data:", e);
+  }
+}
+
+async function dedupeGet(url, params, fallbackMessage) {
+  const token = localStorage.getItem("accessToken") || "";
+  const key = `${token}::${url}::${JSON.stringify(params || {})}`;
+  if (inFlightGets.has(key)) return inFlightGets.get(key);
+
+  const request = (async () => {
+    try {
+      const response = await api.get(url, { params });
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || fallbackMessage };
+    } finally {
+      inFlightGets.delete(key);
+    }
+  })();
+
+  inFlightGets.set(key, request);
+  return request;
+}
+
+// Helper to get stored or fresh PM data from localStorage fallback
+function getStoredFallbackData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      return JSON.parse(raw);
+    }
+  } catch (e) {
+    console.warn("Could not read PM fallback data from localStorage:", e);
+  }
+  return initialProjectManagerData;
+}
+
+// Helper to persist PM fallback data
+function saveStoredFallbackData(data) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch (e) {
+    console.warn("Could not write PM fallback data to localStorage:", e);
+  }
+}
+
+export const projectManagerService = {
+  /**
+   * Fetch complete Project Manager dashboard overview
+   * Connects to backend API: GET /api/project-manager/dashboard
+   * Falls back gracefully to cached/mock data if API is unreachable.
+   */
+  async getDashboardOverview({ force = false } = {}) {
+    const userId = currentUserId();
+    const cached = readDashboardCache(userId);
+
+    if (!force && cached && Date.now() - cached.at < DASHBOARD_FRESH_MS) {
+      return { success: true, data: cached.data, fromCache: true, cachedAt: cached.at };
+    }
+    if (dashboardInFlight) return dashboardInFlight;
+
+    dashboardInFlight = (async () => {
+      try {
+        const response = await api.get("/api/project-manager/dashboard");
+        if (response.data && response.data.success) {
+          writeDashboardCache(userId, response.data.data);
+          return { success: true, data: response.data.data, isLive: true };
+        }
+        throw new Error("Unexpected dashboard response.");
+      } catch (apiError) {
+        const offline = !apiError.response;
+        if (cached) {
+          return {
+            success: true,
+            data: cached.data,
+            isStale: true,
+            cachedAt: cached.at,
+            offline,
+          };
+        }
+        return {
+          success: false,
+          offline,
+          error: offline
+            ? "You appear to be offline. Reconnect and retry to load your overview."
+            : apiError.response?.data?.message || "Unable to load the Project Manager overview.",
+        };
+      } finally {
+        dashboardInFlight = null;
+      }
+    })();
+
+    return dashboardInFlight;
+  },
+
+  /**
+   * Get paginated assigned projects
+   * Calls: GET /api/project-manager/projects
+   */
+  async getProjects(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/projects", { params });
+      return response.data;
+    } catch {
+      const overview = await this.getDashboardOverview();
+      return {
+        success: true,
+        data: {
+          projects: overview.data?.projects || [],
+          total: overview.data?.projects?.length || 0,
+        },
+      };
+    }
+  },
+
+  /**
+   * Get single project details with milestones and expenses
+   * Calls: GET /api/project-manager/projects/:id
+   */
+  async getProjectById(projectId) {
+    try {
+      const response = await api.get(`/api/project-manager/projects/${projectId}`);
+      return response.data;
+    } catch {
+      const overview = await this.getDashboardOverview();
+      const project = overview.data?.projects?.find((p) => p.id === projectId);
+      return { success: !!project, data: project };
+    }
+  },
+
+  /**
+   * Get project milestones
+   * Calls: GET /api/project-manager/projects/:id/milestones
+   */
+  async getProjectMilestones(projectId) {
+    try {
+      const response = await api.get(`/api/project-manager/projects/${projectId}/milestones`);
+      return response.data;
+    } catch {
+      const overview = await this.getDashboardOverview();
+      const milestones = (overview.data?.upcomingMilestones || []).filter((m) => m.projectId === projectId);
+      return { success: true, data: milestones };
+    }
+  },
+
+  /**
+   * Update milestone status / progress
+   * Calls: PATCH /api/project-manager/milestones/:id
+   */
+  async updateMilestone(milestoneId, data) {
+    try {
+      const response = await api.patch(`/api/project-manager/milestones/${milestoneId}`, data);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || err.message };
+    }
+  },
+
+  /**
+   * Get budget and expense summary
+   * Calls: GET /api/project-manager/budget
+   */
+  async getBudgetSummary(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/budget", { params });
+      return response.data;
+    } catch {
+      const overview = await this.getDashboardOverview();
+      const comparisons = overview.data?.budgetOverview?.projectComparisons || [];
+      const project = params.projectId
+        ? comparisons.find((item) => item.id === params.projectId)
+        : null;
+      if (!project && params.projectId) {
+        return { success: false, error: "Unable to load budget data while offline." };
+      }
+      const totalBudget = project ? project.plannedBudget : overview.data?.budgetOverview?.totalPlannedBudget || 0;
+      const actualExpenses = project ? project.actualExpenditure : overview.data?.budgetOverview?.actualExpenditure || 0;
+      return {
+        success: true,
+        data: {
+          project: project
+            ? {
+                id: project.id,
+                name: project.name,
+                code: project.code,
+                budget: totalBudget,
+                currency: overview.data?.budgetOverview?.currency || "ETB",
+              }
+            : null,
+          summary: {
+            totalBudget,
+            totalAllocated: totalBudget,
+            hasCategoryAllocations: false,
+            actualExpenses,
+            remainingBudget: Math.max(0, totalBudget - actualExpenses),
+            utilizationPercentage: totalBudget > 0 ? Math.round((actualExpenses / totalBudget) * 1000) / 10 : 0,
+            currency: overview.data?.budgetOverview?.currency || "ETB",
+          },
+          categoryBreakdown: [],
+          expenseLedger: { expenses: [], total: 0 },
+          budgetSummary: overview.data?.budgetOverview,
+        },
+      };
+    }
+  },
+
+  /**
+   * Allocate or reallocate a project budget
+   * Calls: POST /api/project-manager/budget/allocations
+   */
+  async saveBudgetAllocation({ projectId, categories, note = "" }) {
+    try {
+      const response = await api.post("/api/project-manager/budget/allocations", {
+        projectId,
+        categories,
+        note,
+      });
+      if (response.data?.success) {
+        return {
+          success: true,
+          message: response.data.message || "Budget saved successfully.",
+          data: response.data.data,
+        };
+      }
+      return {
+        success: false,
+        error: response.data?.message || "Unable to save the budget allocation.",
+      };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Unable to save the budget allocation.",
+      };
+    }
+  },
+
+  /**
+   * Get reports and analytics summary
+   * Calls: GET /api/project-manager/reports
+   */
+  async getReportsAnalytics(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/reports", { params });
+      return response.data;
+    } catch {
+      const overview = await this.getDashboardOverview();
+      return { success: true, data: overview.data };
+    }
+  },
+
+  /**
+   * Get project tasks (Feature 1: Tasks & Assignments)
+   * Calls: GET /api/project-manager/tasks
+   */
+  async getTasks(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/tasks", { params });
+      return response.data;
+    } catch (err) {
+      console.warn("API getTasks failed, returning fallback empty list:", err.message);
+      return {
+        success: true,
+        data: { tasks: [], total: 0, page: 1, limit: 50, projects: [] },
+      };
+    }
+  },
+
+  /**
+   * Get assignees for task creation
+   * Calls: GET /api/project-manager/tasks/assignees
+   */
+  async getAssignees(projectId = "") {
+    try {
+      const response = await api.get("/api/project-manager/tasks/assignees", {
+        params: projectId ? { projectId } : {},
+      });
+      return response.data;
+    } catch (err) {
+      console.warn("API getAssignees failed:", err.message);
+      return { success: true, data: { users: [], employees: [] } };
+    }
+  },
+
+  /**
+   * Create task
+   * Calls: POST /api/project-manager/tasks
+   */
+  async createTask(taskData) {
+    try {
+      const response = await api.post("/api/project-manager/tasks", taskData);
+      return response.data;
+    } catch (err) {
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to create task",
+      };
+    }
+  },
+
+  /**
+   * Update task
+   * Calls: PATCH /api/project-manager/tasks/:taskId
+   */
+  async updateTask(taskId, updateData) {
+    try {
+      const response = await api.patch(`/api/project-manager/tasks/${taskId}`, updateData);
+      return response.data;
+    } catch (err) {
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to update task",
+      };
+    }
+  },
+
+  /**
+   * Delete task
+   * Calls: DELETE /api/project-manager/tasks/:taskId
+   */
+  async deleteTask(taskId) {
+    try {
+      const response = await api.delete(`/api/project-manager/tasks/${taskId}`);
+      return response.data;
+    } catch (err) {
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || "Failed to delete task",
+      };
+    }
+  },
+
+  /**
+   * Get workforce overview (Feature 2)
+   * Calls: GET /api/project-manager/workforce
+   */
+  async getWorkforceOverview(params = {}) {
+    return dedupeGet(
+      "/api/project-manager/workforce/overview",
+      params,
+      "Failed to load workforce."
+    );
+  },
+
+  async createWorkforcePlanItem(payload) {
+    try {
+      const response = await api.post("/api/project-manager/workforce/plan", payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to add workforce plan line." };
+    }
+  },
+
+  async updateWorkforcePlanItem(planItemId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/workforce/plan/${planItemId}`, payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to update workforce plan." };
+    }
+  },
+
+  async deleteWorkforcePlanItem(planItemId) {
+    try {
+      const response = await api.delete(`/api/project-manager/workforce/plan/${planItemId}`);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to remove workforce plan line." };
+    }
+  },
+
+  async decideWorkforceRegistration(registrationId, payload) {
+    try {
+      const response = await api.patch(
+        `/api/project-manager/workforce/registrations/${registrationId}/decision`,
+        payload
+      );
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to review workforce registration." };
+    }
+  },
+
+  async getEquipmentOverview(params = {}) {
+    return dedupeGet(
+      "/api/project-manager/equipment/overview",
+      params,
+      "Failed to load equipment."
+    );
+  },
+
+  async createEquipmentPlanItem(payload) {
+    try {
+      const response = await api.post("/api/project-manager/equipment/plan", payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to add equipment plan line." };
+    }
+  },
+
+  async updateEquipmentPlanItem(planItemId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/equipment/plan/${planItemId}`, payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to update equipment plan." };
+    }
+  },
+
+  async deleteEquipmentPlanItem(planItemId) {
+    try {
+      const response = await api.delete(`/api/project-manager/equipment/plan/${planItemId}`);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to remove equipment plan line." };
+    }
+  },
+
+  async getEquipmentDetail(equipmentId) {
+    try {
+      const response = await api.get(`/api/project-manager/equipment/${equipmentId}`);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load equipment details." };
+    }
+  },
+
+  /**
+   * Get AI insights (Feature 3)
+   * Calls: GET /api/project-manager/ai-insights
+   */
+  async getAiInsights(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/ai-insights", { params });
+      return response.data;
+    } catch (err) {
+      console.warn("API getAiInsights failed:", err.message);
+      return {
+        success: true,
+        data: {
+          insights: [],
+          summary: { analyzedProjects: 0, highRiskCount: 0, moderateRiskCount: 0, onTrackCount: 0, averageConfidence: 0 },
+          projects: [],
+        },
+      };
+    }
+  },
+
+  /**
+   * Get Site Engineer staffing requests submitted by the PM
+   * Calls: GET /api/project-manager/site-engineer-requests
+   */
+  async getSiteEngineerRequests(params = {}) {
+    const result = await dedupeGet(
+      "/api/project-manager/site-engineer-requests",
+      params,
+      "Failed to load site engineer requests."
+    );
+    if (result?.success) {
+      return result;
+    }
+
+    const fallbackData = getStoredFallbackData();
+    const allRequests = fallbackData.siteEngineerRequests || initialProjectManagerData.siteEngineerRequests || [];
+    const status = params.status || "ALL";
+    const search = (params.search || "").toLowerCase().trim();
+    const projectId = params.projectId || "";
+
+    const baseFiltered = projectId ? allRequests.filter((r) => r.projectId === projectId) : allRequests;
+    const counts = {
+      ALL: baseFiltered.length,
+      PENDING: baseFiltered.filter((r) => r.status === "PENDING").length,
+      APPROVED: baseFiltered.filter((r) => r.status === "APPROVED").length,
+      REJECTED: baseFiltered.filter((r) => r.status === "REJECTED").length,
+    };
+
+    const requests = baseFiltered.filter((r) => {
+      const matchStatus = status === "ALL" || r.status === status;
+      const matchSearch =
+        !search ||
+        (r.requestNumber || "").toLowerCase().includes(search) ||
+        (r.projectName || "").toLowerCase().includes(search) ||
+        (r.projectCode || "").toLowerCase().includes(search) ||
+        (r.requiredSkills || "").toLowerCase().includes(search) ||
+        (r.reason || "").toLowerCase().includes(search);
+      return matchStatus && matchSearch;
+    });
+
+    return {
+      success: true,
+      data: {
+        requests,
+        total: requests.length,
+        counts,
+      },
+    };
+  },
+
+  /**
+   * Submit a request for additional Site Engineers to the General Manager
+   * Calls: POST /api/project-manager/site-engineer-requests
+   */
+  async createSiteEngineerRequest({ projectId, projectName, projectCode, numberOfEngineers, requiredSkills, reason }) {
+    try {
+      const response = await api.post("/api/project-manager/site-engineer-requests", {
+        projectId,
+        numberOfEngineers: parseInt(numberOfEngineers, 10),
+        requiredSkills,
+        reason,
+      });
+      if (response.data?.success) {
+        return response.data;
+      }
+    } catch (err) {
+      if (err.response?.status && err.response.status >= 400 && err.response.status < 500) {
+        return {
+          success: false,
+          message: err.response?.data?.message || "Invalid site engineer request",
+        };
+      }
+      console.warn("API createSiteEngineerRequest failed, storing in fallback:", err.message);
+    }
+
+    const data = getStoredFallbackData();
+    const existing = data.siteEngineerRequests || initialProjectManagerData.siteEngineerRequests || [];
+    const nextNum = String(existing.length + 1).padStart(3, "0");
+    const created = {
+      id: `ser-${Date.now()}`,
+      requestNumber: `SER-${new Date().getFullYear()}-${nextNum}`,
+      projectId,
+      projectName: projectName || "Project",
+      projectCode: projectCode || "",
+      numberOfEngineers: parseInt(numberOfEngineers, 10),
+      requiredSkills,
+      reason,
+      status: "PENDING",
+      reviewNotes: "",
+      reviewedByName: null,
+      reviewedAt: null,
+      createdAt: new Date().toISOString(),
+    };
+    data.siteEngineerRequests = [created, ...existing];
+    saveStoredFallbackData(data);
+
+    return {
+      success: true,
+      message: `Request ${created.requestNumber} submitted to General Manager for approval.`,
+      data: created,
+    };
+  },
+
+  // ---------------------------------------------------------------------------
+  // Project Schedule: milestones, activities, work logs & reports
+  // ---------------------------------------------------------------------------
+
+  async getScheduleMilestones(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/schedule/milestones", { params });
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load milestones." };
+    }
+  },
+
+  async createMilestone(payload) {
+    try {
+      const response = await api.post("/api/project-manager/milestones", payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to create milestone." };
+    }
+  },
+
+  async updateMilestoneRecord(milestoneId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/milestones/${milestoneId}`, payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to update milestone." };
+    }
+  },
+
+  async deleteMilestoneRecord(milestoneId) {
+    try {
+      const response = await api.delete(`/api/project-manager/milestones/${milestoneId}`);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to delete milestone." };
+    }
+  },
+
+  async getScheduleActivities(params = {}) {
+    return dedupeGet("/api/project-manager/activities", params, "Failed to load activities.");
+  },
+
+  async getScheduleActivity(activityId) {
+    try {
+      const response = await api.get(`/api/project-manager/activities/${activityId}`);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load activity." };
+    }
+  },
+
+  async getScheduleAssignees(params = {}) {
+    return dedupeGet("/api/project-manager/activities/assignees", params, "Failed to load assignees.");
+  },
+
+  async createScheduleActivity(payload) {
+    try {
+      const response = await api.post("/api/project-manager/activities", payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to create activity." };
+    }
+  },
+
+  async updateScheduleActivity(activityId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/activities/${activityId}`, payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to update activity." };
+    }
+  },
+
+  async deleteScheduleActivity(activityId) {
+    try {
+      const response = await api.delete(`/api/project-manager/activities/${activityId}`);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to delete activity." };
+    }
+  },
+
+  async cancelScheduleActivity(activityId, reason) {
+    try {
+      const response = await api.patch(`/api/project-manager/activities/${activityId}/cancel`, { reason });
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to cancel activity." };
+    }
+  },
+
+  async verifyActivityCompletion(activityId, payload = {}) {
+    try {
+      const response = await api.patch(
+        `/api/project-manager/activities/${activityId}/verify-completion`,
+        payload
+      );
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to verify completion." };
+    }
+  },
+
+  async respondActivityClarification(activityId, payload) {
+    try {
+      const response = await api.patch(
+        `/api/project-manager/activities/${activityId}/clarification`,
+        payload
+      );
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to send clarification." };
+    }
+  },
+
+  async getScheduleWorkLogs(params = {}) {
+    return dedupeGet("/api/project-manager/work-logs", params, "Failed to load work logs.");
+  },
+
+  async reviewScheduleWorkLog(logId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/work-logs/${logId}/review`, payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to review work log." };
+    }
+  },
+
+  async getScheduleWorkReports(params = {}) {
+    return dedupeGet("/api/project-manager/work-reports", params, "Failed to load work reports.");
+  },
+
+  /**
+   * Material management: planning, activity allocations, history and stock.
+   * Stock is read-only for the Project Manager.
+   */
+  async getMaterialOverview(params = {}) {
+    return dedupeGet("/api/project-manager/materials/overview", params, "Failed to load materials.");
+  },
+
+  async getMaterialCatalogue() {
+    try {
+      const response = await api.get("/api/project-manager/materials/catalogue");
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load material catalogue." };
+    }
+  },
+
+  async getMaterialPlanOptions(projectId) {
+    try {
+      const response = await api.get("/api/project-manager/materials/plan-options", { params: { projectId } });
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load the project material plan." };
+    }
+  },
+
+  async createMaterialPlanItem(payload) {
+    try {
+      const response = await api.post("/api/project-manager/materials/plan", payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to add planned material." };
+    }
+  },
+
+  async updateMaterialPlanItem(planItemId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/materials/plan/${planItemId}`, payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to update planned material." };
+    }
+  },
+
+  async deleteMaterialPlanItem(planItemId) {
+    try {
+      const response = await api.delete(`/api/project-manager/materials/plan/${planItemId}`);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to remove planned material." };
+    }
+  },
+
+  async getActivityMaterials(activityId) {
+    try {
+      const response = await api.get(`/api/project-manager/activities/${activityId}/materials`);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load activity materials." };
+    }
+  },
+
+  async allocateActivityMaterial(activityId, payload) {
+    try {
+      const response = await api.post(`/api/project-manager/activities/${activityId}/materials`, payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to allocate material." };
+    }
+  },
+
+  async removeActivityMaterialAllocation(allocationId) {
+    try {
+      const response = await api.delete(`/api/project-manager/materials/allocations/${allocationId}`);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to remove allocation." };
+    }
+  },
+
+  async decideActivityMaterialRequest(requestId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/materials/requests/${requestId}/decision`, payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to review material request." };
+    }
+  },
+
+  async getActivityResourceRequests(activityId) {
+    try {
+      const response = await api.get(`/api/project-manager/activities/${activityId}/resource-requests`);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load resource requests." };
+    }
+  },
+
+  async getPendingResourceRequests() {
+    try {
+      const response = await api.get("/api/project-manager/resource-requests/pending");
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load pending resource requests." };
+    }
+  },
+
+  async decideResourceRequest(requestId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/resource-requests/${requestId}/decision`, payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to review resource request." };
+    }
+  },
+
+  /**
+   * Reset fallback store to initial demo state
+   */
+  async resetMockData() {
+    localStorage.removeItem(STORAGE_KEY);
+    return { success: true, message: "PM fallback data reset to default successfully." };
+  },
+};

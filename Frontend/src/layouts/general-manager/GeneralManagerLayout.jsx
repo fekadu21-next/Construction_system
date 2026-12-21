@@ -8,6 +8,7 @@ import {
   Users,
   HardHat,
   Package,
+  Wrench,
   ShoppingCart,
   Coins,
   Sparkles,
@@ -20,6 +21,7 @@ import {
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { useNotifications } from "../../contexts/NotificationContext.jsx";
 
 export default function GeneralManagerLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -28,6 +30,7 @@ export default function GeneralManagerLayout() {
   const { user, logout } = useAuth();
   const { t } = useLanguage();
   const { isDark } = useTheme();
+  const { unreadCount } = useNotifications();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -57,6 +60,7 @@ export default function GeneralManagerLayout() {
     { label: t("users") || "User Management", path: "/general-manager/users", icon: Users },
     { label: t("workforce") || "Workforce", path: "/general-manager/workforce", icon: HardHat },
     { label: t("inventory") || "Materials & Inventory", path: "/general-manager/inventory", icon: Package },
+    { label: "Equipment & Machinery", path: "/general-manager/equipment", icon: Wrench },
     { label: t("procurement") || "Procurement & Suppliers", path: "/general-manager/procurement", icon: ShoppingCart },
     { label: t("finance") || "Finance & Expenses", path: "/general-manager/finance", icon: Coins },
     { label: t("aiInsights") || "AI Insights", path: "/general-manager/ai-insights", icon: Sparkles },
@@ -78,8 +82,8 @@ export default function GeneralManagerLayout() {
     if (pathname.includes("/general-manager/notifications")) {
       return {
         badge: "Alerts & Updates",
-        title: "Executive Notifications",
-        subtitle: "Real-time system alerts, approval requests, and urgent site updates.",
+        title: "Executive Notification Center",
+        subtitle: "Alerts addressed to you as General Manager — approval requests, warnings, and urgent updates.",
       };
     }
     if (pathname.includes("/general-manager/projects")) {
@@ -115,6 +119,13 @@ export default function GeneralManagerLayout() {
         badge: "Supply Chain",
         title: "Materials & Inventory Overview",
         subtitle: "Track warehouse stock levels, material consumption, and warehouse balances.",
+      };
+    }
+    if (pathname.includes("/general-manager/equipment")) {
+      return {
+        badge: "Fleet & Machinery",
+        title: "Equipment & Machinery Overview",
+        subtitle: "Monitor heavy equipment availability, site deployments, maintenance, and requests.",
       };
     }
     if (pathname.includes("/general-manager/procurement")) {
@@ -226,8 +237,19 @@ export default function GeneralManagerLayout() {
               >
                 <Icon className="w-[21px] h-[21px] shrink-0 group-hover:scale-110 transition-transform" />
                 <span className="whitespace-nowrap tracking-wide">{item.label}</span>
-                {isActive && (
-                  <span className="ml-auto w-2 h-2 rounded-full bg-cyan-300 shadow-xs shadow-cyan-300 shrink-0" />
+                {item.path === "/general-manager/notifications" && unreadCount > 0 ? (
+                  <span
+                    className={`ml-auto min-w-5 h-5 px-1 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 ${
+                      isActive ? "bg-white text-blue-700" : "bg-rose-500 text-white"
+                    }`}
+                    aria-label={`${unreadCount} unread notifications`}
+                  >
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                ) : (
+                  isActive && (
+                    <span className="ml-auto w-2 h-2 rounded-full bg-cyan-300 shadow-xs shadow-cyan-300 shrink-0" />
+                  )
                 )}
               </NavLink>
             );
@@ -288,8 +310,28 @@ export default function GeneralManagerLayout() {
                 </div>
               </div>
 
-              {/* Right: GM Name & Profile Avatar with 3-item dropdown only */}
+              {/* Right: Notification bell + GM Name & Profile Avatar */}
               <div className="flex items-center gap-3 shrink-0">
+                <NavLink
+                  to="/general-manager/notifications"
+                  aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+                  title="Notification Center"
+                  className={`relative p-2.5 rounded-xl border transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                    location.pathname.startsWith("/general-manager/notifications")
+                      ? "bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-600/30"
+                      : isDark
+                        ? "bg-slate-800/90 hover:bg-slate-700/80 text-slate-200 border-slate-700"
+                        : "bg-slate-100/90 hover:bg-slate-200/80 text-slate-700 border-slate-200"
+                  }`}
+                >
+                  <Bell className="w-5 h-5" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center ring-2 ring-white dark:ring-slate-900">
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  )}
+                </NavLink>
+
                 <div className="relative" ref={profileMenuRef}>
                   <button
                     onClick={() => setProfileMenuOpen(!profileMenuOpen)}

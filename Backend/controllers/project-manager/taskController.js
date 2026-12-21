@@ -22,27 +22,6 @@ export const pmTaskController = {
   },
 
   /**
-   * GET /api/project-manager/tasks/:taskId
-   */
-  async getTaskById(req, res) {
-    try {
-      const managerId = req.userId;
-      const { taskId } = req.params;
-      const data = await pmTaskService.getTaskById(managerId, taskId);
-      res.json({
-        success: true,
-        data,
-      });
-    } catch (error) {
-      console.error("PM getTaskById error:", error);
-      res.status(error.statusCode || 500).json({
-        success: false,
-        message: error.message || "Failed to fetch task details",
-      });
-    }
-  },
-
-  /**
    * GET /api/project-manager/tasks/assignees
    */
   async getAssignees(req, res) {
@@ -102,94 +81,6 @@ export const pmTaskController = {
       res.status(error.statusCode || 500).json({
         success: false,
         message: error.message || "Failed to update task",
-      });
-    }
-  },
-
-  /**
-   * PATCH /api/project-manager/tasks/:taskId/reassign
-   */
-  async reassignTask(req, res) {
-    try {
-      const managerId = req.userId;
-      const { taskId } = req.params;
-      const task = await pmTaskService.reassignTask(managerId, taskId, req.body);
-      res.json({
-        success: true,
-        message: "Task reassigned successfully",
-        data: task,
-      });
-    } catch (error) {
-      console.error("PM reassignTask error:", error);
-      res.status(error.statusCode || 500).json({
-        success: false,
-        message: error.message || "Failed to reassign task",
-      });
-    }
-  },
-
-  /**
-   * PATCH /api/project-manager/tasks/:taskId/review
-   */
-  async reviewTask(req, res) {
-    try {
-      const managerId = req.userId;
-      const { taskId } = req.params;
-      const task = await pmTaskService.reviewTask(managerId, taskId, req.body);
-      res.json({
-        success: true,
-        message: req.body.decision === "APPROVED" ? "Task approved and marked completed!" : "Task revision requested.",
-        data: task,
-      });
-    } catch (error) {
-      console.error("PM reviewTask error:", error);
-      res.status(error.statusCode || 500).json({
-        success: false,
-        message: error.message || "Failed to review task",
-      });
-    }
-  },
-
-  /**
-   * PATCH /api/project-manager/tasks/:taskId/cancel
-   */
-  async cancelTask(req, res) {
-    try {
-      const managerId = req.userId;
-      const { taskId } = req.params;
-      const task = await pmTaskService.cancelTask(managerId, taskId, req.body);
-      res.json({
-        success: true,
-        message: "Task cancelled successfully",
-        data: task,
-      });
-    } catch (error) {
-      console.error("PM cancelTask error:", error);
-      res.status(error.statusCode || 500).json({
-        success: false,
-        message: error.message || "Failed to cancel task",
-      });
-    }
-  },
-
-  /**
-   * POST /api/project-manager/tasks/:taskId/attachments
-   */
-  async addAttachment(req, res) {
-    try {
-      const managerId = req.userId;
-      const { taskId } = req.params;
-      const task = await pmTaskService.addAttachment(managerId, taskId, req.body);
-      res.json({
-        success: true,
-        message: "Attachment added successfully",
-        data: task,
-      });
-    } catch (error) {
-      console.error("PM addAttachment error:", error);
-      res.status(error.statusCode || 500).json({
-        success: false,
-        message: error.message || "Failed to add attachment",
       });
     }
   },

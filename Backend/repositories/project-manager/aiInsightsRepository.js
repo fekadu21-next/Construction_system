@@ -91,7 +91,7 @@ export const pmAiInsightsRepository = {
         }),
         prisma.projectExpense.findMany({
           where: { projectId: proj.id },
-          select: { id: true, amount: true, category: true },
+          select: { id: true, amount: true, expenseCategory: true },
         }),
         prisma.materialRequest.count({
           where: { projectId: proj.id, status: "PENDING" },

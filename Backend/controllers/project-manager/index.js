@@ -8,7 +8,9 @@ export { pmReportController } from "./reportController.js";
 export { pmTaskController } from "./taskController.js";
 export { pmWorkforceController } from "./workforceController.js";
 export { pmAiInsightsController } from "./aiInsightsController.js";
-export { pmMaterialTrackingController } from "./materialTrackingController.js";
-export { pmScheduleController } from "./scheduleController.js";
-export { pmDailyActivityController } from "./dailyActivityController.js";
+export { pmMaterialManagementController } from "./materialManagementController.js";
+export { pmResourceRequestController } from "./resourceRequestController.js";
+export { pmSiteEngineerRequestController } from "./siteEngineerRequestController.js";
 export { pmEquipmentController } from "./equipmentController.js";
+
+export { pmActivityController } from "./activityController.js";

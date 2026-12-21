@@ -15,6 +15,9 @@ router.get("/", notificationController.getNotifications);
 // Mark single notification as read
 router.patch("/:id/read", notificationController.markAsRead);
 
+// Dismiss single notification for the current user only
+router.patch("/:id/dismiss", notificationController.dismissNotification);
+
 // Mark all as read
 router.patch("/read-all", notificationController.markAllAsRead);
 

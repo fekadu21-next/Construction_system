@@ -8,5 +8,8 @@ export { pmReportService } from "./reportService.js";
 export { pmTaskService } from "./taskService.js";
 export { pmWorkforceService } from "./workforceService.js";
 export { pmAiInsightsService } from "./aiInsightsService.js";
-export { pmMaterialTrackingService } from "./materialTrackingService.js";
-export { pmScheduleService } from "./scheduleService.js";
+export { pmMaterialManagementService } from "./materialManagementService.js";
+export { pmSiteEngineerRequestService } from "./siteEngineerRequestService.js";
+export { pmEquipmentService } from "./equipmentService.js";
+
+export { pmActivityService } from "./activityService.js";

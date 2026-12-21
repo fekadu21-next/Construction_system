@@ -25,6 +25,7 @@ export const authService = {
           email: true,
           phone: true,
           profilePhotoUrl: true,
+          preferences: true,
           passwordHash: true,
           role: {
             select: {
@@ -83,6 +84,7 @@ export const authService = {
           email: user.email,
           phone: user.phone,
           profilePhotoUrl: user.profilePhotoUrl,
+          preferences: user.preferences || null,
           role: user.role.name,
         },
         accessToken,
@@ -232,6 +234,7 @@ export const authService = {
         jobPosition: true,
         department: true,
         profilePhotoUrl: true,
+        preferences: true,
         role: {
           select: {
             name: true,
@@ -289,6 +292,7 @@ export const authService = {
       jobPosition: user.jobPosition,
       department: user.department,
       profilePhotoUrl: user.profilePhotoUrl,
+      preferences: user.preferences || null,
       role: user.role.name,
       roleDescription: user.role.description,
       isActive: user.isActive,

@@ -1,34 +1,23 @@
-import { pmMilestoneRepository } from "../../repositories/project-manager/index.js";
-import { pmProjectService } from "./projectService.js";
+import { pmActivityService } from "./activityService.js";
 
 export const pmMilestoneService = {
-  /**
-   * Get milestones for project
-   */
   async getProjectMilestones(projectId, managerId) {
-    // Verify project belongs to manager
-    await pmProjectService.getProjectDetails(projectId, managerId);
-    return pmMilestoneRepository.findByProjectId(projectId, managerId);
+    return pmActivityService.getScheduleMilestones(managerId, { projectId });
   },
 
-  /**
-   * Update milestone progress or status
-   */
+  async getScheduleMilestones(managerId, query) {
+    return pmActivityService.getScheduleMilestones(managerId, query);
+  },
+
+  async createMilestone(managerId, payload) {
+    return pmActivityService.createMilestone(managerId, payload);
+  },
+
   async updateMilestone(milestoneId, data, managerId) {
-    const milestone = await pmMilestoneRepository.findById(milestoneId, managerId);
-    if (!milestone) {
-      const error = new Error("Milestone not found or does not belong to your project");
-      error.statusCode = 403;
-      throw error;
-    }
+    return pmActivityService.updateMilestone(managerId, milestoneId, data);
+  },
 
-    const updatePayload = {};
-    if (data.status !== undefined) updatePayload.status = data.status;
-    if (data.progressPercent !== undefined) {
-      updatePayload.progressPercent = Math.min(100, Math.max(0, parseInt(data.progressPercent, 10) || 0));
-    }
-    if (data.dueDate !== undefined) updatePayload.dueDate = new Date(data.dueDate);
-
-    return pmMilestoneRepository.update(milestoneId, updatePayload);
+  async deleteMilestone(milestoneId, managerId) {
+    return pmActivityService.deleteMilestone(managerId, milestoneId);
   },
 };

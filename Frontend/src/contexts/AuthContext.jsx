@@ -167,7 +167,6 @@ export const AuthProvider = ({ children }) => {
       return { success: false, error: message };
     }
   };
-
   const updateUserData = (updatedData) => {
     setUser((prev) => {
       const next = prev ? { ...prev, ...updatedData } : updatedData;

@@ -290,6 +290,7 @@ model Notification {
   id              String   @id @default(uuid())
   recipientRole   String?
   recipientUserId String?
+  projectId       String?
   title           String
   message         String
   type            String   @default("INFO")
@@ -301,6 +302,8 @@ model Notification {
   reads           NotificationRead[]
 
   @@index([recipientRole])
+  @@index([recipientUserId])
+  @@index([projectId])
   @@index([isRead])
   @@index([createdAt])
   @@map("notifications")
@@ -1098,6 +1101,12 @@ model ProjectExpense {
   attendanceSheetDate   DateTime? @db.Date
   invoiceId           String?
   paymentMethod       String    @default("BANK_TRANSFER")
+  sourceType          String?   @default("DIRECT")
+  sourceId            String?
+  grossLaborCost      Decimal?  @db.Decimal(15, 2)
+  netCashPaid         Decimal?  @db.Decimal(15, 2)
+  employeeDeductions  Decimal?  @db.Decimal(15, 2)
+  employerContributions Decimal? @db.Decimal(15, 2)
   status         String    @default("PENDING")
   notes          String?
   createdAt      DateTime  @default(now())

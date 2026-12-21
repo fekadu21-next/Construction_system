@@ -80,9 +80,12 @@ import AccountantDashboardPage from "./pages/accountant/AccountantDashboardPage.
 import AccountantBudgetsPage from "./pages/accountant/AccountantBudgetsPage.jsx";
 import AccountantExpensesPage from "./pages/accountant/AccountantExpensesPage.jsx";
 import AccountantLaborCostsPage from "./pages/accountant/AccountantLaborCostsPage.jsx";
+import AccountantProcurementCostsPage from "./pages/accountant/AccountantProcurementCostsPage.jsx";
 import AccountantInvoicesPage from "./pages/accountant/AccountantInvoicesPage.jsx";
-import AccountantMaterialCostsPage from "./pages/accountant/AccountantMaterialCostsPage.jsx";
+import AccountantEquipmentOtherCostsPage from "./pages/accountant/AccountantEquipmentOtherCostsPage.jsx";
+import AccountantAnalysisPage from "./pages/accountant/AccountantAnalysisPage.jsx";
 import AccountantReportsPage from "./pages/accountant/AccountantReportsPage.jsx";
+import AccountantNotificationsPage from "./pages/accountant/AccountantNotificationsPage.jsx";
 import AccountantProfilePage from "./pages/accountant/AccountantProfilePage.jsx";
 import AccountantSettingsPage from "./pages/accountant/AccountantSettingsPage.jsx";
 
@@ -250,10 +253,16 @@ function AppRoutes() {
         <Route path="dashboard" element={<AccountantDashboardPage />} />
         <Route path="budgets" element={<AccountantBudgetsPage />} />
         <Route path="expenses" element={<AccountantExpensesPage />} />
+        <Route path="attendance" element={<AccountantLaborCostsPage />} />
         <Route path="labor-costs" element={<AccountantLaborCostsPage />} />
+        <Route path="payroll" element={<AccountantLaborCostsPage />} />
+        <Route path="procurement-costs" element={<AccountantProcurementCostsPage />} />
+        <Route path="material-costs" element={<AccountantProcurementCostsPage />} />
         <Route path="invoices" element={<AccountantInvoicesPage />} />
-        <Route path="material-costs" element={<AccountantMaterialCostsPage />} />
+        <Route path="equipment-other-costs" element={<AccountantEquipmentOtherCostsPage />} />
+        <Route path="analysis" element={<AccountantAnalysisPage />} />
         <Route path="reports" element={<AccountantReportsPage />} />
+        <Route path="notifications" element={<AccountantNotificationsPage />} />
         <Route path="profile" element={<AccountantProfilePage />} />
         <Route path="settings" element={<AccountantSettingsPage />} />
       </Route>

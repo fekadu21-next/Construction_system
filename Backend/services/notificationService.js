@@ -71,6 +71,7 @@ export const notificationService = {
   async createNotification({
     recipientRole = null,
     recipientUserId = null,
+    projectId = null,
     title,
     message,
     type = "INFO",
@@ -78,10 +79,27 @@ export const notificationService = {
     link = null,
   }) {
     try {
+      let resolvedRecipientUserId = recipientUserId;
+      // If targeting ACCOUNTANT role for a specific project without an explicit user, target that project's active Accountant
+      if (!resolvedRecipientUserId && recipientRole === "ACCOUNTANT" && projectId) {
+        const assignment = await prisma.projectStaffAssignment.findFirst({
+          where: {
+            projectId,
+            role: "ACCOUNTANT",
+            status: "ACTIVE",
+          },
+          select: { userId: true },
+        });
+        if (assignment?.userId) {
+          resolvedRecipientUserId = assignment.userId;
+        }
+      }
+
       const notification = await prisma.notification.create({
         data: {
           recipientRole,
-          recipientUserId,
+          recipientUserId: resolvedRecipientUserId,
+          projectId,
           title,
           message,
           type,
@@ -122,6 +140,40 @@ export const notificationService = {
     }
   },
 
+  async buildNotificationWhere({ role = null, userId = null }) {
+    if (role === "ACCOUNTANT" && userId) {
+      const assignments = await prisma.projectStaffAssignment.findMany({
+        where: { userId, role: "ACCOUNTANT", status: "ACTIVE" },
+        select: { projectId: true },
+      });
+      const assignedProjectIds = assignments.map((a) => a.projectId);
+      return {
+        OR: [
+          { recipientRole: null, recipientUserId: null },
+          { recipientUserId: userId },
+          { recipientRole: "ACCOUNTANT", recipientUserId: null, projectId: null },
+          ...(assignedProjectIds.length > 0
+            ? [{ recipientRole: "ACCOUNTANT", recipientUserId: null, projectId: { in: assignedProjectIds } }]
+            : []),
+        ],
+      };
+    }
+
+    return {
+      OR: [
+        { recipientRole: null, recipientUserId: null },
+        ...(role ? [{ recipientRole: role }] : []),
+        ...(userId ? [{ recipientUserId: userId }] : []),
+      ],
+    };
+  },
+
+  async getNotifications({ role = null, userId = null, limit = 20, page = 1, isRead = null }) {
+    const pageNum = Math.max(1, parseInt(page) || 1);
+    const limitNum = Math.max(1, Math.min(100, parseInt(limit) || 20));
+    const skip = (pageNum - 1) * limitNum;
+
+    const where = await this.buildNotificationWhere({ role, userId });
   async getNotifications({
     role = null,
     userId = null,
@@ -282,6 +334,11 @@ export const notificationService = {
     return updated;
   },
 
+  async markAllAsRead({ role = null, userId = null }) {
+    const baseWhere = await this.buildNotificationWhere({ role, userId });
+    const where = {
+      isRead: false,
+      ...baseWhere,
   async dismissNotification(id, { role = null, userId = null } = {}) {
     const notification = await prisma.notification.findUnique({ where: { id } });
     if (!notification) throw notFoundError();

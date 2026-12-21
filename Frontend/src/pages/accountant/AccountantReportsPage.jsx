@@ -1,467 +1,321 @@
 import { useState, useEffect } from "react";
+import {
+  FileText,
+  Download,
+  Printer,
+  Calculator,
+  ShieldCheck,
+  TrendingUp,
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { accountantApi } from "../../services/accountant/accountantApi.js";
-import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 
+const PAGE_SIZE = 10;
+
+const REPORT_TYPES = [
+  { id: "OVERALL_SUMMARY", label: "Overall Financial Summary" },
+  { id: "PROJECT_BUDGET", label: "Project Budget Reports" },
+  { id: "PROJECT_EXPENSE", label: "Project Expense Reports" },
+  { id: "LABOR_COST", label: "Labor Cost Reports" },
+  { id: "PROCUREMENT_COST", label: "Procurement Cost Reports" },
+  { id: "EQUIPMENT_COST", label: "Equipment Cost Reports" },
+  { id: "MONTHLY_FINANCIAL", label: "Monthly Financial Reports" },
+  { id: "CATEGORY_WISE", label: "Category-wise Expense Report" },
+];
+
 export default function AccountantReportsPage() {
-  const { user } = useAuth();
   const { isDark } = useTheme();
 
-  const [reportData, setReportData] = useState(null);
   const [projects, setProjects] = useState([]);
+  const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   // Filters
-  const [selectedProjectId, setSelectedProjectId] = useState("all");
-  const [activeTab, setActiveTab] = useState("variance"); // variance, categories, labor, payables, ledger
-  const [startDate, setStartDate] = useState(
-    new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split("T")[0]
-  );
-  const [endDate, setEndDate] = useState(new Date().toISOString().split("T")[0]);
+  const [reportType, setReportType] = useState("OVERALL_SUMMARY");
+  const [projectId, setProjectId] = useState("all");
+  const [category, setCategory] = useState("all");
+  const [paymentStatus, setPaymentStatus] = useState("all");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
-    loadProjectsAndReport();
-  }, [selectedProjectId, startDate, endDate]);
+    loadProjects();
+  }, []);
 
-  const loadProjectsAndReport = async () => {
+  useEffect(() => {
+    setPage(1);
+    generateReport();
+  }, [reportType, projectId, category, paymentStatus, startDate, endDate]);
+
+  const loadProjects = async () => {
+    const res = await accountantApi.getBudgets();
+    if (res.success && res.data?.projects) {
+      const list = res.data.projects;
+      setProjects(list);
+      if (list.length === 1) setProjectId(list[0].id);
+    }
+  };
+
+  const generateReport = async () => {
     setLoading(true);
     setError("");
     try {
-      // Load projects if not already loaded
-      if (projects.length === 0) {
-        const dashRes = await accountantApi.getDashboard();
-        if (dashRes.success && dashRes.data.projects) {
-          setProjects(dashRes.data.projects);
-        }
-      }
-
-      const params = {
-        projectId: selectedProjectId,
-        startDate,
-        endDate,
-      };
-
-      const res = await accountantApi.getReports(params);
-      if (res.success) {
-        setReportData(res.data);
+      const res = await accountantApi.getReports({
+        reportType,
+        projectId,
+        category,
+        paymentStatus,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+      });
+      if (res.success && res.data) {
+        setReport(res.data);
       } else {
-        setError(res.error);
+        setError(res.error || "Failed to generate report");
       }
     } catch {
-      setError("Failed to generate financial reports");
+      setError("Failed to generate financial report");
     } finally {
       setLoading(false);
     }
   };
 
-  const exportToCSV = () => {
-    if (!reportData) return;
+  const records = report?.records || [];
+  const totalPages = Math.max(1, Math.ceil(records.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginated = records.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const breakdownEntries = Object.entries(report?.categorySummary || {});
 
-    let headers = [];
-    let rows = [];
-    let filename = `financial_report_${activeTab}_${new Date().toISOString().split("T")[0]}.csv`;
+  const fmtETB = (v) => `ETB ${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  const fmtShortDate = (d) => {
+    if (!d) return "—";
+    const dt = new Date(d);
+    return Number.isNaN(dt.getTime()) ? "—" : `${dt.getDate()}/${dt.getMonth() + 1}/${dt.getFullYear()}`;
+  };
 
-    if (activeTab === "variance") {
-      headers = ["Project", "Approved Budget (ETB)", "Actual Expenses (ETB)", "Variance (ETB)", "Utilization %"];
-      rows = (reportData.budgetVariance || []).map((v) => [
-        `"${v.projectName}"`,
-        v.approvedBudget,
-        v.actualExpense,
-        v.variance,
-        `${v.utilizationPercentage}%`,
-      ]);
-    } else if (activeTab === "categories") {
-      headers = ["Category", "Total Spent (ETB)", "Transaction Count"];
-      rows = (reportData.categoryBreakdown || []).map((c) => [
-        `"${c.category}"`,
-        c.amount,
-        c.count,
-      ]);
-    } else if (activeTab === "labor") {
-      headers = ["Work Date", "Project", "Workers Approved", "Regular Hours", "Overtime", "Calculated Cost (ETB)"];
-      rows = (reportData.laborItems || []).map((l) => [
-        l.date,
-        `"${l.projectName || "Project"}"`,
-        l.workerCount,
-        l.regularHours,
-        l.overtimeHours,
-        l.cost,
-      ]);
-    } else if (activeTab === "payables") {
-      headers = ["Supplier", "Total Invoiced (ETB)", "Total Paid (ETB)", "Outstanding Balance (ETB)"];
-      rows = (reportData.supplierPayables || []).map((s) => [
-        `"${s.supplierName}"`,
-        s.totalInvoiced,
-        s.totalPaid,
-        s.outstandingBalance,
-      ]);
-    } else {
-      headers = ["Reference", "Date", "Category", "Description", "Amount (ETB)", "Status", "Payment"];
-      rows = (reportData.expenseItems || []).map((e) => [
-        `"${e.expenseRef || e.id}"`,
-        e.transactionDate ? new Date(e.transactionDate).toLocaleDateString() : "",
-        e.category,
-        `"${(e.description || "").replace(/"/g, '""')}"`,
-        e.amount,
-        e.approvalStatus,
-        e.paymentStatus,
-      ]);
+  const handleExportCSV = () => {
+    if (records.length === 0) {
+      alert("No report rows available to export.");
+      return;
     }
+    const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const headers = ["Reference", "Project", "Category", "Description", "Amount (ETB)", "Date", "Recorded By", "Approval Status", "Payment Status"];
+    const rows = records.map((r) => [
+      esc(r.referenceNumber || r.id.slice(0, 8)),
+      esc(r.project?.projectName || "Project"),
+      esc(r.category),
+      esc(r.description || ""),
+      Number(r.amount || 0).toFixed(2),
+      esc(fmtShortDate(r.expenseDate)),
+      esc(r.recordedBy?.fullName || "System"),
+      esc(r.approvalStatus),
+      esc(r.paymentStatus),
+    ]);
+    const csv = "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${reportType}_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", filename);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleExportExcel = () => {
+    if (!report || !report.records) return;
+    const escHtml = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const rowsHtml = report.records
+      .map(
+        (r) =>
+          `<tr><td>${escHtml(r.referenceNumber || r.id?.slice(0, 8))}</td><td>${escHtml(r.project?.projectName || "")}</td><td>${escHtml(r.category)}</td><td>${escHtml(r.description || "")}</td><td>${Number(r.amount || 0).toFixed(2)}</td><td>${escHtml(r.expenseDate ? new Date(r.expenseDate).toISOString().split("T")[0] : "")}</td><td>${escHtml(r.paymentStatus)}</td></tr>`
+      )
+      .join("");
+    const tableHtml = `<html><head><meta charset="utf-8" /></head><body><h2>BuildManage - ${escHtml(reportType)}</h2><p>Generated: ${new Date().toLocaleDateString()} | Total Budget: ${Number(report.allocatedBudget || 0).toFixed(2)} ETB | Actual Expenses: ${Number(report.totalExpenditure || 0).toFixed(2)} ETB | Remaining: ${Number(report.remainingBudget || 0).toFixed(2)} ETB</p><table border="1"><thead><tr><th>Reference</th><th>Project</th><th>Category</th><th>Description</th><th>Amount (ETB)</th><th>Date</th><th>Payment Status</th></tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
+    const blob = new Blob([tableHtml], { type: "application/vnd.ms-excel;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${reportType}_${new Date().toISOString().slice(0, 10)}.xls`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header Banner */}
-      <div className={`p-6 rounded-2xl border ${
-        isDark
-          ? "bg-slate-900 border-slate-800"
-          : "bg-gradient-to-r from-slate-50 via-indigo-50/30 to-white border-slate-200 shadow-xs"
-      }`}>
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight">Financial Reports & Auditing</h1>
-              <span className="px-2 py-0.5 text-xs font-bold rounded-md bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
-                GAAP Compliant
-              </span>
-            </div>
-            <p className="text-sm text-slate-500 mt-1">
-              Multi-dimensional cost breakdowns, variance auditing, supplier payables, and authorized ledger export.
-            </p>
+    <div className="space-y-5 max-w-7xl mx-auto pb-10">
+      {/* Header & Controls */}
+      <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-4`}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3.5">
+          <div className="flex items-center gap-2">
+            <FileText className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+            <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Financial Reports</h2>
           </div>
 
-          <button
-            onClick={exportToCSV}
-            disabled={!reportData}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 shadow-xs transition"
-          >
-            <svg className="w-4 h-4 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            Export Active Tab (CSV)
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={handleExportCSV} className="px-3.5 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-sm font-bold flex items-center gap-1.5 cursor-pointer hover:bg-emerald-500/20">
+              <Download className="h-4 w-4" />
+              <span>Export CSV</span>
+            </button>
+            <button type="button" onClick={handleExportExcel} className="px-3.5 py-2 rounded-xl border border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-400 text-sm font-bold flex items-center gap-1.5 cursor-pointer hover:bg-blue-500/20">
+              <Download className="h-4 w-4" />
+              <span>Export Excel</span>
+            </button>
+            <button type="button" onClick={() => window.print()} className={`px-3.5 py-2 rounded-xl border text-sm font-bold flex items-center gap-1.5 cursor-pointer ${isDark ? "border-slate-700 bg-slate-800 text-slate-200" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>
+              <Printer className="h-4 w-4" />
+              <span>Print / PDF</span>
+            </button>
+          </div>
         </div>
 
-        {/* Filter Toolbar */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-6 pt-6 border-t border-slate-200 dark:border-slate-800">
-          <div>
-            <label className="block text-xs font-medium text-slate-500 mb-1">Project Scope</label>
-            <select
-              value={selectedProjectId}
-              onChange={(e) => setSelectedProjectId(e.target.value)}
-              className={`w-full px-3 py-2 text-xs font-medium rounded-xl border focus:outline-hidden ${
-                isDark ? "bg-slate-800 border-slate-700 text-slate-200" : "bg-white border-slate-300 text-slate-700"
-              }`}
-            >
-              <option value="all">Enterprise-Wide (All Projects)</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+          <select value={reportType} onChange={(e) => setReportType(e.target.value)} className={`lg:col-span-2 px-3 py-2 rounded-xl border text-sm font-semibold ${isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-800"}`}>
+            {REPORT_TYPES.map((rt) => (<option key={rt.id} value={rt.id}>{rt.label}</option>))}
+          </select>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-500 mb-1">Period Start</label>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-hidden ${
-                isDark ? "bg-slate-800 border-slate-700 text-slate-200" : "bg-white border-slate-300 text-slate-700"
-              }`}
-            />
-          </div>
+          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`px-3 py-2 rounded-xl border text-sm font-semibold ${isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-800"}`}>
+            {projects.length > 1 && <option value="all">All Projects</option>}
+            {projects.length === 0 && <option value="all">No Project Assigned</option>}
+            {projects.map((p) => (<option key={p.id} value={p.id}>{p.projectName}</option>))}
+          </select>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-500 mb-1">Period End</label>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-hidden ${
-                isDark ? "bg-slate-800 border-slate-700 text-slate-200" : "bg-white border-slate-300 text-slate-700"
-              }`}
-            />
-          </div>
+          <select value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value)} className={`px-3 py-2 rounded-xl border text-sm font-semibold ${isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-800"}`}>
+            <option value="all">All Payment Status</option>
+            <option value="PAID">Paid</option>
+            <option value="UNPAID">Unpaid</option>
+          </select>
+
+          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={`px-2.5 py-2 rounded-xl border text-sm ${isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"}`} />
+          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={`px-2.5 py-2 rounded-xl border text-sm ${isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"}`} />
         </div>
       </div>
 
-      {/* Navigation Tabs */}
-      <div className="flex border-b border-slate-200 dark:border-slate-800 gap-2 overflow-x-auto">
-        {[
-          { id: "variance", label: "Budget vs Actual Variance" },
-          { id: "categories", label: "Cost by Category" },
-          { id: "labor", label: "Labor Cost Audits" },
-          { id: "payables", label: "Supplier Payables Ledger" },
-          { id: "ledger", label: "Detailed Expense Journal" },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`pb-3 px-4 text-xs font-bold whitespace-nowrap transition border-b-2 ${
-              activeTab === tab.id
-                ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
-                : "border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Alerts */}
       {error && (
-        <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-sm">
-          {error}
+        <div className="p-4 rounded-xl border border-rose-300 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 text-sm flex items-center justify-between">
+          <span className="flex items-center gap-2"><AlertCircle className="h-4 w-4" />{error}</span>
+          <button onClick={generateReport} className="underline font-bold text-xs cursor-pointer">Retry</button>
         </div>
       )}
 
-      {/* Tab Panels */}
-      {loading ? (
-        <div className="flex items-center justify-center h-48">
-          <div className="flex items-center gap-3 text-slate-500">
-            <div className="w-5 h-5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
-            <span className="text-sm font-medium">Aggregating financial reports...</span>
+      {/* Report Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Total Amount</span>
+            <Calculator className="h-4 w-4 text-blue-500" />
+          </div>
+          <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1.5 font-mono truncate">{fmtETB(report?.totalExpenditure)}</p>
+        </div>
+        <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Budget Utilization</span>
+            <TrendingUp className="h-4 w-4 text-indigo-500" />
+          </div>
+          <p className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 font-mono">{report?.budgetUtilization ?? 0}%</p>
+        </div>
+        <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Remaining Budget</span>
+            <ShieldCheck className="h-4 w-4 text-emerald-500" />
+          </div>
+          <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1.5 font-mono truncate">{fmtETB(report?.remainingBudget)}</p>
+        </div>
+        <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Generated Date</span>
+            <FileText className="h-4 w-4 text-slate-400" />
+          </div>
+          <p className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 font-mono">{fmtShortDate(report?.generatedAt)}</p>
+        </div>
+      </div>
+
+      {/* Category Breakdown Pills */}
+      {breakdownEntries.length > 0 && (
+        <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Expense Breakdown</div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {breakdownEntries.map(([cat, amt]) => (
+              <div key={cat} className={`p-3 rounded-xl border ${isDark ? "bg-[#0a1628] border-slate-800" : "bg-slate-50 border-slate-200/80"}`}>
+                <span className="text-xs font-bold text-slate-500 block">{cat}</span>
+                <span className="text-base font-black font-mono text-slate-900 dark:text-white">{fmtETB(amt)}</span>
+              </div>
+            ))}
           </div>
         </div>
-      ) : !reportData ? (
-        <div className="p-8 text-center text-slate-500">No report data generated.</div>
-      ) : (
-        <div>
-          {/* Tab 1: Budget Variance */}
-          {activeTab === "variance" && (
-            <div className={`rounded-xl border overflow-hidden ${
-              isDark ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-            }`}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className={`border-b text-xs font-semibold ${
-                      isDark ? "bg-slate-800/60 border-slate-800 text-slate-400" : "bg-slate-50 border-slate-200 text-slate-500"
-                    }`}>
-                      <th className="p-4">Project</th>
-                      <th className="p-4">Approved Budget</th>
-                      <th className="p-4">Actual Recorded Expenses</th>
-                      <th className="p-4">Remaining Balance</th>
-                      <th className="p-4">Utilization %</th>
-                      <th className="p-4">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-sm">
-                    {(reportData.budgetVariance || []).length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="p-6 text-center text-slate-500">No projects or budgets in period.</td>
-                      </tr>
-                    ) : (
-                      (reportData.budgetVariance || []).map((v, i) => (
-                        <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
-                          <td className="p-4 font-semibold text-slate-800 dark:text-slate-200">{v.projectName}</td>
-                          <td className="p-4 font-mono">{Number(v.approvedBudget).toLocaleString()} ETB</td>
-                          <td className="p-4 font-mono font-bold text-slate-800 dark:text-slate-100">
-                            {Number(v.actualExpense).toLocaleString()} ETB
-                          </td>
-                          <td className={`p-4 font-mono font-bold ${v.variance >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                            {Number(v.variance).toLocaleString()} ETB
-                          </td>
-                          <td className="p-4">
-                            <div className="flex items-center gap-2">
-                              <div className="w-24 h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full ${
-                                    v.utilizationPercentage > 100
-                                      ? "bg-rose-500"
-                                      : v.utilizationPercentage > 85
-                                      ? "bg-amber-500"
-                                      : "bg-emerald-500"
-                                  }`}
-                                  style={{ width: `${Math.min(v.utilizationPercentage, 100)}%` }}
-                                />
-                              </div>
-                              <span className="font-mono text-xs">{v.utilizationPercentage}%</span>
-                            </div>
-                          </td>
-                          <td className="p-4">
-                            <span className={`px-2 py-0.5 text-xs font-semibold rounded-full ${
-                              v.utilizationPercentage > 100
-                                ? "bg-rose-500/10 text-rose-500 border border-rose-500/20"
-                                : v.utilizationPercentage > 85
-                                ? "bg-amber-500/10 text-amber-500 border border-amber-500/20"
-                                : "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20"
-                            }`}>
-                              {v.utilizationPercentage > 100 ? "OVER BUDGET" : v.utilizationPercentage > 85 ? "HIGH RISK" : "ON TRACK"}
-                            </span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* Tab 2: Category Breakdown */}
-          {activeTab === "categories" && (
-            <div className={`p-6 rounded-xl border ${
-              isDark ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-            }`}>
-              <h2 className="text-base font-bold mb-4">Cost Distribution by Expense Category</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {(reportData.categoryBreakdown || []).map((cat, idx) => (
-                  <div key={idx} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                    <div>
-                      <span className="text-xs font-bold text-slate-500 uppercase">{cat.category}</span>
-                      <p className="text-lg font-mono font-bold text-slate-800 dark:text-slate-100">
-                        {Number(cat.amount).toLocaleString()} <span className="text-xs font-normal text-slate-400">ETB</span>
-                      </p>
-                    </div>
-                    <span className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                      {cat.count} txns
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Tab 3: Labor Ledger */}
-          {activeTab === "labor" && (
-            <div className={`rounded-xl border overflow-hidden ${
-              isDark ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-            }`}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className={`border-b text-xs font-semibold ${
-                      isDark ? "bg-slate-800/60 border-slate-800 text-slate-400" : "bg-slate-50 border-slate-200 text-slate-500"
-                    }`}>
-                      <th className="p-4">Date</th>
-                      <th className="p-4">Project</th>
-                      <th className="p-4">Workers</th>
-                      <th className="p-4">Regular Hours</th>
-                      <th className="p-4">Overtime Hours</th>
-                      <th className="p-4">Calculated Outlay</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-sm">
-                    {(reportData.laborItems || []).length === 0 ? (
-                      <tr><td colSpan={6} className="p-6 text-center text-slate-500">No labor records found in this range.</td></tr>
-                    ) : (
-                      (reportData.laborItems || []).map((l, i) => (
-                        <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
-                          <td className="p-4 font-mono">{l.date}</td>
-                          <td className="p-4 font-semibold">{l.projectName || "Project"}</td>
-                          <td className="p-4">{l.workerCount} workers</td>
-                          <td className="p-4 font-mono">{l.regularHours || 0} hrs</td>
-                          <td className="p-4 font-mono text-amber-500">{l.overtimeHours || 0} hrs</td>
-                          <td className="p-4 font-mono font-bold text-cyan-600 dark:text-cyan-400">
-                            {Number(l.cost || 0).toLocaleString()} ETB
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* Tab 4: Supplier Payables */}
-          {activeTab === "payables" && (
-            <div className={`rounded-xl border overflow-hidden ${
-              isDark ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-            }`}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className={`border-b text-xs font-semibold ${
-                      isDark ? "bg-slate-800/60 border-slate-800 text-slate-400" : "bg-slate-50 border-slate-200 text-slate-500"
-                    }`}>
-                      <th className="p-4">Supplier</th>
-                      <th className="p-4">Total Invoiced</th>
-                      <th className="p-4">Settled / Paid</th>
-                      <th className="p-4">Outstanding Payables</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-sm">
-                    {(reportData.supplierPayables || []).length === 0 ? (
-                      <tr><td colSpan={4} className="p-6 text-center text-slate-500">No supplier payables records.</td></tr>
-                    ) : (
-                      (reportData.supplierPayables || []).map((s, i) => (
-                        <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
-                          <td className="p-4 font-semibold text-slate-800 dark:text-slate-200">{s.supplierName}</td>
-                          <td className="p-4 font-mono">{Number(s.totalInvoiced).toLocaleString()} ETB</td>
-                          <td className="p-4 font-mono text-emerald-500">{Number(s.totalPaid).toLocaleString()} ETB</td>
-                          <td className="p-4 font-mono font-bold text-rose-500">
-                            {Number(s.outstandingBalance).toLocaleString()} ETB
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* Tab 5: Detailed Journal */}
-          {activeTab === "ledger" && (
-            <div className={`rounded-xl border overflow-hidden ${
-              isDark ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-            }`}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className={`border-b text-xs font-semibold ${
-                      isDark ? "bg-slate-800/60 border-slate-800 text-slate-400" : "bg-slate-50 border-slate-200 text-slate-500"
-                    }`}>
-                      <th className="p-4">Ref</th>
-                      <th className="p-4">Date</th>
-                      <th className="p-4">Category</th>
-                      <th className="p-4">Description</th>
-                      <th className="p-4">Amount</th>
-                      <th className="p-4">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-sm">
-                    {(reportData.expenseItems || []).length === 0 ? (
-                      <tr><td colSpan={6} className="p-6 text-center text-slate-500">No transactions recorded.</td></tr>
-                    ) : (
-                      (reportData.expenseItems || []).map((e, i) => (
-                        <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
-                          <td className="p-4 font-mono text-xs text-indigo-500">{e.expenseRef || e.id.slice(0, 8)}</td>
-                          <td className="p-4 text-xs">{e.transactionDate ? new Date(e.transactionDate).toLocaleDateString() : "—"}</td>
-                          <td className="p-4 text-xs font-semibold">{e.category}</td>
-                          <td className="p-4 text-xs text-slate-500">{e.description?.slice(0, 40)}</td>
-                          <td className="p-4 font-mono font-bold">{Number(e.amount).toLocaleString()} ETB</td>
-                          <td className="p-4 text-xs">
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 font-semibold">
-                              {e.approvalStatus}
-                            </span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </div>
       )}
+
+      {/* Results Table */}
+      <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-4`}>
+        <div className={`overflow-x-auto rounded-xl border ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+          <table className="w-full text-left text-sm border-collapse">
+            <thead className={isDark ? "bg-[#0e1d35]" : "bg-slate-50"}>
+              <tr className={`border-b text-xs font-bold uppercase tracking-wider whitespace-nowrap ${isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-600"}`}>
+                <th className="py-2.5 px-3">Reference</th>
+                <th className="py-2.5 px-3">Project</th>
+                <th className="py-2.5 px-3">Category</th>
+                <th className="py-2.5 px-3">Description</th>
+                <th className="py-2.5 px-3 text-right">Amount</th>
+                <th className="py-2.5 px-3 text-center">Date</th>
+                <th className="py-2.5 px-3">Recorded By</th>
+                <th className="py-2.5 px-3 text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+              {loading ? (
+                <tr><td colSpan="8" className="py-10 text-center text-sm text-slate-400 animate-pulse">Generating report...</td></tr>
+              ) : paginated.length === 0 ? (
+                <tr><td colSpan="8" className="py-10 text-center text-sm text-slate-500">No records found for this report criteria.</td></tr>
+              ) : (
+                paginated.map((r) => (
+                  <tr key={r.id} className="whitespace-nowrap hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                    <td className="py-2.5 px-3 font-mono font-bold text-blue-600 dark:text-cyan-400">{r.referenceNumber || r.id.slice(0, 8)}</td>
+                    <td className="py-2.5 px-3 font-semibold max-w-[180px]"><span className="block truncate">{r.project?.projectName || "—"}</span></td>
+                    <td className="py-2.5 px-3">{r.category}</td>
+                    <td className="py-2.5 px-3 max-w-[220px]"><span className="block truncate">{r.description || "—"}</span></td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold">{fmtETB(r.amount)}</td>
+                    <td className="py-2.5 px-3 text-center font-mono">{fmtShortDate(r.expenseDate)}</td>
+                    <td className="py-2.5 px-3">{r.recordedBy?.fullName || "System"}</td>
+                    <td className="py-2.5 px-3 text-center">
+                      <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                        r.paymentStatus === "PAID"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400"
+                          : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400"
+                      }`}>
+                        {r.paymentStatus}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm text-slate-500 dark:text-slate-400">
+          <span>
+            {records.length === 0
+              ? "Showing 0 of 0 records"
+              : `Showing ${(safePage - 1) * PAGE_SIZE + 1}–${Math.min(safePage * PAGE_SIZE, records.length)} of ${records.length} records`}
+          </span>
+          <div className="flex items-center gap-2">
+            <span className="font-medium mr-1">Page {safePage} of {totalPages}</span>
+            <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-semibold flex items-center gap-1 disabled:opacity-40 cursor-pointer">
+              <ChevronLeft className="h-4 w-4" /> Previous
+            </button>
+            <button type="button" disabled={safePage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-semibold flex items-center gap-1 disabled:opacity-40 cursor-pointer">
+              Next <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

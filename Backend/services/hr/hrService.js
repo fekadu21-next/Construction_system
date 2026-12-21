@@ -159,10 +159,9 @@ export const hrService = {
   /**
    * Assign / Reassign construction projects to a system user
    * Rule:
-   * - Accountants can be assigned to multiple projects.
-   * - Site Engineers, Supervisors, Project Managers are assigned to ONE project.
+   * - Every operational role (Accountants, Site Engineers, Supervisors, Project Managers, Procurement Officers) is assigned to ONE active project.
    */
-  async assignProjectsToSystemUser(userId, { projectIds = [] }, actorId) {
+  async assignProjectsToSystemUser(userId, { projectIds = [], notes = null }, actorId) {
     const user = await prisma.user.findUnique({
       where: { id: userId },
       include: { role: true },
@@ -170,92 +169,139 @@ export const hrService = {
     if (!user) throw new Error("User account not found");
 
     const userRole = (user.role?.name || "").toUpperCase();
-    const safeProjectIds = Array.isArray(projectIds) ? projectIds.filter(Boolean) : (projectIds ? [projectIds] : []);
+    const rawProjectIds = Array.isArray(projectIds) ? projectIds.filter(Boolean) : (projectIds ? [projectIds] : []);
+    const safeProjectIds = [...new Set(rawProjectIds)];
 
-    // Enforce role-based assignment limit:
-    // Only Accountant can have multiple projects. Others can only have 1 project.
-    let targetProjectIds = safeProjectIds;
-    if (userRole !== "ACCOUNTANT" && safeProjectIds.length > 1) {
-      targetProjectIds = [safeProjectIds[0]];
-    }
+    // Enforce single-project limit for all roles (1 Accountant -> 1 active project)
+    const targetProjectIds = safeProjectIds.slice(0, 1);
 
-    // 1. Direct Project table relations
-    if (["SUPERVISOR", "SUPERVISER"].includes(userRole)) {
-      await prisma.project.updateMany({
-        where: { supervisorId: userId },
-        data: { supervisorId: null },
-      });
-      if (targetProjectIds.length > 0) {
-        await prisma.project.update({
-          where: { id: targetProjectIds[0] },
-          data: { supervisorId: userId },
+    const now = new Date();
+    const displacedAssignments = [];
+
+    await prisma.$transaction(async (tx) => {
+      // 1. Direct Project table relations for single-project roles
+      if (["SUPERVISOR", "SUPERVISER"].includes(userRole)) {
+        await tx.project.updateMany({
+          where: { supervisorId: userId },
+          data: { supervisorId: null },
         });
-      }
-    } else if (userRole === "SITE_ENGINEER") {
-      await prisma.project.updateMany({
-        where: { siteEngineerId: userId },
-        data: { siteEngineerId: null },
-      });
-      if (targetProjectIds.length > 0) {
-        await prisma.project.update({
-          where: { id: targetProjectIds[0] },
-          data: { siteEngineerId: userId },
-        });
-      }
-    } else if (userRole === "PROJECT_MANAGER") {
-      await prisma.project.updateMany({
-        where: { projectManagerId: userId },
-        data: { projectManagerId: null },
-      });
-      if (targetProjectIds.length > 0) {
-        await prisma.project.update({
-          where: { id: targetProjectIds[0] },
-          data: { projectManagerId: userId },
-        });
-      }
-    }
-
-    // 2. Synchronize ProjectStaffAssignment records
-    // Deactivate assignments not in targetProjectIds
-    await prisma.projectStaffAssignment.updateMany({
-      where: {
-        userId,
-        status: "ACTIVE",
-        projectId: { notIn: targetProjectIds },
-      },
-      data: {
-        status: "INACTIVE",
-        unassignedAt: new Date(),
-        unassignedById: actorId || null,
-      },
-    });
-
-    // Activate or create assignments for targetProjectIds
-    for (const pId of targetProjectIds) {
-      const existing = await prisma.projectStaffAssignment.findFirst({
-        where: { userId, projectId: pId },
-      });
-      if (existing) {
-        if (existing.status !== "ACTIVE") {
-          await prisma.projectStaffAssignment.update({
-            where: { id: existing.id },
-            data: { status: "ACTIVE", unassignedAt: null },
+        if (targetProjectIds.length > 0) {
+          await tx.project.update({
+            where: { id: targetProjectIds[0] },
+            data: { supervisorId: userId },
           });
         }
-      } else {
-        await prisma.projectStaffAssignment.create({
-          data: {
-            userId,
-            projectId: pId,
-            role: userRole,
+      } else if (userRole === "SITE_ENGINEER") {
+        await tx.project.updateMany({
+          where: { siteEngineerId: userId },
+          data: { siteEngineerId: null },
+        });
+        if (targetProjectIds.length > 0) {
+          await tx.project.update({
+            where: { id: targetProjectIds[0] },
+            data: { siteEngineerId: userId },
+          });
+        }
+      } else if (userRole === "PROJECT_MANAGER") {
+        await tx.project.updateMany({
+          where: { projectManagerId: userId },
+          data: { projectManagerId: null },
+        });
+        if (targetProjectIds.length > 0) {
+          await tx.project.update({
+            where: { id: targetProjectIds[0] },
+            data: { projectManagerId: userId },
+          });
+        }
+      }
+
+      // 2. For ACCOUNTANT: enforce ONLY ONE active responsible Accountant per project
+      if (userRole === "ACCOUNTANT" && targetProjectIds.length > 0) {
+        const conflicting = await tx.projectStaffAssignment.findMany({
+          where: {
+            projectId: { in: targetProjectIds },
+            role: "ACCOUNTANT",
             status: "ACTIVE",
-            assignedById: actorId || null,
+            userId: { not: userId },
+          },
+          include: {
+            project: { select: { id: true, projectName: true, projectCode: true } },
+          },
+        });
+
+        if (conflicting.length > 0) {
+          displacedAssignments.push(...conflicting);
+          await tx.projectStaffAssignment.updateMany({
+            where: {
+              id: { in: conflicting.map((c) => c.id) },
+            },
+            data: {
+              status: "INACTIVE",
+              unassignedAt: now,
+              unassignedById: actorId || null,
+              notes: notes || `Reassigned to ${user.fullName}`,
+            },
+          });
+        }
+      }
+
+      // 3. Deactivate active assignments for this user that are no longer in targetProjectIds
+      await tx.projectStaffAssignment.updateMany({
+        where: {
+          userId,
+          status: "ACTIVE",
+          projectId: { notIn: targetProjectIds },
+        },
+        data: {
+          status: "INACTIVE",
+          unassignedAt: now,
+          unassignedById: actorId || null,
+          ...(notes ? { notes } : {}),
+        },
+      });
+
+      // 4. Create new ACTIVE assignment records for newly assigned projects (preserving history)
+      for (const pId of targetProjectIds) {
+        const existingActive = await tx.projectStaffAssignment.findFirst({
+          where: { userId, projectId: pId, role: userRole, status: "ACTIVE" },
+        });
+        if (!existingActive) {
+          await tx.projectStaffAssignment.create({
+            data: {
+              userId,
+              projectId: pId,
+              role: userRole,
+              isPrimary: true,
+              status: "ACTIVE",
+              assignedAt: now,
+              assignedById: actorId || null,
+              notes: notes || null,
+            },
+          });
+        }
+      }
+
+      // 5. Audit log
+      if (actorId) {
+        await tx.auditLog.create({
+          data: {
+            actorUserId: actorId,
+            action: userRole === "ACCOUNTANT" ? "ASSIGN_ACCOUNTANT_PROJECTS" : "ASSIGN_STAFF_PROJECTS",
+            entityType: "ProjectStaffAssignment",
+            entityId: userId,
+            details: {
+              userId,
+              userRole,
+              assignedProjectIds: targetProjectIds,
+              displacedCount: displacedAssignments.length,
+              notes: notes || null,
+            },
           },
         });
       }
-    }
+    });
 
-    // 3. Keep employee mirror record in sync
+    // 6. Keep employee mirror record in sync
     const primaryProjectId = targetProjectIds[0] || null;
     if (user.employeeId) {
       await prisma.employee.update({
@@ -269,11 +315,294 @@ export const hrService = {
       }).catch(() => {});
     }
 
+    // 7. Notify assigned & displaced Accountants
+    try {
+      if (userRole === "ACCOUNTANT" && targetProjectIds.length > 0) {
+        await notificationService.createNotification({
+          recipientRole: "ACCOUNTANT",
+          recipientUserId: userId,
+          projectId: targetProjectIds[0],
+          title: "Project Assignment Updated",
+          message: `HR assigned ${targetProjectIds.length} project(s) to your Accountant portfolio.`,
+          type: "INFO",
+          category: "ASSIGNMENT",
+          link: "/accountant/dashboard",
+        });
+      }
+      for (const disp of displacedAssignments) {
+        await notificationService.createNotification({
+          recipientRole: "ACCOUNTANT",
+          recipientUserId: disp.userId,
+          projectId: disp.projectId,
+          title: "Project Reassigned",
+          message: `Project "${disp.project?.projectName || disp.projectId}" has been reassigned to ${user.fullName}.`,
+          type: "WARNING",
+          category: "ASSIGNMENT",
+          link: "/accountant/dashboard",
+        });
+      }
+    } catch (e) {
+      console.warn("Assignment notification warning:", e.message);
+    }
+
     return {
       success: true,
       userId,
       userRole,
       assignedProjectIds: targetProjectIds,
+      reassignedFromCount: displacedAssignments.length,
+    };
+  },
+
+  /**
+   * Dedicated HR Accountant Assignment Overview & History
+   */
+  async getAccountantAssignments() {
+    const [accountantUsers, projects, history] = await Promise.all([
+      prisma.user.findMany({
+        where: {
+          role: { name: "ACCOUNTANT" },
+        },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          phone: true,
+          isActive: true,
+          staffAssignments: {
+            where: { role: "ACCOUNTANT", status: "ACTIVE" },
+            include: {
+              project: {
+                select: {
+                  id: true,
+                  projectName: true,
+                  projectCode: true,
+                  location: true,
+                  status: true,
+                  archivedAt: true,
+                },
+              },
+            },
+            orderBy: { assignedAt: "desc" },
+          },
+        },
+        orderBy: { fullName: "asc" },
+      }),
+      prisma.project.findMany({
+        where: { archivedAt: null },
+        select: {
+          id: true,
+          projectName: true,
+          projectCode: true,
+          location: true,
+          status: true,
+          budget: true,
+          staffAssignments: {
+            where: { role: "ACCOUNTANT", status: "ACTIVE" },
+            include: {
+              user: { select: { id: true, fullName: true, email: true } },
+              assignedBy: { select: { id: true, fullName: true } },
+            },
+            orderBy: { assignedAt: "desc" },
+            take: 1,
+          },
+        },
+        orderBy: { projectName: "asc" },
+      }),
+      prisma.projectStaffAssignment.findMany({
+        where: { role: "ACCOUNTANT" },
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true, location: true } },
+          user: { select: { id: true, fullName: true, email: true } },
+          assignedBy: { select: { id: true, fullName: true } },
+          unassignedBy: { select: { id: true, fullName: true } },
+        },
+        orderBy: [{ assignedAt: "desc" }, { createdAt: "desc" }],
+        take: 150,
+      }),
+    ]);
+
+    const accountants = accountantUsers.map((u) => {
+      const activeAssignments = (u.staffAssignments || []).filter((sa) => sa.project && !sa.project.archivedAt);
+      return {
+        id: u.id,
+        fullName: u.fullName,
+        email: u.email,
+        phone: u.phone,
+        isActive: u.isActive,
+        assignedProjects: activeAssignments.map((sa) => ({
+          ...sa.project,
+          assignmentId: sa.id,
+          assignedAt: sa.assignedAt,
+        })),
+      };
+    });
+
+    const formattedProjects = projects.map((p) => {
+      const activeAcc = p.staffAssignments?.[0] || null;
+      return {
+        id: p.id,
+        projectName: p.projectName,
+        projectCode: p.projectCode,
+        location: p.location,
+        status: p.status,
+        budget: Number(p.budget || 0),
+        accountant: activeAcc?.user || null,
+        assignmentId: activeAcc?.id || null,
+        assignedAt: activeAcc?.assignedAt || null,
+        assignedBy: activeAcc?.assignedBy || null,
+      };
+    });
+
+    return {
+      accountants,
+      projects: formattedProjects,
+      history,
+    };
+  },
+
+  async assignAccountantProjects({ accountantId, projectIds = [], notes = null }, actorId) {
+    if (!accountantId) {
+      throw new Error("Accountant user ID is required");
+    }
+    const safeIds = Array.isArray(projectIds) ? [...new Set(projectIds.filter(Boolean))] : (projectIds ? [projectIds] : []);
+    if (safeIds.length > 1) {
+      throw new Error("An Accountant can only be assigned to one active project.");
+    }
+    const user = await prisma.user.findUnique({
+      where: { id: accountantId },
+      include: { role: true },
+    });
+    if (!user || (user.role?.name || "").toUpperCase() !== "ACCOUNTANT") {
+      throw new Error("Selected user is not an Accountant");
+    }
+    return this.assignProjectsToSystemUser(accountantId, { projectIds: safeIds, notes }, actorId);
+  },
+
+  async reassignProjectAccountant({ projectId, accountantId = null, notes = null }, actorId) {
+    if (!projectId) {
+      throw new Error("Project ID is required");
+    }
+    const project = await prisma.project.findUnique({
+      where: { id: projectId },
+      select: { id: true, projectName: true, archivedAt: true },
+    });
+    if (!project || project.archivedAt) {
+      throw new Error("Project not found or archived");
+    }
+
+    let nextAccountant = null;
+    if (accountantId) {
+      nextAccountant = await prisma.user.findUnique({
+        where: { id: accountantId },
+        include: { role: true },
+      });
+      if (!nextAccountant || (nextAccountant.role?.name || "").toUpperCase() !== "ACCOUNTANT") {
+        throw new Error("Selected user is not an Accountant");
+      }
+    }
+
+    const now = new Date();
+    const previousActive = await prisma.projectStaffAssignment.findMany({
+      where: { projectId, role: "ACCOUNTANT", status: "ACTIVE" },
+    });
+
+    await prisma.$transaction(async (tx) => {
+      const toDeactivate = previousActive.filter((a) => a.userId !== accountantId);
+      if (toDeactivate.length > 0) {
+        await tx.projectStaffAssignment.updateMany({
+          where: { id: { in: toDeactivate.map((a) => a.id) } },
+          data: {
+            status: "INACTIVE",
+            unassignedAt: now,
+            unassignedById: actorId || null,
+            notes: notes || (nextAccountant ? `Reassigned to ${nextAccountant.fullName}` : "Unassigned by HR"),
+          },
+        });
+      }
+
+      if (accountantId) {
+        // Enforce 1 active project per Accountant: deactivate any other active project held by this Accountant
+        await tx.projectStaffAssignment.updateMany({
+          where: {
+            userId: accountantId,
+            role: "ACCOUNTANT",
+            status: "ACTIVE",
+            projectId: { not: projectId },
+          },
+          data: {
+            status: "INACTIVE",
+            unassignedAt: now,
+            unassignedById: actorId || null,
+            notes: notes || `Transferred to ${project.projectName}`,
+          },
+        });
+
+        const alreadyActive = previousActive.some((a) => a.userId === accountantId);
+        if (!alreadyActive) {
+          await tx.projectStaffAssignment.create({
+            data: {
+              projectId,
+              userId: accountantId,
+              role: "ACCOUNTANT",
+              isPrimary: true,
+              status: "ACTIVE",
+              assignedAt: now,
+              assignedById: actorId || null,
+              notes: notes || null,
+            },
+          });
+        }
+      }
+
+      if (actorId) {
+        await tx.auditLog.create({
+          data: {
+            actorUserId: actorId,
+            action: accountantId ? "REASSIGN_PROJECT_ACCOUNTANT" : "UNASSIGN_PROJECT_ACCOUNTANT",
+            entityType: "ProjectStaffAssignment",
+            entityId: projectId,
+            details: { projectId, accountantId, notes },
+          },
+        });
+      }
+    });
+
+    try {
+      for (const prev of previousActive) {
+        if (prev.userId !== accountantId) {
+          await notificationService.createNotification({
+            recipientRole: "ACCOUNTANT",
+            recipientUserId: prev.userId,
+            projectId,
+            title: "Project Unassigned",
+            message: `You are no longer the assigned Accountant for "${project.projectName}".`,
+            type: "WARNING",
+            category: "ASSIGNMENT",
+            link: "/accountant/dashboard",
+          });
+        }
+      }
+      if (nextAccountant) {
+        await notificationService.createNotification({
+          recipientRole: "ACCOUNTANT",
+          recipientUserId: nextAccountant.id,
+          projectId,
+          title: "New Project Assigned",
+          message: `HR assigned you as the responsible Accountant for "${project.projectName}".`,
+          type: "INFO",
+          category: "ASSIGNMENT",
+          link: "/accountant/dashboard",
+        });
+      }
+    } catch (e) {
+      console.warn("Reassign notification warning:", e.message);
+    }
+
+    return {
+      success: true,
+      projectId,
+      accountantId,
     };
   },
 

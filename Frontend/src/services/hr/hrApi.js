@@ -101,6 +101,36 @@ export const hrApi = {
     }
   },
 
+  async getAccountantAssignments() {
+    try {
+      const response = await api.get("/api/hr/accountant-assignments");
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to fetch accountant assignments";
+      return { success: false, error: message };
+    }
+  },
+
+  async assignAccountantProjects(data) {
+    try {
+      const response = await api.post("/api/hr/accountant-assignments", data);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to assign projects to accountant";
+      return { success: false, error: message };
+    }
+  },
+
+  async reassignProjectAccountant(data) {
+    try {
+      const response = await api.post("/api/hr/accountant-assignments/reassign", data);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to reassign project accountant";
+      return { success: false, error: message };
+    }
+  },
+
   async importUsers(data = {}) {
     try {
       const response = await api.post("/api/hr/employees/import-users", data);

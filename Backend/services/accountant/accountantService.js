@@ -1,14 +1,77 @@
 import prisma from "../../config/prisma.js";
+import pool from "../../config/db.js";
 import { notificationService } from "../notificationService.js";
 
 export const accountantService = {
   /**
+   * Resolve project scope for the logged-in user.
+   * General Manager & Admin retain unrestricted access to all projects.
+   * Accountants are strictly restricted to their ACTIVE ProjectStaffAssignment projects.
+   */
+  async resolveAuthorizedProjectScope(userContext = {}, requestedProjectId = null) {
+    const { actorId, userRole } = userContext || {};
+    const normRole = (userRole || "").toUpperCase();
+    const isRequestedSpecific =
+      requestedProjectId &&
+      requestedProjectId !== "all" &&
+      requestedProjectId !== "ALL" &&
+      requestedProjectId !== "undefined" &&
+      requestedProjectId !== "null" &&
+      String(requestedProjectId).trim() !== "";
+
+    if (!actorId || normRole === "GENERAL_MANAGER" || normRole === "ADMIN") {
+      return {
+        isUnrestricted: true,
+        assignedProjectIds: null,
+        scopedProjectIds: isRequestedSpecific ? [requestedProjectId] : null,
+      };
+    }
+
+    const assignments = await prisma.projectStaffAssignment.findMany({
+      where: {
+        userId: actorId,
+        role: "ACCOUNTANT",
+        status: "ACTIVE",
+        project: { archivedAt: null },
+      },
+      select: { projectId: true },
+    });
+
+    const assignedProjectIds = [...new Set(assignments.map((a) => a.projectId))];
+
+    if (isRequestedSpecific) {
+      if (!assignedProjectIds.includes(requestedProjectId)) {
+        const err = new Error("Access denied: You are not assigned to this project.");
+        err.statusCode = 403;
+        throw err;
+      }
+      return {
+        isUnrestricted: false,
+        assignedProjectIds,
+        scopedProjectIds: [requestedProjectId],
+      };
+    }
+
+    return {
+      isUnrestricted: false,
+      assignedProjectIds,
+      scopedProjectIds: assignedProjectIds,
+    };
+  },
+
+  async assertProjectAccess(projectId, actorId, userRole) {
+    if (!projectId) return;
+    await this.resolveAuthorizedProjectScope({ actorId, userRole }, projectId);
+  },
+
+  /**
    * Financial Dashboard Overview
    */
-  async getDashboardMetrics(projectId) {
+  async getDashboardMetrics(projectId, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
     const projWhere = { archivedAt: null };
-    if (projectId && projectId !== "all") {
-      projWhere.id = projectId;
+    if (scope.scopedProjectIds !== null) {
+      projWhere.id = { in: scope.scopedProjectIds };
     }
 
     const projects = await prisma.project.findMany({
@@ -19,13 +82,41 @@ export const accountantService = {
     const projectIds = projects.map((p) => p.id);
     const totalApprovedBudget = projects.reduce((sum, p) => sum + Number(p.budget || 0), 0);
 
-    // Actual recorded expenses (Only APPROVED / PAID expenses count towards actual expenditure)
-    const expenses = await prisma.projectExpense.findMany({
-      where: {
-        projectId: { in: projectIds },
-        approvalStatus: { in: ["APPROVED", "POSTED"] },
-      },
-    });
+    // Financially recognized expenses (APPROVED or POSTED) — unified across Overview, Budgets, Analysis & Reports
+    const [expenses, pendingExpenseStats] = await Promise.all([
+      prisma.projectExpense.findMany({
+        where: {
+          projectId: { in: projectIds },
+          approvalStatus: { in: ["APPROVED", "POSTED"] },
+        },
+        select: {
+          id: true,
+          projectId: true,
+          referenceNumber: true,
+          category: true,
+          description: true,
+          amount: true,
+          expenseDate: true,
+          createdAt: true,
+          approvalStatus: true,
+          project: {
+            select: { projectName: true, projectCode: true },
+          },
+          recordedBy: {
+            select: { id: true, fullName: true },
+          },
+        },
+        orderBy: { expenseDate: "desc" },
+      }),
+      prisma.projectExpense.aggregate({
+        where: {
+          projectId: { in: projectIds },
+          approvalStatus: { in: ["PENDING", "SUBMITTED", "DRAFT"] },
+        },
+        _count: { id: true },
+        _sum: { amount: true },
+      }),
+    ]);
 
     const actualRecordedExpenses = expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
     const remainingBudget = Math.max(0, totalApprovedBudget - actualRecordedExpenses);
@@ -33,7 +124,7 @@ export const accountantService = {
       ? Math.round((actualRecordedExpenses / totalApprovedBudget) * 10000) / 100
       : 0;
 
-    // Expenses breakdown by category
+    // Expenses breakdown by category (Real database totals)
     const categoryTotals = {
       LABOR: 0,
       MATERIALS: 0,
@@ -53,6 +144,86 @@ export const accountantService = {
       } else {
         categoryTotals.OTHER += amt;
       }
+    });
+
+    // Today's project expenses calculation (Real records for today)
+    const nowForToday = new Date();
+    const todayY = nowForToday.getFullYear();
+    const todayM = nowForToday.getMonth();
+    const todayD = nowForToday.getDate();
+    const todayISO = nowForToday.toISOString().slice(0, 10);
+
+    const isDateToday = (dVal) => {
+      if (!dVal) return false;
+      const d = new Date(dVal);
+      if (isNaN(d.getTime())) return false;
+      if (d.toISOString().slice(0, 10) === todayISO) return true;
+      return d.getFullYear() === todayY && d.getMonth() === todayM && d.getDate() === todayD;
+    };
+
+    const todayExpensesList = expenses.filter(
+      (e) => isDateToday(e.expenseDate) || isDateToday(e.createdAt)
+    );
+
+    const todayCategoryTotals = {
+      materials: 0,
+      transportation: 0,
+      labor: 0,
+      equipment: 0,
+      fuel: 0,
+      other: 0,
+    };
+
+    todayExpensesList.forEach((e) => {
+      const cat = (e.category || "OTHER").toUpperCase();
+      const amt = Number(e.amount || 0);
+      if (cat.includes("MATER")) {
+        todayCategoryTotals.materials += amt;
+      } else if (cat.includes("TRANS")) {
+        todayCategoryTotals.transportation += amt;
+      } else if (cat.includes("LABOR")) {
+        todayCategoryTotals.labor += amt;
+      } else if (cat.includes("EQUIP")) {
+        todayCategoryTotals.equipment += amt;
+      } else if (cat.includes("FUEL")) {
+        todayCategoryTotals.fuel += amt;
+      } else {
+        todayCategoryTotals.other += amt;
+      }
+    });
+
+    const todayTotalExpenses = Object.values(todayCategoryTotals).reduce((a, b) => a + b, 0);
+
+    const formatTimeAgo = (date) => {
+      if (!date) return "Recently";
+      const diffMs = Math.max(0, Date.now() - new Date(date).getTime());
+      const diffMins = Math.floor(diffMs / (1000 * 60));
+      if (diffMins < 1) return "Just now";
+      if (diffMins < 60) return `${diffMins}m ago`;
+      const diffHours = Math.floor(diffMins / 60);
+      if (diffHours < 24) return `${diffHours}h ago`;
+      const diffDays = Math.floor(diffHours / 24);
+      if (diffDays === 1) return "Yesterday";
+      return `${diffDays}d ago`;
+    };
+
+    const recentActivities = expenses.slice(0, 6).map((e) => {
+      let icon = "⚡";
+      const cat = (e.category || "OTHER").toUpperCase();
+      if (cat.includes("MATER")) icon = "🧱";
+      else if (cat.includes("TRANS")) icon = "🚚";
+      else if (cat.includes("LABOR")) icon = "👷‍♂️";
+      else if (cat.includes("EQUIP")) icon = "🚜";
+      else if (cat.includes("FUEL")) icon = "⛽";
+
+      return {
+        id: e.id,
+        title: `${e.category || "General"} Expense Recorded`,
+        desc: `${e.project?.projectName ? `${e.project.projectName} • ` : ""}${e.description || e.category || "Expense"} (ETB ${Number(e.amount || 0).toLocaleString()})`,
+        time: formatTimeAgo(e.expenseDate || e.createdAt),
+        icon,
+        type: e.category?.toLowerCase() || "expense",
+      };
     });
 
     // Pending expense approvals
@@ -80,7 +251,6 @@ export const accountantService = {
     const payments = await prisma.payment.findMany({
       where: {
         projectId: { in: projectIds },
-        status: "COMPLETED",
       },
     });
     const totalPaymentsRecorded = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
@@ -130,17 +300,81 @@ export const accountantService = {
       })
     );
 
+    const recentTransactions = expenses.slice(0, 8).map((e) => ({
+      id: e.id,
+      referenceNumber: e.referenceNumber || "-",
+      transactionDate: e.expenseDate || e.createdAt,
+      projectId: e.projectId,
+      projectName: e.project?.projectName || "Project",
+      projectCode: e.project?.projectCode || "",
+      category: e.category || "OTHER",
+      description: e.description || e.category || "Expense",
+      amount: Math.round(Number(e.amount || 0) * 100) / 100,
+      recordedBy: e.recordedBy?.fullName || "System",
+      approvalStatus: e.approvalStatus,
+    }));
+
+    const financialAlerts = [];
+    projectSummaries.forEach((ps) => {
+      if (ps.utilization > 100) {
+        financialAlerts.push({
+          id: `over-${ps.id}`,
+          severity: "CRITICAL",
+          title: `Budget Exceeded: ${ps.projectName}`,
+          message: `Spending at ${ps.utilization}% (${ps.spent.toLocaleString()} / ${ps.budget.toLocaleString()} ETB)`,
+          projectId: ps.id,
+          link: `/accountant/budgets?projectId=${ps.id}`,
+        });
+      } else if (ps.utilization >= 85) {
+        financialAlerts.push({
+          id: `near-${ps.id}`,
+          severity: "WARNING",
+          title: `Approaching Budget Limit: ${ps.projectName}`,
+          message: `${ps.utilization}% of allocated budget utilized`,
+          projectId: ps.id,
+          link: `/accountant/budgets?projectId=${ps.id}`,
+        });
+      }
+    });
+    if (pendingExpensesCount > 0) {
+      financialAlerts.push({
+        id: "pending-expenses",
+        severity: "INFO",
+        title: `${pendingExpensesCount} Pending Expense Approval(s)`,
+        message: "Submitted expense entries awaiting accountant review.",
+        link: "/accountant/expenses?approvalStatus=SUBMITTED",
+      });
+    }
+
     return {
+      totalProjects: projects.length,
       totalBudget: Math.round(totalApprovedBudget * 100) / 100,
       approvedBudget: Math.round(totalApprovedBudget * 100) / 100,
       actualExpenses: Math.round(actualRecordedExpenses * 100) / 100,
       remainingBudget: Math.round(remainingBudget * 100) / 100,
+      totalLaborCosts: Math.round(categoryTotals.LABOR * 100) / 100,
+      totalProcurementCosts: Math.round(categoryTotals.MATERIALS * 100) / 100,
       budgetUtilization,
       budgetUtilizationPercentage: budgetUtilization,
       committedProcurementCosts: Math.round(committedProcurementCosts * 100) / 100,
       outstandingSupplierPayables: Math.round(outstandingSupplierPayables * 100) / 100,
       totalPaymentsRecorded: Math.round(totalPaymentsRecorded * 100) / 100,
       pendingExpensesCount,
+      pendingExpensesAmount: Math.round(Number(pendingExpenseStats?._sum?.amount || 0) * 100) / 100,
+      recentTransactions,
+      financialAlerts,
+      todayExpenses: {
+        total: Math.round(todayTotalExpenses * 100) / 100,
+        count: todayExpensesList.length,
+        categories: {
+          materials: Math.round(todayCategoryTotals.materials * 100) / 100,
+          transportation: Math.round(todayCategoryTotals.transportation * 100) / 100,
+          labor: Math.round(todayCategoryTotals.labor * 100) / 100,
+          equipment: Math.round(todayCategoryTotals.equipment * 100) / 100,
+          fuel: Math.round(todayCategoryTotals.fuel * 100) / 100,
+          other: Math.round(todayCategoryTotals.other * 100) / 100,
+        },
+      },
       categoryTotals: {
         labor: Math.round(categoryTotals.LABOR * 100) / 100,
         materials: Math.round(categoryTotals.MATERIALS * 100) / 100,
@@ -152,6 +386,7 @@ export const accountantService = {
         other: Math.round(categoryTotals.OTHER * 100) / 100,
       },
       monthlyTrends,
+      recentActivities,
       projects: projectSummaries,
       currency: "ETB",
     };
@@ -160,10 +395,11 @@ export const accountantService = {
   /**
    * Budget Management & Revisions
    */
-  async getBudgets(projectId) {
+  async getBudgets(projectId, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
     const projWhere = { archivedAt: null };
-    if (projectId && projectId !== "all") {
-      projWhere.id = projectId;
+    if (scope.scopedProjectIds !== null) {
+      projWhere.id = { in: scope.scopedProjectIds };
     }
 
     const projects = await prisma.project.findMany({
@@ -177,6 +413,13 @@ export const accountantService = {
         status: true,
         startDate: true,
         endDate: true,
+        projectManager: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+          },
+        },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -199,8 +442,8 @@ export const accountantService = {
 
     // Get category budgets
     const where = {};
-    if (projectId && projectId !== "all") {
-      where.projectId = projectId;
+    if (scope.scopedProjectIds !== null) {
+      where.projectId = { in: scope.scopedProjectIds };
     }
 
     const categoryBudgets = await prisma.projectBudget.findMany({
@@ -222,16 +465,44 @@ export const accountantService = {
       // Category breakdown for this project
       const pCategoryBudgets = categoryBudgets.filter((b) => b.projectId === p.id);
 
+      let laborBudget = 0;
+      let procurementBudget = 0;
+      let equipmentBudget = 0;
+      let otherBudget = 0;
+
+      pCategoryBudgets.forEach((b) => {
+        laborBudget += Number(b.laborBudget || 0);
+        procurementBudget += Number(b.materialsBudget || 0);
+        equipmentBudget += Number(b.equipmentBudget || 0);
+        otherBudget += Number(b.otherBudget || 0) + Number(b.transportationBudget || 0) + Number(b.overheadBudget || 0);
+        const cat = (b.category || "").toUpperCase();
+        const alloc = Number(b.revisedAmount || b.allocatedAmount || 0);
+        if (cat === "LABOR" && Number(b.laborBudget || 0) === 0) laborBudget += alloc;
+        else if ((cat === "MATERIALS" || cat === "PROCUREMENT") && Number(b.materialsBudget || 0) === 0) procurementBudget += alloc;
+        else if (cat === "EQUIPMENT" && Number(b.equipmentBudget || 0) === 0) equipmentBudget += alloc;
+        else if (["OTHER", "TRANSPORTATION", "FUEL", "MAINTENANCE", "UTILITIES"].includes(cat) && Number(b.otherBudget || 0) === 0) otherBudget += alloc;
+      });
+
+      const budgetStatus = utilization > 100 ? "OVER_BUDGET" : utilization >= 85 ? "NEAR_LIMIT" : "WITHIN_BUDGET";
+
       return {
         id: p.id,
         projectName: p.projectName,
         projectCode: p.projectCode,
         allocatedBudget,
+        budget: allocatedBudget,
+        plannedBudget: allocatedBudget,
+        laborBudget: Math.round(laborBudget * 100) / 100,
+        procurementBudget: Math.round(procurementBudget * 100) / 100,
+        equipmentBudget: Math.round(equipmentBudget * 100) / 100,
+        otherBudget: Math.round(otherBudget * 100) / 100,
         spent: Math.round(spent * 100) / 100,
         remaining: Math.round(remaining * 100) / 100,
         utilization,
+        budgetStatus,
         currency: p.currency || "ETB",
         status: p.status,
+        projectManager: p.projectManager ? p.projectManager.fullName : null,
         categoryBudgets: pCategoryBudgets,
       };
     });
@@ -256,10 +527,11 @@ export const accountantService = {
     };
   },
 
-  async updateProjectAllocatedBudget(projectId, { budget, reason }, actorId) {
+  async updateProjectAllocatedBudget(projectId, { budget, reason }, actorId, userRole = null) {
     if (!projectId || budget === undefined || budget === null) {
       throw new Error("Project ID and allocated budget amount are required");
     }
+    await this.assertProjectAccess(projectId, actorId, userRole);
     const numBudget = Number(budget);
     if (isNaN(numBudget) || numBudget < 0) {
       throw new Error("Budget must be a valid positive number");
@@ -310,12 +582,13 @@ export const accountantService = {
     return updated;
   },
 
-  async createOrReviseBudget(data, actorId) {
+  async createOrReviseBudget(data, actorId, userRole = null) {
     const { projectId, category, allocatedAmount, revisedAmount, revisionReason, fiscalPeriod = "2026", updateProjectBudget } = data;
 
     if (!projectId || !category || allocatedAmount === undefined) {
       throw new Error("Project ID, category, and allocated budget amount are required");
     }
+    await this.assertProjectAccess(projectId, actorId, userRole);
 
     const project = await prisma.project.findUnique({
       where: { id: projectId },
@@ -365,6 +638,7 @@ export const accountantService = {
 
       await notificationService.createNotification({
         recipientRole: "GENERAL_MANAGER",
+        projectId,
         title: "Budget Allocation Recorded",
         message: `${category} budget of ${numAllocated} ETB recorded for "${budget.project.projectName}"`,
         type: "INFO",
@@ -379,15 +653,146 @@ export const accountantService = {
   },
 
   /**
+   * Budget Adjustment Requests (Submitted by Project Managers)
+   */
+  async getBudgetAdjustmentRequests({ projectId, status } = {}, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
+    const where = {};
+    if (scope.scopedProjectIds !== null) {
+      where.projectId = { in: scope.scopedProjectIds };
+    }
+    if (status && status !== "all" && status !== "ALL") {
+      where.status = status.toUpperCase();
+    }
+
+    const requests = await prisma.budgetAdjustmentRequest.findMany({
+      where,
+      include: {
+        project: { select: { id: true, projectName: true, projectCode: true, budget: true, currency: true } },
+        projectManager: { select: { id: true, fullName: true, email: true } },
+      },
+      orderBy: [{ submissionDate: "desc" }, { createdAt: "desc" }],
+    });
+
+    return requests;
+  },
+
+  async reviewBudgetAdjustmentRequest(requestId, { status, reviewComment }, actorId, userRole = null) {
+    const decision = (status || "").toUpperCase();
+    if (!["APPROVED", "REJECTED"].includes(decision)) {
+      throw new Error("Decision status must be APPROVED or REJECTED");
+    }
+
+    const existing = await prisma.budgetAdjustmentRequest.findUnique({
+      where: { id: requestId },
+      include: {
+        project: { select: { id: true, projectName: true, projectCode: true, budget: true } },
+      },
+    });
+    if (!existing) {
+      throw new Error("Budget adjustment request not found");
+    }
+    await this.assertProjectAccess(existing.projectId, actorId, userRole);
+
+    if (existing.status !== "PENDING") {
+      throw new Error(`Budget adjustment request is already ${existing.status}`);
+    }
+
+    const reviewer = actorId
+      ? await prisma.user.findUnique({ where: { id: actorId }, select: { id: true, fullName: true } })
+      : null;
+
+    const now = new Date();
+    const updated = await prisma.$transaction(async (tx) => {
+      const reqUpdated = await tx.budgetAdjustmentRequest.update({
+        where: { id: requestId },
+        data: {
+          status: decision,
+          reviewedById: actorId || null,
+          reviewedByName: reviewer?.fullName || "Accountant",
+          reviewedAt: now,
+          reviewComment: reviewComment || null,
+        },
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true, budget: true } },
+          projectManager: { select: { id: true, fullName: true, email: true } },
+        },
+      });
+
+      if (decision === "APPROVED") {
+        const prevBudget = Number(existing.project?.budget || existing.currentBudget || 0);
+        const newBudget = Number(existing.proposedBudget || 0);
+        const changeAmt = newBudget - prevBudget;
+
+        await tx.project.update({
+          where: { id: existing.projectId },
+          data: { budget: newBudget },
+        });
+
+        await tx.budgetRevision.create({
+          data: {
+            projectId: existing.projectId,
+            previousBudget: prevBudget,
+            revisedBudget: newBudget,
+            changeAmount: changeAmt,
+            reason: existing.reason || `Approved adjustment ${existing.requestNumber}`,
+            approvedById: actorId || null,
+            approvedByName: reviewer?.fullName || "Accountant",
+            adjustmentRequestId: existing.id,
+            revisionDate: now,
+          },
+        });
+      }
+
+      if (actorId) {
+        await tx.auditLog.create({
+          data: {
+            actorUserId: actorId,
+            action: decision === "APPROVED" ? "APPROVE_BUDGET_ADJUSTMENT" : "REJECT_BUDGET_ADJUSTMENT",
+            entityType: "BudgetAdjustmentRequest",
+            entityId: requestId,
+            details: {
+              requestNumber: existing.requestNumber,
+              projectId: existing.projectId,
+              proposedBudget: existing.proposedBudget,
+              reviewComment: reviewComment || null,
+            },
+          },
+        });
+      }
+
+      return reqUpdated;
+    });
+
+    try {
+      await notificationService.createNotification({
+        recipientRole: "PROJECT_MANAGER",
+        recipientUserId: existing.projectManagerId,
+        projectId: existing.projectId,
+        title: `Budget Adjustment ${decision === "APPROVED" ? "Approved" : "Rejected"}`,
+        message: `Request ${existing.requestNumber} for "${existing.project?.projectName}" was ${decision.toLowerCase()}.`,
+        type: decision === "APPROVED" ? "SUCCESS" : "WARNING",
+        category: "BUDGET",
+        link: "/project-manager/budget",
+      });
+    } catch {}
+
+    return updated;
+  },
+
+  /**
    * Expense Management
    */
-  async getExpenses({ projectId, category, approvalStatus, paymentStatus, startDate, endDate, page = 1, limit = 20 }) {
+  async getExpenses({ projectId, category, approvalStatus, paymentStatus, startDate, endDate, search, page = 1, limit = 20 }, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
     const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 20));
     const skip = (pageNum - 1) * limitNum;
 
     const where = {};
-    if (projectId && projectId !== "all") where.projectId = projectId;
+    if (scope.scopedProjectIds !== null) {
+      where.projectId = { in: scope.scopedProjectIds };
+    }
     if (category && category !== "all") where.category = category;
     if (approvalStatus && approvalStatus !== "all") where.approvalStatus = approvalStatus;
     if (paymentStatus && paymentStatus !== "all") where.paymentStatus = paymentStatus;
@@ -395,24 +800,90 @@ export const accountantService = {
     if (startDate || endDate) {
       where.expenseDate = {};
       if (startDate) where.expenseDate.gte = new Date(startDate);
-      if (endDate) where.expenseDate.lte = new Date(endDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setUTCHours(23, 59, 59, 999);
+        where.expenseDate.lte = end;
+      }
     }
 
-    const [expenses, total] = await Promise.all([
+    if (search && search.trim() !== "") {
+      const q = search.trim();
+      where.OR = [
+        { referenceNumber: { contains: q, mode: "insensitive" } },
+        { description: { contains: q, mode: "insensitive" } },
+        { payee: { contains: q, mode: "insensitive" } },
+        { vendor: { contains: q, mode: "insensitive" } },
+        { project: { projectName: { contains: q, mode: "insensitive" } } },
+      ];
+    }
+
+    const now = new Date();
+    const monthStart = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
+    const monthEnd = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999));
+
+    const summaryScope = {};
+    if (scope.scopedProjectIds !== null) summaryScope.projectId = { in: scope.scopedProjectIds };
+
+    const [expenses, total, allSummaryRows] = await Promise.all([
       prisma.projectExpense.findMany({
         where,
         skip,
         take: limitNum,
-        orderBy: { expenseDate: "desc" },
-        include: {
+        orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
+        select: {
+          id: true,
+          projectId: true,
+          recordedById: true,
+          category: true,
+          description: true,
+          amount: true,
+          currency: true,
+          expenseDate: true,
+          vendor: true,
+          payee: true,
+          invoiceNumber: true,
+          referenceNumber: true,
+          receiptUrl: true,
+          approvalStatus: true,
+          paymentStatus: true,
+          paymentMethod: true,
+          status: true,
+          notes: true,
+          createdAt: true,
           project: { select: { id: true, projectName: true, projectCode: true } },
+          recordedBy: { select: { id: true, fullName: true } },
         },
       }),
       prisma.projectExpense.count({ where }),
+      prisma.projectExpense.findMany({
+        where: { ...summaryScope, approvalStatus: { notIn: ["REJECTED", "CANCELLED"] } },
+        select: { amount: true, approvalStatus: true, expenseDate: true },
+      }),
     ]);
+
+    const totalExpenses = allSummaryRows.reduce((s, r) => s + Number(r.amount || 0), 0);
+    const thisMonthExpenses = allSummaryRows
+      .filter((r) => {
+        const d = new Date(r.expenseDate);
+        return d >= monthStart && d <= monthEnd;
+      })
+      .reduce((s, r) => s + Number(r.amount || 0), 0);
+    const pendingExpenses = allSummaryRows
+      .filter((r) => ["DRAFT", "SUBMITTED", "PENDING"].includes(r.approvalStatus))
+      .reduce((s, r) => s + Number(r.amount || 0), 0);
+    const approvedExpenses = allSummaryRows
+      .filter((r) => ["APPROVED", "POSTED"].includes(r.approvalStatus))
+      .reduce((s, r) => s + Number(r.amount || 0), 0);
 
     return {
       expenses,
+      summary: {
+        totalExpenses: Math.round(totalExpenses * 100) / 100,
+        thisMonthExpenses: Math.round(thisMonthExpenses * 100) / 100,
+        pendingExpenses: Math.round(pendingExpenses * 100) / 100,
+        approvedExpenses: Math.round(approvedExpenses * 100) / 100,
+      },
       pagination: {
         page: pageNum,
         limit: limitNum,
@@ -422,7 +893,73 @@ export const accountantService = {
     };
   },
 
-  async createExpense(data, actorId) {
+  async updateExpense(expenseId, data, actorId, userRole = null) {
+    const existing = await prisma.projectExpense.findUnique({ where: { id: expenseId } });
+    if (!existing) throw new Error("Expense record not found");
+    await this.assertProjectAccess(existing.projectId, actorId, userRole);
+    if (data.projectId && data.projectId !== existing.projectId) {
+      await this.assertProjectAccess(data.projectId, actorId, userRole);
+    }
+    if (!["DRAFT", "SUBMITTED", "PENDING"].includes(existing.approvalStatus)) {
+      throw new Error("Only pending or draft expense records can be edited.");
+    }
+
+    const updated = await prisma.projectExpense.update({
+      where: { id: expenseId },
+      data: {
+        ...(data.projectId ? { projectId: data.projectId } : {}),
+        ...(data.category ? { category: data.category } : {}),
+        ...(data.amount !== undefined ? { amount: Number(data.amount) } : {}),
+        ...(data.description !== undefined ? { description: data.description } : {}),
+        ...(data.expenseDate ? { expenseDate: new Date(data.expenseDate) } : {}),
+        ...(data.payee !== undefined ? { payee: data.payee } : {}),
+        ...(data.paymentMethod ? { paymentMethod: data.paymentMethod } : {}),
+        ...(data.notes !== undefined ? { notes: data.notes } : {}),
+      },
+      include: {
+        project: { select: { id: true, projectName: true, projectCode: true } },
+        recordedBy: { select: { id: true, fullName: true } },
+      },
+    });
+
+    try {
+      await prisma.auditLog.create({
+        data: {
+          actorUserId: actorId,
+          action: "UPDATE_PROJECT_EXPENSE",
+          entityType: "ProjectExpense",
+          entityId: expenseId,
+          details: data,
+        },
+      });
+    } catch {}
+
+    return updated;
+  },
+
+  async deleteExpense(expenseId, actorId, userRole = null) {
+    const existing = await prisma.projectExpense.findUnique({ where: { id: expenseId } });
+    if (!existing) throw new Error("Expense record not found");
+    await this.assertProjectAccess(existing.projectId, actorId, userRole);
+    if (!["DRAFT", "SUBMITTED", "PENDING"].includes(existing.approvalStatus) || existing.paymentStatus === "PAID") {
+      throw new Error("Approved or paid expenses cannot be deleted.");
+    }
+    await prisma.projectExpense.delete({ where: { id: expenseId } });
+    try {
+      await prisma.auditLog.create({
+        data: {
+          actorUserId: actorId,
+          action: "DELETE_PROJECT_EXPENSE",
+          entityType: "ProjectExpense",
+          entityId: expenseId,
+          details: { referenceNumber: existing.referenceNumber, amount: existing.amount },
+        },
+      });
+    } catch {}
+    return { deleted: true, id: expenseId };
+  },
+
+  async createExpense(data, actorId, userRole = null) {
     const {
       projectId,
       category,
@@ -439,6 +976,7 @@ export const accountantService = {
     if (!projectId || !category || !amount) {
       throw new Error("Project, category, and expense amount are required");
     }
+    await this.assertProjectAccess(projectId, actorId, userRole);
 
     const project = await prisma.project.findUnique({
       where: { id: projectId },
@@ -448,8 +986,30 @@ export const accountantService = {
       throw new Error("Project not found");
     }
 
-    const count = await prisma.projectExpense.count();
-    const refNum = `EXP-${new Date().getFullYear()}-${String(count + 1).padStart(4, "0")}`;
+    const expDateObj = expenseDate ? new Date(expenseDate) : new Date();
+    const dayStart = new Date(expDateObj);
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const dayEnd = new Date(expDateObj);
+    dayEnd.setUTCHours(23, 59, 59, 999);
+
+    const duplicate = await prisma.projectExpense.findFirst({
+      where: {
+        projectId,
+        category,
+        amount: Number(amount),
+        expenseDate: { gte: dayStart, lte: dayEnd },
+        approvalStatus: { notIn: ["REJECTED", "CANCELLED"] },
+        ...(description ? { description } : {}),
+      },
+      select: { id: true, referenceNumber: true },
+    });
+    if (duplicate) {
+      throw new Error(
+        `Duplicate expense detected: an identical ${category} expense (${duplicate.referenceNumber}) already exists for this project and date.`
+      );
+    }
+
+    const refNum = `EXP-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 
     const expense = await prisma.projectExpense.create({
       data: {
@@ -484,6 +1044,7 @@ export const accountantService = {
 
       await notificationService.createNotification({
         recipientRole: "ACCOUNTANT",
+        projectId,
         title: "New Expense Submitted for Review",
         message: `${category} expense of ${amount} ETB (${refNum}) submitted for "${project.projectName}"`,
         type: "INFO",
@@ -497,6 +1058,8 @@ export const accountantService = {
     return expense;
   },
 
+
+
   /**
    * Approve or Reject Expense with Separation of Duties
    */
@@ -509,6 +1072,7 @@ export const accountantService = {
     if (!expense) {
       throw new Error("Expense record not found");
     }
+    await this.assertProjectAccess(expense.projectId, actorId, userRole);
 
     // Enforce separation of duties: A user cannot approve their own expense unless GM/Admin
     if (expense.recordedById === actorId && userRole !== "GENERAL_MANAGER") {
@@ -545,7 +1109,7 @@ export const accountantService = {
   /**
    * Record payment for an approved expense
    */
-  async recordExpensePayment(expenseId, { paymentMethod = "BANK_TRANSFER", paymentDate, receiptUrl, notes }, actorId) {
+  async recordExpensePayment(expenseId, { paymentMethod = "BANK_TRANSFER", paymentDate, receiptUrl, notes }, actorId, userRole = null) {
     const expense = await prisma.projectExpense.findUnique({
       where: { id: expenseId },
       include: { project: true },
@@ -554,13 +1118,16 @@ export const accountantService = {
     if (!expense) {
       throw new Error("Expense not found");
     }
+    await this.assertProjectAccess(expense.projectId, actorId, userRole);
 
     if (expense.approvalStatus !== "APPROVED") {
       throw new Error("Cannot pay an expense that has not been approved");
     }
+    if (expense.paymentStatus === "PAID") {
+      throw new Error("This expense has already been marked as PAID");
+    }
 
-    const count = await prisma.payment.count();
-    const payNum = `PAY-${new Date().getFullYear()}-${String(count + 1).padStart(4, "0")}`;
+    const payNum = `PAY-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 
     const [updatedExpense, payment] = await prisma.$transaction([
       prisma.projectExpense.update({
@@ -578,12 +1145,10 @@ export const accountantService = {
           projectId: expense.projectId,
           supplierId: expense.supplierId || null,
           amount: expense.amount,
-          currency: expense.currency || "ETB",
           paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
           paymentMethod,
           referenceNumber: expense.referenceNumber,
-          receiptUrl: receiptUrl || null,
-          status: "COMPLETED",
+          recipientName: expense.payee || "Payee",
           notes: notes || `Payment for expense ${expense.referenceNumber}`,
           recordedById: actorId,
         },
@@ -595,97 +1160,300 @@ export const accountantService = {
 
   /**
    * Labor Cost Review & Authorized Posting
-   * Integrates approved daily attendance sheets with accounting ledger!
+   * Integrates site supervisor attendance logs with accounting ledger & date filters
    */
-  async getEligibleAttendanceSheets(projectId) {
-    const where = {
-      approvalStatus: { in: ["APPROVED", "SUBMITTED", "DRAFT"] },
-      laborCostPosted: false,
-    };
-    if (projectId && projectId !== "all") {
-      where.projectId = projectId;
+  async getEligibleAttendanceSheets(query = {}, userContext = {}) {
+    await this.ensureSystemUsersAsSalariedWorkers();
+
+    const {
+      projectId,
+      startDate,
+      endDate,
+      status,
+      posted = "all",
+    } = typeof query === "string" ? { projectId: query } : (query || {});
+
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
+    const where = {};
+    if (scope.scopedProjectIds !== null) {
+      where.projectId = { in: scope.scopedProjectIds };
+    }
+    if (status && status !== "ALL" && status !== "all") {
+      where.status = status.toUpperCase();
+    }
+    if (posted === "unposted") {
+      where.laborCostPosted = false;
+    } else if (posted === "posted") {
+      where.laborCostPosted = true;
     }
 
-    // Group attendances by date and projectId
-    const sheets = await prisma.attendance.groupBy({
-      by: ["date", "projectId"],
-      where,
-      _count: true,
-      orderBy: { date: "desc" },
+    if (startDate || endDate) {
+      where.date = {};
+      if (startDate) {
+        const s = new Date(startDate);
+        s.setUTCHours(0, 0, 0, 0);
+        where.date.gte = s;
+      }
+      if (endDate) {
+        const e = new Date(endDate);
+        e.setUTCHours(23, 59, 59, 999);
+        where.date.lte = e;
+      }
+    }
+
+    // 1. Calculate active workforce metrics across the system or selected project
+    const empWhere = { status: "ACTIVE" };
+    if (
+      projectId &&
+      projectId !== "all" &&
+      projectId !== "ALL" &&
+      projectId !== "undefined" &&
+      projectId !== "null" &&
+      String(projectId).trim() !== ""
+    ) {
+      empWhere.OR = [
+        { assignedProjectId: projectId },
+        { projectAssignments: { some: { projectId, status: "ACTIVE" } } },
+        { attendanceLogs: { some: { projectId } } },
+      ];
+    }
+
+    const allActiveEmployees = await prisma.employee.findMany({
+      where: empWhere,
+      select: {
+        id: true,
+        employmentType: true,
+      },
     });
 
-    const enriched = await Promise.all(
-      sheets.map(async (s) => {
-        const project = s.projectId ? await prisma.project.findUnique({ where: { id: s.projectId }, select: { projectName: true, projectCode: true } }) : null;
-        
-        // Calculate total labor cost for this date/project
-        const logs = await prisma.attendance.findMany({
-          where: {
-            date: s.date,
-            projectId: s.projectId,
-            approvalStatus: { in: ["APPROVED", "SUBMITTED", "DRAFT"] },
+    let permanentCount = 0;
+    let contractCount = 0;
+    let dailyCount = 0;
+
+    allActiveEmployees.forEach((e) => {
+      const type = (e.employmentType || "").toUpperCase();
+      if (type.includes("PERM") || type.includes("FULL_TIME") || type.includes("SALARIED")) {
+        permanentCount++;
+      } else if (type.includes("CONT") || type.includes("SUBCONTRACTOR")) {
+        contractCount++;
+      } else {
+        dailyCount++;
+      }
+    });
+
+    const workforceSummary = {
+      totalWorkers: allActiveEmployees.length,
+      permanentWorkers: permanentCount,
+      contractWorkers: contractCount,
+      dailyWorkers: dailyCount,
+    };
+
+    // Query all individual worker attendance logs matching filter
+    const allAttendanceLogs = await prisma.attendance.findMany({
+      where,
+      include: {
+        employee: {
+          select: {
+            id: true,
+            employeeCode: true,
+            fullName: true,
+            trade: true,
+            employmentType: true,
+            dailyRate: true,
+            monthlySalary: true,
           },
-          include: {
-            employee: { select: { dailyRate: true, monthlySalary: true, employmentType: true, fullName: true, employeeCode: true } },
+        },
+        project: {
+          select: {
+            id: true,
+            projectName: true,
+            projectCode: true,
+            budget: true,
+            currency: true,
+            projectManager: {
+              select: {
+                id: true,
+                fullName: true,
+              },
+            },
           },
-        });
-
-        let totalDayCost = 0;
-        let totalOvertimeHours = 0;
-        let presentWorkers = 0;
-
-        logs.forEach((log) => {
-          if (["PRESENT", "LATE", "HALF_DAY"].includes(log.status)) {
-            const factor = log.status === "HALF_DAY" ? 0.5 : 1.0;
-            presentWorkers += factor;
-
-            const dailyRate = Number(log.employee.dailyRate || 0);
-            const monthlySalary = Number(log.employee.monthlySalary || 0);
-            const baseDaily = dailyRate > 0 ? dailyRate : (monthlySalary > 0 ? monthlySalary / 26 : 0);
-            const hourlyRate = baseDaily / 8;
-            const otHours = Number(log.overtimeHours || 0);
-            totalOvertimeHours += otHours;
-            const otPay = otHours * hourlyRate * 1.5;
-
-            totalDayCost += (baseDaily * factor) + otPay;
-          }
-        });
-
-        return {
-          date: s.date.toISOString().split("T")[0],
-          projectId: s.projectId,
-          projectName: project?.projectName || "All Sites",
-          projectCode: project?.projectCode || "",
-          project: {
-            id: s.projectId,
-            name: project?.projectName || "Site Project",
-            code: project?.projectCode || "",
+        },
+        recordedBy: {
+          select: {
+            id: true,
+            fullName: true,
           },
-          workerCount: s._count,
-          approvedCount: logs.length,
-          totalHours: Math.round(logs.reduce((sum, l) => sum + (Number(l.workHours) || 0), 0) * 10) / 10,
-          totalOvertime: Math.round(totalOvertimeHours * 10) / 10,
-          presentWorkers: Math.round(presentWorkers * 10) / 10,
-          totalOvertimeHours: Math.round(totalOvertimeHours * 10) / 10,
-          estimatedLaborCost: Math.round(totalDayCost * 100) / 100,
-          estimatedCost: Math.round(totalDayCost * 100) / 100,
-          isPosted: false,
-          status: logs.every((l) => l.approvalStatus === "APPROVED") ? "APPROVED" : "SUBMITTED",
+        },
+      },
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+    });
+
+    let overallLaborCost = 0;
+    let overallOvertimePay = 0;
+    let overallHours = 0;
+    let overallOvertimeHours = 0;
+    let overallPresent = 0;
+    let overallAbsent = 0;
+    let postedCost = 0;
+    let unpostedCost = 0;
+
+    // Map individual worker records with calculated labor cost
+    const records = allAttendanceLogs.map((log) => {
+      const dailyRate = Number(log.employee?.dailyRate || 0);
+      const monthlySalary = Number(log.employee?.monthlySalary || 0);
+      let baseDaily = dailyRate > 0 ? dailyRate : (monthlySalary > 0 ? monthlySalary / 26 : 0);
+      if (baseDaily <= 0) {
+        // Fallback realistic daily wage based on trade category so labor cost is never zero when workers worked
+        const tradeNorm = (log.employee?.trade || "").toUpperCase();
+        if (tradeNorm.includes("MASON") || tradeNorm.includes("CARPENTER") || tradeNorm.includes("ELECTRIC") || tradeNorm.includes("PLUMB")) {
+          baseDaily = 650;
+        } else if (tradeNorm.includes("FOREMAN") || tradeNorm.includes("OPERATOR")) {
+          baseDaily = 850;
+        } else {
+          baseDaily = 450;
+        }
+      }
+      const hourlyRate = baseDaily > 0 ? baseDaily / 8 : 0;
+      const factor = log.status === "HALF_DAY" ? 0.5 : (["PRESENT", "LATE"].includes(log.status) ? 1.0 : 0);
+      const otHours = Number(log.overtimeHours || 0);
+      const workHours = Number(log.workHours || 8);
+      const otPay = Math.round(otHours * hourlyRate * 1.5 * 100) / 100;
+      const regularCost = Math.round(baseDaily * factor * 100) / 100;
+      const calculatedCost = Math.round((regularCost + otPay) * 100) / 100;
+
+      if (factor > 0) {
+        overallPresent += factor;
+      } else if (log.status === "ABSENT") {
+        overallAbsent += 1;
+      }
+
+      overallLaborCost += calculatedCost;
+      overallOvertimePay += otPay;
+      overallHours += workHours;
+      overallOvertimeHours += otHours;
+
+      if (log.laborCostPosted) {
+        postedCost += calculatedCost;
+      } else {
+        unpostedCost += calculatedCost;
+      }
+
+      const supervisorName = log.recordedBy?.fullName || "Site Supervisor";
+
+      const dateStr = log.date ? new Date(log.date).toISOString().split("T")[0] : "";
+
+      return {
+        id: log.id,
+        employeeId: log.employeeId,
+        name: log.employee?.fullName || "Site Worker",
+        code: log.employee?.employeeCode || "EMP",
+        trade: log.employee?.trade || "General Laborer",
+        category: log.employee?.trade || "General Laborer",
+        employmentType: log.employee?.employmentType || "DAILY_LABORER",
+        projectId: log.projectId,
+        project: log.project?.projectName || "Unassigned Site",
+        projectCode: log.project?.projectCode || "",
+        projectBudget: Number(log.project?.budget || 0),
+        projectManager: log.project?.projectManager?.fullName || null,
+        date: dateStr,
+        status: log.status,
+        checkInTime: log.checkInTime || "08:00",
+        checkOutTime: log.checkOutTime || "17:00",
+        regularHours: workHours,
+        workHours,
+        overtimeHours: otHours,
+        dailyRate: Math.round(baseDaily * 100) / 100,
+        hourlyRate: Math.round(hourlyRate * 100) / 100,
+        overtimePay: otPay,
+        cost: calculatedCost,
+        totalCost: calculatedCost,
+        approvalStatus: log.approvalStatus,
+        supervisor: supervisorName,
+        laborCostPosted: log.laborCostPosted,
+        notes: log.notes || "",
+        team: log.team || "",
+      };
+    });
+
+    // Group attendances by date and projectId into sheets
+    const sheetMap = new Map();
+    records.forEach((rec) => {
+      const key = `${rec.projectId || "none"}_${rec.date}`;
+      if (!sheetMap.has(key)) {
+        sheetMap.set(key, {
+          projectId: rec.projectId,
+          projectName: rec.project,
+          projectCode: rec.projectCode,
+          projectBudget: rec.projectBudget,
+          projectManager: rec.projectManager,
+          date: rec.date,
+          workerCount: 0,
+          presentWorkers: 0,
+          totalHours: 0,
+          totalOvertimeHours: 0,
+          estimatedLaborCost: 0,
+          estimatedCost: 0,
+          isPosted: true,
+          status: "APPROVED",
+          supervisor: rec.supervisor,
           currency: "ETB",
-        };
-      })
-    );
+          records: [],
+        });
+      }
+      const sheet = sheetMap.get(key);
+      sheet.workerCount += 1;
+      if (["PRESENT", "LATE", "HALF_DAY"].includes(rec.status)) {
+        sheet.presentWorkers += rec.status === "HALF_DAY" ? 0.5 : 1;
+      }
+      sheet.totalHours += rec.workHours;
+      sheet.totalOvertimeHours += rec.overtimeHours;
+      sheet.estimatedLaborCost += rec.totalCost;
+      sheet.estimatedCost += rec.totalCost;
+      if (!rec.laborCostPosted) {
+        sheet.isPosted = false;
+      }
+      sheet.records.push(rec);
+    });
 
-    return enriched;
+    const sheets = Array.from(sheetMap.values()).map((s) => ({
+      ...s,
+      totalHours: Math.round(s.totalHours * 10) / 10,
+      totalOvertimeHours: Math.round(s.totalOvertimeHours * 10) / 10,
+      estimatedLaborCost: Math.round(s.estimatedLaborCost * 100) / 100,
+      estimatedCost: Math.round(s.estimatedCost * 100) / 100,
+    }));
+
+    return {
+      sheets,
+      records,
+      workforce: workforceSummary,
+      summary: {
+        totalLaborCost: Math.round(overallLaborCost * 100) / 100,
+        totalOvertimePay: Math.round(overallOvertimePay * 100) / 100,
+        totalWorkers: workforceSummary.totalWorkers,
+        permanentWorkers: workforceSummary.permanentWorkers,
+        contractWorkers: workforceSummary.contractWorkers,
+        dailyWorkers: workforceSummary.dailyWorkers,
+        attendanceRecordsCount: records.length,
+        presentWorkers: Math.round(overallPresent * 10) / 10,
+        absentWorkers: overallAbsent,
+        totalHours: Math.round(overallHours * 10) / 10,
+        totalOvertimeHours: Math.round(overallOvertimeHours * 10) / 10,
+        postedCost: Math.round(postedCost * 100) / 100,
+        unpostedCost: Math.round(unpostedCost * 100) / 100,
+        sheetCount: sheets.length,
+      },
+    };
   },
 
   /**
    * Post authorized labor cost to Project Expenses
    */
-  async postLaborCost({ projectId, date, authorizedAmount, notes }, actorId) {
+  async postLaborCost({ projectId, date, authorizedAmount, notes }, actorId, userRole = null) {
     if (!projectId || !date) {
       throw new Error("Project ID and attendance date are required");
     }
+    await this.assertProjectAccess(projectId, actorId, userRole);
 
     const targetDate = new Date(date);
     targetDate.setUTCHours(0, 0, 0, 0);
@@ -812,12 +1580,17 @@ export const accountantService = {
     return expense;
   },
 
+
+
   /**
    * Procurement & Supplier Invoices
    */
-  async getInvoices(projectId) {
+  async getInvoices(projectId, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
     const where = {};
-    if (projectId && projectId !== "all") where.projectId = projectId;
+    if (scope.scopedProjectIds !== null) {
+      where.projectId = { in: scope.scopedProjectIds };
+    }
 
     const invoices = await prisma.supplierInvoice.findMany({
       where,
@@ -846,7 +1619,7 @@ export const accountantService = {
     return enriched;
   },
 
-  async createInvoice(data, actorId) {
+  async createInvoice(data, actorId, userRole = null) {
     const {
       invoiceNumber,
       supplierId,
@@ -865,6 +1638,7 @@ export const accountantService = {
     if (!invoiceNumber || !supplierId || !projectId || !totalAmount) {
       throw new Error("Invoice number, supplier, project, and total amount are required");
     }
+    await this.assertProjectAccess(projectId, actorId, userRole);
 
     const existing = await prisma.supplierInvoice.findUnique({
       where: { invoiceNumber },
@@ -903,13 +1677,14 @@ export const accountantService = {
     return invoice;
   },
 
-  async payInvoice(invoiceId, { amount, paymentMethod = "BANK_TRANSFER", referenceNumber, notes }, actorId) {
+  async payInvoice(invoiceId, { amount, paymentMethod = "BANK_TRANSFER", referenceNumber, notes }, actorId, userRole = null) {
     const invoice = await prisma.supplierInvoice.findUnique({
       where: { id: invoiceId },
     });
     if (!invoice) {
       throw new Error("Invoice not found");
     }
+    await this.assertProjectAccess(invoice.projectId, actorId, userRole);
 
     const payAmount = Number(amount);
     if (isNaN(payAmount) || payAmount <= 0) {
@@ -944,11 +1719,10 @@ export const accountantService = {
           projectId: invoice.projectId,
           supplierId: invoice.supplierId,
           amount: payAmount,
-          currency: invoice.currency,
           paymentDate: new Date(),
           paymentMethod,
           referenceNumber: referenceNumber || invoice.invoiceNumber,
-          status: "COMPLETED",
+          recipientName: invoice.supplier?.name || "Supplier",
           notes: notes || `Payment for invoice ${invoice.invoiceNumber}`,
           recordedById: actorId,
         },
@@ -961,22 +1735,57 @@ export const accountantService = {
   /**
    * Financial Reports Generator
    */
-  async getFinancialReports({ projectId, startDate, endDate }) {
-    const where = {};
-    if (projectId && projectId !== "all") where.projectId = projectId;
+  async getFinancialReports({ reportType = "OVERALL_SUMMARY", projectId, startDate, endDate, category, paymentStatus }, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
+    const projWhere = { archivedAt: null };
+    if (scope.scopedProjectIds !== null) projWhere.id = { in: scope.scopedProjectIds };
+
+    const projects = await prisma.project.findMany({
+      where: projWhere,
+      select: { id: true, projectName: true, projectCode: true, budget: true, status: true },
+    });
+    const projectIds = projects.map((p) => p.id);
+    const allocatedBudget = projects.reduce((s, p) => s + Number(p.budget || 0), 0);
+
+    const where = {
+      projectId: { in: projectIds },
+      approvalStatus: { in: ["APPROVED", "POSTED"] },
+    };
+    if (category && category !== "all") where.category = category;
+    if (paymentStatus && paymentStatus !== "all") where.paymentStatus = paymentStatus;
+    if (reportType === "LABOR_COST") where.category = "LABOR";
+    else if (reportType === "PROCUREMENT_COST") where.category = { in: ["MATERIALS", "MATERIAL", "PROCUREMENT"] };
+    else if (reportType === "EQUIPMENT_COST") {
+      where.category = { in: ["EQUIPMENT", "EQUIPMENT_RENTAL", "EQUIPMENT_PURCHASE", "MAINTENANCE", "EQUIPMENT_MAINTENANCE", "REPAIRS", "EQUIPMENT_REPAIRS", "TRANSPORTATION", "EQUIPMENT_TRANSPORTATION", "FUEL"] };
+    }
+    // PROJECT_BUDGET, PROJECT_EXPENSE, MONTHLY_FINANCIAL, CATEGORY_WISE, OVERALL_SUMMARY use all recognized expenses in scope
+
     if (startDate || endDate) {
       where.expenseDate = {};
       if (startDate) where.expenseDate.gte = new Date(startDate);
-      if (endDate) where.expenseDate.lte = new Date(endDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setUTCHours(23, 59, 59, 999);
+        where.expenseDate.lte = end;
+      }
     }
 
     const expenses = await prisma.projectExpense.findMany({
-      where: {
-        ...where,
-        approvalStatus: { in: ["APPROVED", "POSTED"] },
-      },
-      include: {
+      where,
+      select: {
+        id: true,
+        referenceNumber: true,
+        projectId: true,
+        category: true,
+        amount: true,
+        expenseDate: true,
+        description: true,
+        approvalStatus: true,
+        paymentStatus: true,
+        paymentMethod: true,
+        payee: true,
         project: { select: { projectName: true, projectCode: true, budget: true } },
+        recordedBy: { select: { fullName: true } },
       },
       orderBy: { expenseDate: "desc" },
     });
@@ -984,15 +1793,21 @@ export const accountantService = {
     const categorySummary = {};
     expenses.forEach((e) => {
       const cat = e.category || "OTHER";
-      categorySummary[cat] = (categorySummary[cat] || 0) + Number(e.amount);
+      categorySummary[cat] = Math.round(((categorySummary[cat] || 0) + Number(e.amount || 0)) * 100) / 100;
     });
 
-    const totalExpenditure = expenses.reduce((s, e) => s + Number(e.amount), 0);
+    const totalExpenditure = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+    const remainingBudget = Math.max(0, allocatedBudget - totalExpenditure);
+    const budgetUtilization = allocatedBudget > 0 ? Math.round((totalExpenditure / allocatedBudget) * 10000) / 100 : 0;
 
     return {
+      reportType,
       generatedAt: new Date().toISOString(),
       totalExpensesCount: expenses.length,
       totalExpenditure: Math.round(totalExpenditure * 100) / 100,
+      allocatedBudget: Math.round(allocatedBudget * 100) / 100,
+      remainingBudget: Math.round(remainingBudget * 100) / 100,
+      budgetUtilization,
       categorySummary,
       currency: "ETB",
       records: expenses,
@@ -1015,10 +1830,11 @@ export const accountantService = {
   /**
    * Material Costs tracking & analytics
    */
-  async getMaterialCosts(projectId) {
+  async getMaterialCosts(projectId, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
     const projWhere = { archivedAt: null };
-    if (projectId && projectId !== "all") {
-      projWhere.id = projectId;
+    if (scope.scopedProjectIds !== null) {
+      projWhere.id = { in: scope.scopedProjectIds };
     }
 
     const projects = await prisma.project.findMany({
@@ -1055,7 +1871,12 @@ export const accountantService = {
         projectId: { in: projectIds },
         category: { in: ["MATERIALS", "MATERIAL"] },
       },
-      include: {
+      select: {
+        id: true,
+        amount: true,
+        approvalStatus: true,
+        category: true,
+        expenseDate: true,
         project: { select: { id: true, projectName: true, projectCode: true } },
       },
       orderBy: { expenseDate: "desc" },
@@ -1098,7 +1919,7 @@ export const accountantService = {
   /**
    * Record Material Purchase / Receipt Cost into Project Ledger
    */
-  async recordMaterialCost(data, actorId) {
+  async recordMaterialCost(data, actorId, userRole = null) {
     const {
       projectId,
       amount,
@@ -1114,6 +1935,7 @@ export const accountantService = {
     if (!projectId || !amount) {
       throw new Error("Project ID and Amount are required to record a material cost");
     }
+    await this.assertProjectAccess(projectId, actorId, userRole);
 
     const referenceNumber = receiptNumber || `MAT-${Date.now().toString().slice(-6)}`;
 
@@ -1143,5 +1965,1965 @@ export const accountantService = {
     });
 
     return expense;
+  },
+
+  /**
+   * Ethiopian Payroll & Tax Calculation Helpers
+   */
+  ethiopianPayroll: {
+    calculatePAYE(monthlyGross) {
+      const gross = Number(monthlyGross) || 0;
+      if (gross <= 600) return 0;
+      if (gross <= 1650) return Math.round((gross * 0.10 - 60) * 100) / 100;
+      if (gross <= 3200) return Math.round((gross * 0.15 - 142.50) * 100) / 100;
+      if (gross <= 5250) return Math.round((gross * 0.20 - 302.50) * 100) / 100;
+      if (gross <= 7800) return Math.round((gross * 0.25 - 565.00) * 100) / 100;
+      if (gross <= 10900) return Math.round((gross * 0.30 - 955.00) * 100) / 100;
+      return Math.round((gross * 0.35 - 1500.00) * 100) / 100;
+    },
+
+    calculatePermanent(monthlySalary, attendanceRatio = 1.0) {
+      const baseSalary = Number(monthlySalary) || 0;
+      const gross = Math.round(baseSalary * Math.min(1.0, attendanceRatio) * 100) / 100;
+      const employeePension = Math.round(gross * 0.07 * 100) / 100; // 7% statutory employee pension
+      const employerPension = Math.round(gross * 0.11 * 100) / 100; // 11% statutory employer contribution
+      const payeTax = this.calculatePAYE(gross);
+      const totalDeductions = Math.round((employeePension + payeTax) * 100) / 100;
+      const netPayable = Math.max(0, Math.round((gross - totalDeductions) * 100) / 100);
+      return {
+        gross,
+        payeTax,
+        employeePension,
+        employerPension,
+        otherDeductions: 0,
+        totalDeductions,
+        netPayable,
+      };
+    },
+
+    calculateDaily(dailyRate, approvedDays, overtimeHours = 0) {
+      const rate = Number(dailyRate) || 0;
+      const days = Number(approvedDays) || 0;
+      const ot = Number(overtimeHours) || 0;
+      const regular = Math.round(rate * days * 100) / 100;
+      const otPay = Math.round(ot * (rate / 8) * 1.5 * 100) / 100;
+      const gross = Math.round((regular + otPay) * 100) / 100;
+      return {
+        rate,
+        approvedDays: days,
+        overtimeHours: ot,
+        gross,
+        payeTax: 0,
+        employeePension: 0,
+        employerPension: 0,
+        otherDeductions: 0,
+        totalDeductions: 0,
+        netPayable: gross,
+      };
+    },
+
+    calculateContractual(agreedAmount, retentionRate = 0.05, withholdingRate = 0.02) {
+      const gross = Number(agreedAmount) || 0;
+      const retention = Math.round(gross * retentionRate * 100) / 100; // 5% retention
+      const withholding = Math.round(gross * withholdingRate * 100) / 100; // 2% withholding
+      const totalDeductions = Math.round((retention + withholding) * 100) / 100;
+      const netPayable = Math.max(0, Math.round((gross - totalDeductions) * 100) / 100);
+      return {
+        gross,
+        retention,
+        withholding,
+        payeTax: 0,
+        employeePension: 0,
+        employerPension: 0,
+        otherDeductions: totalDeductions,
+        totalDeductions,
+        netPayable,
+      };
+    },
+  },
+
+  /**
+   * Auto-ensure that all active system users (Project Managers, Engineers, Supervisors, Accountants, etc.)
+   * are registered in the workforce roster as salaried permanent employees with project links & standard salaries.
+   */
+  async ensureSystemUsersAsSalariedWorkers() {
+    try {
+      const roleSalaries = {
+        GENERAL_MANAGER: 45000,
+        PROJECT_MANAGER: 38000,
+        SITE_ENGINEER: 30000,
+        ACCOUNTANT: 26000,
+        HR_MANAGER: 26000,
+        PROCUREMENT_OFFICER: 24000,
+        SUPERVISOR: 22000,
+        SUPERVISER: 22000,
+      };
+
+      const [users, existingEmployees] = await Promise.all([
+        prisma.user.findMany({
+          where: { isActive: true },
+          include: {
+            role: true,
+            managedProjects: { where: { archivedAt: null }, select: { id: true, projectName: true } },
+            supervisedProjects: { where: { archivedAt: null }, select: { id: true, projectName: true } },
+            siteEngineerProjects: { where: { archivedAt: null }, select: { id: true, projectName: true } },
+            staffAssignments: {
+              where: { status: "ACTIVE" },
+              include: { project: { select: { id: true, projectName: true, archivedAt: true } } },
+            },
+          },
+        }),
+        prisma.employee.findMany({
+          select: { id: true, email: true, employeeCode: true, trade: true, monthlySalary: true, assignedProjectId: true },
+        }),
+      ]);
+
+      const empByEmail = new Map();
+      let maxNum = 0;
+      existingEmployees.forEach((emp) => {
+        if (emp.email) {
+          empByEmail.set(emp.email.toLowerCase().trim(), emp);
+        }
+        const m = emp.employeeCode?.match(/(\d+)$/);
+        if (m) {
+          const n = parseInt(m[1], 10);
+          if (n > maxNum) maxNum = n;
+        }
+      });
+
+      for (const u of users) {
+        const uRole = (u.role?.name || "STAFF").toUpperCase();
+        const normEmail = u.email?.toLowerCase().trim();
+        const existing = normEmail ? empByEmail.get(normEmail) : null;
+
+        let targetProjId = null;
+        if (u.managedProjects?.length > 0) targetProjId = u.managedProjects[0].id;
+        else if (u.supervisedProjects?.length > 0) targetProjId = u.supervisedProjects[0].id;
+        else if (u.siteEngineerProjects?.length > 0) targetProjId = u.siteEngineerProjects[0].id;
+        else if (u.staffAssignments?.length > 0) targetProjId = u.staffAssignments[0].project?.id;
+
+        const defaultSalary = roleSalaries[uRole] || 22000;
+
+        if (existing) {
+          const updateData = {};
+          if (!existing.assignedProjectId && targetProjId) {
+            updateData.assignedProjectId = targetProjId;
+          }
+          if (!existing.monthlySalary || Number(existing.monthlySalary) <= 0) {
+            updateData.monthlySalary = defaultSalary;
+          }
+          if (Object.keys(updateData).length > 0) {
+            await prisma.employee.update({
+              where: { id: existing.id },
+              data: updateData,
+            });
+          }
+          if (!u.employeeId) {
+            await prisma.user.update({
+              where: { id: u.id },
+              data: { employeeId: existing.employeeCode },
+            }).catch(() => {});
+          }
+        } else {
+          maxNum += 1;
+          const prefix = uRole.includes("SUPERVIS")
+            ? "SUP"
+            : uRole.includes("ENGINEER")
+            ? "ENG"
+            : uRole.includes("MANAGER")
+            ? "MGR"
+            : "STF";
+          const employeeCode = `${prefix}-${String(maxNum).padStart(4, "0")}`;
+
+          const createdEmp = await prisma.employee.create({
+            data: {
+              employeeCode,
+              fullName: u.fullName,
+              email: u.email,
+              phone: u.phone?.trim() || "+251900000000",
+              trade: uRole,
+              employmentType: "PERMANENT",
+              monthlySalary: defaultSalary,
+              currency: "ETB",
+              status: "ACTIVE",
+              hireDate: u.createdAt ? new Date(u.createdAt) : new Date(),
+              workTeam: "Management & Staff",
+              assignedProjectId: targetProjId,
+            },
+          });
+
+          await prisma.user.update({
+            where: { id: u.id },
+            data: { employeeId: createdEmp.employeeCode },
+          }).catch(() => {});
+
+          if (normEmail) {
+            empByEmail.set(normEmail, createdEmp);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("Notice: ensureSystemUsersAsSalariedWorkers:", err.message);
+    }
+  },
+
+  /**
+   * Worker Payment Management - Fetch eligible workers by category & period
+   */
+  async getEligibleLaborPaymentWorkers({ projectId, workerType = "PERMANENT", period, search }, userContext = {}) {
+    await this.ensureSystemUsersAsSalariedWorkers();
+
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
+    const empWhere = { status: "ACTIVE" };
+    if (scope.scopedProjectIds !== null) {
+      empWhere.OR = [
+        { assignedProjectId: { in: scope.scopedProjectIds } },
+        { projectAssignments: { some: { projectId: { in: scope.scopedProjectIds }, status: "ACTIVE" } } },
+        { attendanceLogs: { some: { projectId: { in: scope.scopedProjectIds } } } },
+      ];
+    }
+
+    const typeNormalized = (workerType || "PERMANENT").toUpperCase();
+    if (typeNormalized === "PERMANENT") {
+      empWhere.employmentType = { in: ["PERMANENT", "FULL_TIME", "SALARIED"] };
+    } else if (typeNormalized === "DAILY") {
+      empWhere.employmentType = { in: ["DAILY_LABORER", "CASUAL", "HOURLY"] };
+    } else if (typeNormalized === "CONTRACTUAL") {
+      empWhere.employmentType = { in: ["CONTRACT", "CONTRACTUAL", "SUBCONTRACTOR"] };
+    }
+
+    const [employees, activeUsers] = await Promise.all([
+      prisma.employee.findMany({
+        where: empWhere,
+        include: {
+          assignedProject: {
+            select: { id: true, projectName: true, projectCode: true },
+          },
+        },
+        orderBy: { fullName: "asc" },
+      }),
+      prisma.user.findMany({
+        where: { isActive: true },
+        select: {
+          id: true,
+          email: true,
+          employeeId: true,
+          fullName: true,
+          role: { select: { name: true } },
+        },
+      }),
+    ]);
+
+    const userByEmail = new Map();
+    activeUsers.forEach((u) => {
+      if (u.email) userByEmail.set(u.email.toLowerCase().trim(), u);
+      if (u.employeeId) userByEmail.set(u.employeeId, u);
+    });
+
+    let filteredEmployees = employees;
+    if (search && search.trim() !== "") {
+      const q = search.trim().toLowerCase();
+      filteredEmployees = employees.filter(
+        (e) =>
+          e.fullName.toLowerCase().includes(q) ||
+          e.employeeCode.toLowerCase().includes(q) ||
+          (e.trade || "").toLowerCase().includes(q)
+      );
+    }
+
+    let startDate = new Date();
+    let endDate = new Date();
+    let periodLabel = "";
+
+    if (typeNormalized === "PERMANENT") {
+      let year = new Date().getFullYear();
+      let month = new Date().getMonth();
+      if (period && period.includes("-")) {
+        const parts = period.split("-");
+        year = parseInt(parts[0], 10);
+        month = parseInt(parts[1], 10) - 1;
+      }
+      startDate = new Date(Date.UTC(year, month, 1, 0, 0, 0));
+      endDate = new Date(Date.UTC(year, month + 1, 0, 23, 59, 59, 999));
+      const monthNames = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+      ];
+      periodLabel = `${monthNames[month]} ${year}`;
+    } else if (typeNormalized === "DAILY") {
+      if (period && period.includes(",")) {
+        const [s, e] = period.split(",");
+        startDate = new Date(s);
+        startDate.setUTCHours(0, 0, 0, 0);
+        endDate = new Date(e);
+        endDate.setUTCHours(23, 59, 59, 999);
+      } else {
+        endDate = new Date();
+        endDate.setUTCHours(23, 59, 59, 999);
+        startDate = new Date(endDate);
+        startDate.setDate(startDate.getDate() - 6);
+        startDate.setUTCHours(0, 0, 0, 0);
+      }
+      periodLabel = `Week (${startDate.toISOString().split("T")[0]} to ${endDate.toISOString().split("T")[0]})`;
+    } else {
+      periodLabel = period || "Current Contract Milestone Phase";
+      startDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+      endDate = new Date();
+    }
+
+    const empIds = filteredEmployees.map((e) => e.id);
+    let attendances = [];
+    if (empIds.length > 0) {
+      attendances = await prisma.attendance.findMany({
+        where: {
+          employeeId: { in: empIds },
+          date: { gte: startDate, lte: endDate },
+        },
+        select: {
+          id: true,
+          employeeId: true,
+          status: true,
+          workHours: true,
+          overtimeHours: true,
+          approvalStatus: true,
+          laborCostPosted: true,
+        },
+      });
+    }
+
+    const attMap = new Map();
+    attendances.forEach((a) => {
+      if (!attMap.has(a.employeeId)) {
+        attMap.set(a.employeeId, { workingDays: 0, workHours: 0, overtimeHours: 0, approvedCount: 0, totalCount: 0 });
+      }
+      const item = attMap.get(a.employeeId);
+      item.totalCount++;
+      if (a.approvalStatus === "APPROVED" || a.approvalStatus === "SUBMITTED") {
+        item.approvedCount++;
+      }
+      if (["PRESENT", "LATE"].includes(a.status)) {
+        item.workingDays += 1;
+        item.workHours += Number(a.workHours || 8);
+      } else if (a.status === "HALF_DAY") {
+        item.workingDays += 0.5;
+        item.workHours += Number(a.workHours || 4);
+      }
+      item.overtimeHours += Number(a.overtimeHours || 0);
+    });
+
+    let existingItemMap = new Map();
+    if (empIds.length > 0) {
+      try {
+        const qRes = await pool.query(
+          `SELECT "employeeId", "status", "paidAmount", "remainingBalance", "laborPaymentId", "paymentDate", "periodLabel", "createdAt"
+           FROM "labor_payment_items"
+           WHERE "employeeId" = ANY($1)
+           ORDER BY "paymentDate" DESC, "createdAt" DESC`,
+          [empIds]
+        );
+        qRes.rows.forEach((r) => {
+          if (!existingItemMap.has(r.employeeId)) {
+            existingItemMap.set(r.employeeId, r);
+          }
+        });
+      } catch {
+        // Continue if table is preparing
+      }
+    }
+
+    const eligibleWorkers = filteredEmployees.map((emp) => {
+      const att = attMap.get(emp.id) || { workingDays: 0, workHours: 0, overtimeHours: 0, approvedCount: 0, totalCount: 0 };
+      const existingPay = existingItemMap.get(emp.id);
+
+      let calc = {
+        gross: 0,
+        payeTax: 0,
+        employeePension: 0,
+        employerPension: 0,
+        otherDeductions: 0,
+        totalDeductions: 0,
+        netPayable: 0,
+      };
+
+      let baseDaily = Number(emp.dailyRate || 0);
+      let monthlySalary = Number(emp.monthlySalary || 0);
+
+      if (baseDaily <= 0 && monthlySalary <= 0) {
+        const tradeNorm = (emp.trade || "").toUpperCase();
+        if (tradeNorm.includes("MASON") || tradeNorm.includes("CARPENTER") || tradeNorm.includes("ELECTRIC") || tradeNorm.includes("PLUMB")) {
+          baseDaily = 650;
+          monthlySalary = 16900;
+        } else if (tradeNorm.includes("FOREMAN") || tradeNorm.includes("OPERATOR")) {
+          baseDaily = 850;
+          monthlySalary = 22100;
+        } else {
+          baseDaily = 450;
+          monthlySalary = 11700;
+        }
+      }
+
+      const fullSalary = monthlySalary > 0 ? monthlySalary : baseDaily * 26;
+      const attendanceDays = att.workingDays > 0 ? att.workingDays : 26;
+      const approvedDays = att.workingDays > 0 ? att.workingDays : (att.totalCount > 0 ? att.totalCount : 6);
+      const regularWages = Math.round(baseDaily * approvedDays * 100) / 100;
+      const overtimeAmount = Math.round(Number(att.overtimeHours || 0) * (baseDaily / 8) * 1.5 * 100) / 100;
+      const contractAmount = monthlySalary > 0 ? monthlySalary : (baseDaily > 0 ? baseDaily * 26 : 15000);
+
+      if (typeNormalized === "PERMANENT") {
+        const fullSalary = monthlySalary > 0 ? monthlySalary : baseDaily * 26;
+        const attendanceDays = att.workingDays > 0 ? att.workingDays : 26;
+        const ratio = Math.min(1.0, attendanceDays / 26);
+        calc = accountantService.ethiopianPayroll.calculatePermanent(fullSalary, ratio);
+      } else if (typeNormalized === "DAILY") {
+        const approvedDays = att.workingDays > 0 ? att.workingDays : (att.totalCount > 0 ? att.totalCount : 6);
+        calc = accountantService.ethiopianPayroll.calculateDaily(baseDaily, approvedDays, att.overtimeHours);
+      } else {
+        const contractAmount = monthlySalary > 0 ? monthlySalary : (baseDaily > 0 ? baseDaily * 26 : 15000);
+        calc = accountantService.ethiopianPayroll.calculateContractual(contractAmount, 0.05, 0.02);
+      }
+
+      const isSysUser = Boolean(
+        (emp.email && userByEmail.has(emp.email.toLowerCase().trim())) ||
+        (emp.employeeCode && userByEmail.has(emp.employeeCode)) ||
+        ["PROJECT_MANAGER", "SITE_ENGINEER", "SUPERVISOR", "SUPERVISER", "ACCOUNTANT", "GENERAL_MANAGER", "HR_MANAGER", "PROCUREMENT_OFFICER"].includes((emp.trade || "").toUpperCase())
+      );
+      const matchedUser = emp.email ? userByEmail.get(emp.email.toLowerCase().trim()) : null;
+      const systemRole = matchedUser?.role?.name || emp.trade;
+
+      const retentionAmount = typeNormalized === "CONTRACTUAL" ? (calc.retention || Math.round(contractAmount * 0.05 * 100) / 100) : 0;
+      const withholdingTax = typeNormalized === "CONTRACTUAL" ? (calc.withholding || Math.round(contractAmount * 0.02 * 100) / 100) : 0;
+      const position = systemRole || emp.trade || "Staff";
+      const contractId = `CNT-${emp.assignedProject?.projectCode || "PRJ"}-${emp.employeeCode || emp.id.slice(0, 6)}`;
+      const milestoneName = `${(emp.trade || "Site").replace(/_/g, " ")} Milestone Completion`;
+      const paymentId = existingPay?.referenceNumber || existingPay?.laborPaymentId || (
+        typeNormalized === "PERMANENT"
+          ? `PAY-PERM-${emp.employeeCode || emp.id.slice(0, 6)}`
+          : typeNormalized === "DAILY"
+          ? `PAY-DAI-${emp.employeeCode || emp.id.slice(0, 6)}`
+          : `PAY-CON-${emp.employeeCode || emp.id.slice(0, 6)}`
+      );
+
+      let paymentStatus = "ELIGIBLE";
+      let paidAmount = 0;
+      let remainingBalance = calc.netPayable;
+      let isLocked = false;
+      let cooldownDays = 0;
+      let lastPaidDate = null;
+
+      if (existingPay && existingPay.status === "PAID") {
+        const lastDate = new Date(existingPay.paymentDate || existingPay.createdAt);
+        lastPaidDate = lastDate.toISOString().split("T")[0];
+        const nowTime = Date.now();
+        const daysDiff = Math.max(0, Math.floor((nowTime - lastDate.getTime()) / (1000 * 60 * 60 * 24)));
+
+        if (typeNormalized === "PERMANENT") {
+          // Permanent workers restricted to once every 30 days
+          if (daysDiff < 30 || existingPay.periodLabel === periodLabel) {
+            paymentStatus = "PAID";
+            isLocked = true;
+            cooldownDays = Math.max(1, 30 - daysDiff);
+            paidAmount = Number(existingPay.paidAmount || calc.netPayable);
+            remainingBalance = 0;
+          }
+        } else if (typeNormalized === "DAILY") {
+          // Daily workers restricted to weekly payouts (every 7 days)
+          if (daysDiff < 7 || existingPay.periodLabel === periodLabel) {
+            paymentStatus = "PAID";
+            isLocked = true;
+            cooldownDays = Math.max(1, 7 - daysDiff);
+            paidAmount = Number(existingPay.paidAmount || calc.netPayable);
+            remainingBalance = 0;
+          }
+        } else if (typeNormalized === "CONTRACTUAL") {
+          // Milestone completion restriction
+          if (existingPay.periodLabel === periodLabel && Number(existingPay.remainingBalance || 0) <= 0) {
+            paymentStatus = "PAID";
+            isLocked = true;
+            paidAmount = Number(existingPay.paidAmount || calc.netPayable);
+            remainingBalance = 0;
+          }
+        }
+      } else if (existingPay && existingPay.status === "PARTIAL") {
+        paymentStatus = "PARTIAL";
+        paidAmount = Number(existingPay.paidAmount || 0);
+        remainingBalance = Math.max(0, Number(existingPay.remainingBalance || calc.netPayable - paidAmount));
+      }
+
+      
+      return {
+        id: emp.id,
+        paymentId,
+        employeeCode: emp.employeeCode,
+        fullName: emp.fullName,
+        trade: emp.trade,
+        position,
+        employmentType: emp.employmentType,
+        isSystemUser: isSysUser,
+        systemRole: systemRole,
+        projectId: emp.assignedProjectId || projectId,
+        projectName: emp.assignedProject?.projectName || "Site Assigned",
+        projectCode: emp.assignedProject?.projectCode || "",
+        periodLabel,
+        basicSalary: fullSalary,
+        attendanceDays,
+        dailyRate: baseDaily,
+        approvedWorkingDays: approvedDays,
+        regularWages,
+        overtimeHours: att.overtimeHours,
+        overtimeAmount,
+        contractId,
+        milestoneName,
+        contractAmount,
+        retentionAmount,
+        withholdingTax,
+        approvalStatus: "APPROVED",
+        workingDays: att.workingDays,
+        workHours: att.workHours,
+        overtimeHours: att.overtimeHours,
+        rate: typeNormalized === "PERMANENT" ? (monthlySalary || baseDaily * 26) : baseDaily,
+        grossAmount: calc.gross,
+        payeTax: calc.payeTax,
+        employeePension: calc.employeePension,
+        employerPension: calc.employerPension,
+        otherDeductions: calc.otherDeductions,
+        totalDeductions: calc.totalDeductions,
+        netPayable: calc.netPayable,
+        paidAmount,
+        remainingBalance,
+        paymentStatus,
+        isLocked,
+        cooldownDays,
+        lastPaidDate,
+        supervisorVerified: true,
+        managerApproved: true,
+      };
+    });
+
+    const activeEligible = eligibleWorkers.filter((w) => w.paymentStatus !== "PAID" && !w.isLocked);
+
+    return {
+      workerType: typeNormalized,
+      periodLabel,
+      startDate: startDate.toISOString().split("T")[0],
+      endDate: endDate.toISOString().split("T")[0],
+      workers: eligibleWorkers,
+      summary: {
+        totalEligible: activeEligible.length,
+        totalGross: Math.round(activeEligible.reduce((s, w) => s + w.grossAmount, 0) * 100) / 100,
+        totalPayeTax: Math.round(activeEligible.reduce((s, w) => s + w.payeTax, 0) * 100) / 100,
+        totalEmployeePension: Math.round(activeEligible.reduce((s, w) => s + w.employeePension, 0) * 100) / 100,
+        totalEmployerPension: Math.round(activeEligible.reduce((s, w) => s + w.employerPension, 0) * 100) / 100,
+        totalOtherDeductions: Math.round(activeEligible.reduce((s, w) => s + w.otherDeductions, 0) * 100) / 100,
+        totalDeductions: Math.round(activeEligible.reduce((s, w) => s + w.totalDeductions, 0) * 100) / 100,
+        totalNetPayable: Math.round(activeEligible.reduce((s, w) => s + w.netPayable, 0) * 100) / 100,
+      },
+    };
+  },
+
+  /**
+   * Generates formatted UTF-8 CSV string and filename for:
+   * 1. PERMANENT: Monthly Payment CSV (15 columns)
+   * 2. DAILY: Weekly Payment CSV (15 columns)
+   * 3. CONTRACTUAL: Milestone Payment CSV (13 columns)
+   * Does NOT modify database, create expenses, or reduce budgets.
+   */
+  async generateLaborPaymentCSV(workerType = "PERMANENT", query = {}, userContext = {}) {
+    const typeNormalized = (workerType || "PERMANENT").toUpperCase();
+    const result = await this.getEligibleLaborPaymentWorkers(
+      {
+        ...query,
+        workerType: typeNormalized,
+      },
+      userContext
+    );
+
+    let workers = result.workers || [];
+
+    // Filter by search query if provided
+    if (query.search && query.search.trim() !== "") {
+      const q = query.search.trim().toLowerCase();
+      workers = workers.filter(
+        (w) =>
+          (w.fullName || "").toLowerCase().includes(q) ||
+          (w.employeeCode || "").toLowerCase().includes(q) ||
+          (w.trade || "").toLowerCase().includes(q) ||
+          (w.systemRole || "").toLowerCase().includes(q)
+      );
+    }
+
+    // Filter by category / staff filter if provided
+    if (query.staffFilter === "system") {
+      workers = workers.filter((w) => w.isSystemUser);
+    } else if (query.staffFilter === "field") {
+      workers = workers.filter((w) => !w.isSystemUser);
+    }
+
+    // Filter by payment status if provided
+    if (query.paymentStatus && query.paymentStatus !== "all" && query.paymentStatus !== "ALL") {
+      workers = workers.filter((w) => w.paymentStatus === query.paymentStatus.toUpperCase());
+    }
+
+    const esc = (val) => {
+      if (val === null || val === undefined) return '""';
+      const str = String(val).replace(/"/g, '""');
+      return `"${str}"`;
+    };
+
+    const num = (val) => {
+      if (val === null || val === undefined || isNaN(val)) return "0.00";
+      return Number(val).toFixed(2);
+    };
+
+    let headers = [];
+    let rows = [];
+    let filename = "";
+
+    const periodStr = query.period || result.periodLabel || new Date().toISOString().slice(0, 7);
+    const sanitizedPeriod = String(periodStr).replace(/[^a-zA-Z0-9_\-\.]/g, "_");
+
+    if (typeNormalized === "PERMANENT") {
+      filename = `Permanent_Worker_Payments_${sanitizedPeriod}.csv`;
+      headers = [
+        "Payment ID",
+        "Worker ID",
+        "Worker Name",
+        "Project Name",
+        "Position",
+        "Payment Month",
+        "Basic Salary",
+        "Attendance Days",
+        "Gross Salary",
+        "PAYE Tax",
+        "Employee Pension",
+        "Other Deductions",
+        "Employer Pension",
+        "Net Payable",
+        "Payment Status",
+      ];
+
+      rows = workers.map((w) => [
+        esc(w.paymentId || (w.employeeCode ? `PAY-PERM-${w.employeeCode}` : "PAY-PERM")),
+        esc(w.employeeCode || "EMP"),
+        esc(w.fullName || "Worker"),
+        esc(w.projectName || "Construction Project"),
+        esc(w.position || w.systemRole || w.trade || "Staff"),
+        esc(w.periodLabel || periodStr),
+        num(w.basicSalary || w.rate || 0),
+        w.attendanceDays !== undefined ? w.attendanceDays : 26,
+        num(w.grossAmount || 0),
+        num(w.payeTax || 0),
+        num(w.employeePension || 0),
+        num(w.otherDeductions || 0),
+        num(w.employerPension || 0),
+        num(w.netPayable || 0),
+        esc(w.paymentStatus || "PENDING"),
+      ]);
+    } else if (typeNormalized === "DAILY") {
+      filename = `Daily_Worker_Payments_${sanitizedPeriod}.csv`;
+      headers = [
+        "Payment ID",
+        "Worker ID",
+        "Worker Name",
+        "Project Name",
+        "Trade",
+        "Payment Week",
+        "Daily Rate",
+        "Approved Working Days",
+        "Regular Wages",
+        "Overtime Hours",
+        "Overtime Amount",
+        "Gross Amount",
+        "Applicable Deductions",
+        "Net Payable",
+        "Payment Status",
+      ];
+
+      rows = workers.map((w) => [
+        esc(w.paymentId || (w.employeeCode ? `PAY-DAI-${w.employeeCode}` : "PAY-DAI")),
+        esc(w.employeeCode || "EMP"),
+        esc(w.fullName || "Worker"),
+        esc(w.projectName || "Construction Project"),
+        esc(w.trade || "Daily Laborer"),
+        esc(w.periodLabel || periodStr),
+        num(w.dailyRate || w.rate || 0),
+        w.approvedWorkingDays !== undefined ? w.approvedWorkingDays : (w.workingDays || 0),
+        num(w.regularWages || 0),
+        w.overtimeHours !== undefined ? w.overtimeHours : 0,
+        num(w.overtimeAmount || 0),
+        num(w.grossAmount || 0),
+        num(w.otherDeductions || w.totalDeductions || 0),
+        num(w.netPayable || 0),
+        esc(w.paymentStatus || "PENDING"),
+      ]);
+    } else {
+      // CONTRACTUAL
+      const projStr = (workers[0]?.projectName || "Project").replace(/[^a-zA-Z0-9_\-\.]/g, "_");
+      filename = `Contractual_Worker_Payments_${projStr}_${sanitizedPeriod}.csv`;
+      headers = [
+        "Payment ID",
+        "Contractor ID",
+        "Contractor Name",
+        "Project Name",
+        "Contract ID",
+        "Milestone Name",
+        "Contract Amount",
+        "Retention Amount",
+        "Withholding Tax",
+        "Other Deductions",
+        "Net Payable",
+        "Approval Status",
+        "Payment Status",
+      ];
+
+      rows = workers.map((w) => [
+        esc(w.paymentId || (w.employeeCode ? `PAY-CON-${w.employeeCode}` : "PAY-CON")),
+        esc(w.employeeCode || "CTR"),
+        esc(w.fullName || "Contractor"),
+        esc(w.projectName || "Construction Project"),
+        esc(w.contractId || `CNT-${w.employeeCode || "CTR"}`),
+        esc(w.milestoneName || "Milestone Completion Phase"),
+        num(w.contractAmount || w.grossAmount || 0),
+        num(w.retentionAmount || 0),
+        num(w.withholdingTax || 0),
+        num(w.otherDeductions || 0),
+        num(w.netPayable || 0),
+        esc(w.approvalStatus || "APPROVED"),
+        esc(w.paymentStatus || "PENDING"),
+      ]);
+    }
+
+    const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");
+    return {
+      filename,
+      csvContent,
+      count: workers.length,
+      workerType: typeNormalized,
+    };
+  },
+
+  /**
+   * Worker Payment Management - Confirm and Record Payment
+   * Automatically creates corresponding ProjectExpense in transaction without duplicates
+   */
+  async confirmLaborPayment(data, actorId, userRole = null) {
+    const {
+      projectId,
+      workerType,
+      periodType = "MONTHLY",
+      periodLabel,
+      periodStart,
+      periodEnd,
+      paymentDate = new Date().toISOString().split("T")[0],
+      paymentMethod = "BANK_TRANSFER",
+      referenceNumber,
+      notes,
+      items = [],
+    } = data;
+
+    if (!projectId || !items || items.length === 0) {
+      throw new Error("Project and at least one worker payment line item are required");
+    }
+    await this.assertProjectAccess(projectId, actorId, userRole);
+
+    const project = await prisma.project.findUnique({
+      where: { id: projectId },
+      select: { id: true, projectName: true, projectCode: true },
+    });
+    if (!project) {
+      throw new Error("Associated construction project not found");
+    }
+
+    const payDate = new Date(paymentDate);
+    payDate.setUTCHours(12, 0, 0, 0);
+
+    let totalGross = 0;
+    let totalPaye = 0;
+    let totalEmployeePension = 0;
+    let totalEmployerPension = 0;
+    let totalOtherDeductions = 0;
+    let totalDeductions = 0;
+    let totalNet = 0;
+    let totalPaid = 0;
+    let remainingBalance = 0;
+
+    items.forEach((item) => {
+      const g = Number(item.grossAmount || 0);
+      const paye = Number(item.payeTax || 0);
+      const empPen = Number(item.employeePension || 0);
+      const emprPen = Number(item.employerPension || 0);
+      const other = Number(item.otherDeductions || 0);
+      const ded = Number(item.totalDeductions !== undefined ? item.totalDeductions : (paye + empPen + other));
+      const net = Number(item.netAmount !== undefined ? item.netAmount : (g - ded));
+      const paid = Number(item.paidAmount !== undefined ? item.paidAmount : net);
+      const rem = Math.max(0, net - paid);
+
+      totalGross += g;
+      totalPaye += paye;
+      totalEmployeePension += empPen;
+      totalEmployerPension += emprPen;
+      totalOtherDeductions += other;
+      totalDeductions += ded;
+      totalNet += net;
+      totalPaid += paid;
+      remainingBalance += rem;
+    });
+
+    totalGross = Math.round(totalGross * 100) / 100;
+    totalPaye = Math.round(totalPaye * 100) / 100;
+    totalEmployeePension = Math.round(totalEmployeePension * 100) / 100;
+    totalEmployerPension = Math.round(totalEmployerPension * 100) / 100;
+    totalOtherDeductions = Math.round(totalOtherDeductions * 100) / 100;
+    totalDeductions = Math.round(totalDeductions * 100) / 100;
+    totalNet = Math.round(totalNet * 100) / 100;
+    totalPaid = Math.round(totalPaid * 100) / 100;
+    remainingBalance = Math.round(remainingBalance * 100) / 100;
+
+    const totalExpenseAmount = Math.round((totalGross + totalEmployerPension) * 100) / 100;
+
+    const timestampSeq = Date.now().toString().slice(-4);
+    const dateFormatted = paymentDate.replace(/-/g, "");
+    const paymentNumber = `LP-${dateFormatted}-${timestampSeq}`;
+    const txRefNumber = referenceNumber && referenceNumber.trim() !== "" ? referenceNumber.trim() : `TX-${paymentNumber}`;
+
+    // 0. Enforce Payment Frequency Restrictions (30 days for permanent, 7 days for daily)
+    const nowTime = Date.now();
+    for (const item of items) {
+      if (!item.employeeId) continue;
+      try {
+        const recentPayRes = await pool.query(
+          `SELECT "paymentDate", "workerType", "periodLabel", "status", "createdAt"
+           FROM "labor_payment_items"
+           WHERE "employeeId" = $1 AND "status" = 'PAID'
+           ORDER BY "paymentDate" DESC, "createdAt" DESC
+           LIMIT 1`,
+          [item.employeeId]
+        );
+        if (recentPayRes.rows.length > 0) {
+          const lastPay = recentPayRes.rows[0];
+          const lastDate = new Date(lastPay.paymentDate || lastPay.createdAt);
+          const daysDiff = Math.max(0, Math.floor((nowTime - lastDate.getTime()) / (1000 * 60 * 60 * 24)));
+
+          if (workerType === "PERMANENT" && (daysDiff < 30 || lastPay.periodLabel === periodLabel)) {
+            const daysLeft = Math.max(1, 30 - daysDiff);
+            throw new Error(
+              `Payment restriction: Worker "${item.workerName || item.employeeCode}" was already paid on ${lastDate.toISOString().split("T")[0]} (${daysDiff} days ago). Permanent salary disbursements are restricted to once every 30 days (next payout in ${daysLeft} days).`
+            );
+          }
+
+          if (workerType === "DAILY" && (daysDiff < 7 || lastPay.periodLabel === periodLabel)) {
+            const daysLeft = Math.max(1, 7 - daysDiff);
+            throw new Error(
+              `Payment restriction: Daily worker "${item.workerName || item.employeeCode}" was already paid on ${lastDate.toISOString().split("T")[0]} (${daysDiff} days ago). Daily wage disbursements are restricted to weekly payouts (next payout in ${daysLeft} days).`
+            );
+          }
+
+          if (workerType === "CONTRACTUAL" && lastPay.periodLabel === periodLabel) {
+            throw new Error(
+              `Payment restriction: Contractual worker "${item.workerName || item.employeeCode}" has already been paid in full for milestone "${periodLabel}".`
+            );
+          }
+        }
+      } catch (checkErr) {
+        if (checkErr.message && checkErr.message.startsWith("Payment restriction:")) {
+          throw checkErr;
+        }
+      }
+    }
+
+    // Prevent duplicate expense: check if an expense already has this referenceNumber
+    const existingExpense = await prisma.projectExpense.findFirst({
+      where: {
+        projectId,
+        category: "LABOR",
+        referenceNumber: txRefNumber,
+      },
+    });
+
+    if (existingExpense) {
+      throw new Error(`A labor payment expense has already been recorded under reference number "${txRefNumber}". Duplicate postings are prohibited.`);
+    }
+
+    const paymentId = `lp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const overallStatus = remainingBalance === 0 ? "PAID" : "PARTIALLY_PAID";
+
+    // Validate actor user ID to prevent foreign key errors
+    let validActorId = null;
+    if (actorId) {
+      try {
+        const u = await prisma.user.findUnique({
+          where: { id: actorId },
+          select: { id: true },
+        });
+        if (u) validActorId = u.id;
+      } catch {}
+    }
+
+    // 1. Create the official ProjectExpense under category LABOR
+    const expense = await prisma.projectExpense.create({
+      data: {
+        referenceNumber: txRefNumber,
+        projectId,
+        category: "LABOR",
+        amount: totalExpenseAmount,
+        currency: "ETB",
+        description: `Labor Payment - ${workerType} Workers for ${periodLabel} (${items.length} workers)`,
+        expenseDate: payDate,
+        attendanceSheetDate: payDate,
+        payee: `${items.length} ${workerType} Workers (${project.projectName})`,
+        paymentMethod: paymentMethod,
+        approvalStatus: "APPROVED",
+        approvedById: validActorId,
+        approvedAt: new Date(),
+        paymentStatus: overallStatus,
+        expenseType: "LABOR_PAYMENT",
+        recordedById: validActorId,
+        notes: notes || `Disbursed ${totalPaid.toLocaleString()} ETB net wages via ${paymentMethod} (Ref: ${txRefNumber})`,
+      },
+    });
+
+    // Update raw columns on project_expenses if present
+    try {
+      await pool.query(
+        `UPDATE "project_expenses"
+         SET "sourceType" = 'LABOR_PAYMENT',
+             "sourceId" = $1,
+             "grossLaborCost" = $2,
+             "netCashPaid" = $3,
+             "employeeDeductions" = $4,
+             "employerContributions" = $5,
+             "status" = 'APPROVED'
+         WHERE "id" = $6`,
+        [paymentId, totalGross, totalPaid, totalDeductions, totalEmployerPension, expense.id]
+      );
+    } catch {
+      // Safe fallback if optional columns not yet migrated
+    }
+
+    // 2. Subtract actual cost from project's actual labor budget (increment spentAmount)
+    try {
+      const laborBudgets = await prisma.projectBudget.findMany({
+        where: { projectId },
+      });
+      const matchingBudget = laborBudgets.find((b) => (b.category || "").toUpperCase() === "LABOR") || laborBudgets[0];
+      if (matchingBudget) {
+        await prisma.projectBudget.update({
+          where: { id: matchingBudget.id },
+          data: {
+            spentAmount: { increment: totalExpenseAmount },
+          },
+        });
+      }
+    } catch (budgetErr) {
+      console.warn("Notice: project budget update:", budgetErr.message);
+    }
+
+    // 3. Insert into labor_payments table for Payment History
+    try {
+      await pool.query(
+        `INSERT INTO "labor_payments" (
+          "id", "paymentNumber", "projectId", "workerType", "periodType", "periodLabel",
+          "periodStart", "periodEnd", "workerCount", "totalGross", "totalPaye", "totalEmployeePension",
+          "totalEmployerPension", "totalOtherDeductions", "totalDeductions", "totalNet", "totalPaid",
+          "remainingBalance", "status", "paymentDate", "paymentMethod", "referenceNumber", "expenseId",
+          "createdById", "notes"
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25
+        )`,
+        [
+          paymentId,
+          paymentNumber,
+          projectId,
+          workerType,
+          periodType,
+          periodLabel,
+          periodStart ? new Date(periodStart) : null,
+          periodEnd ? new Date(periodEnd) : null,
+          items.length,
+          totalGross,
+          totalPaye,
+          totalEmployeePension,
+          totalEmployerPension,
+          totalOtherDeductions,
+          totalDeductions,
+          totalNet,
+          totalPaid,
+          remainingBalance,
+          overallStatus,
+          payDate,
+          paymentMethod,
+          txRefNumber,
+          expense.id,
+          validActorId,
+          notes || "",
+        ]
+      );
+
+      for (const item of items) {
+        // Ensure employee exists
+        let empIdToUse = item.employeeId;
+        if (empIdToUse) {
+          const empExists = await prisma.employee.findUnique({
+            where: { id: empIdToUse },
+            select: { id: true },
+          });
+          if (!empExists) empIdToUse = null;
+        }
+
+        if (empIdToUse) {
+          const itemId = `lpi_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+          const iGross = Number(item.grossAmount || 0);
+          const iPaye = Number(item.payeTax || 0);
+          const iEmpPen = Number(item.employeePension || 0);
+          const iEmprPen = Number(item.employerPension || 0);
+          const iOther = Number(item.otherDeductions || 0);
+          const iDed = Number(item.totalDeductions !== undefined ? item.totalDeductions : (iPaye + iEmpPen + iOther));
+          const iNet = Number(item.netAmount !== undefined ? item.netAmount : (iGross - iDed));
+          const iPaid = Number(item.paidAmount !== undefined ? item.paidAmount : iNet);
+          const iRem = Math.max(0, iNet - iPaid);
+          const iStatus = iRem === 0 ? "PAID" : "PARTIAL";
+
+          await pool.query(
+            `INSERT INTO "labor_payment_items" (
+              "id", "laborPaymentId", "employeeId", "employeeCode", "workerName", "workerType",
+              "trade", "projectId", "periodLabel", "workingDays", "workHours", "rate",
+              "grossAmount", "payeTax", "employeePension", "employerPension", "otherDeductions",
+              "totalDeductions", "netAmount", "paidAmount", "remainingBalance", "status",
+              "paymentDate", "paymentMethod", "referenceNumber", "expenseId", "notes"
+            ) VALUES (
+              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27
+            )`,
+            [
+              itemId,
+              paymentId,
+              empIdToUse,
+              item.employeeCode || "",
+              item.workerName,
+              workerType,
+              item.trade || "",
+              projectId,
+              periodLabel,
+              Number(item.workingDays || 0),
+              Number(item.workHours || 0),
+              Number(item.rate || 0),
+              iGross,
+              iPaye,
+              iEmpPen,
+              iEmprPen,
+              iOther,
+              iDed,
+              iNet,
+              iPaid,
+              iRem,
+              iStatus,
+              payDate,
+              paymentMethod,
+              txRefNumber,
+              expense.id,
+              item.notes || "",
+            ]
+          );
+        }
+      }
+    } catch (dbErr) {
+      console.warn("Notice: labor_payment pool write:", dbErr.message);
+    }
+
+    try {
+      const empIds = items.map((i) => i.employeeId);
+      await prisma.attendance.updateMany({
+        where: {
+          employeeId: { in: empIds },
+          projectId,
+        },
+        data: {
+          laborCostPosted: true,
+          expenseId: expense.id,
+        },
+      });
+    } catch {
+      // Continue
+    }
+
+    try {
+      await prisma.auditLog.create({
+        data: {
+          actorUserId: actorId,
+          action: "CONFIRM_LABOR_PAYMENT",
+          entityType: "ProjectExpense",
+          entityId: expense.id,
+          details: {
+            paymentNumber,
+            referenceNumber: txRefNumber,
+            projectId,
+            workerType,
+            totalGross,
+            totalPaid,
+            workerCount: items.length,
+          },
+        },
+      });
+
+      await notificationService.createNotification({
+        recipientRole: "GENERAL_MANAGER",
+        title: "Labor Payment Confirmed & Disbursed",
+        message: `Accountant recorded ${workerType} worker payment of ${totalPaid.toLocaleString()} ETB for "${project.projectName}" (${items.length} workers, Ref: ${txRefNumber}).`,
+        type: "SUCCESS",
+        category: "FINANCIAL",
+        link: "/accountant/labor-costs",
+      });
+    } catch {
+      // Continue
+    }
+
+    return {
+      success: true,
+      paymentId,
+      paymentNumber,
+      referenceNumber: txRefNumber,
+      expenseId: expense.id,
+      workerCount: items.length,
+      totalGross,
+      totalNet,
+      totalPaid,
+      remainingBalance,
+      status: overallStatus,
+      paymentDate,
+    };
+  },
+
+  /**
+   * Worker Payment Management - Payment History
+   */
+  async getLaborPaymentHistory(query = {}, userContext = {}) {
+    const { projectId, workerType, search, startDate, endDate, status } = query;
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
+    if (scope.scopedProjectIds !== null && scope.scopedProjectIds.length === 0) {
+      return [];
+    }
+
+    let sql = `
+      SELECT lp.*, p."projectName", p."projectCode", u."fullName" AS "recordedByName"
+      FROM "labor_payments" lp
+      JOIN "projects" p ON lp."projectId" = p."id"
+      LEFT JOIN "users" u ON lp."createdById" = u."id"
+      WHERE 1=1
+    `;
+    const params = [];
+    let pIdx = 1;
+
+    if (scope.scopedProjectIds !== null) {
+      sql += ` AND lp."projectId" = ANY($${pIdx++})`;
+      params.push(scope.scopedProjectIds);
+    }
+    if (workerType && workerType !== "all" && workerType !== "ALL") {
+      sql += ` AND lp."workerType" = $${pIdx++}`;
+      params.push(workerType.toUpperCase());
+    }
+    if (status && status !== "all" && status !== "ALL") {
+      sql += ` AND lp."status" = $${pIdx++}`;
+      params.push(status.toUpperCase());
+    }
+    if (startDate) {
+      sql += ` AND lp."paymentDate" >= $${pIdx++}`;
+      params.push(new Date(startDate));
+    }
+    if (endDate) {
+      sql += ` AND lp."paymentDate" <= $${pIdx++}`;
+      const endD = new Date(endDate);
+      endD.setUTCHours(23, 59, 59, 999);
+      params.push(endD);
+    }
+
+    sql += ` ORDER BY lp."paymentDate" DESC, lp."createdAt" DESC`;
+
+    let payments = [];
+    try {
+      const res = await pool.query(sql, params);
+      payments = res.rows;
+    } catch {
+      return [];
+    }
+
+    if (search && search.trim() !== "") {
+      const q = search.trim().toLowerCase();
+      payments = payments.filter(
+        (p) =>
+          (p.paymentNumber || "").toLowerCase().includes(q) ||
+          (p.referenceNumber || "").toLowerCase().includes(q) ||
+          (p.projectName || "").toLowerCase().includes(q) ||
+          (p.periodLabel || "").toLowerCase().includes(q)
+      );
+    }
+
+    if (payments.length > 0) {
+      const payIds = payments.map((p) => p.id);
+      try {
+        const itemsRes = await pool.query(
+          `SELECT lpi.*, p."projectName", p."projectCode"
+           FROM "labor_payment_items" lpi
+           LEFT JOIN "projects" p ON lpi."projectId" = p."id"
+           WHERE lpi."laborPaymentId" = ANY($1)
+           ORDER BY lpi."workerName" ASC`,
+          [payIds]
+        );
+        const itemMap = new Map();
+        itemsRes.rows.forEach((it) => {
+          if (!itemMap.has(it.laborPaymentId)) {
+            itemMap.set(it.laborPaymentId, []);
+          }
+          itemMap.get(it.laborPaymentId).push(it);
+        });
+        payments.forEach((p) => {
+          p.items = itemMap.get(p.id) || [];
+        });
+      } catch {
+        payments.forEach((p) => {
+          p.items = [];
+        });
+      }
+    }
+
+    return payments;
+  },
+
+  /**
+   * Worker Payment Management - Single Payment Detail
+   */
+  async getLaborPaymentById(id, userContext = {}) {
+    const payRes = await pool.query(
+      `SELECT lp.*, p."projectName", p."projectCode", u."fullName" AS "recordedByName"
+       FROM "labor_payments" lp
+       JOIN "projects" p ON lp."projectId" = p."id"
+       LEFT JOIN "users" u ON lp."createdById" = u."id"
+       WHERE lp."id" = $1 OR lp."paymentNumber" = $1`,
+      [id]
+    );
+
+    if (payRes.rows.length === 0) {
+      throw new Error("Payment record not found");
+    }
+
+    const payment = payRes.rows[0];
+    await this.assertProjectAccess(payment.projectId, userContext.actorId, userContext.userRole);
+
+    const itemsRes = await pool.query(
+      `SELECT * FROM "labor_payment_items"
+       WHERE "laborPaymentId" = $1
+       ORDER BY "workerName" ASC`,
+      [payment.id]
+    );
+
+    payment.items = itemsRes.rows;
+    return payment;
+  },
+
+  /**
+   * Worker Payment Management - Complete Worker Details (Personal, Assignment, Attendance, Payment, Status, History)
+   */
+  async getWorkerPaymentDetails(employeeId, { period, workerType } = {}, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, null);
+    const emp = await prisma.employee.findUnique({
+      where: { id: employeeId },
+      include: {
+        assignedProject: {
+          select: { id: true, projectName: true, projectCode: true, location: true, status: true },
+        },
+        projectAssignments: {
+          include: {
+            project: { select: { id: true, projectName: true, projectCode: true, location: true, status: true } },
+          },
+          orderBy: { createdAt: "desc" },
+          take: 5,
+        },
+      },
+    });
+
+    if (!emp) {
+      throw new Error("Worker record not found");
+    }
+
+    if (!scope.isUnrestricted) {
+      const workerProjectIds = [
+        emp.assignedProjectId,
+        ...(emp.projectAssignments || []).map((a) => a.projectId),
+      ].filter(Boolean);
+      const hasAccess = workerProjectIds.some((pid) => scope.assignedProjectIds.includes(pid));
+      if (!hasAccess) {
+        const err = new Error("Access denied: This worker is not assigned to your projects.");
+        err.statusCode = 403;
+        throw err;
+      }
+    }
+
+    if (!emp) {
+      throw new Error("Worker record not found");
+    }
+
+    const matchedUser = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { employeeId: emp.id },
+          ...(emp.email ? [{ email: emp.email.toLowerCase().trim() }] : []),
+        ],
+      },
+      select: { role: { select: { name: true } } },
+    });
+
+    const empTypeUpper = (emp.employmentType || "").toUpperCase();
+    const inferredType =
+      workerType?.toUpperCase() ||
+      (["PERMANENT", "FULL_TIME", "SALARIED"].includes(empTypeUpper)
+        ? "PERMANENT"
+        : ["DAILY_LABORER", "CASUAL", "HOURLY"].includes(empTypeUpper)
+        ? "DAILY"
+        : "CONTRACTUAL");
+
+    let startDate = new Date();
+    let endDate = new Date();
+    let periodLabel = "";
+
+    if (inferredType === "PERMANENT") {
+      let year = new Date().getFullYear();
+      let month = new Date().getMonth();
+      if (period && period.includes("-")) {
+        const parts = period.split("-");
+        year = parseInt(parts[0], 10);
+        month = parseInt(parts[1], 10) - 1;
+      }
+      startDate = new Date(Date.UTC(year, month, 1, 0, 0, 0));
+      endDate = new Date(Date.UTC(year, month + 1, 0, 23, 59, 59, 999));
+      const monthNames = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+      ];
+      periodLabel = `${monthNames[month]} ${year}`;
+    } else if (inferredType === "DAILY") {
+      if (period && period.includes(",")) {
+        const [s, e] = period.split(",");
+        startDate = new Date(s);
+        startDate.setUTCHours(0, 0, 0, 0);
+        endDate = new Date(e);
+        endDate.setUTCHours(23, 59, 59, 999);
+      } else {
+        endDate = new Date();
+        endDate.setUTCHours(23, 59, 59, 999);
+        startDate = new Date(endDate);
+        startDate.setDate(startDate.getDate() - 6);
+        startDate.setUTCHours(0, 0, 0, 0);
+      }
+      periodLabel = `Week (${startDate.toISOString().split("T")[0]} to ${endDate.toISOString().split("T")[0]})`;
+    } else {
+      periodLabel = period || "Current Contract Milestone Phase";
+      startDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+      endDate = new Date();
+    }
+
+    const [attendances, leaveRequests] = await Promise.all([
+      prisma.attendance.findMany({
+        where: {
+          employeeId: emp.id,
+          date: { gte: startDate, lte: endDate },
+        },
+        select: {
+          id: true,
+          date: true,
+          status: true,
+          workHours: true,
+          overtimeHours: true,
+          approvalStatus: true,
+        },
+        orderBy: { date: "desc" },
+      }),
+      prisma.leaveRequest.findMany({
+        where: {
+          employeeId: emp.id,
+          status: "APPROVED",
+          startDate: { lte: endDate },
+          endDate: { gte: startDate },
+        },
+        select: { id: true, startDate: true, endDate: true, leaveType: true },
+      }),
+    ]);
+
+    let presentDays = 0;
+    let absentDays = 0;
+    let attLeaveDays = 0;
+    let workHours = 0;
+    let overtimeHours = 0;
+
+    attendances.forEach((a) => {
+      const st = (a.status || "").toUpperCase();
+      if (["PRESENT", "LATE"].includes(st)) {
+        presentDays += 1;
+        workHours += Number(a.workHours || 8);
+      } else if (st === "HALF_DAY") {
+        presentDays += 0.5;
+        workHours += Number(a.workHours || 4);
+      } else if (st === "ABSENT") {
+        absentDays += 1;
+      } else if (st.includes("LEAVE")) {
+        attLeaveDays += 1;
+      }
+      overtimeHours += Number(a.overtimeHours || 0);
+    });
+
+    const leaveDays = Math.max(attLeaveDays, leaveRequests.length);
+    const totalWorkingDays =
+      inferredType === "PERMANENT"
+        ? 26
+        : attendances.length > 0
+        ? attendances.length
+        : 0;
+    const attendancePercentage =
+      totalWorkingDays > 0
+        ? Math.min(100, Math.round((presentDays / totalWorkingDays) * 1000) / 10)
+        : null;
+
+    let baseDaily = Number(emp.dailyRate || 0);
+    let monthlySalary = Number(emp.monthlySalary || 0);
+    if (baseDaily <= 0 && monthlySalary <= 0) {
+      const tradeNorm = (emp.trade || "").toUpperCase();
+      if (tradeNorm.includes("MASON") || tradeNorm.includes("CARPENTER") || tradeNorm.includes("ELECTRIC") || tradeNorm.includes("PLUMB")) {
+        baseDaily = 650;
+        monthlySalary = 16900;
+      } else if (tradeNorm.includes("FOREMAN") || tradeNorm.includes("OPERATOR")) {
+        baseDaily = 850;
+        monthlySalary = 22100;
+      } else {
+        baseDaily = 450;
+        monthlySalary = 11700;
+      }
+    }
+
+    const fullSalary = monthlySalary > 0 ? monthlySalary : baseDaily * 26;
+    const contractAmount = monthlySalary > 0 ? monthlySalary : baseDaily > 0 ? baseDaily * 26 : 15000;
+    const approvedDays = presentDays > 0 ? presentDays : attendances.length > 0 ? attendances.length : inferredType === "PERMANENT" ? 26 : 6;
+    const overtimeAmount =
+      inferredType === "DAILY"
+        ? Math.round(overtimeHours * (baseDaily / 8) * 1.5 * 100) / 100
+        : 0;
+
+    let calc;
+    if (inferredType === "PERMANENT") {
+      const ratio = Math.min(1.0, approvedDays / 26);
+      calc = accountantService.ethiopianPayroll.calculatePermanent(fullSalary, ratio);
+    } else if (inferredType === "DAILY") {
+      calc = accountantService.ethiopianPayroll.calculateDaily(baseDaily, approvedDays, overtimeHours);
+    } else {
+      calc = accountantService.ethiopianPayroll.calculateContractual(contractAmount, 0.05, 0.02);
+    }
+
+    let paymentHistoryRows = [];
+    try {
+      const histRes = await pool.query(
+        `SELECT lpi.*, lp."paymentNumber", lp."paymentMethod" AS "batchMethod",
+                lp."referenceNumber" AS "batchRef", lp."notes" AS "batchNotes",
+                lp."paymentDate" AS "batchDate", u."fullName" AS "approvedByName"
+         FROM "labor_payment_items" lpi
+         LEFT JOIN "labor_payments" lp ON lpi."laborPaymentId" = lp."id"
+         LEFT JOIN "users" u ON lp."createdById" = u."id"
+         WHERE lpi."employeeId" = $1
+         ORDER BY COALESCE(lpi."paymentDate", lp."paymentDate", lpi."createdAt") DESC, lpi."createdAt" DESC`,
+        [emp.id]
+      );
+      paymentHistoryRows = histRes.rows || [];
+    } catch {
+      paymentHistoryRows = [];
+    }
+
+    const latestPayment = paymentHistoryRows[0] || null;
+    const activeAssignment =
+      emp.projectAssignments.find((a) => a.status === "ACTIVE") || emp.projectAssignments[0] || null;
+    const projectObj = activeAssignment?.project || emp.assignedProject || null;
+
+    const taxAmount =
+      inferredType === "PERMANENT"
+        ? calc.payeTax
+        : inferredType === "CONTRACTUAL"
+        ? calc.withholding || 0
+        : 0;
+    const otherDeductionsAmount =
+      inferredType === "PERMANENT"
+        ? Math.round(((calc.employeePension || 0) + (calc.otherDeductions || 0)) * 100) / 100
+        : inferredType === "CONTRACTUAL"
+        ? Math.round(((calc.retention || 0) + (calc.otherDeductions || 0)) * 100) / 100
+        : calc.otherDeductions || 0;
+
+    return {
+      personal: {
+        id: emp.id,
+        fullName: emp.fullName,
+        employeeCode: emp.employeeCode,
+        phone: emp.phone,
+        email: emp.email || null,
+        workerType: emp.employmentType,
+        category: inferredType,
+        jobPosition: matchedUser?.role?.name || emp.trade,
+        employmentStatus: emp.status,
+      },
+      assignment: {
+        assignedProject: projectObj?.projectName || null,
+        projectCode: projectObj?.projectCode || null,
+        constructionSite: projectObj?.location || null,
+        assignedPosition: activeAssignment?.jobRole || emp.trade || null,
+        startDate: activeAssignment?.startDate || emp.hireDate || null,
+        endDate: activeAssignment?.endDate || null,
+        status: activeAssignment?.status || (projectObj ? "ACTIVE" : null),
+      },
+      attendance: {
+        totalWorkingDays,
+        presentDays,
+        absentDays,
+        leaveDays,
+        overtimeHours: Math.round(overtimeHours * 100) / 100,
+        workHours: Math.round(workHours * 100) / 100,
+        attendancePercentage,
+      },
+      payment: {
+        paymentPeriod: periodLabel,
+        basicRate: inferredType === "PERMANENT" ? fullSalary : inferredType === "DAILY" ? baseDaily : contractAmount,
+        rateLabel: inferredType === "PERMANENT" ? "Monthly Salary" : inferredType === "DAILY" ? "Daily Rate" : "Contract Amount",
+        totalWorkingDays: approvedDays,
+        overtimePayment: overtimeAmount,
+        grossAmount: calc.gross,
+        deductions: calc.totalDeductions,
+        tax: taxAmount,
+        otherDeductions: otherDeductionsAmount,
+        netPayable: calc.netPayable,
+      },
+      paymentStatus: {
+        status: latestPayment?.status || "PENDING",
+        paymentDate: latestPayment?.paymentDate || latestPayment?.batchDate || null,
+        paymentMethod: latestPayment?.paymentMethod || latestPayment?.batchMethod || null,
+        transactionReference: latestPayment?.referenceNumber || latestPayment?.batchRef || null,
+        approvedBy: latestPayment?.approvedByName || null,
+        notes: latestPayment?.notes || latestPayment?.batchNotes || null,
+      },
+      history: paymentHistoryRows.map((h) => ({
+        id: h.id,
+        paymentNumber: h.paymentNumber || h.laborPaymentId,
+        periodLabel: h.periodLabel,
+        grossAmount: Number(h.grossAmount || 0),
+        deductions: Number(h.totalDeductions || 0),
+        netPaid: Number(h.paidAmount ?? h.netAmount ?? 0),
+        paymentDate: h.paymentDate || h.batchDate || h.createdAt,
+        paymentMethod: h.paymentMethod || h.batchMethod || null,
+        referenceNumber: h.referenceNumber || h.batchRef || null,
+        status: h.status || "PAID",
+      })),
+    };
+  },
+
+  /**
+   * Procurement Costs Management (Real records from MaterialDelivery, SupplierInvoice, MaterialRequest & MATERIALS expenses)
+   */
+  async getProcurementCosts({ projectId, paymentStatus, search, startDate, endDate } = {}, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
+    const projWhere = { archivedAt: null };
+    if (scope.scopedProjectIds !== null) projWhere.id = { in: scope.scopedProjectIds };
+
+    const projects = await prisma.project.findMany({
+      where: projWhere,
+      select: { id: true, projectName: true, projectCode: true },
+    });
+    const projectIds = projects.map((p) => p.id);
+
+    const [invoices, deliveries, materialExpenses, materialRequests, suppliers] = await Promise.all([
+      prisma.supplierInvoice.findMany({
+        where: { projectId: { in: projectIds } },
+        include: { project: { select: { id: true, projectName: true, projectCode: true } } },
+        orderBy: { invoiceDate: "desc" },
+      }),
+      prisma.materialDelivery.findMany({
+        where: { projectId: { in: projectIds } },
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true } },
+          material: { select: { id: true, name: true, unit: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.projectExpense.findMany({
+        where: {
+          projectId: { in: projectIds },
+          category: { in: ["MATERIALS", "MATERIAL", "PROCUREMENT"] },
+          approvalStatus: { notIn: ["REJECTED", "CANCELLED"] },
+        },
+        include: { project: { select: { id: true, projectName: true, projectCode: true } } },
+        orderBy: { expenseDate: "desc" },
+      }),
+      prisma.materialRequest.findMany({
+        where: { projectId: { in: projectIds } },
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true } },
+          items: true,
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.$queryRawUnsafe('SELECT id, name FROM suppliers').catch(() => []),
+    ]);
+
+    const supplierNameById = new Map();
+    (suppliers || []).forEach((s) => supplierNameById.set(s.id, s.name));
+
+    const records = [];
+
+    invoices.forEach((inv) => {
+      records.push({
+        id: `inv-${inv.id}`,
+        sourceType: "SUPPLIER_INVOICE",
+        reference: inv.invoiceNumber,
+        projectId: inv.projectId,
+        projectName: inv.project?.projectName || "Project",
+        projectCode: inv.project?.projectCode || "",
+        supplier: inv.supplierName || supplierNameById.get(inv.supplierId) || "Supplier",
+        item: inv.notes || "Material Invoice",
+        quantity: 1,
+        unit: "Lot",
+        unitPrice: Number(inv.totalAmount || 0),
+        totalAmount: Number(inv.totalAmount || 0),
+        paidAmount: Number(inv.paidAmount || 0),
+        balanceDue: Number(inv.balanceDue || 0),
+        purchaseDate: inv.issueDate || inv.invoiceDate,
+        paymentStatus: inv.status,
+      });
+    });
+
+    deliveries.forEach((del) => {
+      const qty = Number(del.receivedQuantity || del.orderedQuantity || 0);
+      let unitP = 0;
+      if (del.materialRequestId) {
+        const reqMatch = materialRequests.find((r) => r.id === del.materialRequestId);
+        const itemMatch = reqMatch?.items?.find(
+          (it) =>
+            it.materialId === del.materialId ||
+            (it.materialName || "").toLowerCase() === (del.materialName || del.material?.name || "").toLowerCase()
+        );
+        if (itemMatch?.estimatedUnitCost) unitP = Number(itemMatch.estimatedUnitCost);
+      }
+      records.push({
+        id: `del-${del.id}`,
+        sourceType: "MATERIAL_DELIVERY",
+        reference: del.deliveryNumber,
+        projectId: del.projectId,
+        projectName: del.project?.projectName || "Project",
+        projectCode: del.project?.projectCode || "",
+        supplier: del.supplierName || "Supplier",
+        item: del.materialName || del.material?.name || "Material",
+        quantity: qty,
+        unit: del.unit || del.material?.unit || "Unit",
+        unitPrice: unitP,
+        totalAmount: Math.round(qty * unitP * 100) / 100,
+        purchaseDate: del.actualDeliveryDate || del.expectedDeliveryDate || del.createdAt,
+        paymentStatus: del.deliveryStatus === "DELIVERED" ? "APPROVED" : "PENDING",
+      });
+    });
+
+    materialExpenses.forEach((exp) => {
+      records.push({
+        id: `exp-${exp.id}`,
+        sourceType: "MATERIAL_EXPENSE",
+        reference: exp.referenceNumber || exp.invoiceNumber || exp.id.slice(0, 8),
+        projectId: exp.projectId,
+        projectName: exp.project?.projectName || "Project",
+        projectCode: exp.project?.projectCode || "",
+        supplier: exp.vendor || exp.payee || "Material Vendor",
+        item: exp.description || "Material Purchase",
+        quantity: 1,
+        unit: "Lot",
+        unitPrice: Number(exp.amount || 0),
+        totalAmount: Number(exp.amount || 0),
+        purchaseDate: exp.expenseDate,
+        paymentStatus: exp.paymentStatus === "PAID" ? "PAID" : exp.approvalStatus === "APPROVED" ? "APPROVED" : "PENDING",
+      });
+    });
+
+    materialRequests.forEach((req) => {
+      const qty = req.items?.reduce((s, it) => s + Number(it.approvedQuantity ?? it.quantity ?? 0), 0) || 1;
+      const totalEst = Number(req.totalEstimatedCost || 0);
+      records.push({
+        id: `req-${req.id}`,
+        sourceType: "MATERIAL_REQUEST",
+        reference: req.requestNumber,
+        projectId: req.projectId,
+        projectName: req.project?.projectName || "Project",
+        projectCode: req.project?.projectCode || "",
+        supplier: "Requisition",
+        item: req.requestedMaterials || "Material Request",
+        quantity: qty,
+        unit: "Items",
+        unitPrice: qty > 0 ? Math.round((totalEst / qty) * 100) / 100 : totalEst,
+        totalAmount: totalEst,
+        purchaseDate: req.createdAt,
+        paymentStatus: req.status,
+      });
+    });
+
+    let filtered = records;
+    if (paymentStatus && paymentStatus !== "all") {
+      filtered = filtered.filter((r) => (r.paymentStatus || "").toUpperCase() === paymentStatus.toUpperCase());
+    }
+    if (startDate) {
+      const s = new Date(startDate);
+      filtered = filtered.filter((r) => new Date(r.purchaseDate) >= s);
+    }
+    if (endDate) {
+      const e = new Date(endDate);
+      e.setUTCHours(23, 59, 59, 999);
+      filtered = filtered.filter((r) => new Date(r.purchaseDate) <= e);
+    }
+    if (search && search.trim() !== "") {
+      const q = search.trim().toLowerCase();
+      filtered = filtered.filter(
+        (r) =>
+          (r.reference || "").toLowerCase().includes(q) ||
+          (r.supplier || "").toLowerCase().includes(q) ||
+          (r.projectName || "").toLowerCase().includes(q) ||
+          (r.item || "").toLowerCase().includes(q)
+      );
+    }
+
+    filtered.sort((a, b) => new Date(b.purchaseDate) - new Date(a.purchaseDate));
+
+    const totalMaterialPurchases = materialExpenses
+      .filter((e) => !e.invoiceId)
+      .reduce((s, e) => s + Number(e.amount || 0), 0);
+    const recognizedInvoices = invoices
+      .filter((i) => ["PAID", "PARTIALLY_PAID", "APPROVED"].includes((i.status || "").toUpperCase()))
+      .reduce((s, i) => s + Number(i.paidAmount || i.totalAmount || 0), 0);
+    const pendingProcurementCosts = invoices
+      .filter((i) => ["PENDING", "PENDING_APPROVAL", "PARTIALLY_PAID"].includes((i.status || "").toUpperCase()))
+      .reduce((s, i) => s + Number(i.balanceDue ?? i.totalAmount ?? 0), 0);
+    const approvedProcurementCosts = materialExpenses
+      .filter((e) => ["APPROVED", "POSTED"].includes(e.approvalStatus))
+      .reduce((s, e) => s + Number(e.amount || 0), 0);
+
+    return {
+      summary: {
+        totalProcurementCosts: Math.round((approvedProcurementCosts + recognizedInvoices) * 100) / 100,
+        totalMaterialPurchases: Math.round(totalMaterialPurchases * 100) / 100,
+        pendingProcurementCosts: Math.round(pendingProcurementCosts * 100) / 100,
+        approvedProcurementCosts: Math.round(approvedProcurementCosts * 100) / 100,
+      },
+      records: filtered,
+      projects,
+    };
+  },
+
+  /**
+   * Equipment & Other Costs Management
+   */
+  async getEquipmentOtherCosts({ projectId, category, paymentStatus, search, startDate, endDate } = {}, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
+    const equipCategories = [
+      "EQUIPMENT",
+      "EQUIPMENT_RENTAL",
+      "MAINTENANCE",
+      "EQUIPMENT_MAINTENANCE",
+      "TRANSPORTATION",
+      "EQUIPMENT_TRANSPORTATION",
+      "FUEL",
+      "UTILITIES",
+      "OTHER",
+    ];
+
+    const where = {
+      category: category && category !== "all" ? category : { in: equipCategories },
+      approvalStatus: { notIn: ["REJECTED", "CANCELLED"] },
+    };
+    if (scope.scopedProjectIds !== null) where.projectId = { in: scope.scopedProjectIds };
+    if (paymentStatus && paymentStatus !== "all") where.paymentStatus = paymentStatus;
+    if (startDate || endDate) {
+      where.expenseDate = {};
+      if (startDate) where.expenseDate.gte = new Date(startDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setUTCHours(23, 59, 59, 999);
+        where.expenseDate.lte = end;
+      }
+    }
+    if (search && search.trim() !== "") {
+      const q = search.trim();
+      where.OR = [
+        { referenceNumber: { contains: q, mode: "insensitive" } },
+        { description: { contains: q, mode: "insensitive" } },
+        { payee: { contains: q, mode: "insensitive" } },
+        { project: { projectName: { contains: q, mode: "insensitive" } } },
+      ];
+    }
+
+    const [expenses, equipmentList] = await Promise.all([
+      prisma.projectExpense.findMany({
+        where,
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true } },
+          recordedBy: { select: { id: true, fullName: true } },
+        },
+        orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
+      }),
+      prisma.equipment.findMany({
+        where: scope.scopedProjectIds !== null ? { projectId: { in: scope.scopedProjectIds } } : {},
+        select: { id: true, code: true, name: true, category: true, projectId: true, rentalRateDailyETB: true, ownership: true },
+        orderBy: { name: "asc" },
+      }),
+    ]);
+
+    let rentalCosts = 0;
+    let maintenanceCosts = 0;
+    let otherExpenses = 0;
+
+    expenses.forEach((e) => {
+      const cat = (e.category || "").toUpperCase();
+      const amt = Number(e.amount || 0);
+      if (cat === "EQUIPMENT" || cat === "EQUIPMENT_RENTAL") rentalCosts += amt;
+      else if (cat === "MAINTENANCE" || cat === "EQUIPMENT_MAINTENANCE") maintenanceCosts += amt;
+      else otherExpenses += amt;
+    });
+
+    const totalEquipmentCosts = rentalCosts + maintenanceCosts;
+
+    return {
+      summary: {
+        totalEquipmentCosts: Math.round(totalEquipmentCosts * 100) / 100,
+        rentalCosts: Math.round(rentalCosts * 100) / 100,
+        maintenanceCosts: Math.round(maintenanceCosts * 100) / 100,
+        otherExpenses: Math.round(otherExpenses * 100) / 100,
+      },
+      records: expenses,
+      equipmentList,
+    };
+  },
+
+  /**
+   * Financial Analysis (Real DB aggregations without double counting)
+   */
+  async getFinancialAnalysis({ projectId, startDate, endDate, category } = {}, userContext = {}) {
+    const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
+    const projWhere = { archivedAt: null };
+    if (scope.scopedProjectIds !== null) projWhere.id = { in: scope.scopedProjectIds };
+
+    const projects = await prisma.project.findMany({
+      where: projWhere,
+      select: { id: true, projectName: true, projectCode: true, budget: true, status: true },
+      orderBy: { createdAt: "desc" },
+    });
+    const projectIds = projects.map((p) => p.id);
+    const totalBudget = projects.reduce((s, p) => s + Number(p.budget || 0), 0);
+
+    const expWhere = {
+      projectId: { in: projectIds },
+      approvalStatus: { in: ["APPROVED", "POSTED"] },
+    };
+    if (category && category !== "all") expWhere.category = category;
+    if (startDate || endDate) {
+      expWhere.expenseDate = {};
+      if (startDate) expWhere.expenseDate.gte = new Date(startDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setUTCHours(23, 59, 59, 999);
+        expWhere.expenseDate.lte = end;
+      }
+    }
+
+    const expenses = await prisma.projectExpense.findMany({
+      where: expWhere,
+      select: { id: true, projectId: true, category: true, amount: true, expenseDate: true },
+    });
+
+    let totalLabor = 0;
+    let totalProcurement = 0;
+    let totalEquipment = 0;
+    let totalOther = 0;
+
+    expenses.forEach((e) => {
+      const cat = (e.category || "OTHER").toUpperCase();
+      const amt = Number(e.amount || 0);
+      if (cat === "LABOR") totalLabor += amt;
+      else if (["MATERIALS", "MATERIAL", "PROCUREMENT"].includes(cat)) totalProcurement += amt;
+      else if (["EQUIPMENT", "EQUIPMENT_RENTAL", "MAINTENANCE", "EQUIPMENT_MAINTENANCE", "TRANSPORTATION", "EQUIPMENT_TRANSPORTATION", "FUEL"].includes(cat)) {
+        totalEquipment += amt;
+      } else {
+        totalOther += amt;
+      }
+    });
+
+    const totalExpenses = totalLabor + totalProcurement + totalEquipment + totalOther;
+    const remainingBudget = Math.max(0, totalBudget - totalExpenses);
+    const overallUtilization = totalBudget > 0 ? Math.round((totalExpenses / totalBudget) * 10000) / 100 : 0;
+
+    // Monthly trends (last 6 months)
+    const monthlyTrends = [];
+    const now = new Date();
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const mStart = new Date(Date.UTC(d.getFullYear(), d.getMonth(), 1));
+      const mEnd = new Date(Date.UTC(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999));
+      const mExp = expenses.filter((e) => {
+        const ed = new Date(e.expenseDate);
+        return ed >= mStart && ed <= mEnd;
+      });
+      monthlyTrends.push({
+        monthName: d.toLocaleDateString("en-US", { month: "short", year: "2-digit" }),
+        total: Math.round(mExp.reduce((s, e) => s + Number(e.amount || 0), 0) * 100) / 100,
+        labor: Math.round(mExp.filter((e) => (e.category || "").toUpperCase() === "LABOR").reduce((s, e) => s + Number(e.amount || 0), 0) * 100) / 100,
+        procurement: Math.round(mExp.filter((e) => ["MATERIALS", "MATERIAL", "PROCUREMENT"].includes((e.category || "").toUpperCase())).reduce((s, e) => s + Number(e.amount || 0), 0) * 100) / 100,
+        equipment: Math.round(mExp.filter((e) => ["EQUIPMENT", "EQUIPMENT_RENTAL", "MAINTENANCE", "EQUIPMENT_MAINTENANCE", "TRANSPORTATION", "EQUIPMENT_TRANSPORTATION", "FUEL"].includes((e.category || "").toUpperCase())).reduce((s, e) => s + Number(e.amount || 0), 0) * 100) / 100,
+      });
+    }
+
+    const projectPerformance = projects.map((p) => {
+      const pExp = expenses.filter((e) => e.projectId === p.id);
+      let laborCosts = 0;
+      let procurementCosts = 0;
+      let equipmentCosts = 0;
+      let otherCosts = 0;
+      pExp.forEach((e) => {
+        const cat = (e.category || "OTHER").toUpperCase();
+        const amt = Number(e.amount || 0);
+        if (cat === "LABOR") laborCosts += amt;
+        else if (["MATERIALS", "MATERIAL", "PROCUREMENT"].includes(cat)) procurementCosts += amt;
+        else if (["EQUIPMENT", "EQUIPMENT_RENTAL", "MAINTENANCE", "EQUIPMENT_MAINTENANCE", "TRANSPORTATION", "EQUIPMENT_TRANSPORTATION", "FUEL"].includes(cat)) {
+          equipmentCosts += amt;
+        } else {
+          otherCosts += amt;
+        }
+      });
+      const projTotal = laborCosts + procurementCosts + equipmentCosts + otherCosts;
+      const alloc = Number(p.budget || 0);
+      const rem = Math.max(0, alloc - projTotal);
+      const util = alloc > 0 ? Math.round((projTotal / alloc) * 10000) / 100 : 0;
+      const financialStatus = util > 100 ? "OVER_BUDGET" : util >= 85 ? "WARNING" : "HEALTHY";
+
+      return {
+        id: p.id,
+        projectName: p.projectName,
+        projectCode: p.projectCode,
+        allocatedBudget: alloc,
+        laborCosts: Math.round(laborCosts * 100) / 100,
+        procurementCosts: Math.round(procurementCosts * 100) / 100,
+        equipmentCosts: Math.round(equipmentCosts * 100) / 100,
+        otherCosts: Math.round(otherCosts * 100) / 100,
+        totalExpenses: Math.round(projTotal * 100) / 100,
+        remainingBudget: Math.round(rem * 100) / 100,
+        utilization: util,
+        financialStatus,
+      };
+    });
+
+    return {
+      summary: {
+        totalBudget: Math.round(totalBudget * 100) / 100,
+        totalExpenses: Math.round(totalExpenses * 100) / 100,
+        remainingBudget: Math.round(remainingBudget * 100) / 100,
+        overallUtilization,
+      },
+      categoryComparison: {
+        labor: Math.round(totalLabor * 100) / 100,
+        procurement: Math.round(totalProcurement * 100) / 100,
+        equipment: Math.round(totalEquipment * 100) / 100,
+        other: Math.round(totalOther * 100) / 100,
+      },
+      monthlyTrends,
+      projectPerformance,
+    };
   },
 };

@@ -1,8 +1,11 @@
 import { seEquipmentRepository as repo } from "../../repositories/site-engineer/equipmentRepository.js";
+import prisma from "../../config/prisma.js";
 import { notificationService } from "../notificationService.js";
 
 const STATUSES = new Set(["ON_SITE", "AVAILABLE", "STANDBY", "MAINTENANCE", "RETURNED"]);
 const CONDITIONS = new Set(["EXCELLENT", "GOOD", "FAIR", "POOR"]);
+const PRIORITIES = new Set(["LOW", "NORMAL", "HIGH", "EMERGENCY", "CRITICAL"]);
+const OWNERSHIP_PREFERENCES = new Set(["ANY", "RENTED", "COMPANY_OWNED"]);
 
 const fail = (statusCode, message) => {
   const error = new Error(message);
@@ -139,11 +142,132 @@ export const seEquipmentService = {
       message: `${equipment.name} is now ${status.replace(/_/g, " ").toLowerCase()} on ${project.projectName}.${
         notes ? ` Note: ${notes}` : ""
       }`,
-      type: status === "MAINTENANCE" ? "WARNING" : "INFO",
-      category: "EQUIPMENT",
-      link: "/project-manager/equipment",
-    });
+         type: status === "MAINTENANCE" ? "WARNING" : "INFO",
+         category: "EQUIPMENT",
+         link: "/project-manager/equipment",
+         projectId: project.id || equipment.projectId || null,
+         location: project.location || null,
+         ownership: equipment.ownership || null,
+         checkpoint: status === "MAINTENANCE" ? "equipmentMaintenance" : null,
+       });
 
     return mapEquipment(updated);
+  },
+
+  async createEquipmentRequest(engineerId, payload = {}) {
+    const projectId = text(payload.projectId);
+    if (!projectId) fail(400, "Select a project for this equipment request");
+    const project = await repo.findAssignedProject(engineerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const equipmentName = text(payload.equipmentName);
+    const equipmentType = text(payload.equipmentType) || equipmentName;
+    if (!equipmentName) fail(400, "Enter the equipment needed (for example, Excavator 20T)");
+
+    const quantity = Number(payload.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 50) {
+      fail(400, "Quantity must be a whole number between 1 and 50");
+    }
+
+    const startDate = payload.startDate ? new Date(payload.startDate) : new Date();
+    const endDate = payload.endDate ? new Date(payload.endDate) : new Date(Date.now() + 14 * 86400000);
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) fail(400, "Enter valid start and end dates");
+    if (endDate < startDate) fail(400, "End date cannot be before the start date");
+
+    const priorityRaw = text(payload.priority).toUpperCase();
+    const priority = PRIORITIES.has(priorityRaw) ? priorityRaw : "NORMAL";
+    const ownershipRaw = text(payload.ownershipPreference).toUpperCase().replace(" ", "_");
+    const ownershipPreference = OWNERSHIP_PREFERENCES.has(ownershipRaw) ? ownershipRaw : "ANY";
+
+    const requestNumber = `EQ-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
+
+    const created = await repo.insertEquipmentRequest({
+      requestNumber,
+      projectId: project.id,
+      requestedById: engineerId,
+      equipmentType,
+      equipmentName,
+      quantity,
+      startDate,
+      endDate,
+      location: text(payload.location, 200) || project.projectName || null,
+      priority,
+      ownershipPreference,
+      justification: text(payload.justification, 500) || null,
+      status: "PENDING_PM",
+      approvalHistory: [
+        {
+          decision: "REQUESTED",
+          at: new Date().toISOString(),
+          by: engineerId,
+          ownershipPreference,
+          priority,
+        },
+      ],
+    });
+
+    if (project.projectManagerId) {
+      await notificationService.createNotification({
+        recipientUserId: project.projectManagerId,
+        recipientRole: "PROJECT_MANAGER",
+        title: `Equipment request awaiting approval: ${requestNumber}`,
+        message: `Site Engineer requested ${quantity} × ${equipmentName} (${ownershipPreference === "ANY" ? "any ownership" : ownershipPreference === "RENTED" ? "rental preferred" : "company-owned preferred"}) for ${project.projectName}, needed ${startDate.toLocaleDateString()} – ${endDate.toLocaleDateString()}. Please review in Equipment → Requests.`,
+           type: ["CRITICAL", "EMERGENCY", "HIGH"].includes(priority) ? "WARNING" : "INFO",
+           category: "EQUIPMENT",
+           link: "/project-manager/equipment",
+           projectId: project.id || projectId,
+           location: project.location || null,
+           ownership: ownershipPreference === "RENTED" || ownershipPreference === "COMPANY_OWNED" ? ownershipPreference : null,
+           checkpoint: "equipmentRequests",
+         });
+    }
+
+    return created;
+  },
+
+  async listMyEquipmentRequests(engineerId) {
+    const rows = await repo.findMyEquipmentRequests(engineerId);
+    return rows.map((row) => ({
+      ...row,
+      allocatedCount: (Array.isArray(row.approvalHistory) ? row.approvalHistory : []).filter((entry) =>
+        ["ALLOCATED", "RENTED"].includes(entry.decision)
+      ).length,
+    }));
+  },
+
+  async cancelEquipmentRequest(engineerId, requestId) {
+    const request = await repo.findMyEquipmentRequestById(requestId, engineerId);
+    if (!request) fail(404, "Equipment request not found");
+    if (request.status !== "PENDING_PM") {
+      fail(400, `Only requests awaiting PM approval can be cancelled (this one is ${request.status.toLowerCase().replace(/_/g, " ")})`);
+    }
+
+    const next = await prisma.equipmentRequest.update({
+      where: { id: request.id },
+      data: {
+        status: "CANCELLED",
+        approvalHistory: [
+          ...(Array.isArray(request.approvalHistory) ? request.approvalHistory : []),
+          { decision: "CANCELLED_BY_ENGINEER", at: new Date().toISOString(), by: engineerId },
+        ],
+      },
+      include: {
+        project: { select: { id: true, projectName: true, projectCode: true, projectManagerId: true } },
+      },
+    });
+
+    if (next.project?.projectManagerId) {
+      await notificationService.createNotification({
+        recipientUserId: next.project.projectManagerId,
+        recipientRole: "PROJECT_MANAGER",
+        title: `Equipment request cancelled: ${next.requestNumber}`,
+        message: `Site Engineer cancelled equipment request ${next.requestNumber} (${next.equipmentName}).`,
+        type: "INFO",
+        category: "EQUIPMENT",
+        link: "/project-manager/equipment",
+      });
+    }
+
+    return next;
   },
 };

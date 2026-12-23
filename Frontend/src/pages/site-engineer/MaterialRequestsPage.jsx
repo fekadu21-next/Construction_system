@@ -486,6 +486,7 @@ export default function MaterialRequestsPage() {
                     </p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
                       Supplier: {delivery.supplierName || "—"} · Expected: {delivery.expectedDeliveryDate ? new Date(delivery.expectedDeliveryDate).toLocaleDateString() : "—"}
+                      {delivery.purchaseOrderId ? ` · PO ${delivery.purchaseOrderId}` : ""}
                     </p>
                   </div>
 

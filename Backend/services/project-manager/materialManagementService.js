@@ -545,6 +545,30 @@ export const pmMaterialManagementService = {
     });
 
     await this.notifyDecision(request, finalStatus, reviewNotes);
+
+    try {
+      const project = await prisma.project.findUnique({
+        where: { id: request.projectId },
+        select: { projectName: true, location: true },
+      });
+      await notificationService.createNotification({
+        recipientRole: "PROCUREMENT_OFFICER",
+        title: `Material request ready for procurement: ${request.requestNumber}`,
+        message: `Project Manager ${finalStatus === "PARTIALLY_APPROVED" ? "partially approved" : "approved"} ${request.requestNumber} on ${project?.projectName || "a project"}: ${approvals
+          .filter((entry) => entry.approvedQuantity > 0)
+          .map((entry) => `${entry.approvedQuantity} ${entry.item.unit} ${entry.item.itemName}`)
+          .join(", ")}. Issue from warehouse stock or raise a purchase order in Material & Equipment Requests.`,
+        type: "INFO",
+        category: "MATERIAL_REQUESTS",
+        link: "/procurement/material-requests",
+        projectId: request.projectId,
+        location: project?.location || null,
+        checkpoint: "newApprovedMaterialRequests",
+      });
+    } catch (error) {
+      console.warn("Failed to notify Procurement of approved material request:", error.message);
+    }
+
     return mapRequest(await repo.findRequest(requestId));
   },
 
@@ -584,6 +608,8 @@ export const pmMaterialManagementService = {
               type: approved ? "SUCCESS" : "WARNING",
               category: "MATERIAL_REQUESTS",
               link: "/site-engineer/material-requests",
+              projectId: request.projectId,
+              checkpoint: approved ? "newApprovedMaterialRequests" : "materialRequestUpdates",
             })
           )
       );

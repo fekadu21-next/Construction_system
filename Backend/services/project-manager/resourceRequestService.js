@@ -140,7 +140,7 @@ export const pmResourceRequestService = {
       ? "PARTIALLY_APPROVED"
       : "APPROVED";
 
-    await this.applyDecision({
+    const outcome = await this.applyDecision({
       managerId,
       request,
       status: finalStatus,
@@ -165,12 +165,14 @@ export const pmResourceRequestService = {
       materialItems,
       workforceItems,
       equipmentItems,
+      equipmentRequestNumbers: (outcome?.equipmentRequests || []).map((row) => row.requestNumber),
     });
 
     return mapRequest(await repo.findRequest(requestId));
   },
 
   async applyDecision({ managerId, request, status, reviewNotes, approvals }) {
+    let createdEquipmentRequests = [];
     await prisma.$transaction(async (tx) => {
       const locked = await repo.lockRequest(request.id, tx);
       if (!locked) fail(404, "Resource request not found");
@@ -244,6 +246,72 @@ export const pmResourceRequestService = {
         }
       }
 
+      const equipmentItems = approvals.filter(
+        (entry) => entry.item.type === "EQUIPMENT" && entry.approvedQuantity > 0
+      );
+
+      if (equipmentItems.length > 0) {
+        let activityStart = null;
+        let activityEnd = null;
+        if (request.activityId) {
+          try {
+            const activityRows = await tx.$queryRaw`SELECT * FROM activities WHERE id = ${request.activityId} LIMIT 1`;
+            const activity = activityRows[0] || {};
+            activityStart =
+              activity.startDate || activity.plannedStartDate || activity.start_date || activity.plannedStart || null;
+            activityEnd =
+              activity.endDate || activity.plannedEndDate || activity.end_date || activity.plannedEnd || null;
+          } catch {
+            activityStart = null;
+            activityEnd = null;
+          }
+        }
+        const fallbackStart = new Date();
+        const fallbackEnd = new Date(Date.now() + 14 * 86400000);
+        const startDate = activityStart ? new Date(activityStart) : fallbackStart;
+        const endDate = activityEnd ? new Date(activityEnd) : fallbackEnd;
+
+        for (const entry of equipmentItems) {
+          const requestNumber = `EQ-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
+          const created = await tx.equipmentRequest.create({
+            data: {
+              requestNumber,
+              projectId: request.projectId,
+              requestedById: request.requestedById,
+              equipmentType: entry.item.resourceName,
+              equipmentName: entry.item.resourceName,
+              quantity: Math.round(entry.approvedQuantity),
+              startDate: Number.isNaN(startDate.getTime()) ? fallbackStart : startDate,
+              endDate: Number.isNaN(endDate.getTime()) ? fallbackEnd : endDate,
+              location: request.activityTitle || null,
+              priority: "NORMAL",
+              ownershipPreference: "ANY",
+              justification: `Resource request ${request.requestNumber}: ${request.reason || ""}`.slice(0, 500),
+              relatedActivityId: request.activityId || null,
+              relatedActivityName: request.activityTitle || null,
+              status: "PM_APPROVED",
+              approvalDecision: "APPROVED",
+              reviewedById: managerId,
+              reviewedAt: new Date(),
+              reviewNotes: reviewNotes || null,
+              approvalHistory: [
+                {
+                  decision: "APPROVED_VIA_RESOURCE_REQUEST",
+                  sourceRequest: request.requestNumber,
+                  requestedQuantity: round2(entry.item.requestedQuantity),
+                  approvedQuantity: round2(entry.approvedQuantity),
+                  notes: reviewNotes || null,
+                  at: new Date().toISOString(),
+                  by: managerId,
+                },
+              ],
+            },
+            select: { id: true, requestNumber: true },
+          });
+          createdEquipmentRequests.push(created);
+        }
+      }
+
       await repo.updateRequest({
         requestId: request.id,
         status,
@@ -273,9 +341,10 @@ export const pmResourceRequestService = {
         tx
       );
     });
+    return { equipmentRequests: createdEquipmentRequests };
   },
 
-  async notify({ request, status, note, materialItems, workforceItems, equipmentItems }) {
+  async notify({ request, status, note, materialItems, workforceItems, equipmentItems, equipmentRequestNumbers = [] }) {
     try {
       const approved = status !== "REJECTED";
       const base = approved
@@ -314,10 +383,10 @@ export const pmResourceRequestService = {
           title: `Approved equipment request: ${request.requestNumber}`,
           message: `${request.requestNumber} for "${request.activityTitle}" needs equipment: ${equipmentItems
             .map((entry) => `${entry.approvedQuantity} × ${entry.item.resourceName}`)
-            .join(", ")}.`,
+            .join(", ")}${equipmentRequestNumbers.length ? `. Equipment request(s) ${equipmentRequestNumbers.join(", ")} created for fulfilment (allocate company-owned or rent).` : "."}`,
           type: "INFO",
-          category: "RESOURCE_REQUESTS",
-          link: "/procurement/equipment",
+          category: "EQUIPMENT",
+          link: "/procurement/material-requests",
         });
       }
 

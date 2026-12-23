@@ -26,19 +26,24 @@ import { useNotifications } from "../../contexts/NotificationContext.jsx";
 export default function GeneralManagerLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [notifMenuOpen, setNotifMenuOpen] = useState(false);
   const profileMenuRef = useRef(null);
+  const notifMenuRef = useRef(null);
   const { user, logout } = useAuth();
   const { t } = useLanguage();
   const { isDark } = useTheme();
-  const { unreadCount } = useNotifications();
+  const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Close profile dropdown when clicking outside
+  // Close dropdowns when clicking outside
   useEffect(() => {
     function handleClickOutside(event) {
       if (profileMenuRef.current && !profileMenuRef.current.contains(event.target)) {
         setProfileMenuOpen(false);
+      }
+      if (notifMenuRef.current && !notifMenuRef.current.contains(event.target)) {
+        setNotifMenuOpen(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -310,27 +315,111 @@ export default function GeneralManagerLayout() {
                 </div>
               </div>
 
-              {/* Right: Notification bell + GM Name & Profile Avatar */}
+              {/* Right: Interactive Notification Bell + GM Name & Profile Avatar */}
               <div className="flex items-center gap-3 shrink-0">
-                <NavLink
-                  to="/general-manager/notifications"
-                  aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
-                  title="Notification Center"
-                  className={`relative p-2.5 rounded-xl border transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
-                    location.pathname.startsWith("/general-manager/notifications")
-                      ? "bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-600/30"
-                      : isDark
+                <div className="relative" ref={notifMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotifMenuOpen((prev) => !prev);
+                      setProfileMenuOpen(false);
+                    }}
+                    aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+                    title="Notifications"
+                    className={`relative p-2.5 rounded-xl border transition-all duration-150 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2563eb]/30 ${
+                      notifMenuOpen || location.pathname.startsWith("/general-manager/notifications")
+                        ? "bg-[#2563eb] text-white border-[#2563eb] shadow-sm shadow-blue-600/30"
+                        : isDark
                         ? "bg-slate-800/90 hover:bg-slate-700/80 text-slate-200 border-slate-700"
                         : "bg-slate-100/90 hover:bg-slate-200/80 text-slate-700 border-slate-200"
-                  }`}
-                >
-                  <Bell className="w-5 h-5" />
-                  {unreadCount > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center ring-2 ring-white dark:ring-slate-900">
-                      {unreadCount > 99 ? "99+" : unreadCount}
-                    </span>
+                    }`}
+                  >
+                    <Bell className="w-5 h-5" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-[#ff5c00] text-white text-[10px] font-black flex items-center justify-center ring-2 ring-white dark:ring-slate-900">
+                        {unreadCount > 99 ? "99+" : unreadCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {notifMenuOpen && (
+                    <div
+                      className={`absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border shadow-2xl z-50 overflow-hidden ${
+                        isDark ? "bg-slate-900 border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-900"
+                      }`}
+                    >
+                      <div className="px-4 py-3.5 border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-black">Unread Alerts</span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#2563eb]/15 text-[#2563eb]">
+                            {unreadCount}
+                          </span>
+                        </div>
+                        {unreadCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => markAllAsRead()}
+                            className="text-[11px] font-bold text-[#16a34a] hover:underline cursor-pointer"
+                          >
+                            Mark all read
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="max-h-80 overflow-y-auto divide-y divide-slate-200/60 dark:divide-slate-800">
+                        {notifications.filter((n) => !n.isRead).length === 0 ? (
+                          <div className="py-8 text-center text-xs text-slate-400">
+                            You&apos;re all caught up — no unread alerts.
+                          </div>
+                        ) : (
+                          notifications
+                            .filter((n) => !n.isRead)
+                            .slice(0, 8)
+                            .map((n) => (
+                              <button
+                                key={n.id}
+                                type="button"
+                                onClick={async () => {
+                                  await markAsRead(n.id);
+                                  setNotifMenuOpen(false);
+                                  navigate(n.link || "/general-manager/notifications");
+                                }}
+                                className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors cursor-pointer ${
+                                  isDark ? "hover:bg-slate-800/70" : "hover:bg-slate-50"
+                                }`}
+                              >
+                                <span className="w-2 h-2 rounded-full bg-[#2563eb] mt-1.5 shrink-0" />
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-xs font-black truncate text-[#2563eb] dark:text-blue-300">
+                                    {n.title}
+                                  </p>
+                                  <p className="text-[11px] text-slate-400 line-clamp-2 mt-0.5">
+                                    {n.message}
+                                  </p>
+                                  <span className="text-[10px] text-slate-400 mt-1 block">
+                                    {new Date(n.createdAt).toLocaleString()}
+                                  </span>
+                                </div>
+                              </button>
+                            ))
+                        )}
+                      </div>
+
+                      <div className="p-2.5 border-t border-slate-200/70 dark:border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNotifMenuOpen(false);
+                            navigate("/general-manager/notifications");
+                          }}
+                          className="w-full py-2 rounded-xl bg-[#2563eb] hover:bg-blue-500 text-white text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          View All in Notification Center →
+                        </button>
+                      </div>
+                    </div>
                   )}
-                </NavLink>
+                </div>
 
                 <div className="relative" ref={profileMenuRef}>
                   <button

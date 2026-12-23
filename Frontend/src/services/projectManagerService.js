@@ -463,6 +463,24 @@ export const projectManagerService = {
     }
   },
 
+  async getEquipmentRequestsForReview(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/equipment/requests", { params });
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load equipment requests.", data: [] };
+    }
+  },
+
+  async reviewEquipmentRequest(requestId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/equipment/requests/${requestId}/review`, payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to review equipment request." };
+    }
+  },
+
   /**
    * Get AI insights (Feature 3)
    * Calls: GET /api/project-manager/ai-insights

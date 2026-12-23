@@ -120,4 +120,37 @@ export const seEquipmentRepository = {
 
     return this.findEquipmentById(equipmentId);
   },
+
+  async insertEquipmentRequest(data) {
+    return prisma.equipmentRequest.create({
+      data,
+      include: {
+        project: { select: { id: true, projectName: true, projectCode: true, projectManagerId: true } },
+        requestedBy: { select: { id: true, fullName: true } },
+      },
+    });
+  },
+
+  async findMyEquipmentRequests(engineerId) {
+    return prisma.equipmentRequest.findMany({
+      where: { requestedById: engineerId },
+      orderBy: { createdAt: "desc" },
+      include: {
+        project: { select: { id: true, projectName: true, projectCode: true } },
+        reviewedBy: { select: { id: true, fullName: true } },
+        allocatedEquipment: {
+          select: { id: true, code: true, name: true, ownership: true, status: true },
+        },
+      },
+    });
+  },
+
+  async findMyEquipmentRequestById(requestId, engineerId) {
+    return prisma.equipmentRequest.findFirst({
+      where: { id: requestId, requestedById: engineerId },
+      include: {
+        project: { select: { id: true, projectName: true, projectCode: true, projectManagerId: true } },
+      },
+    });
+  },
 };

@@ -27,6 +27,7 @@ import GMProcurementPage from "./pages/general-manager/ProcurementPage.jsx";
 import GMTasksPage from "./pages/general-manager/TasksPage.jsx";
 import GMFinancePage from "./pages/general-manager/FinancePage.jsx";
 import GMReportsPage from "./pages/general-manager/ReportsPage.jsx";
+import GMAiInsightsPage from "./pages/general-manager/AiInsightsPage.jsx";
 import GMAuditLogsPage from "./pages/general-manager/AuditLogsPage.jsx";
 import GMNotificationsPage from "./pages/general-manager/NotificationsPage.jsx";
 
@@ -185,7 +186,7 @@ function AppRoutes() {
         <Route path="equipment" element={<GMEquipmentPage />} />
         <Route path="procurement" element={<GMProcurementPage />} />
         <Route path="finance" element={<GMFinancePage />} />
-        <Route path="ai-insights" element={<PlaceholderPage title="AI Insights" />} />
+        <Route path="ai-insights" element={<GMAiInsightsPage />} />
         <Route path="reports" element={<GMReportsPage />} />
         <Route path="audit-logs" element={<GMAuditLogsPage />} />
         <Route path="settings" element={<SettingsPage />} />
@@ -340,8 +341,8 @@ function AppRoutes() {
         <Route path="suppliers" element={<ProcurementSuppliersPage />} />
         <Route path="material-issuance" element={<ProcurementMaterialIssuancePage />} />
         <Route path="material-requests" element={<ProcurementMaterialRequestsPage />} />
-        <Route path="procurement" element={<ProcurementPurchaseOrdersPage />} />
-        <Route path="purchase-orders" element={<Navigate to="/procurement/procurement" replace />} />
+        <Route path="purchase-orders" element={<ProcurementPurchaseOrdersPage />} />
+        <Route path="procurement" element={<Navigate to="/procurement/purchase-orders" replace />} />
         <Route path="goods-receiving" element={<ProcurementGoodsReceivingPage />} />
         <Route path="reports" element={<ProcurementReportsPage />} />
         <Route path="notifications" element={<ProcurementNotificationsPage />} />

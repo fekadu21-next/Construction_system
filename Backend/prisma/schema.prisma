@@ -160,6 +160,7 @@ model User {
   createdSuppliers      Supplier[]      @relation("SupplierCreator")
   createdStockMovements StockMovement[] @relation("StockMovementCreator")
   createdEquipment      Equipment[]     @relation("EquipmentCreator")
+  createdPurchaseOrders PurchaseOrder[] @relation("PurchaseOrderCreator")
 
   // Planning, Revisions, Quality, Closeout
   uploadedDocuments        ProjectDocument[]   @relation("DocumentUploader")
@@ -257,6 +258,7 @@ model Supplier {
 
   createdBy User?       @relation("SupplierCreator", fields: [createdById], references: [id])
   equipment Equipment[]
+  purchaseOrders PurchaseOrder[]
 
   @@index([code])
   @@index([isActive])
@@ -265,23 +267,34 @@ model Supplier {
 }
 
 model StockMovement {
-  id           String       @id @default(uuid())
-  materialId   String
-  projectId    String?
-  movementType MovementType
-  quantity     Decimal      @db.Decimal(10, 2)
-  reference    String?
-  notes        String?
-  createdById  String?
-  createdAt    DateTime     @default(now())
+  id                   String       @id @default(uuid())
+  materialId           String
+  projectId            String?
+  movementType         MovementType
+  quantity             Decimal      @db.Decimal(10, 2)
+  reference            String?
+  notes                String?
+  sivNumber            String?
+  materialRequestId    String?
+  materialRequestItemId String?
+  recipientName        String?
+  binLocation          String?
+  gatePassRef          String?
+  costCode             String?
+  createdById          String?
+  createdAt            DateTime     @default(now())
 
-  material  Material @relation(fields: [materialId], references: [id])
-  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  createdBy User?    @relation("StockMovementCreator", fields: [createdById], references: [id])
+  material          Material            @relation(fields: [materialId], references: [id])
+  project           Project?            @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  materialRequest   MaterialRequest?    @relation(fields: [materialRequestId], references: [id], onDelete: SetNull)
+  materialRequestItem MaterialRequestItem? @relation(fields: [materialRequestItemId], references: [id], onDelete: SetNull)
+  createdBy         User?               @relation("StockMovementCreator", fields: [createdById], references: [id])
 
   @@index([materialId])
   @@index([projectId])
   @@index([movementType])
+  @@index([sivNumber])
+  @@index([materialRequestId])
   @@index([createdAt])
   @@map("stock_movements")
 }
@@ -296,6 +309,15 @@ model Notification {
   type            String   @default("INFO")
   category        String   @default("GENERAL")
   link            String?
+  // Procurement routing tags (set at creation; null = company-wide/legacy):
+  // projectId/location drive the project + site filters on the Procurement
+  // Notification Center and Reports; ownership separates rented units from
+  // company-owned fleet; checkpoint is the Settings toggle key that gates
+  // visibility, SSE popups and email for the receiving user.
+  projectId       String?
+  location        String?
+  ownership       String?
+  checkpoint      String?
   isRead          Boolean  @default(false)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -306,6 +328,9 @@ model Notification {
   @@index([projectId])
   @@index([isRead])
   @@index([createdAt])
+  @@index([projectId])
+  @@index([ownership])
+  @@index([checkpoint])
   @@map("notifications")
 }
 
@@ -385,6 +410,7 @@ model Project {
   staffRequests      StaffRequest[]
   equipments         Equipment[]
   equipmentRequests  EquipmentRequest[]
+  purchaseOrders     PurchaseOrder[]
   equipmentUsageLogs EquipmentUsageLog[]
   equipmentMaintenances EquipmentMaintenance[]
   equipmentAllocations  EquipmentAllocation[]
@@ -857,6 +883,8 @@ model MaterialRequest {
   requestedBy User                  @relation("RequestedMaterials", fields: [requestedById], references: [id])
   reviewedBy  User?                 @relation("ReviewedMaterials", fields: [reviewedById], references: [id])
   items       MaterialRequestItem[]
+  purchaseOrders PurchaseOrder[]
+  stockMovements StockMovement[]
 
   @@index([projectId])
   @@index([status])
@@ -877,6 +905,7 @@ model MaterialRequestItem {
   createdAt         DateTime        @default(now())
 
   materialRequest   MaterialRequest @relation(fields: [materialRequestId], references: [id], onDelete: Cascade)
+  stockMovements    StockMovement[]
 
   @@index([materialRequestId])
   @@map("material_request_items")
@@ -926,6 +955,77 @@ model MaterialDelivery {
   @@index([deliveryStatus])
   @@index([expectedDeliveryDate])
   @@map("material_deliveries")
+}
+
+model PurchaseOrder {
+  id                   String    @id @default(uuid())
+  orderNumber          String    @unique
+  kind                 String    // MATERIAL_PO | EQUIPMENT_RENTAL | EQUIPMENT_COMPANY
+  status               String    @default("DRAFT") // DRAFT | PENDING_GM_APPROVAL | ISSUED | PARTIALLY_DELIVERED | DELIVERED | CLOSED | CANCELLED
+  projectId            String
+  supplierId           String?
+  supplierName         String?
+  materialRequestId    String?
+  equipmentRequestId   String?
+  equipmentId          String?
+  subtotalETB          Decimal   @default(0.00) @db.Decimal(15, 2)
+  vatRatePercent       Decimal   @default(15.00) @db.Decimal(6, 2)
+  vatAmountETB         Decimal   @default(0.00) @db.Decimal(15, 2)
+  totalETB             Decimal   @default(0.00) @db.Decimal(15, 2)
+  deliveryDate         DateTime?
+  periodStartDate      DateTime?
+  periodEndDate        DateTime?
+  notes                String?
+  terms                Json?     @default("[]")
+  history              Json?     @default("[]")
+  requiresGmApproval   Boolean   @default(false)
+  gmDecision           String?
+  gmDecisionNotes      String?
+  gmApprovedById       String?
+  gmApprovedAt         DateTime?
+  issuedById           String?
+  issuedAt             DateTime?
+  closedById           String?
+  closedAt             DateTime?
+  receivedAt           DateTime?
+  createdById          String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  project          Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  supplier         Supplier?         @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  materialRequest  MaterialRequest?  @relation(fields: [materialRequestId], references: [id], onDelete: SetNull)
+  equipmentRequest EquipmentRequest? @relation(fields: [equipmentRequestId], references: [id], onDelete: SetNull)
+  equipment        Equipment?        @relation(fields: [equipmentId], references: [id], onDelete: SetNull)
+  createdBy        User?             @relation("PurchaseOrderCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  lines            PurchaseOrderLine[]
+
+  @@index([projectId])
+  @@index([status])
+  @@index([kind])
+  @@index([supplierId])
+  @@index([createdAt])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderLine {
+  id                    String   @id @default(uuid())
+  purchaseOrderId       String
+  itemName              String
+  description           String?
+  quantity              Decimal  @db.Decimal(12, 2)
+  unit                  String   @default("PCS")
+  unitRateETB           Decimal  @default(0.00) @db.Decimal(15, 2)
+  lineTotalETB          Decimal  @default(0.00) @db.Decimal(15, 2)
+  receivedQuantity      Decimal  @default(0.00) @db.Decimal(12, 2)
+  materialRequestItemId String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseOrderId])
+  @@map("purchase_order_lines")
 }
 
 model MaterialConsumption {
@@ -1371,6 +1471,7 @@ model Equipment {
   usageLogs             EquipmentUsageLog[]
   maintenanceReports    EquipmentMaintenance[]
   allocations           EquipmentAllocation[]
+  purchaseOrders        PurchaseOrder[]
 
   @@index([projectId])
   @@index([status])
@@ -1412,6 +1513,7 @@ model EquipmentRequest {
   requestedBy          User              @relation("EquipmentRequestedBy", fields: [requestedById], references: [id])
   reviewedBy           User?             @relation("EquipmentReviewedBy", fields: [reviewedById], references: [id])
   allocatedEquipment   Equipment?        @relation(fields: [allocatedEquipmentId], references: [id], onDelete: SetNull)
+  purchaseOrders       PurchaseOrder[]
 
   @@index([projectId])
   @@index([requestedById])
@@ -1481,6 +1583,7 @@ model EquipmentMaintenance {
 enum MovementType {
   RECEIPT
   ISSUANCE
+  RETURN
   ADJUSTMENT
 }
 
@@ -1571,6 +1674,9 @@ model EquipmentAllocation {
   projectId         String
   activityId        String?
   requestId         String?
+  dispatchRef       String?
+  gatePassRef       String?
+  recipientName     String?
   startDate         DateTime
   endDate           DateTime
   status            String    @default("ACTIVE") // ACTIVE, RETURNED, CANCELLED
@@ -1592,6 +1698,7 @@ model EquipmentAllocation {
   @@index([equipmentId])
   @@index([projectId])
   @@index([status])
+  @@index([dispatchRef])
   @@index([startDate, endDate])
   @@map("equipment_allocations")
 }

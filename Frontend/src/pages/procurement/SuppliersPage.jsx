@@ -352,20 +352,6 @@ export default function SuppliersPage() {
       {/* Top Action Bar */}
       <div className="flex items-center justify-end gap-3">
         <button
-          onClick={() => loadSuppliersData(true)}
-          disabled={refreshing}
-          className={`p-2.5 rounded-xl border font-semibold text-xs transition-all flex items-center gap-2 ${
-            isDark
-              ? "bg-slate-800/80 hover:bg-slate-700/80 border-slate-700 text-slate-200"
-              : "bg-white hover:bg-slate-50 border-slate-200 text-slate-700 shadow-xs"
-          }`}
-          title="Refresh Suppliers"
-        >
-          <span className={refreshing ? "animate-spin" : ""}>🔄</span>
-          <span>Refresh</span>
-        </button>
-
-        <button
           onClick={handleOpenAddModal}
           className="px-5 py-2.5 rounded-xl text-sm font-bold bg-gradient-to-r from-emerald-600 via-teal-500 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white shadow-md shadow-emerald-600/20 transition-all flex items-center gap-2 active:scale-95"
         >

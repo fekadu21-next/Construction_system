@@ -544,6 +544,54 @@ export const siteEngineerService = {
     }
   },
 
+  async createEquipmentRequest(payload) {
+    try {
+      const response = await api.post("/api/site-engineer/equipment/requests", payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message || "Equipment request submitted for Project Manager approval",
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to submit equipment request",
+      };
+    }
+  },
+
+  async getMyEquipmentRequests() {
+    try {
+      const response = await api.get("/api/site-engineer/equipment/requests");
+      return {
+        success: true,
+        data: response.data.data || [],
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load your equipment requests",
+        data: [],
+      };
+    }
+  },
+
+  async cancelEquipmentRequest(requestId) {
+    try {
+      const response = await api.patch(`/api/site-engineer/equipment/requests/${requestId}/cancel`, {});
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message || "Equipment request cancelled",
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to cancel equipment request",
+      };
+    }
+  },
+
   // ---------------------------------------------------------------------------
   // Activity schedule workflow
   // ---------------------------------------------------------------------------

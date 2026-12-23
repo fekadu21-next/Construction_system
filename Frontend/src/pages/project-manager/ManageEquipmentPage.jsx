@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ClipboardList,
+  Check,
   Eye,
   Gauge,
   History,
+  Inbox,
   Pencil,
   Plus,
   RefreshCw,
@@ -34,6 +36,7 @@ const STATUS_CONFIG = {
 
 const TABS = [
   { key: "planning", label: "Planning", icon: ClipboardList },
+  { key: "requests", label: "Equipment requests", icon: Inbox },
   { key: "fleet", label: "Project fleet", icon: Truck },
   { key: "history", label: "Usage history", icon: History },
 ];
@@ -46,6 +49,28 @@ const formatDateTime = (value) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
 };
+
+const formatDate = (value) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+};
+
+const REQUEST_STATUS_CONFIG = {
+  PENDING_PM: { label: "Awaiting your approval", classes: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300" },
+  PM_APPROVED: { label: "Approved — with Procurement", classes: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-cyan-300" },
+  PENDING: { label: "With Procurement", classes: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-cyan-300" },
+  ALLOCATED: { label: "Allocated", classes: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" },
+  PARTIALLY_ALLOCATED: { label: "Partly allocated", classes: "bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300" },
+  REJECTED: { label: "Rejected", classes: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" },
+  CANCELLED: { label: "Cancelled", classes: "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300" },
+  COMPLETED: { label: "Completed", classes: "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300" },
+};
+
+function RequestStatusBadge({ status }) {
+  const config = REQUEST_STATUS_CONFIG[status] || REQUEST_STATUS_CONFIG.PENDING_PM;
+  return <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${config.classes}`}>{config.label}</span>;
+}
 
 function KpiCard({ isDark, label, value, hint, tone = "slate" }) {
   const tones = {
@@ -291,6 +316,10 @@ export default function ManageEquipmentPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
 
+  const [equipmentRequests, setEquipmentRequests] = useState([]);
+  const [reviewNotesById, setReviewNotesById] = useState({});
+  const [reviewingId, setReviewingId] = useState(null);
+
   const notify = (tone, message) => {
     setToast({ tone, message });
     window.setTimeout(() => setToast(null), 3500);
@@ -300,13 +329,26 @@ export default function ManageEquipmentPage() {
     let active = true;
     (async () => {
       const params = selectedProjectId ? { projectId: selectedProjectId } : {};
-      const response = await projectManagerService.getEquipmentOverview(params);
+      const [response, requestsResponse] = await Promise.all([
+        projectManagerService.getEquipmentOverview(params),
+        projectManagerService.getEquipmentRequestsForReview({ status: "ALL" }),
+      ]);
       if (!active) return;
       if (response.success) {
         setOverview(response.data);
         setError("");
       } else {
         setError(response.error || "Failed to load equipment data.");
+      }
+      if (requestsResponse.success) {
+        const rows = requestsResponse.data || [];
+        rows.sort((a, b) => {
+          const rank = (s) => (s === "PENDING_PM" ? 0 : 1);
+          return rank(a.status) - rank(b.status);
+        });
+        setEquipmentRequests(rows);
+      } else {
+        setEquipmentRequests([]);
       }
       setLoading(false);
       setRefreshing(false);
@@ -359,6 +401,36 @@ export default function ManageEquipmentPage() {
       setRefreshKey((key) => key + 1);
     } else {
       notify("error", response.error || "Unable to remove the plan line.");
+    }
+  };
+
+  const pendingRequestCount = equipmentRequests.filter((r) => r.status === "PENDING_PM").length;
+
+  const reviewRequest = async (request, decision) => {
+    const reviewNotes = (reviewNotesById[request.id] || "").trim();
+    if (decision === "REJECTED" && reviewNotes.length < 3) {
+      notify("error", "Enter a short reason before rejecting this request.");
+      return;
+    }
+    setReviewingId(request.id);
+    const response = await projectManagerService.reviewEquipmentRequest(request.id, { decision, reviewNotes });
+    setReviewingId(null);
+    if (response.success) {
+      notify(
+        "success",
+        decision === "APPROVED"
+          ? `${request.requestNumber} approved — now with Procurement to allocate a unit or arrange rental.`
+          : `${request.requestNumber} rejected. The Site Engineer has been notified.`
+      );
+      setEquipmentRequests((current) =>
+        current.map((row) =>
+          row.id === request.id
+            ? { ...row, status: decision === "APPROVED" ? "PM_APPROVED" : "REJECTED", reviewNotes: reviewNotes || null, reviewedBy: { fullName: "You" } }
+            : row
+        )
+      );
+    } else {
+      notify("error", response.error || "Unable to review this request.");
     }
   };
 
@@ -481,6 +553,11 @@ export default function ManageEquipmentPage() {
                 >
                   <Icon className="w-3.5 h-3.5" />
                   {item.label}
+                  {item.key === "requests" && pendingRequestCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white">
+                      {pendingRequestCount} pending
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -640,6 +717,93 @@ export default function ManageEquipmentPage() {
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+            </div>
+          )}
+          {tab === "requests" && (
+            <div className={`rounded-2xl border overflow-hidden ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
+              <div className="px-4 py-3 border-b border-slate-200/70 dark:border-slate-800">
+                <h2 className="text-sm font-black">Equipment requests from site</h2>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Approve to send to Procurement for a company-owned allocation or rental. Reject with a reason so the Site Engineer can adjust.
+                </p>
+              </div>
+              {equipmentRequests.length === 0 ? (
+                <div className="p-8 text-center">
+                  <Inbox className="w-6 h-6 mx-auto text-slate-400" />
+                  <p className="text-sm font-bold mt-2">No equipment requests</p>
+                  <p className="text-xs font-semibold text-slate-500 mt-1">Site Engineer requests for machinery will appear here for your approval.</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-200/70 dark:divide-slate-800">
+                  {equipmentRequests.map((request) => {
+                    const isPending = request.status === "PENDING_PM";
+                    const busy = reviewingId === request.id;
+                    return (
+                      <div key={request.id} className="px-4 py-4">
+                        <div className="flex flex-wrap items-start gap-3">
+                          <span className="h-9 w-9 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                            <Truck className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-xs font-black">{request.quantity} × {request.equipmentName}</p>
+                              <RequestStatusBadge status={request.status} />
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${request.priority === "HIGH" || request.priority === "EMERGENCY" || request.priority === "CRITICAL" ? "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}>
+                                {request.priority}
+                              </span>
+                            </div>
+                            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                              {request.requestNumber} · {request.project?.projectName || activeProject?.projectName} · requested by {request.requestedBy?.fullName || "Site Engineer"}
+                            </p>
+                            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                              Needed {formatDate(request.startDate)} – {formatDate(request.endDate)}
+                              {request.location ? ` · ${request.location}` : ""}
+                              {" · "}
+                              {request.ownershipPreference === "RENTED" ? "Rental preferred" : request.ownershipPreference === "COMPANY_OWNED" ? "Company-owned preferred" : "Company-owned or rented"}
+                            </p>
+                            {request.justification && <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{request.justification}</p>}
+                            {!isPending && request.reviewNotes && (
+                              <p className="text-[11px] text-slate-400 mt-1">Your note: {request.reviewNotes}</p>
+                            )}
+                            {request.allocatedEquipment && (
+                              <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+                                Allocated: {request.allocatedEquipment.code} — {request.allocatedEquipment.name} ({request.allocatedEquipment.ownership === "RENTED" ? "Rented" : "Company-owned"})
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {isPending && (
+                          <div className="mt-3 flex flex-wrap items-center gap-2 pl-12">
+                            <input
+                              value={reviewNotesById[request.id] || ""}
+                              onChange={(e) => setReviewNotesById((c) => ({ ...c, [request.id]: e.target.value }))}
+                              placeholder="Optional note — required when rejecting"
+                              className={`flex-1 min-w-[220px] rounded-lg border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                                isDark ? "bg-[#091426] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"
+                              }`}
+                            />
+                            <button
+                              onClick={() => reviewRequest(request, "APPROVED")}
+                              disabled={busy}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
+                            >
+                              <Check className="w-3.5 h-3.5" /> {busy ? "Submitting…" : "Approve → Procurement"}
+                            </button>
+                            <button
+                              onClick={() => reviewRequest(request, "REJECTED")}
+                              disabled={busy}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-rose-200 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-60"
+                            >
+                              <X className="w-3.5 h-3.5" /> Reject
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

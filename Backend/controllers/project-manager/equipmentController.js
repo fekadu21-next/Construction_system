@@ -1,4 +1,5 @@
 import { pmEquipmentService as service } from "../../services/project-manager/equipmentService.js";
+import { pmEquipmentRequestService } from "../../services/project-manager/equipmentRequestService.js";
 
 const handle = (res, error, fallback) => {
   console.error("PM equipment error:", error);
@@ -48,6 +49,24 @@ export const pmEquipmentController = {
       res.json({ success: true, data });
     } catch (error) {
       handle(res, error, "Failed to load equipment details");
+    }
+  },
+
+  async listEquipmentRequests(req, res) {
+    try {
+      const data = await pmEquipmentRequestService.listForManager(req.userId, req.query);
+      res.json({ success: true, data });
+    } catch (error) {
+      handle(res, error, "Failed to load equipment requests");
+    }
+  },
+
+  async reviewEquipmentRequest(req, res) {
+    try {
+      const data = await pmEquipmentRequestService.review(req.userId, req.params.requestId, req.body || {});
+      res.json({ success: true, data, message: "Equipment request reviewed" });
+    } catch (error) {
+      handle(res, error, "Failed to review equipment request");
     }
   },
 };

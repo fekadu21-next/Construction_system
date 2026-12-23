@@ -79,7 +79,7 @@ export default function ProcurementLayout() {
     },
     {
       label: t("purchaseOrders") || "Purchase Orders",
-      path: "/procurement/procurement",
+      path: "/procurement/purchase-orders",
       icon: ShoppingCart,
     },
     {

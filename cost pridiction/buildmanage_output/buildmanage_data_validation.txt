@@ -1,0 +1,46 @@
+BUILDMANAGE DATA VALIDATION REPORT
+============================================================
+Snapshot rows: 80000
+Unique projects: 10000 (15 columns)
+Towns: 22 | Project types: 7
+Stage-8 EVM spend/final-cost correlation: 0.9924
+
+VALIDATION CHECKS
+------------------------------------------------------------
+PASS: 80,000 snapshot rows Found 80000 rows.
+PASS: 10,000 unique projects 
+PASS: 22 towns 
+PASS: 7 project types 
+PASS: 16 snapshot columns 
+PASS: 10,000 project-level records 
+PASS: 15 project-level columns Found 15 columns.
+PASS: No missing values in snapshots 
+PASS: No missing values in projects 
+PASS: Positive approved budgets 
+PASS: Positive final costs 
+PASS: Progress between 0 and 100 
+PASS: All snapshots below 100% completion 
+PASS: Exactly eight snapshots per project 
+PASS: Final cost constant within each project 
+PASS: Planned cost shares sum to 1.0 
+PASS: Regional cost variation captured (Gode > Adama) Gode=1.168, Adama=0.971
+PASS: Project-type cost share variation (Roads > Residential equip) Roads=0.334, Res=0.081
+PASS: Exact 22-town project counts 
+PASS: Exact seven project-type totals 
+PASS: Exact 22-town x 7-type allocation matrix 
+PASS: Total expenditure equals category sum 
+PASS: Cumulative expenditure strictly non-decreasing 
+PASS: Cumulative expenditure below final cost 
+PASS: Elapsed days increase within projects 
+PASS: Physical progress increases within projects 
+PASS: EVM expenditure-to-final-cost correlation > 0.90 corr=0.9924
+PASS: Balanced cost savings (>=12%) savings=2009
+PASS: Balanced near-budget (>=25%) near_budget=2787
+PASS: Balanced cost overruns (>=35%) overrun=5204
+
+COST SUMMARY
+------------------------------------------------------------
+Savings (<98%): 2009 | Near budget (98%-106%): 2787 | Overrun (>106%): 5204
+Mean approved budget: 52,200,748.10 ETB
+Mean final cost: 57,420,774.60 ETB
+Mean final cost / budget: 1.0927

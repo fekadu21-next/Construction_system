@@ -2,18 +2,103 @@ import prisma from "../../config/prisma.js";
 
 export const dashboardService = {
   async getDashboardMetrics() {
-    // 1. User counts
-    const [totalUsers, activeUsers] = await Promise.all([
+    const now = new Date();
+    const [
+      totalUsers,
+      activeUsers,
+      projects,
+      tasks,
+      milestones,
+      budgets,
+      expenses,
+      employees,
+      attendances,
+      materials,
+      equipment,
+      deliveries,
+      pendingAdjustments,
+      flaggedReportsCount,
+      unreadNotificationsCount,
+      recentActivity,
+    ] = await Promise.all([
       prisma.user.count(),
       prisma.user.count({ where: { isActive: true } }),
+      prisma.project.findMany({
+        where: { archivedAt: null },
+        select: {
+          id: true,
+          projectName: true,
+          projectCode: true,
+          status: true,
+          budget: true,
+          projectManagerId: true,
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.task.findMany({
+        select: { projectId: true, status: true, progressPercent: true, dueDate: true },
+      }),
+      prisma.milestone.findMany({
+        select: { status: true },
+      }),
+      prisma.projectBudget.findMany({
+        select: { projectId: true, allocatedAmount: true, revisedAmount: true, spentAmount: true },
+      }),
+      prisma.projectExpense.findMany({
+        select: { projectId: true, amount: true, paymentStatus: true, status: true },
+      }),
+      prisma.employee.findMany({
+        select: { id: true },
+      }),
+      prisma.attendance.findMany({
+        select: { status: true },
+      }),
+      prisma.material.findMany({
+        select: { currentStock: true, reorderLevel: true },
+      }),
+      prisma.equipment.findMany({
+        select: { status: true },
+      }),
+      prisma.materialDelivery.findMany({
+        select: {
+          deliveryStatus: true,
+          expectedDeliveryDate: true,
+          actualDeliveryDate: true,
+          damagedQuantity: true,
+          missingQuantity: true,
+        },
+      }),
+      prisma.budgetAdjustmentRequest.findMany({
+        where: { status: "PENDING" },
+        include: {
+          project: { select: { id: true, projectName: true } },
+          projectManager: { select: { fullName: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.progressReport.count({
+        where: { reviewStatus: "FLAGGED" },
+      }),
+      prisma.notification.count({
+        where: {
+          isRead: false,
+          OR: [{ recipientRole: "GENERAL_MANAGER" }, { recipientRole: null, recipientUserId: null }],
+        },
+      }),
+      prisma.auditLog.findMany({
+        take: 6,
+        orderBy: { createdAt: "desc" },
+        include: {
+          actor: {
+            select: {
+              fullName: true,
+              email: true,
+              role: { select: { name: true } },
+            },
+          },
+        },
+      }),
     ]);
-
-    // 2. Project counts by status in a single query
-    const statusGroups = await prisma.project.groupBy({
-      by: ["status"],
-      _count: { id: true },
-      where: { archivedAt: null },
-    });
 
     const statusCounts = {
       PLANNED: 0,
@@ -23,33 +108,124 @@ export const dashboardService = {
       CANCELLED: 0,
     };
 
-    let totalProjects = 0;
-    for (const item of statusGroups) {
-      if (item.status) {
-        statusCounts[item.status] = item._count.id;
-        totalProjects += item._count.id;
+    let projectsWithoutManager = 0;
+    for (const p of projects) {
+      if (p.status && statusCounts[p.status] !== undefined) {
+        statusCounts[p.status] += 1;
       }
+      if (!p.projectManagerId) projectsWithoutManager += 1;
     }
 
-    // 3. Manager assignment count
-    const projectsWithoutManager = await prisma.project.count({
-      where: { archivedAt: null, projectManagerId: null },
-    });
+    const totalProjects = projects.length;
     const projectsWithManager = Math.max(0, totalProjects - projectsWithoutManager);
 
-    // 4. Recent administrative activity
-    const recentActivity = await prisma.auditLog.findMany({
-      take: 10,
-      orderBy: { createdAt: "desc" },
-      include: {
-        actor: {
-          select: {
-            fullName: true,
-            email: true,
-          },
-        },
-      },
-    });
+    // Budgets & Expenses
+    const budgetByProj = new Map();
+    for (const b of budgets) {
+      const amt = Number(b.revisedAmount ?? b.allocatedAmount ?? 0);
+      if (!budgetByProj.has(b.projectId)) budgetByProj.set(b.projectId, { planned: 0, fallbackSpent: 0 });
+      const agg = budgetByProj.get(b.projectId);
+      agg.planned += amt;
+      agg.fallbackSpent += Number(b.spentAmount || 0);
+    }
+
+    const expByProj = new Map();
+    let paidOutflow = 0;
+    for (const e of expenses) {
+      const amt = Number(e.amount || 0);
+      expByProj.set(e.projectId, (expByProj.get(e.projectId) || 0) + amt);
+      if (e.paymentStatus === "PAID" || e.status === "PAID") paidOutflow += amt;
+    }
+
+    let totalPlannedBudget = 0;
+    let totalActualSpent = 0;
+    for (const p of projects) {
+      const b = budgetByProj.get(p.id);
+      const planned = b && b.planned > 0 ? b.planned : Number(p.budget || 0);
+      const spent = expByProj.get(p.id) || b?.fallbackSpent || 0;
+      totalPlannedBudget += planned;
+      totalActualSpent += spent;
+    }
+    const utilizationPct = totalPlannedBudget > 0 ? Math.round((totalActualSpent / totalPlannedBudget) * 100) : 0;
+
+    // Schedule & Tasks
+    const taskByProj = new Map();
+    let taskProgressSum = 0;
+    let completedTasks = 0;
+    let overdueTasks = 0;
+    for (const t of tasks) {
+      const pct = Number(t.progressPercent || 0);
+      taskProgressSum += pct;
+      if (t.status === "COMPLETED") completedTasks += 1;
+      if (t.dueDate && new Date(t.dueDate) < now && t.status !== "COMPLETED" && t.status !== "CANCELLED") {
+        overdueTasks += 1;
+      }
+      if (!taskByProj.has(t.projectId)) taskByProj.set(t.projectId, { sum: 0, count: 0 });
+      const tb = taskByProj.get(t.projectId);
+      tb.sum += pct;
+      tb.count += 1;
+    }
+    const avgProgressPct = tasks.length > 0 ? Math.round(taskProgressSum / tasks.length) : 0;
+    const completedMilestones = milestones.filter((m) => m.status === "COMPLETED").length;
+
+    // Workforce
+    let attendedWeighted = 0;
+    for (const a of attendances) {
+      if (a.status === "PRESENT" || a.status === "LATE") attendedWeighted += 1;
+      else if (a.status === "HALF_DAY") attendedWeighted += 0.5;
+    }
+    const attendanceRatePct = attendances.length > 0 ? Math.round((attendedWeighted / attendances.length) * 100) : 100;
+
+    // Supply & Fleet
+    const lowStockMaterials = materials.filter(
+      (m) => Number(m.currentStock || 0) <= Number(m.reorderLevel || 0)
+    ).length;
+    const operationalEquipment = equipment.filter(
+      (eq) => eq.status !== "OUT_OF_SERVICE" && eq.status !== "MAINTENANCE"
+    ).length;
+    const operationalEquipmentPct =
+      equipment.length > 0 ? Math.round((operationalEquipment / equipment.length) * 100) : 100;
+
+    const delivered = deliveries.filter((d) => d.deliveryStatus === "DELIVERED");
+    const onTimeDelivered = delivered.filter(
+      (d) => d.actualDeliveryDate && d.expectedDeliveryDate && new Date(d.actualDeliveryDate) <= new Date(d.expectedDeliveryDate)
+    ).length;
+    const onTimeDeliveryPct = delivered.length > 0 ? Math.round((onTimeDelivered / delivered.length) * 100) : 100;
+    const deliveryIssues = deliveries.filter(
+      (d) =>
+        Number(d.damagedQuantity || 0) > 0 ||
+        Number(d.missingQuantity || 0) > 0 ||
+        (d.deliveryStatus !== "DELIVERED" && d.expectedDeliveryDate && new Date(d.expectedDeliveryDate) < now)
+    ).length;
+
+    // Top 5 active projects by budget
+    const topProjects = projects
+      .map((p) => {
+        const b = budgetByProj.get(p.id);
+        const planned = b && b.planned > 0 ? b.planned : Number(p.budget || 0);
+        const spent = expByProj.get(p.id) || b?.fallbackSpent || 0;
+        const tb = taskByProj.get(p.id);
+        return {
+          id: p.id,
+          projectName: p.projectName,
+          projectCode: p.projectCode,
+          status: p.status,
+          plannedBudget: planned,
+          actualSpent: spent,
+          budgetBurnPct: planned > 0 ? Math.round((spent / planned) * 100) : 0,
+          schedulePct: tb && tb.count > 0 ? Math.round(tb.sum / tb.count) : 0,
+        };
+      })
+      .sort((a, b) => b.plannedBudget - a.plannedBudget)
+      .slice(0, 5);
+
+    const pendingAdjustmentsList = pendingAdjustments.map((adj) => ({
+      id: adj.id,
+      requestNumber: adj.requestNumber,
+      projectName: adj.project?.projectName || "Unknown Project",
+      requestedAmount: Number(adj.requestedAmount || 0),
+      requestedByName: adj.projectManager?.fullName || "Project Manager",
+    }));
 
     return {
       totalUsers,
@@ -58,6 +234,42 @@ export const dashboardService = {
       projectsByStatus: statusCounts,
       projectsWithManager,
       projectsWithoutManager,
+      finance: {
+        plannedBudget: totalPlannedBudget,
+        actualSpent: totalActualSpent,
+        paidOutflow,
+        remainingBudget: totalPlannedBudget - totalActualSpent,
+        utilizationPct,
+      },
+      schedule: {
+        totalTasks: tasks.length,
+        completedTasks,
+        overdueTasks,
+        avgProgressPct,
+        totalMilestones: milestones.length,
+        completedMilestones,
+      },
+      workforce: {
+        totalWorkers: employees.length,
+        attendanceRatePct,
+      },
+      supply: {
+        totalMaterials: materials.length,
+        lowStockMaterials,
+        totalEquipment: equipment.length,
+        operationalEquipmentPct,
+        totalDeliveries: deliveries.length,
+        onTimeDeliveryPct,
+        deliveryIssues,
+      },
+      actionQueue: {
+        totalActions: pendingAdjustmentsList.length + flaggedReportsCount + unreadNotificationsCount,
+        pendingAdjustmentsCount: pendingAdjustmentsList.length,
+        flaggedReportsCount,
+        unreadNotificationsCount,
+        pendingAdjustmentsList,
+      },
+      topProjects,
       recentActivity,
     };
   },

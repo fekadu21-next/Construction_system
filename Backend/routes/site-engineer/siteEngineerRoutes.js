@@ -103,6 +103,9 @@ router.post("/workforce/registrations", seWorkforceController.register);
 
 // 6c. Project equipment status and usage history
 router.get("/equipment", seEquipmentController.getWorkspace);
+router.post("/equipment/requests", seEquipmentController.createEquipmentRequest);
+router.get("/equipment/requests", seEquipmentController.listMyEquipmentRequests);
+router.patch("/equipment/requests/:requestId/cancel", seEquipmentController.cancelEquipmentRequest);
 router.patch("/equipment/:equipmentId/status", seEquipmentController.updateStatus);
 
 // 7. Progress Reports (legacy)

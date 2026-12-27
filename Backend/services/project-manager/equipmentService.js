@@ -128,10 +128,13 @@ export const pmEquipmentService = {
     const project = await repo.findManagedProject(managerId, projectId);
     if (!project) fail(403, "Project not found or not assigned to you");
 
-    const [planRows, activities] = await Promise.all([
-      repo.findPlanItems(project.id),
-      pmActivityRepository.findProjectResourceNotes(project.id),
-    ]);
+    const planRows = await repo.findPlanItems(project.id);
+    let activities = [];
+    try {
+      activities = await pmActivityRepository.findProjectResourceNotes(project.id);
+    } catch {
+      activities = [];
+    }
 
     return planRows.map((row) => {
       const plannedQuantity = toNumber(row.plannedQuantity);

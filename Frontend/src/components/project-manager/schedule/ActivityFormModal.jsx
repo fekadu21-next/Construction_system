@@ -50,7 +50,6 @@ export default function ActivityFormModal({
     title: initial?.title || "",
     description: initial?.description || "",
     priority: initial?.priority || "MEDIUM",
-    isMeasurable: initial ? initial.isMeasurable !== false : true,
     plannedQuantity: initial?.plannedQuantity != null ? String(initial.plannedQuantity) : "",
     quantityUnit: initial?.quantityUnit || "",
     plannedStartDate: toInputDate(initial?.plannedStartDate),
@@ -343,11 +342,9 @@ export default function ActivityFormModal({
     if (!form.projectId) return setError("Select a project.");
     if (!form.milestoneId) return setError("Every activity must belong to a milestone.");
     if (!form.title.trim()) return setError("Activity title is required.");
-    if (form.isMeasurable) {
-      const qty = Number(form.plannedQuantity);
-      if (!Number.isFinite(qty) || qty <= 0) return setError("Planned quantity must be greater than zero.");
-      if (!form.quantityUnit.trim()) return setError("Quantity unit is required for measurable activities.");
-    }
+    const qty = Number(form.plannedQuantity);
+    if (!Number.isFinite(qty) || qty <= 0) return setError("Planned quantity must be greater than zero.");
+    if (!form.quantityUnit.trim()) return setError("Quantity unit is required.");
     if (form.plannedStartDate && form.plannedEndDate && form.plannedStartDate > form.plannedEndDate) {
       return setError("Planned start cannot be after the planned end date.");
     }
@@ -367,9 +364,9 @@ export default function ActivityFormModal({
       description: form.description.trim() || null,
       milestoneId: form.milestoneId,
       priority: form.priority,
-      isMeasurable: form.isMeasurable,
-      plannedQuantity: form.isMeasurable ? Number(form.plannedQuantity) : null,
-      quantityUnit: form.isMeasurable ? form.quantityUnit.trim() : null,
+      isMeasurable: true,
+      plannedQuantity: Number(form.plannedQuantity),
+      quantityUnit: form.quantityUnit.trim() || null,
       plannedStartDate: form.plannedStartDate || null,
       plannedEndDate: form.plannedEndDate || null,
       completionCriteria: form.completionCriteria.trim() || null,
@@ -577,24 +574,7 @@ export default function ActivityFormModal({
               className={fieldClass(isDark)}
             />
           </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Mode</label>
-            <button
-              type="button"
-              onClick={() => setField("isMeasurable", !form.isMeasurable)}
-              className={`w-full px-3 py-2 rounded-xl border text-xs font-bold text-left ${
-                form.isMeasurable
-                  ? "bg-blue-50 border-blue-200 text-blue-700 dark:bg-blue-950/40 dark:border-blue-900 dark:text-blue-300"
-                  : "bg-slate-50 border-slate-200 text-slate-600 dark:bg-slate-800/60 dark:border-slate-700 dark:text-slate-300"
-              }`}
-            >
-              {form.isMeasurable ? "Measurable" : "Non-measurable"}
-            </button>
-          </div>
-          {form.isMeasurable && (
-            <>
-            </>
-          )}
+
         </section>
 
         <section>

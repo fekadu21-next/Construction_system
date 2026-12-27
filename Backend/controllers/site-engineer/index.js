@@ -9,5 +9,4 @@ export { seMaterialRequestController } from "./materialRequestController.js";
 export { seMaterialWorkflowController } from "./materialWorkflowController.js";
 export { seResourceRequestController } from "./resourceRequestController.js";
 export { seNotificationController } from "./notificationController.js";
-export { seWorkforceController } from "./workforceController.js";
 export { seEquipmentController } from "./equipmentController.js";

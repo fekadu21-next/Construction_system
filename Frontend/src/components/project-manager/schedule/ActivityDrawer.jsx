@@ -8,7 +8,6 @@ import {
   ClipboardList,
   FileText,
   GitBranch,
-  HardHat,
   History,
   Link2,
   MessageSquare,
@@ -20,7 +19,6 @@ import {
   ThumbsUp,
   Trash2,
   Undo2,
-  Users,
   Wrench,
   X,
 } from "lucide-react";
@@ -42,7 +40,6 @@ import ActivityMaterialsPanel from "./ActivityMaterialsPanel.jsx";
 const TABS = [
   { key: "overview", label: "Overview", icon: FileText },
   { key: "materials", label: "Resources", icon: Package },
-  { key: "team", label: "Team", icon: Users },
   { key: "logs", label: "Work logs", icon: ClipboardList },
   { key: "reports", label: "Reports", icon: CalendarDays },
   { key: "history", label: "History", icon: History },
@@ -434,9 +431,6 @@ export default function ActivityDrawer({
                         <InfoRow caption="Equipment" icon={Wrench}>
                           {activity.requiredEquipment || "—"}
                         </InfoRow>
-                        <InfoRow caption="Workforce" icon={HardHat}>
-                          {activity.requiredWorkforce || "—"}
-                        </InfoRow>
                       </div>
                     </div>
                   </div>
@@ -493,72 +487,6 @@ export default function ActivityDrawer({
                   notify={notify}
                   onChanged={onChanged}
                 />
-              )}
-
-              {tab === "team" && (
-                <div className="space-y-3">
-                  {activity.assignees.length === 0 ? (
-                    <EmptyState isDark={isDark} icon={Users} title="No Site Engineers assigned" />
-                  ) : (
-                    activity.assignees.map((assignee) => (
-                      <div
-                        key={assignee.id}
-                        className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="h-9 w-9 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 text-white flex items-center justify-center text-xs font-black shrink-0">
-                              {String(assignee.siteEngineer?.fullName || "?")
-                                .split(" ")
-                                .slice(0, 2)
-                                .map((part) => part.charAt(0))
-                                .join("")}
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-sm font-bold truncate">{assignee.siteEngineer?.fullName}</p>
-                              <p className="text-[10px] text-slate-500 truncate">{assignee.siteEngineer?.email}</p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {assignee.isLead && <Badge className="bg-amber-500 text-white border-amber-500">Lead</Badge>}
-                            <Badge className={ACCEPTANCE_STYLES[assignee.acceptanceStatus] || ""}>
-                              {label(assignee.acceptanceStatus)}
-                            </Badge>
-                          </div>
-                        </div>
-
-                        {assignee.acceptedAt && (
-                          <p className="text-[10px] text-slate-400 mt-2">
-                            Accepted {formatDate(assignee.acceptedAt)}
-                          </p>
-                        )}
-
-                        {assignee.clarificationRequest && (
-                          <div className={`mt-2.5 rounded-lg px-3 py-2 ${isDark ? "bg-indigo-950/40" : "bg-indigo-50"}`}>
-                            <p className="text-[10px] font-black uppercase tracking-wide text-indigo-500">
-                              Clarification requested
-                            </p>
-                            <p className="text-xs text-slate-700 dark:text-slate-200 mt-0.5">
-                              {assignee.clarificationRequest}
-                            </p>
-                            {assignee.clarificationResponse ? (
-                              <p className="text-xs mt-1.5 text-slate-600 dark:text-slate-300">
-                                <span className="font-bold">Response:</span> {assignee.clarificationResponse}
-                              </p>
-                            ) : (
-                              <button
-                                onClick={() => handleClarification(assignee)}
-                                className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-300 hover:underline"
-                              >
-                                <Send className="w-3 h-3" /> Respond
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </div>
               )}
 
               {tab === "logs" && (

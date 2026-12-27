@@ -9,7 +9,6 @@ import {
   seMaterialWorkflowController,
   seResourceRequestController,
   seNotificationController,
-  seWorkforceController,
   seEquipmentController,
 } from "../../controllers/site-engineer/index.js";
 import { authenticate, authorize } from "../../middlewares/authMiddleware.js";
@@ -97,10 +96,6 @@ router.post("/period-notes", validatePeriodNote, seScheduleController.savePeriod
 router.get("/attendance", seAttendanceController.getAttendance);
 router.post("/attendance", validateRecordAttendance, seAttendanceController.recordAttendance);
 router.patch("/attendance/:attendanceId", validateUpdateAttendance, seAttendanceController.updateAttendance);
-
-// 6b. Workforce registration for Project Manager approval
-router.get("/workforce", seWorkforceController.getWorkspace);
-router.post("/workforce/registrations", seWorkforceController.register);
 
 // 6c. Project equipment status and usage history
 router.get("/equipment", seEquipmentController.getWorkspace);

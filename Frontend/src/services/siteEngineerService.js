@@ -332,7 +332,7 @@ export const siteEngineerService = {
   },
 
   /**
-   * Unified resource options (materials, workforce, equipment) for an activity
+   * Unified resource options (materials, equipment) for an activity
    * GET /api/site-engineer/activities/:activityId/resource-options
    */
   async getActivityResourceOptions(activityId) {
@@ -385,7 +385,7 @@ export const siteEngineerService = {
   },
 
   /**
-   * Submit a unified resource request (material, workforce, equipment)
+   * Submit a unified resource request (material, equipment)
    * POST /api/site-engineer/activities/:activityId/resource-requests
    */
   async createActivityResourceRequest(activityId, payload) {
@@ -530,37 +530,6 @@ export const siteEngineerService = {
       return { success: true, data: response.data };
     } catch (error) {
       return { success: false, error: error.message };
-    }
-  },
-
-  async getWorkforceWorkspace(params = {}) {
-    try {
-      return await fetchWithQueryCache(queryKey("se:workforce", params), async () => {
-        const response = await api.get("/api/site-engineer/workforce", { params });
-        return { success: true, data: response.data.data };
-      });
-    } catch (error) {
-      return {
-        success: false,
-        error: error.response?.data?.message || "Failed to load workforce",
-      };
-    }
-  },
-
-  async registerWorkforce(payload) {
-    try {
-      const response = await api.post("/api/site-engineer/workforce/registrations", payload);
-      invalidateEngineerCaches();
-      return {
-        success: true,
-        data: response.data.data,
-        message: response.data.message,
-      };
-    } catch (error) {
-      return {
-        success: false,
-        error: error.response?.data?.message || "Failed to register worker",
-      };
     }
   },
 

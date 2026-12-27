@@ -13,7 +13,6 @@ const STATUS_STYLES = {
 
 const TYPE_STYLES = {
   MATERIAL: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
-  WORKFORCE: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
   EQUIPMENT: "bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300",
 };
 

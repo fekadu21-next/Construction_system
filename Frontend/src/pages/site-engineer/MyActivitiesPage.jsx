@@ -7,19 +7,13 @@ import {
   CheckCircle2,
   ChevronRight,
   ClipboardList,
-  Clock,
   Eye,
-  FileText,
-  History,
   Layers,
   Loader2,
-  Package,
-  Pencil,
   Plus,
   RefreshCw,
   Search,
   ShieldAlert,
-  Trash2,
   Users,
   Wrench,
   X,
@@ -27,7 +21,6 @@ import {
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
-import ActivityMaterialsPanel from "../../components/site-engineer/materials/ActivityMaterialsPanel.jsx";
 import {
   ACTIVITY_STATUS_STYLES,
   LOG_STATUS_STYLES,
@@ -47,8 +40,6 @@ const TABS = [
   { key: "COMPLETED", label: "Completed" },
   { key: "ALL", label: "All" },
 ];
-
-const REPORT_PERIODS = ["DAILY", "WEEKLY", "MONTHLY"];
 
 const siteToday = () => {
   const formatted = new Intl.DateTimeFormat("en-CA", {
@@ -386,15 +377,9 @@ function PromptModal({ title, placeholder, submitLabel, onClose, onSubmit, isDar
 function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged, isDark, currentUserId, initialLog }) {
   const [activity, setActivity] = useState(initialActivity);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState("LOGS");
   const [logModal, setLogModal] = useState(initialLog ? "CREATE" : null);
   const [editLog, setEditLog] = useState(null);
   const [prompt, setPrompt] = useState(null);
-  const [reports, setReports] = useState(null);
-  const [reportPeriod, setReportPeriod] = useState("WEEKLY");
-  const [reportLoading, setReportLoading] = useState(false);
-  const [noteText, setNoteText] = useState("");
-  const [noteSaving, setNoteSaving] = useState(false);
   const [actionLoading, setActionLoading] = useState("");
   const [error, setError] = useState("");
 
@@ -414,30 +399,6 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
     load();
   }, [load]);
 
-  useEffect(() => {
-    if (tab !== "REPORTS" || !activity) return;
-    let active = true;
-    setReportLoading(true);
-    siteEngineerService
-      .getWorkReports({ periodType: reportPeriod, projectId: activity.projectId })
-      .then((result) => {
-        if (!active) return;
-        if (result.success) {
-          setReports(result.data);
-          const noteGroup = (result.data.reports || []).find(
-            (group) => group.project.id === activity.projectId
-          );
-          setNoteText(noteGroup?.notes?.[0]?.notes || "");
-        } else {
-          setReports(null);
-        }
-      })
-      .finally(() => active && setReportLoading(false));
-    return () => {
-      active = false;
-    };
-  }, [tab, reportPeriod, activity]);
-
   const runAction = async (key, fn) => {
     setActionLoading(key);
     const result = await fn();
@@ -447,43 +408,6 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
       onChanged?.();
     } else {
       setError(result.error || "Action failed.");
-    }
-  };
-
-  const handleDeleteLog = async (log) => {
-    if (!window.confirm("Delete this work log? This cannot be undone.")) return;
-    const result = await siteEngineerService.deleteWorkLog(log.id);
-    if (result.success) {
-      const next = recomputeActivityCounts({
-        ...activity,
-        workLogs: (activity.workLogs || []).filter((entry) => entry.id !== log.id),
-      });
-      setActivity(next);
-      onChanged?.(next);
-    } else {
-      setError(result.error);
-    }
-  };
-
-  const saveNote = async () => {
-    if (!noteText.trim()) return;
-    setNoteSaving(true);
-    const reference =
-      (reports?.reports || []).find((group) => group.project.id === activity.projectId)?.periodStart ||
-      siteToday();
-    const result = await siteEngineerService.savePeriodNote({
-      projectId: activity.projectId,
-      periodType: reportPeriod,
-      periodStart: reference,
-      notes: noteText.trim(),
-    });
-    setNoteSaving(false);
-    if (result.success) {
-      const refreshed = await siteEngineerService.getWorkReports({
-        periodType: reportPeriod,
-        projectId: activity.projectId,
-      });
-      if (refreshed.success) setReports(refreshed.data);
     }
   };
 
@@ -797,227 +721,19 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                     <div className="grid sm:grid-cols-2 gap-x-5 gap-y-2">
                       {activity.requiredMaterials && <p><span className="font-bold text-slate-500">Materials:</span> <span className="text-slate-700 dark:text-slate-200">{activity.requiredMaterials}</span></p>}
                       {activity.requiredEquipment && <p><span className="font-bold text-slate-500">Equipment:</span> <span className="text-slate-700 dark:text-slate-200">{activity.requiredEquipment}</span></p>}
-                      {activity.requiredWorkforce && <p><span className="font-bold text-slate-500">Workforce:</span> <span className="text-slate-700 dark:text-slate-200">{activity.requiredWorkforce}</span></p>}
                       {activity.completionCriteria && <p><span className="font-bold text-slate-500">Completion:</span> <span className="text-slate-700 dark:text-slate-200">{activity.completionCriteria}</span></p>}
                     </div>
                   </div>
                 )}
 
-                <div className="flex gap-1.5 overflow-x-auto p-1 rounded-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-slate-100/80 dark:bg-slate-900/70">
-                  {[
-                    { key: "LOGS", label: `Daily logs (${myLogs.length})`, icon: ClipboardList },
-                    { key: "MATERIALS", label: "Resources", icon: Package },
-                    { key: "REPORTS", label: "Reports", icon: FileText },
-                    { key: "HISTORY", label: "History", icon: History },
-                  ].map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.key}
-                        onClick={() => setTab(item.key)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
-                          tab === item.key
-                            ? "bg-white dark:bg-slate-800 text-blue-700 dark:text-cyan-300 shadow-sm"
-                            : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                        }`}
-                      >
-                        <Icon className="w-3.5 h-3.5" /> {item.label}
-                      </button>
-                    );
-                  })}
-                </div>
 
-                {tab === "LOGS" && (
-                  <div className="space-y-2.5">
-                    {myLogs.length === 0 ? (
-                      <p className="text-xs text-slate-500 py-4 text-center">
-                        No work logged yet. Use "Log today's work" once the activity is accepted.
-                      </p>
-                    ) : (
-                      myLogs.map((log) => (
-                        <div
-                          key={log.id}
-                          className={`p-3 rounded-xl border ${isDark ? "border-slate-800 bg-slate-900/40" : "border-slate-200 bg-white"}`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                                <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                                  {formatDate(log.workDate)}
-                                </span>
-                                <Badge className={LOG_STATUS_STYLES[log.status]}>{label(log.status)}</Badge>
-                              </div>
-                              <p className="text-xs text-slate-600 dark:text-slate-300">{log.description}</p>
-                              <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5 text-[11px] text-slate-500">
-                                <span>
-                                  {log.quantityCompleted != null
-                                    ? `${log.quantityCompleted} ${log.quantityUnit || ""}`
-                                    : log.reportedPercent != null
-                                    ? `${log.reportedPercent}% reported`
-                                    : "—"}
-                                </span>
-                                <span>{log.workersCount} workers</span>
-                                {log.equipmentUsed && <span>{log.equipmentUsed}</span>}
-                              </div>
-                              {log.problemsDelays && (
-                                <p className="text-[11px] text-rose-600 dark:text-rose-400 mt-1">
-                                  Delay: {log.problemsDelays}
-                                </p>
-                              )}
-                              {log.reviewNotes && (
-                                <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-1">
-                                  PM note: {log.reviewNotes}
-                                </p>
-                              )}
-                            </div>
-                            {["PENDING_REVIEW", "RETURNED"].includes(log.status) && (
-                              <div className="flex items-center gap-1 shrink-0">
-                                <button
-                                  onClick={() => {
-                                    setEditLog(log);
-                                    setLogModal("EDIT");
-                                  }}
-                                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
-                                  title="Edit log"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  onClick={() => handleDeleteLog(log)}
-                                  className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-500"
-                                  title="Delete log"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                )}
 
-                {tab === "MATERIALS" && (
-                  <ActivityMaterialsPanel
-                    activityId={activity.id}
-                    isDark={isDark}
-                    onChange={() => onChanged?.()}
-                  />
-                )}
 
-                {tab === "REPORTS" && (
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-1.5">
-                      {REPORT_PERIODS.map((period) => (
-                        <button
-                          key={period}
-                          onClick={() => setReportPeriod(period)}
-                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
-                            reportPeriod === period
-                              ? "bg-blue-600 text-white"
-                              : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
-                          }`}
-                        >
-                          {label(period)}
-                        </button>
-                      ))}
-                    </div>
-                    {reportLoading ? (
-                      <div className="flex items-center gap-2 text-xs text-slate-500 py-4">
-                        <Loader2 className="w-4 h-4 animate-spin" /> Generating report...
-                      </div>
-                    ) : (
-                      <>
-                        {reportPeriod !== "DAILY" && (
-                          <div className={`p-3 rounded-xl border ${isDark ? "border-slate-800 bg-slate-900/40" : "border-slate-200 bg-slate-50"}`}>
-                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                              Engineer notes for this {label(reportPeriod).toLowerCase()}
-                            </label>
-                            <textarea
-                              rows={3}
-                              value={noteText}
-                              onChange={(event) => setNoteText(event.target.value)}
-                              className={inputClass(isDark)}
-                              placeholder="Summarize progress, issues and look-ahead."
-                            />
-                            <div className="flex justify-end mt-2">
-                              <button
-                                onClick={saveNote}
-                                disabled={noteSaving || !noteText.trim()}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-bold disabled:opacity-50"
-                              >
-                                {noteSaving && <Loader2 className="w-3 h-3 animate-spin" />} Save notes
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                        {(reports?.reports || []).length === 0 ? (
-                          <p className="text-xs text-slate-500 py-4 text-center">
-                            No approved logs in this period. Reports are generated from approved work logs.
-                          </p>
-                        ) : (
-                          (reports?.reports || []).map((group) => (
-                            <div
-                              key={group.key}
-                              className={`p-3 rounded-xl border ${isDark ? "border-slate-800 bg-slate-900/40" : "border-slate-200 bg-white"}`}
-                            >
-                              <div className="flex items-center justify-between gap-2 mb-2">
-                                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                                  {group.project.projectCode} · {group.periodStart === group.periodEnd ? formatDate(group.periodStart) : `${formatDate(group.periodStart)} – ${formatDate(group.periodEnd)}`}
-                                </p>
-                                <span className="text-[10px] font-bold text-slate-500">
-                                  {group.activityCount} activities · {group.workersTotal} workers
-                                </span>
-                              </div>
-                              {group.quantityByUnit.length > 0 && (
-                                <p className="text-[11px] text-slate-600 dark:text-slate-300 mb-2">
-                                  {group.quantityByUnit.map((item) => `${item.total} ${item.unit}`).join(" · ")}
-                                </p>
-                              )}
-                              <div className="space-y-1.5">
-                                {group.entries.map((entry) => (
-                                  <div key={entry.id} className="flex items-start justify-between gap-2 text-[11px]">
-                                    <span className="text-slate-500 shrink-0">{formatDate(entry.workDate)}</span>
-                                    <span className="flex-1 text-slate-600 dark:text-slate-300">
-                                      {entry.activity.title} — {entry.description}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                              {group.notes?.length > 0 && (
-                                <p className="mt-2 text-[11px] text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-lg p-2">
-                                  {group.notes[0].notes}
-                                </p>
-                              )}
-                            </div>
-                          ))
-                        )}
-                      </>
-                    )}
-                  </div>
-                )}
 
-                {tab === "HISTORY" && (
-                  <div className="space-y-2">
-                    {(activity.events || []).length === 0 ? (
-                      <p className="text-xs text-slate-500 py-4 text-center">No history yet.</p>
-                    ) : (
-                      activity.events.map((event) => (
-                        <div key={event.id} className="flex items-start gap-2.5 text-xs">
-                          <div className="mt-1 h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0" />
-                          <div className="min-w-0">
-                            <p className="text-slate-700 dark:text-slate-200">{event.message}</p>
-                            <p className="text-[10px] text-slate-400 mt-0.5">
-                              {formatDate(event.createdAt)}
-                              {event.actor?.fullName ? ` · ${event.actor.fullName}` : ""}
-                            </p>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                )}
+
+
+
+
             </div>
           )}
         </div>
@@ -1377,6 +1093,13 @@ export default function MyActivitiesPage() {
                             <Plus className="w-3 h-3" /> Log
                           </Link>
                         )}
+                        <Link
+                          to={`/site-engineer/resource-requests?activityId=${activity.id}`}
+                          onClick={(event) => event.stopPropagation()}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold whitespace-nowrap"
+                        >
+                          <Package className="w-3 h-3" /> Request
+                        </Link>
                       </div>
                     </td>
                   </tr>

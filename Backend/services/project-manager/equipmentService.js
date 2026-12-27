@@ -132,13 +132,15 @@ export const pmEquipmentService = {
       let planRows = [];
       try {
         planRows = await repo.findPlanItems(project.id);
-      } catch {
+      } catch (err) {
+        console.error("equipment findPlanItems failed:", err.message);
         planRows = [];
       }
       let activities = [];
       try {
         activities = await pmActivityRepository.findProjectResourceNotes(project.id);
-      } catch {
+      } catch (err) {
+        console.error("equipment findProjectResourceNotes failed:", err.message);
         activities = [];
       }
 

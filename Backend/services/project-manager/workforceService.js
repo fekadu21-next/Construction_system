@@ -138,7 +138,12 @@ export const pmWorkforceService = {
     const project = await repo.findManagedProject(managerId, projectId);
     if (!project) fail(403, "Project not found or not assigned to you");
 
-    const planRows = await repo.findPlanItems(project.id);
+    let planRows = [];
+    try {
+      planRows = await repo.findPlanItems(project.id);
+    } catch {
+      planRows = [];
+    }
     let activities = [];
     try {
       activities = await pmActivityRepository.findProjectResourceNotes(project.id);

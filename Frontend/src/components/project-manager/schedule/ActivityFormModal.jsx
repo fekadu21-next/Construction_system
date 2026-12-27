@@ -73,6 +73,7 @@ export default function ActivityFormModal({
   const [workforcePick, setWorkforcePick] = useState("");
   const [workforceQuantity, setWorkforceQuantity] = useState("");
   const [workforceError, setWorkforceError] = useState("");
+  const [planLoadError, setPlanLoadError] = useState("");
   const [assigneeIds, setAssigneeIds] = useState(initialAssigneeIds);
   const [leadAssigneeId, setLeadAssigneeId] = useState(initialLeadId);
   const [dependencyIds, setDependencyIds] = useState(
@@ -121,6 +122,11 @@ export default function ActivityFormModal({
       projectManagerService.getWorkforcePlanOptions(requestedProjectId),
     ]).then(([materialResponse, equipmentResponse, workforceResponse]) => {
       if (!active) return;
+      const failed = [];
+      if (!materialResponse.success) failed.push("materials");
+      if (!equipmentResponse.success) failed.push("equipment");
+      if (!workforceResponse.success) failed.push("workforce");
+      setPlanLoadError(failed.length > 0 ? `Failed to load ${failed.join(", ")} plan from the project.` : "");
       setMaterialOptionsState({
         projectId: requestedProjectId,
         options: materialResponse.success ? materialResponse.data || [] : [],
@@ -587,6 +593,12 @@ export default function ActivityFormModal({
             className={fieldClass(isDark)}
           />
         </section>
+
+        {planLoadError && (
+          <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+            {planLoadError}
+          </div>
+        )}
 
         <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
           <div className="flex items-center gap-2 mb-2">

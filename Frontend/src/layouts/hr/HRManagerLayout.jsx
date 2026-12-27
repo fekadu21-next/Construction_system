@@ -99,7 +99,7 @@ export default function HRManagerLayout() {
   const pageTitle = getPageTitle(location.pathname);
 
   return (
-    <div className={`h-screen overflow-hidden flex ${isDark ? "bg-[#0b1329] text-slate-100" : "bg-slate-50 text-slate-900"} transition-colors duration-200`}>
+    <div className={`fixed inset-0 w-full h-full overflow-hidden flex ${isDark ? "bg-[#0b1329] text-slate-100" : "bg-slate-50 text-slate-900"} transition-colors duration-200`}>
       {/* Mobile sidebar backdrop */}
       {sidebarOpen && (
         <div
@@ -138,8 +138,8 @@ export default function HRManagerLayout() {
           </div>
         </div>
 
-        {/* Full-height Sidebar Nav — Electric Blue Active & High-Impact Amber Badges */}
-        <nav className="flex-1 min-h-0 px-3.5 py-4 flex flex-col gap-1.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden overflow-y-auto">
+        {/* Full-height Sidebar Nav — Evenly distributed across available space */}
+        <nav className="flex-1 min-h-0 px-3.5 py-4 flex flex-col justify-between gap-1.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden overflow-y-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname === item.path || (item.path !== "/hr/dashboard" && location.pathname.startsWith(item.path));
@@ -148,7 +148,7 @@ export default function HRManagerLayout() {
                 key={item.path}
                 to={item.path}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-4 px-4 py-3 rounded-xl text-[15px] font-semibold transition-all duration-150 group ${
+                className={`flex-1 min-h-[46px] max-h-[58px] flex items-center gap-4 px-4 py-2.5 rounded-xl text-[15px] font-semibold transition-all duration-150 group cursor-pointer ${
                   isActive
                     ? "bg-[#2563eb] text-white shadow-md shadow-blue-600/30 scale-[1.01]"
                     : "text-blue-100/80 hover:bg-white/10 hover:text-white"
@@ -167,16 +167,13 @@ export default function HRManagerLayout() {
               </NavLink>
             );
           })}
-
-          {/* Spacer that pushes logout flush against the bottom */}
-          <div className="flex-1" />
         </nav>
 
-        {/* Pinned Bottom Logout */}
-        <div className="shrink-0 border-t border-white/10 p-0">
+        {/* Pinned Bottom Logout without dividing line */}
+        <div className="shrink-0 px-3.5 pb-3 pt-1">
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-4 px-4 py-3.5 text-[15px] font-medium text-slate-300 hover:bg-white/5 hover:text-rose-300 transition-all duration-150 text-left group"
+            className="w-full flex items-center gap-4 px-4 py-3 rounded-xl text-[15px] font-semibold text-slate-300 hover:bg-white/10 hover:text-rose-300 transition-all duration-150 text-left group cursor-pointer"
           >
             <LogOut className="w-5 h-5 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity" />
             <span className="whitespace-nowrap tracking-wide">{t("logout") || "Logout"}</span>
@@ -185,10 +182,10 @@ export default function HRManagerLayout() {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+      <div className="flex-1 min-w-0 h-full min-h-0 flex flex-col overflow-hidden">
         {/* Top Header: Simple One-Line Two-Words Title Left + User Profile Right */}
         <header
-          className={`sticky top-0 z-30 border-b backdrop-blur-md transition-colors duration-200 ${
+          className={`shrink-0 sticky top-0 z-30 w-full border-b backdrop-blur-md transition-colors duration-200 ${
             isDark
               ? "bg-[#0b172d]/90 border-slate-800 text-slate-100"
               : "bg-white/95 border-slate-200/80 text-slate-900 shadow-xs"
@@ -313,7 +310,7 @@ export default function HRManagerLayout() {
         </header>
 
         {/* Dynamic Outlet Page Content */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 lg:p-8 custom-scrollbar">
           <Outlet />
         </main>
       </div>

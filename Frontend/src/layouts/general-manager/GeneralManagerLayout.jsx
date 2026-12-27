@@ -8,6 +8,7 @@ import {
   Users,
   HardHat,
   Package,
+  Wrench,
   ShoppingCart,
   Coins,
   Sparkles,
@@ -20,22 +21,29 @@ import {
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { useNotifications } from "../../contexts/NotificationContext.jsx";
 
 export default function GeneralManagerLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [notifMenuOpen, setNotifMenuOpen] = useState(false);
   const profileMenuRef = useRef(null);
+  const notifMenuRef = useRef(null);
   const { user, logout } = useAuth();
   const { t } = useLanguage();
   const { isDark } = useTheme();
+  const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Close profile dropdown when clicking outside
+  // Close dropdowns when clicking outside
   useEffect(() => {
     function handleClickOutside(event) {
       if (profileMenuRef.current && !profileMenuRef.current.contains(event.target)) {
         setProfileMenuOpen(false);
+      }
+      if (notifMenuRef.current && !notifMenuRef.current.contains(event.target)) {
+        setNotifMenuOpen(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -57,6 +65,7 @@ export default function GeneralManagerLayout() {
     { label: t("users") || "User Management", path: "/general-manager/users", icon: Users },
     { label: t("workforce") || "Workforce", path: "/general-manager/workforce", icon: HardHat },
     { label: t("inventory") || "Materials & Inventory", path: "/general-manager/inventory", icon: Package },
+    { label: "Equipment & Machinery", path: "/general-manager/equipment", icon: Wrench },
     { label: t("procurement") || "Procurement & Suppliers", path: "/general-manager/procurement", icon: ShoppingCart },
     { label: t("finance") || "Finance & Expenses", path: "/general-manager/finance", icon: Coins },
     { label: t("aiInsights") || "AI Insights", path: "/general-manager/ai-insights", icon: Sparkles },
@@ -78,8 +87,8 @@ export default function GeneralManagerLayout() {
     if (pathname.includes("/general-manager/notifications")) {
       return {
         badge: "Alerts & Updates",
-        title: "Executive Notifications",
-        subtitle: "Real-time system alerts, approval requests, and urgent site updates.",
+        title: "Executive Notification Center",
+        subtitle: "Alerts addressed to you as General Manager — approval requests, warnings, and urgent updates.",
       };
     }
     if (pathname.includes("/general-manager/projects")) {
@@ -115,6 +124,13 @@ export default function GeneralManagerLayout() {
         badge: "Supply Chain",
         title: "Materials & Inventory Overview",
         subtitle: "Track warehouse stock levels, material consumption, and warehouse balances.",
+      };
+    }
+    if (pathname.includes("/general-manager/equipment")) {
+      return {
+        badge: "Fleet & Machinery",
+        title: "Equipment & Machinery Overview",
+        subtitle: "Monitor heavy equipment availability, site deployments, maintenance, and requests.",
       };
     }
     if (pathname.includes("/general-manager/procurement")) {
@@ -226,8 +242,19 @@ export default function GeneralManagerLayout() {
               >
                 <Icon className="w-[21px] h-[21px] shrink-0 group-hover:scale-110 transition-transform" />
                 <span className="whitespace-nowrap tracking-wide">{item.label}</span>
-                {isActive && (
-                  <span className="ml-auto w-2 h-2 rounded-full bg-cyan-300 shadow-xs shadow-cyan-300 shrink-0" />
+                {item.path === "/general-manager/notifications" && unreadCount > 0 ? (
+                  <span
+                    className={`ml-auto min-w-5 h-5 px-1 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 ${
+                      isActive ? "bg-white text-blue-700" : "bg-rose-500 text-white"
+                    }`}
+                    aria-label={`${unreadCount} unread notifications`}
+                  >
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                ) : (
+                  isActive && (
+                    <span className="ml-auto w-2 h-2 rounded-full bg-cyan-300 shadow-xs shadow-cyan-300 shrink-0" />
+                  )
                 )}
               </NavLink>
             );
@@ -288,8 +315,112 @@ export default function GeneralManagerLayout() {
                 </div>
               </div>
 
-              {/* Right: GM Name & Profile Avatar with 3-item dropdown only */}
+              {/* Right: Interactive Notification Bell + GM Name & Profile Avatar */}
               <div className="flex items-center gap-3 shrink-0">
+                <div className="relative" ref={notifMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotifMenuOpen((prev) => !prev);
+                      setProfileMenuOpen(false);
+                    }}
+                    aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+                    title="Notifications"
+                    className={`relative p-2.5 rounded-xl border transition-all duration-150 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2563eb]/30 ${
+                      notifMenuOpen || location.pathname.startsWith("/general-manager/notifications")
+                        ? "bg-[#2563eb] text-white border-[#2563eb] shadow-sm shadow-blue-600/30"
+                        : isDark
+                        ? "bg-slate-800/90 hover:bg-slate-700/80 text-slate-200 border-slate-700"
+                        : "bg-slate-100/90 hover:bg-slate-200/80 text-slate-700 border-slate-200"
+                    }`}
+                  >
+                    <Bell className="w-5 h-5" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-[#ff5c00] text-white text-[10px] font-black flex items-center justify-center ring-2 ring-white dark:ring-slate-900">
+                        {unreadCount > 99 ? "99+" : unreadCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {notifMenuOpen && (
+                    <div
+                      className={`absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border shadow-2xl z-50 overflow-hidden ${
+                        isDark ? "bg-slate-900 border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-900"
+                      }`}
+                    >
+                      <div className="px-4 py-3.5 border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-black">Unread Alerts</span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#2563eb]/15 text-[#2563eb]">
+                            {unreadCount}
+                          </span>
+                        </div>
+                        {unreadCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => markAllAsRead()}
+                            className="text-[11px] font-bold text-[#16a34a] hover:underline cursor-pointer"
+                          >
+                            Mark all read
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="max-h-80 overflow-y-auto divide-y divide-slate-200/60 dark:divide-slate-800">
+                        {notifications.filter((n) => !n.isRead).length === 0 ? (
+                          <div className="py-8 text-center text-xs text-slate-400">
+                            You&apos;re all caught up — no unread alerts.
+                          </div>
+                        ) : (
+                          notifications
+                            .filter((n) => !n.isRead)
+                            .slice(0, 8)
+                            .map((n) => (
+                              <button
+                                key={n.id}
+                                type="button"
+                                onClick={async () => {
+                                  await markAsRead(n.id);
+                                  setNotifMenuOpen(false);
+                                  navigate(n.link || "/general-manager/notifications");
+                                }}
+                                className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors cursor-pointer ${
+                                  isDark ? "hover:bg-slate-800/70" : "hover:bg-slate-50"
+                                }`}
+                              >
+                                <span className="w-2 h-2 rounded-full bg-[#2563eb] mt-1.5 shrink-0" />
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-xs font-black truncate text-[#2563eb] dark:text-blue-300">
+                                    {n.title}
+                                  </p>
+                                  <p className="text-[11px] text-slate-400 line-clamp-2 mt-0.5">
+                                    {n.message}
+                                  </p>
+                                  <span className="text-[10px] text-slate-400 mt-1 block">
+                                    {new Date(n.createdAt).toLocaleString()}
+                                  </span>
+                                </div>
+                              </button>
+                            ))
+                        )}
+                      </div>
+
+                      <div className="p-2.5 border-t border-slate-200/70 dark:border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNotifMenuOpen(false);
+                            navigate("/general-manager/notifications");
+                          }}
+                          className="w-full py-2 rounded-xl bg-[#2563eb] hover:bg-blue-500 text-white text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          View All in Notification Center →
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <div className="relative" ref={profileMenuRef}>
                   <button
                     onClick={() => setProfileMenuOpen(!profileMenuOpen)}

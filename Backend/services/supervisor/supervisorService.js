@@ -1219,23 +1219,34 @@ export const supervisorService = {
       },
     });
 
-    // Notify Accountant for daily wage review and labor cost disbursement
+    // Notify BOTH HR Manager and Accountant so attendance is seen and acted on by both
     try {
+      // 1. Notify HR Manager for workforce & compliance tracking
+      await notificationService.createNotification({
+        recipientRole: "HR_MANAGER",
+        title: "Daily Attendance Submitted",
+        message: `Site Supervisor submitted daily attendance for project "${project?.projectName || projectId}" on ${date} (${updated.count} workers). Attendance is now available for HR review.`,
+        type: "ACTION",
+        category: "ATTENDANCE",
+        link: `/hr/attendance?projectId=${projectId}&date=${date}`,
+      });
+
+      // 2. Notify Accountant for wage calculation & labor cost review
       await notificationService.createNotification({
         recipientRole: "ACCOUNTANT",
         title: "Site Attendance Submitted for Wage Review",
         message: `Site Supervisor submitted daily attendance for project "${project?.projectName || projectId}" on ${date} (${updated.count} workers). Please review daily laborer hours and authorize wage payout.`,
         type: "ACTION",
         category: "ATTENDANCE",
-        link: `/accountant/labor-costs?projectId=${projectId}`,
+        link: `/accountant/labor-costs?projectId=${projectId}&date=${date}`,
       });
 
       await prisma.auditLog.create({
         data: {
           actorUserId: actorId,
-          action: "SUBMIT_SITE_ATTENDANCE_TO_ACCOUNTANT",
+          action: "SUBMIT_SITE_ATTENDANCE",
           entityType: "Attendance",
-          details: { projectId, date, count: updated.count, routedTo: "ACCOUNTANT" },
+          details: { projectId, date, count: updated.count, routedTo: "HR_AND_ACCOUNTANT" },
         },
       });
     } catch (e) {
@@ -1244,10 +1255,10 @@ export const supervisorService = {
 
     return {
       success: true,
-      message: `Submitted attendance for ${updated.count} workers to Accountant for wage review`,
+      message: `Submitted attendance for ${updated.count} workers to HR and Accountant`,
       count: updated.count,
       status: "SUBMITTED",
-      routedTo: "ACCOUNTANT",
+      routedTo: "HR_AND_ACCOUNTANT",
     };
   },
 

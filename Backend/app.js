@@ -20,6 +20,11 @@ import supplierRoutes from "./routes/procurement/supplierRoutes.js";
 import procurementDashboardRoutes from "./routes/procurement/dashboardRoutes.js";
 import equipmentRoutes from "./routes/procurement/equipmentRoutes.js";
 import procurementIntegrationRoutes from "./routes/procurement/integrationRoutes.js";
+import procurementRequestRoutes from "./routes/procurement/requestRoutes.js";
+import procurementPurchaseOrderRoutes from "./routes/procurement/purchaseOrderRoutes.js";
+import procurementGoodsReceivingRoutes from "./routes/procurement/goodsReceivingRoutes.js";
+import procurementIssuanceRoutes from "./routes/procurement/issuanceRoutes.js";
+import procurementReportsRoutes from "./routes/procurement/reportsRoutes.js";
 import { authenticate } from "./middlewares/authMiddleware.js";
 import { responseCache } from "./middlewares/responseCache.js";
 import { prismaQueryStorage } from "./config/prisma.js";
@@ -141,12 +146,28 @@ app.use("/api/procurement/suppliers", supplierRoutes);
 app.use("/api/procurement/dashboard", procurementDashboardRoutes);
 app.use("/api/procurement/equipment", equipmentRoutes);
 app.use("/api/procurement/integration", procurementIntegrationRoutes);
+app.use("/api/procurement/requests", procurementRequestRoutes);
+app.use("/api/procurement/purchase-orders", procurementPurchaseOrderRoutes);
+app.use("/api/procurement/goods-receiving", procurementGoodsReceivingRoutes);
+app.use("/api/procurement/issuance", procurementIssuanceRoutes);
+app.use("/api/procurement/reports", procurementReportsRoutes);
 
-// Shared project list endpoint (for dropdowns - accessible to any authenticated user)
+// Shared project list endpoint (for dropdowns - accessible to any authenticated user, scoped for Accountant)
 app.get("/api/shared/projects", authenticate, async (req, res) => {
   try {
+    const where = {
+      archivedAt: null,
+      status: { in: ["PLANNED", "IN_PROGRESS", "ON_HOLD"] },
+    };
+    if (req.userRole === "ACCOUNTANT") {
+      const assignments = await prisma.projectStaffAssignment.findMany({
+        where: { userId: req.userId, role: "ACCOUNTANT", status: "ACTIVE" },
+        select: { projectId: true },
+      });
+      where.id = { in: assignments.map((a) => a.projectId) };
+    }
     const projects = await prisma.project.findMany({
-      where: { status: { in: ["PLANNED", "IN_PROGRESS", "ON_HOLD"] } },
+      where,
       select: {
         id: true,
         projectName: true,

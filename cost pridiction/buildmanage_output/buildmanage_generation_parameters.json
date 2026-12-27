@@ -1,0 +1,222 @@
+{
+    "project": "BuildManage Ethiopian construction cost prediction",
+    "random_seed": 42,
+    "number_of_projects": 10000,
+    "snapshots_per_project": 8,
+    "total_snapshot_rows": 80000,
+    "project_columns": 15,
+    "snapshot_columns": 16,
+    "number_of_towns": 22,
+    "number_of_project_types": 7,
+    "ethiopian_market_indices": {
+        "Addis Ababa": {
+            "material_index": 0.99,
+            "labor_index": 1.2,
+            "equipment_index": 0.98,
+            "overhead_index": 1.1,
+            "risk_shift": -0.01,
+            "delay_shift": 0.01
+        },
+        "Adama": {
+            "material_index": 0.95,
+            "labor_index": 1.04,
+            "equipment_index": 0.96,
+            "overhead_index": 0.97,
+            "risk_shift": -0.04,
+            "delay_shift": -0.04
+        },
+        "Bishoftu": {
+            "material_index": 0.96,
+            "labor_index": 1.06,
+            "equipment_index": 0.97,
+            "overhead_index": 0.99,
+            "risk_shift": -0.03,
+            "delay_shift": -0.03
+        },
+        "Dire Dawa": {
+            "material_index": 0.98,
+            "labor_index": 1.05,
+            "equipment_index": 1.01,
+            "overhead_index": 1.03,
+            "risk_shift": -0.01,
+            "delay_shift": 0.0
+        },
+        "Hawassa": {
+            "material_index": 1.01,
+            "labor_index": 0.99,
+            "equipment_index": 1.01,
+            "overhead_index": 0.99,
+            "risk_shift": -0.02,
+            "delay_shift": -0.02
+        },
+        "Bahir Dar": {
+            "material_index": 1.03,
+            "labor_index": 0.97,
+            "equipment_index": 1.03,
+            "overhead_index": 1.0,
+            "risk_shift": 0.0,
+            "delay_shift": 0.0
+        },
+        "Debre Berhan": {
+            "material_index": 0.96,
+            "labor_index": 0.95,
+            "equipment_index": 0.98,
+            "overhead_index": 0.96,
+            "risk_shift": -0.03,
+            "delay_shift": -0.02
+        },
+        "Harar": {
+            "material_index": 1.02,
+            "labor_index": 1.01,
+            "equipment_index": 1.03,
+            "overhead_index": 1.02,
+            "risk_shift": 0.0,
+            "delay_shift": 0.0
+        },
+        "Jimma": {
+            "material_index": 1.05,
+            "labor_index": 0.94,
+            "equipment_index": 1.05,
+            "overhead_index": 1.01,
+            "risk_shift": 0.01,
+            "delay_shift": 0.02
+        },
+        "Hosaena": {
+            "material_index": 1.02,
+            "labor_index": 0.93,
+            "equipment_index": 1.02,
+            "overhead_index": 0.98,
+            "risk_shift": -0.01,
+            "delay_shift": 0.0
+        },
+        "Wolaita Sodo": {
+            "material_index": 1.04,
+            "labor_index": 0.92,
+            "equipment_index": 1.04,
+            "overhead_index": 0.99,
+            "risk_shift": 0.0,
+            "delay_shift": 0.01
+        },
+        "Dessie": {
+            "material_index": 1.05,
+            "labor_index": 0.95,
+            "equipment_index": 1.05,
+            "overhead_index": 1.01,
+            "risk_shift": 0.01,
+            "delay_shift": 0.02
+        },
+        "Gondar": {
+            "material_index": 1.08,
+            "labor_index": 0.96,
+            "equipment_index": 1.07,
+            "overhead_index": 1.03,
+            "risk_shift": 0.02,
+            "delay_shift": 0.03
+        },
+        "Mekelle": {
+            "material_index": 1.1,
+            "labor_index": 0.98,
+            "equipment_index": 1.09,
+            "overhead_index": 1.05,
+            "risk_shift": 0.02,
+            "delay_shift": 0.03
+        },
+        "Adigrat": {
+            "material_index": 1.12,
+            "labor_index": 0.96,
+            "equipment_index": 1.11,
+            "overhead_index": 1.06,
+            "risk_shift": 0.03,
+            "delay_shift": 0.04
+        },
+        "Axum": {
+            "material_index": 1.13,
+            "labor_index": 0.95,
+            "equipment_index": 1.12,
+            "overhead_index": 1.07,
+            "risk_shift": 0.03,
+            "delay_shift": 0.04
+        },
+        "Bonga": {
+            "material_index": 1.11,
+            "labor_index": 0.92,
+            "equipment_index": 1.1,
+            "overhead_index": 1.05,
+            "risk_shift": 0.02,
+            "delay_shift": 0.05
+        },
+        "Jigjiga": {
+            "material_index": 1.13,
+            "labor_index": 1.0,
+            "equipment_index": 1.12,
+            "overhead_index": 1.07,
+            "risk_shift": 0.03,
+            "delay_shift": 0.04
+        },
+        "Semera": {
+            "material_index": 1.16,
+            "labor_index": 1.02,
+            "equipment_index": 1.15,
+            "overhead_index": 1.1,
+            "risk_shift": 0.04,
+            "delay_shift": 0.05
+        },
+        "Asosa": {
+            "material_index": 1.17,
+            "labor_index": 0.97,
+            "equipment_index": 1.16,
+            "overhead_index": 1.1,
+            "risk_shift": 0.04,
+            "delay_shift": 0.05
+        },
+        "Gambella": {
+            "material_index": 1.19,
+            "labor_index": 0.98,
+            "equipment_index": 1.17,
+            "overhead_index": 1.12,
+            "risk_shift": 0.05,
+            "delay_shift": 0.06
+        },
+        "Gode": {
+            "material_index": 1.22,
+            "labor_index": 1.01,
+            "equipment_index": 1.2,
+            "overhead_index": 1.14,
+            "risk_shift": 0.06,
+            "delay_shift": 0.07
+        }
+    },
+    "project_type_totals": {
+        "Residential buildings": 2800,
+        "Commercial buildings": 1200,
+        "Road construction": 1600,
+        "Schools": 1200,
+        "Hospitals and health centres": 700,
+        "Water supply and sanitation": 1000,
+        "Public and government buildings": 1500
+    },
+    "town_totals": {
+        "Afar | Semera": 405,
+        "Amhara | Bahir Dar": 585,
+        "Amhara | Gondar": 404,
+        "Amhara | Dessie": 360,
+        "Amhara | Debre Berhan": 360,
+        "Benishangul-Gumuz | Asosa": 361,
+        "Central Ethiopia | Hosaena": 586,
+        "Gambella | Gambella": 315,
+        "Harari | Harar": 315,
+        "Oromia | Adama": 675,
+        "Oromia | Jimma": 406,
+        "Oromia | Bishoftu": 449,
+        "Sidama | Hawassa": 720,
+        "Somali | Jigjiga": 450,
+        "Somali | Gode": 270,
+        "South Ethiopia | Wolaita Sodo": 719,
+        "South West Ethiopia Peoples' Region | Bonga": 676,
+        "Tigray | Mekelle": 449,
+        "Tigray | Adigrat": 271,
+        "Tigray | Axum": 224,
+        "Addis Ababa | Addis Ababa": 650,
+        "Dire Dawa | Dire Dawa": 350
+    }
+}

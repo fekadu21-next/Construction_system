@@ -90,6 +90,8 @@ router.get("/equipment/plan-options", pmEquipmentController.getPlanOptions);
 router.post("/equipment/plan", pmEquipmentController.createPlanItem);
 router.patch("/equipment/plan/:planItemId", pmEquipmentController.updatePlanItem);
 router.delete("/equipment/plan/:planItemId", pmEquipmentController.deletePlanItem);
+router.get("/equipment/requests", pmEquipmentController.listEquipmentRequests);
+router.patch("/equipment/requests/:requestId/review", pmEquipmentController.reviewEquipmentRequest);
 router.get("/equipment/:equipmentId", pmEquipmentController.getEquipmentDetail);
 
 // 8. AI Insights

@@ -1,870 +1,854 @@
 import { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
-  Activity, Layers, ShieldCheck, AlertTriangle, TrendingUp,
-  Building2, Truck, Package, Coins, RotateCw, CheckCircle2,
-  ArrowRight, MapPin, Clock, Sparkles, Wrench, Boxes,
-  ChevronRight, Filter, AlertCircle, Fuel, Radio, ExternalLink
+  ClipboardCheck,
+  Wallet,
+  Package,
+  ShieldAlert,
+  Wrench,
+  Truck,
+  Plus,
+  RefreshCw,
+  ArrowUpRight,
+  ArrowRight,
+  Clock,
+  Activity,
+  PieChart,
+  BarChart3,
+  AlertTriangle,
+  X,
+  PackageMinus,
+  Building2,
+  TrendingUp,
 } from "lucide-react";
+import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { notificationsApi } from "../../services/notificationsApi.js";
 import { procurementService } from "../../services/procurement/procurementService.js";
-import { equipmentService } from "../../services/procurement/equipmentService.js";
+import { procurementRequestService } from "../../services/procurement/requestService.js";
+import { procurementPurchaseOrderService } from "../../services/procurement/purchaseOrderService.js";
+import { goodsReceivingService } from "../../services/procurement/goodsReceivingService.js";
+import { issuanceService } from "../../services/procurement/issuanceService.js";
+import { reportsService } from "../../services/procurement/reportsService.js";
 
-export default function DashboardPage() {
+const formatETB = (val = 0) => {
+  const num = Number(val || 0);
+  if (Math.abs(num) >= 1_000_000) return `ETB ${(num / 1_000_000).toFixed(2)}M`;
+  return `ETB ${num.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+};
+
+function ProgressRing({ percent = 0, size = 54, stroke = 5, color = "#2563eb", isDark }) {
+  const pct = Math.max(0, Math.min(100, Math.round(percent)));
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (pct / 100) * circumference;
+
+  return (
+    <div className="relative inline-flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={isDark ? "#1e293b" : "#e2e8f0"}
+          strokeWidth={stroke}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={color}
+          strokeWidth={stroke}
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          strokeLinecap="round"
+          className="transition-all duration-700 ease-out"
+        />
+      </svg>
+      <span className="absolute text-[11px] font-black tabular-nums">{pct}%</span>
+    </div>
+  );
+}
+
+function OrderStatusDonut({ poStats, totalOrders, isDark }) {
+  const [activeIdx, setActiveIdx] = useState(null);
+
+  const segments = [
+    { key: "ISSUED", label: "Issued", value: poStats?.issued || 0, color: "#2daebf" },
+    { key: "PENDING_GM", label: "Pending GM", value: poStats?.pendingGm || 0, color: "#2563eb" },
+    { key: "DELIVERED", label: "Delivered", value: (poStats?.delivered || 0) + (poStats?.closed || 0), color: "#16a34a" },
+    { key: "PARTIAL", label: "Partly Delivered", value: poStats?.partiallyDelivered || 0, color: "#ff5c00" },
+    { key: "DRAFT", label: "Draft", value: poStats?.draft || 0, color: "#64748b" },
+  ].filter((s) => s.value > 0);
+
+  const size = 196;
+  const stroke = 26;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  let cumulative = 0;
+
+  const activeSeg = activeIdx !== null ? segments[activeIdx] : null;
+
+  return (
+    <div className="flex flex-col sm:flex-row items-center gap-6">
+      <div className="relative shrink-0" style={{ width: size, height: size }}>
+        <svg width={size} height={size} className="-rotate-90">
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke={isDark ? "#1e293b" : "#f1f5f9"}
+            strokeWidth={stroke}
+          />
+          {segments.map((seg, idx) => {
+            const pct = totalOrders > 0 ? seg.value / totalOrders : 0;
+            const dashLen = pct * circumference;
+            const dashOffset = -cumulative * circumference;
+            cumulative += pct;
+            const isActive = activeIdx === idx;
+            return (
+              <circle
+                key={seg.key}
+                cx={size / 2}
+                cy={size / 2}
+                r={radius}
+                fill="none"
+                stroke={seg.color}
+                strokeWidth={isActive ? stroke + 5 : stroke}
+                strokeDasharray={`${dashLen} ${circumference}`}
+                strokeDashoffset={dashOffset}
+                className="transition-all duration-300 cursor-pointer"
+                style={{ opacity: activeIdx === null || isActive ? 1 : 0.4 }}
+                onMouseEnter={() => setActiveIdx(idx)}
+                onMouseLeave={() => setActiveIdx(null)}
+              />
+            );
+          })}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+            {activeSeg ? activeSeg.label : "Total Orders"}
+          </span>
+          <span className="text-2xl font-black mt-0.5 tabular-nums">
+            {activeSeg ? activeSeg.value : totalOrders}
+          </span>
+        </div>
+      </div>
+
+      <div className="flex-1 w-full divide-y divide-slate-200/60 dark:divide-slate-800/70">
+        {segments.length === 0 ? (
+          <p className="text-xs text-slate-400 text-center py-6">No purchase orders found.</p>
+        ) : (
+          segments.map((seg, idx) => {
+            const pct = totalOrders > 0 ? Math.round((seg.value / totalOrders) * 100) : 0;
+            return (
+              <div
+                key={seg.key}
+                onMouseEnter={() => setActiveIdx(idx)}
+                onMouseLeave={() => setActiveIdx(null)}
+                className={`flex items-center justify-between gap-3 py-2 px-2.5 rounded-lg transition-colors cursor-pointer ${
+                  activeIdx === idx ? (isDark ? "bg-slate-800/80" : "bg-slate-100") : ""
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: seg.color }} />
+                  <span className="text-xs font-bold">{seg.label}</span>
+                </div>
+                <div className="flex items-center gap-3 tabular-nums">
+                  <span className="text-[11px] font-bold text-slate-400">{pct}%</span>
+                  <span className="text-xs font-black w-6 text-right">{seg.value}</span>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function ProcurementDashboardPage() {
+  const { user } = useAuth();
   const { isDark } = useTheme();
+  const navigate = useNavigate();
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState(new Date());
   const [error, setError] = useState("");
+  const [showActionModal, setShowActionModal] = useState(false);
 
-  // Core datasets
-  const [stats, setStats] = useState(null);
-  const [equipmentList, setEquipmentList] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [materials, setMaterials] = useState([]);
-  const [suppliers, setSuppliers] = useState([]);
+  const [matAwaiting, setMatAwaiting] = useState([]);
+  const [matAwaitStats, setMatAwaitStats] = useState({});
+  const [eqAwaiting, setEqAwaiting] = useState([]);
+  const [eqAwaitStats, setEqAwaitStats] = useState({});
+  const [matOrders, setMatOrders] = useState([]);
+  const [eqOrders, setEqOrders] = useState([]);
+  const [poStats, setPoStats] = useState({});
+  const [deliveries, setDeliveries] = useState([]);
+  const [grnStats, setGrnStats] = useState({});
+  const [edinStats, setEdinStats] = useState({});
+  const [readyToIssue, setReadyToIssue] = useState([]);
+  const [issuanceStats, setIssuanceStats] = useState({});
+  const [activeUnits, setActiveUnits] = useState([]);
+  const [activeStats, setActiveStats] = useState({});
+  const [dashStats, setDashStats] = useState(null);
+  const [repMat, setRepMat] = useState(null);
+  const [repEq, setRepEq] = useState(null);
+  const [supplierReport, setSupplierReport] = useState(null);
+  const [suppliersList, setSuppliersList] = useState([]);
+  const [unreadTotal, setUnreadTotal] = useState(0);
 
-  // Active filters in overview
-  const [siteFilter, setSiteFilter] = useState("ALL");
-  const [searchQuery, setSearchQuery] = useState("");
-
-  useEffect(() => {
-    loadDashboardData();
-  }, []);
-
-  const loadDashboardData = async (isRefresh = false) => {
+  const fetchMetrics = async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError("");
 
     try {
-      const [statsRes, eqRes, projRes, matRes, supRes] = await Promise.all([
+      const settled = await Promise.allSettled([
+        reportsService.getMeta(),
+        procurementRequestService.listMaterialRequests({ queue: "awaiting", limit: 50 }),
+        procurementRequestService.listEquipmentRequests({ queue: "awaiting", limit: 50 }),
+        procurementPurchaseOrderService.listPurchaseOrders({ section: "materials", queue: "all", limit: 50 }),
+        procurementPurchaseOrderService.listPurchaseOrders({ section: "equipment", queue: "all", limit: 50 }),
+        goodsReceivingService.listMaterialDeliveries({ queue: "all", limit: 50 }),
+        goodsReceivingService.listEquipmentReceipts({ queue: "awaiting", limit: 50 }),
+        issuanceService.listMaterialQueue({ queue: "ready", limit: 50 }),
+        issuanceService.listActiveEquipment({ limit: 50 }),
         procurementService.getDashboardStats(),
-        equipmentService.getEquipment(),
-        equipmentService.getActiveProjects(),
-        procurementService.getMaterials(),
-        equipmentService.getActiveSuppliers(),
+        reportsService.getMaterialReport({}),
+        reportsService.getEquipmentReport({}),
+        reportsService.getSupplierScorecard({}),
+        procurementService.getSuppliers({ limit: 100 }),
+        notificationsApi.getNotifications({ section: "materials", limit: 1 }),
+        notificationsApi.getNotifications({ section: "equipment", limit: 1 }),
       ]);
 
-      if (statsRes.success) setStats(statsRes.data);
-      if (eqRes.success) setEquipmentList(eqRes.data || []);
-      if (projRes.success) setProjects(projRes.data || []);
-      if (matRes.success) setMaterials(matRes.data || []);
-      if (supRes.success) setSuppliers(supRes.data || []);
+      const pick = (idx) => {
+        const s = settled[idx];
+        return s.status === "fulfilled" && s.value?.success ? s.value.data : null;
+      };
 
-      setLastUpdated(new Date());
-    } catch (err) {
-      console.error("Dashboard load error:", err);
-      setError("Failed to synchronize procurement intelligence. Please retry.");
+      const meta = pick(0);
+      if (meta) setProjects(meta.projects || []);
+      const matReq = pick(1);
+      if (matReq) {
+        setMatAwaiting(matReq.requests || []);
+        setMatAwaitStats(matReq.stats || {});
+      }
+      const eqReq = pick(2);
+      if (eqReq) {
+        setEqAwaiting(eqReq.requests || []);
+        setEqAwaitStats(eqReq.stats || {});
+      }
+      const poMat = pick(3);
+      const poEq = pick(4);
+      if (poMat) setMatOrders(poMat.orders || []);
+      if (poEq) setEqOrders(poEq.orders || []);
+      if (poMat || poEq) {
+        const a = poMat?.stats || {};
+        const b = poEq?.stats || {};
+        const merged = {};
+        for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+          merged[k] = (Number(a[k]) || 0) + (Number(b[k]) || 0);
+        }
+        setPoStats(merged);
+      }
+      const grn = pick(5);
+      if (grn) {
+        setDeliveries(grn.deliveries || []);
+        setGrnStats(grn.stats || {});
+      }
+      const edin = pick(6);
+      if (edin) setEdinStats(edin.stats || {});
+      const iss = pick(7);
+      if (iss) {
+        setReadyToIssue(iss.requests || []);
+        setIssuanceStats(iss.stats || {});
+      }
+      const active = pick(8);
+      if (active) {
+        setActiveUnits(active.units || []);
+        setActiveStats(active.stats || {});
+      }
+      const dash = pick(9);
+      if (dash) setDashStats(dash);
+      const rm = pick(10);
+      if (rm) setRepMat(rm);
+      const re = pick(11);
+      if (re) setRepEq(re);
+      const supRep = pick(12);
+      if (supRep) setSupplierReport(supRep);
+      const supList = pick(13);
+      if (supList) {
+        const list = Array.isArray(supList) ? supList : supList.suppliers || supList.items || [];
+        setSuppliersList(list);
+      }
+
+      const unreadMat = pick(14);
+      const unreadEq = pick(15);
+      setUnreadTotal((unreadMat?.unreadCount || 0) + (unreadEq?.unreadCount || 0));
+
+      if (settled.every((s) => s.status !== "fulfilled" || !s.value?.success)) {
+        setError("Failed to load procurement overview.");
+      }
+    } catch {
+      setError("Failed to load procurement overview.");
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   };
 
-  // ── Unified Project Resource Matrix ─────────────────────────────────
-  const projectDeployments = useMemo(() => {
-    const list = projects.map((p) => {
-      const deployedEq = equipmentList.filter(
-        (e) => e.projectId === p.id || e.projectName?.includes(p.projectCode)
-      );
-      const dailyBurn = deployedEq.reduce(
-        (acc, e) => acc + (Number(e.rentalRateDailyETB) || 0),
-        0
-      );
-      const companyAssets = deployedEq.filter((e) => e.ownership === "COMPANY_OWNED").length;
-      const rentedUnits = deployedEq.filter((e) => e.ownership === "RENTED").length;
+  useEffect(() => {
+    fetchMetrics(false);
+  }, []);
 
-      return {
-        ...p,
-        deployedEquipment: deployedEq,
-        equipmentCount: deployedEq.length,
-        companyAssets,
-        rentedUnits,
-        dailyRentalBurn: dailyBurn,
-      };
+  const matAwaitingCount = matAwaitStats.awaiting ?? matAwaiting.length;
+  const eqAwaitingCount = eqAwaitStats.awaiting ?? eqAwaiting.length;
+  const totalAwaiting = (matAwaitingCount || 0) + (eqAwaitingCount || 0);
+  const urgentAwaiting = (matAwaitStats.urgentAwaiting || 0) + (eqAwaitStats.urgentAwaiting || 0);
+
+  const allOrders = useMemo(() => [...matOrders, ...eqOrders], [matOrders, eqOrders]);
+  const totalOrdersCount =
+    (poStats.draft || 0) +
+    (poStats.pendingGm || 0) +
+    (poStats.issued || 0) +
+    (poStats.partiallyDelivered || 0) +
+    (poStats.delivered || 0) +
+    (poStats.closed || 0);
+  const deliveredOrdersCount = (poStats.delivered || 0) + (poStats.closed || 0);
+  const fulfillmentPct = totalOrdersCount > 0 ? Math.round((deliveredOrdersCount / totalOrdersCount) * 100) : 0;
+  const totalCommitmentETB = useMemo(
+    () =>
+      allOrders
+        .filter((o) => !["CANCELLED", "CLOSED"].includes(String(o.status || "").toUpperCase()))
+        .reduce((sum, o) => sum + (Number(o.totalETB) || 0), 0),
+    [allOrders]
+  );
+
+  const valuation = repMat?.kpis?.valuationETB || 0;
+  const totalMaterials = dashStats?.materials?.total || 0;
+  const lowStock = dashStats?.materials?.lowStock || 0;
+  const outOfStock = dashStats?.materials?.outOfStock || 0;
+  const healthyMaterials = Math.max(0, totalMaterials - lowStock - outOfStock);
+
+  const fleetTotal = repEq?.kpis?.fleetTotal || dashStats?.equipment?.total || 0;
+  const utilization = repEq?.kpis?.utilizationPct ?? 0;
+  const dailyBurn = repEq?.kpis?.dailyRentalBurnETB || dashStats?.equipment?.dailyRentalBurnETB || 0;
+  const expiringCount =
+    activeStats.expiringSoon ??
+    activeUnits.filter(
+      (u) => u.rentalDaysLeft !== null && u.rentalDaysLeft !== undefined && Number(u.rentalDaysLeft) <= 7 && u.ownership === "RENTED"
+    ).length;
+
+  const supplierCount = supplierReport?.kpis?.activeSuppliers ?? suppliersList.length;
+  const onTimePct = supplierReport?.kpis?.onTimePct ?? 100;
+
+  const readyCount = issuanceStats.ready ?? readyToIssue.length;
+  const pendingGmCount = poStats.pendingGm || 0;
+  const grnDiscrepancies = grnStats.discrepancies || 0;
+  const totalActions = urgentAwaiting + pendingGmCount + grnDiscrepancies + expiringCount + unreadTotal;
+
+  const topSites = useMemo(() => {
+    const map = new Map();
+    const ensure = (id, name) => {
+      if (!map.has(id)) map.set(id, { id, projectName: name || "Project", requests: 0, fleet: 0 });
+      return map.get(id);
+    };
+    projects.forEach((p) => ensure(p.id, p.projectName));
+    matAwaiting.forEach((r) => {
+      const p = projects.find((x) => x.id === r.projectId);
+      ensure(r.projectId, r.project?.projectName || p?.projectName).requests += 1;
     });
-
-    // Also include central equipment yard if any equipment is unassigned
-    const unassignedEq = equipmentList.filter(
-      (e) => !e.projectId && (!e.status || e.status === "AVAILABLE" || e.status === "MAINTENANCE")
-    );
-    if (unassignedEq.length > 0) {
-      list.push({
-        id: "central-yard",
-        projectName: "Central Logistics Yard & Depot",
-        projectCode: "YARD-HQ",
-        location: "Kality Central Equipment Depot",
-        status: "DEPOT",
-        deployedEquipment: unassignedEq,
-        equipmentCount: unassignedEq.length,
-        companyAssets: unassignedEq.filter((e) => e.ownership === "COMPANY_OWNED").length,
-        rentedUnits: unassignedEq.filter((e) => e.ownership === "RENTED").length,
-        dailyRentalBurn: unassignedEq.reduce(
-          (acc, e) => acc + (Number(e.rentalRateDailyETB) || 0),
-          0
-        ),
-      });
-    }
-
-    if (siteFilter === "WITH_EQUIPMENT") {
-      return list.filter((p) => p.equipmentCount > 0);
-    }
-    return list;
-  }, [projects, equipmentList, siteFilter]);
-
-  // ── Unified Critical Attention Hub ──────────────────────────────────
-  const unifiedAlerts = useMemo(() => {
-    const alerts = [];
-
-    // 1. Material low-stock & out-of-stock alerts
-    if (stats?.alerts && Array.isArray(stats.alerts)) {
-      stats.alerts.forEach((a) => {
-        alerts.push({
-          id: `mat-${a.id}`,
-          type: "MATERIAL_REORDER",
-          severity: a.material?.currentStock <= 0 ? "critical" : "warning",
-          title: `${a.material?.name || "Material"} Low Stock`,
-          subtitle: `Current stock: ${a.material?.currentStock || 0} ${a.material?.unit || "units"} (Reorder point: ${a.material?.reorderLevel || 0})`,
-          link: "/procurement/inventory",
-          actionText: "Restock Inventory",
-          timestamp: "Urgent",
-        });
-      });
-    }
-
-    // 2. Equipment maintenance alerts (e.g. meter > next service or condition FAIR/POOR)
-    equipmentList.forEach((eq) => {
-      if (eq.status === "MAINTENANCE") {
-        alerts.push({
-          id: `eq-maint-${eq.id}`,
-          type: "FLEET_MAINTENANCE",
-          severity: "warning",
-          title: `${eq.name} Under Maintenance`,
-          subtitle: `Unit ${eq.code} is offline for service · Last meter: ${eq.currentHourMeter} hrs`,
-          link: "/procurement/equipment",
-          actionText: "Fleet Log",
-          timestamp: "Service Active",
-        });
-      } else if (eq.nextServiceHours && Number(eq.currentHourMeter) >= Number(eq.nextServiceHours)) {
-        alerts.push({
-          id: `eq-service-${eq.id}`,
-          type: "SERVICE_DUE",
-          severity: "warning",
-          title: `${eq.name} Service Interval Reached`,
-          subtitle: `Clocked ${eq.currentHourMeter} hrs vs threshold of ${eq.nextServiceHours} hrs`,
-          link: "/procurement/equipment",
-          actionText: "Schedule Service",
-          timestamp: "Due Now",
-        });
-      }
+    eqAwaiting.forEach((r) => {
+      const p = projects.find((x) => x.id === r.projectId);
+      ensure(r.projectId, r.project?.projectName || p?.projectName).requests += 1;
     });
+    activeUnits.forEach((u) => {
+      const p = projects.find((x) => x.id === u.projectId);
+      ensure(u.projectId, u.projectName || p?.projectName).fleet += 1;
+    });
+    return [...map.values()]
+      .filter((r) => r.requests > 0 || r.fleet > 0)
+      .sort((a, b) => b.requests + b.fleet - (a.requests + a.fleet))
+      .slice(0, 5);
+  }, [projects, matAwaiting, eqAwaiting, activeUnits]);
 
-    return alerts;
-  }, [stats, equipmentList]);
+  const maxReq = Math.max(1, ...topSites.map((s) => s.requests));
+  const maxFleet = Math.max(1, ...topSites.map((s) => s.fleet));
 
-  // Overall metrics
-  const totalFleet = equipmentList.length;
-  const onSiteCount = equipmentList.filter((e) => e.status === "ON_SITE").length;
-  const deploymentRate = totalFleet > 0 ? Math.round((onSiteCount / totalFleet) * 100) : 0;
-  const dailyBurnETB = equipmentList
-    .filter((e) => e.ownership === "RENTED" && e.status === "ON_SITE")
-    .reduce((acc, e) => acc + (Number(e.rentalRateDailyETB) || 0), 0);
-  const totalMaterialsCount = stats?.materials?.total || materials.length || 0;
-  const activeSuppliersCount = stats?.suppliers?.active || suppliers.length || 0;
+  const recentActivity = useMemo(() => {
+    const items = [
+      ...matAwaiting.slice(0, 3).map((r) => ({
+        id: `mr-${r.id}`,
+        title: `${r.requestNumber} · Material Request`,
+        tag: r.urgency || "NORMAL",
+        sub: `${r.project?.projectName || "Project"} · ${formatETB(r.totalEstimatedCost)}`,
+        createdAt: r.createdAt,
+        path: "/procurement/material-requests",
+      })),
+      ...eqAwaiting.slice(0, 2).map((r) => ({
+        id: `eq-${r.id}`,
+        title: `${r.requestNumber} · Equipment Request`,
+        tag: r.ownershipPreference === "RENTED" ? "RENTAL" : "FLEET",
+        sub: `${r.project?.projectName || "Project"} · ${r.equipmentName || "Equipment"}`,
+        createdAt: r.createdAt,
+        path: "/procurement/material-requests",
+      })),
+      ...allOrders.slice(0, 3).map((o) => ({
+        id: `po-${o.id}`,
+        title: `${o.orderNumber} · Purchase Order`,
+        tag: String(o.status || "DRAFT").replace(/_/g, " "),
+        sub: `${o.project?.projectName || "Project"} · ${formatETB(o.totalETB)}`,
+        createdAt: o.createdAt,
+        path: "/procurement/purchase-orders",
+      })),
+      ...deliveries.slice(0, 2).map((d) => ({
+        id: `grn-${d.id}`,
+        title: `${d.deliveryNumber} · Goods Receiving`,
+        tag: String(d.status || "IN_TRANSIT").replace(/_/g, " "),
+        sub: `${d.project?.projectName || "Project"} · ${d.materialName || "Delivery"}`,
+        createdAt: d.createdAt || d.updatedAt,
+        path: "/procurement/goods-receiving",
+      })),
+    ];
+    return items
+      .filter((x) => x.createdAt)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 6);
+  }, [matAwaiting, eqAwaiting, allOrders, deliveries]);
 
-  // Visual card styles
-  const card = `rounded-2xl border transition-all duration-200 ${
-    isDark ? "bg-[#0b172d] border-slate-800 text-slate-100" : "bg-white border-slate-200/90 text-slate-900 shadow-sm"
-  }`;
+  const cardSurface = isDark
+    ? "bg-slate-900/75 border-slate-800/90 text-slate-100"
+    : "bg-white border-slate-200/90 text-slate-900 shadow-sm";
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[450px] gap-4">
-        <div className="relative">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center animate-pulse">
-            <RotateCw className="w-6 h-6 animate-spin text-emerald-500" />
-          </div>
+      <div className="space-y-6 animate-pulse">
+        <div className="h-12 rounded-2xl bg-slate-200/60 dark:bg-slate-800/60 w-72" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-36 rounded-3xl bg-slate-200/60 dark:bg-slate-800/60" />
+          ))}
         </div>
-        <p className="text-sm font-bold text-slate-500 dark:text-slate-400">
-          Synthesizing Procurement Command Center…
-        </p>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="h-72 rounded-3xl bg-slate-200/60 dark:bg-slate-800/60" />
+          <div className="h-72 rounded-3xl bg-slate-200/60 dark:bg-slate-800/60" />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
-      {/* ── Top Executive Header ──────────────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200/60 dark:border-slate-800">
+    <div className="space-y-7 pb-12">
+      <style>{`
+        @keyframes gmFadeUp {
+          from { opacity: 0; transform: translateY(10px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .gm-fade-up { animation: gmFadeUp 0.42s cubic-bezier(0.16, 1, 0.3, 1) both; }
+      `}</style>
+
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2.5 mb-1">
-            <span className="flex h-2.5 w-2.5 relative">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
-            </span>
-            <span className="text-[11px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
-              Procurement Command Center
-            </span>
-            <span className="text-slate-400 text-xs">·</span>
-            <span className="text-xs text-slate-400 font-medium">
-              Live Synchronized Operations
-            </span>
-          </div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-            Executive Operations Overview
+          <h1 className="text-2xl font-black tracking-tight">
+            Welcome back, {user?.fullName?.split(" ")[0] || "Procurement"}
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Holistic intelligence across active construction jobsites, deployed machinery, warehouse materials, and suppliers
+          <p className="text-xs font-medium text-slate-400 mt-1">
+            Requests, purchase orders, warehouse inventory, deliveries, store issuance, suppliers, and equipment fleet
           </p>
         </div>
 
-        {/* Action Controls */}
-        <div className="flex items-center gap-3 self-start md:self-auto">
-          <div className="hidden sm:flex flex-col items-end text-[11px] text-slate-400">
-            <span>Last sync</span>
-            <span className="font-mono font-medium text-slate-600 dark:text-slate-300">
-              {lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-            </span>
-          </div>
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
-            onClick={() => loadDashboardData(true)}
-            disabled={refreshing}
-            className={`px-4 py-2.5 rounded-xl border font-bold text-xs transition-all flex items-center gap-2 active:scale-95 ${
+            type="button"
+            onClick={() => navigate("/procurement/reports")}
+            className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
               isDark
-                ? "bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-200"
-                : "bg-white hover:bg-slate-50 border-slate-200 text-slate-700 shadow-xs"
+                ? "bg-slate-900/90 border-slate-800 text-slate-200 hover:border-[#2563eb]"
+                : "bg-white border-slate-200 text-slate-700 hover:border-[#2563eb] shadow-sm"
             }`}
           >
-            <RotateCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-emerald-500" : ""}`} />
-            <span>{refreshing ? "Refreshing…" : "Refresh Feed"}</span>
+            <TrendingUp className="w-3.5 h-3.5 text-[#2daebf]" />
+            <span>Reports</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/procurement/purchase-orders")}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#16a34a] hover:bg-emerald-600 text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Order</span>
           </button>
         </div>
       </div>
 
       {error && (
-        <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-sm font-semibold flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5" />
-            <span>{error}</span>
-          </div>
-          <button onClick={() => loadDashboardData(true)} className="px-3 py-1 bg-rose-600 text-white rounded-lg text-xs font-bold">
-            Retry
-          </button>
+        <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-500 text-xs font-bold flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
-      {/* ── 5 Unified Executive KPI Command Cards ──────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
-        {/* KPI 1: Active Construction Projects Deployed */}
-        <div className={`${card} p-4 relative overflow-hidden group`}>
-          <div className="absolute top-0 right-0 w-24 h-24 bg-blue-500/5 rounded-full blur-xl group-hover:bg-blue-500/10 transition-all pointer-events-none" />
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-              Active Project Sites
-            </span>
-            <div className="p-2 rounded-xl bg-blue-500/10 text-blue-500">
-              <MapPin className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black text-slate-900 dark:text-white">
-              {projects.length}
-            </span>
-            <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-              Live Jobsites
+      {/* Section 1: 4 Executive Pulse KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 gm-fade-up">
+        <button
+          type="button"
+          onClick={() => navigate("/procurement/material-requests")}
+          className={`group text-left relative overflow-hidden rounded-3xl border p-6 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl cursor-pointer ${cardSurface}`}
+        >
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#2563eb] via-[#2daebf] to-transparent" />
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">Open Requests</span>
+            <span className="p-2.5 rounded-2xl bg-[#2563eb]/15 text-[#2563eb] group-hover:scale-110 transition-transform">
+              <ClipboardCheck className="w-4 h-4" />
             </span>
           </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
-            {projectDeployments.filter((p) => p.equipmentCount > 0).length} sites supplied with fleet
+          <div className="text-2xl font-black mt-3 tabular-nums">{totalAwaiting} Requests</div>
+          <p className="text-xs text-slate-400 mt-1 font-medium flex items-center justify-between">
+            <span>
+              {matAwaitingCount} Materials · {eqAwaitingCount} Equipment
+            </span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#2563eb] opacity-0 group-hover:opacity-100 transition-opacity" />
           </p>
-        </div>
+        </button>
 
-        {/* KPI 2: Total Managed Equipment Fleet */}
-        <div className={`${card} p-4 relative overflow-hidden group`}>
-          <div className="absolute top-0 right-0 w-24 h-24 bg-cyan-500/5 rounded-full blur-xl group-hover:bg-cyan-500/10 transition-all pointer-events-none" />
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-              Fleet & Heavy Plant
-            </span>
-            <div className="p-2 rounded-xl bg-cyan-500/10 text-cyan-500">
-              <Truck className="w-4 h-4" />
+        <button
+          type="button"
+          onClick={() => navigate("/procurement/purchase-orders")}
+          className={`group text-left relative overflow-hidden rounded-3xl border p-6 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl cursor-pointer ${cardSurface}`}
+        >
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#2daebf] via-[#2563eb] to-transparent" />
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">PO Commitment</span>
+              <div className="text-xl font-black mt-3 tabular-nums truncate">{formatETB(totalCommitmentETB)}</div>
+              <p className="text-xs text-slate-400 mt-1 font-medium truncate">
+                {deliveredOrdersCount}/{totalOrdersCount} orders delivered
+              </p>
             </div>
+            <ProgressRing
+              percent={fulfillmentPct}
+              size={54}
+              stroke={5}
+              color={fulfillmentPct >= 75 ? "#16a34a" : "#2daebf"}
+              isDark={isDark}
+            />
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black text-cyan-600 dark:text-cyan-400">
-              {totalFleet}
-            </span>
-            <span className="text-[11px] font-bold text-slate-400">
-              Units Total
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
-            {equipmentList.filter((e) => e.ownership === "COMPANY_OWNED").length} Owned · {equipmentList.filter((e) => e.ownership === "RENTED").length} Rented
-          </p>
-        </div>
+        </button>
 
-        {/* KPI 3: Jobsite Deployment Rate */}
-        <div className={`${card} p-4 relative overflow-hidden group`}>
-          <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-xl group-hover:bg-emerald-500/10 transition-all pointer-events-none" />
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-              Site Deployment Rate
-            </span>
-            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500">
-              <Activity className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-              {deploymentRate}%
-            </span>
-            <span className="text-[11px] font-bold text-emerald-500">
-              Active on Site
+        <button
+          type="button"
+          onClick={() => navigate("/procurement/inventory")}
+          className={`group text-left relative overflow-hidden rounded-3xl border p-6 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl cursor-pointer ${cardSurface}`}
+        >
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#16a34a] via-[#22c55e] to-transparent" />
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">Store Valuation</span>
+            <span className="p-2.5 rounded-2xl bg-[#16a34a]/15 text-[#16a34a] group-hover:scale-110 transition-transform">
+              <Wallet className="w-4 h-4" />
             </span>
           </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
-            {onSiteCount} active machines generating output
+          <div className="text-2xl font-black mt-3 tabular-nums">{formatETB(valuation)}</div>
+          <p className="text-xs text-slate-400 mt-1 font-medium flex items-center justify-between">
+            <span>
+              {healthyMaterials}/{totalMaterials} Healthy · {lowStock + outOfStock} At Risk
+            </span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#16a34a] opacity-0 group-hover:opacity-100 transition-opacity" />
           </p>
-        </div>
+        </button>
 
-        {/* KPI 4: Daily Operating & Rental Burn */}
-        <div className={`${card} p-4 relative overflow-hidden group`}>
-          <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 rounded-full blur-xl group-hover:bg-amber-500/10 transition-all pointer-events-none" />
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-              Daily Lease Burn
-            </span>
-            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-500">
-              <Coins className="w-4 h-4" />
+        <button
+          type="button"
+          onClick={() => setShowActionModal(true)}
+          className={`group text-left relative overflow-hidden rounded-3xl border p-6 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl cursor-pointer ${
+            totalActions > 0
+              ? "border-[#ff5c00]/45 bg-gradient-to-br from-[#ff5c00]/15 via-[#ff5c00]/5 to-transparent"
+              : cardSurface
+          }`}
+        >
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#ff5c00] via-amber-500 to-transparent" />
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-[#ff5c00]">Action Queue</span>
+              {totalActions > 0 && <span className="w-2 h-2 rounded-full bg-[#ff5c00] animate-ping" />}
             </div>
-          </div>
-          <div className="flex items-baseline gap-1">
-            <span className="text-lg font-black text-amber-600 dark:text-amber-400 truncate">
-              ETB {dailyBurnETB.toLocaleString()}
+            <span className="p-2.5 rounded-2xl bg-[#ff5c00]/15 text-[#ff5c00] group-hover:scale-110 transition-transform">
+              <ShieldAlert className="w-4 h-4" />
             </span>
-            <span className="text-[10px] font-bold text-slate-400">/day</span>
           </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
-            Active leases on jobsites
+          <div className="flex items-baseline justify-between mt-3">
+            <span className="text-2xl font-black tabular-nums">{totalActions}</span>
+            <span className="text-xs font-bold text-[#ff5c00] flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+              Review <ArrowUpRight className="w-3.5 h-3.5" />
+            </span>
+          </div>
+          <p className="text-xs text-slate-400 mt-1 font-medium truncate">
+            {urgentAwaiting} Urgent · {grnDiscrepancies} GRN · {expiringCount} Rental ≤7d
           </p>
-        </div>
-
-        {/* KPI 5: Supplier & Vendor Ecosystem */}
-        <div className={`${card} p-4 relative overflow-hidden group`}>
-          <div className="absolute top-0 right-0 w-24 h-24 bg-purple-500/5 rounded-full blur-xl group-hover:bg-purple-500/10 transition-all pointer-events-none" />
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-              Qualified Suppliers
-            </span>
-            <div className="p-2 rounded-xl bg-purple-500/10 text-purple-500">
-              <Building2 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black text-purple-600 dark:text-purple-400">
-              {activeSuppliersCount}
-            </span>
-            <span className="text-[11px] font-bold text-purple-500">
-              Active Partners
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
-            {totalMaterialsCount} cataloged material lines
-          </p>
-        </div>
+        </button>
       </div>
 
-      {/* ── Main Unified Operations Center (Two-Column Balanced Layout) ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-
-        {/* ── LEFT COLUMN (7 COLS): Unified Project Resource Deployment ── */}
-        <div className="lg:col-span-7 space-y-6">
-
-          {/* Section: Active Project Operations Footprint */}
-          <div className={`${card} p-5 overflow-hidden`}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                  <Layers className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-black text-slate-900 dark:text-white">
-                    Site Resource Deployment Footprint
-                  </h2>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Live cross-allocation of plant machinery and resources per active project
-                  </p>
-                </div>
+      {/* Section 2: Visual Command Center */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 gm-fade-up" style={{ animationDelay: "60ms" }}>
+        <div className={`relative overflow-hidden rounded-3xl border p-6 ${cardSurface}`}>
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#2563eb] via-[#2daebf] to-transparent" />
+          <div className="flex items-center justify-between mb-5">
+            <div className="flex items-center gap-3">
+              <span className="p-2.5 rounded-2xl bg-[#2563eb]/15 text-[#2563eb]">
+                <PieChart className="w-4 h-4" />
+              </span>
+              <div>
+                <h2 className="text-base font-black">Order Status Breakdown</h2>
+                <p className="text-xs text-slate-400">Material &amp; equipment orders across pipeline stages</p>
               </div>
-
-              {/* View filter */}
-              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-xs">
-                <button
-                  onClick={() => setSiteFilter("ALL")}
-                  className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all ${
-                    siteFilter === "ALL"
-                      ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs"
-                      : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
-                  }`}
-                >
-                  All Locations ({projectDeployments.length})
-                </button>
-                <button
-                  onClick={() => setSiteFilter("WITH_EQUIPMENT")}
-                  className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all ${
-                    siteFilter === "WITH_EQUIPMENT"
-                      ? "bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-xs"
-                      : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
-                  }`}
-                >
-                  Active Deployments
-                </button>
-              </div>
-            </div>
-
-            {/* List of Projects with Deployed Assets */}
-            <div className="space-y-3">
-              {projectDeployments.map((prj) => {
-                const isYard = prj.id === "central-yard";
-                return (
-                  <div
-                    key={prj.id}
-                    className={`p-4 rounded-xl border transition-all ${
-                      isDark
-                        ? "bg-slate-900/50 border-slate-800/80 hover:border-slate-700"
-                        : "bg-slate-50/70 border-slate-200 hover:border-slate-300"
-                    }`}
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${
-                            isYard
-                              ? "bg-slate-500/20 text-slate-400 border border-slate-500/30"
-                              : "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
-                          }`}>
-                            {prj.projectCode}
-                          </span>
-                          <h3 className="text-xs font-black text-slate-900 dark:text-white truncate">
-                            {prj.projectName}
-                          </h3>
-                        </div>
-                        <p className="text-[11px] text-slate-400 flex items-center gap-1 mt-1">
-                          <MapPin className="w-3 h-3 text-slate-400" />
-                          <span>{prj.location}</span>
-                        </p>
-                      </div>
-
-                      {/* Site resource counts */}
-                      <div className="flex items-center gap-2">
-                        {prj.dailyRentalBurn > 0 && (
-                          <span className="text-[10px] font-bold px-2 py-1 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                            ETB {prj.dailyRentalBurn.toLocaleString()}/day
-                          </span>
-                        )}
-                        <span className={`text-[10px] font-bold px-2 py-1 rounded-lg ${
-                          prj.equipmentCount > 0
-                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                            : "bg-slate-500/10 text-slate-400 border border-slate-500/20"
-                        }`}>
-                          {prj.equipmentCount} {prj.equipmentCount === 1 ? "Machine" : "Machines"}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Machine pills assigned to this project */}
-                    {prj.deployedEquipment.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-200/50 dark:border-slate-800/60">
-                        {prj.deployedEquipment.map((eq) => (
-                          <div
-                            key={eq.id}
-                            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-semibold border ${
-                              eq.ownership === "RENTED"
-                                ? isDark
-                                  ? "bg-cyan-950/30 text-cyan-300 border-cyan-800/40"
-                                  : "bg-cyan-50 text-cyan-800 border-cyan-200"
-                                : isDark
-                                  ? "bg-indigo-950/30 text-indigo-300 border-indigo-800/40"
-                                  : "bg-indigo-50 text-indigo-800 border-indigo-200"
-                            }`}
-                          >
-                            <span className="font-mono font-bold opacity-80">{eq.code}</span>
-                            <span className="truncate max-w-[170px]">{eq.name}</span>
-                            <span className={`w-1.5 h-1.5 rounded-full ${
-                              eq.status === "ON_SITE" ? "bg-emerald-400" : "bg-amber-400"
-                            }`} />
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-[11px] text-slate-400 italic pt-1 border-t border-slate-200/50 dark:border-slate-800/60">
-                        No heavy plant currently assigned — site receiving material deliveries.
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
             </div>
           </div>
-
-          {/* Section: Live Machinery Fleet & Critical Resources Registry */}
-          <div className={`${card} p-5`}>
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
-                  <Truck className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-black text-slate-900 dark:text-white">
-                    Active Fleet Operations
-                  </h2>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Machinery health, hour meters, and contractual lease terms
-                  </p>
-                </div>
-              </div>
-              <Link
-                to="/procurement/equipment"
-                className="text-xs font-bold text-emerald-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
-              >
-                Fleet Portal <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            <div className="overflow-x-auto [scrollbar-width:none]">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200/80 dark:border-slate-800 text-[10px] font-black uppercase tracking-wider text-slate-400">
-                    <th className="py-2.5 px-3">Equipment</th>
-                    <th className="py-2.5 px-3">Ownership</th>
-                    <th className="py-2.5 px-3">Deployed Location</th>
-                    <th className="py-2.5 px-3">Hour Meter</th>
-                    <th className="py-2.5 px-3 text-right">Daily Cost</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium">
-                  {equipmentList.slice(0, 5).map((eq) => (
-                    <tr key={eq.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                      <td className="py-3 px-3">
-                        <p className="font-bold text-slate-900 dark:text-white truncate max-w-[200px]">
-                          {eq.name}
-                        </p>
-                        <p className="text-[10px] text-slate-400 font-mono mt-0.5">
-                          {eq.code} {eq.serialOrPlate ? `· ${eq.serialOrPlate}` : ""}
-                        </p>
-                      </td>
-                      <td className="py-3 px-3">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          eq.ownership === "RENTED"
-                            ? "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20"
-                            : "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20"
-                        }`}>
-                          {eq.ownership === "RENTED" ? "Rented" : "Owned"}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-slate-600 dark:text-slate-300">
-                        {eq.projectName || (
-                          <span className="text-slate-400 italic">Central Yard</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 font-mono text-slate-600 dark:text-slate-300">
-                        {Number(eq.currentHourMeter).toLocaleString()} hrs
-                      </td>
-                      <td className="py-3 px-3 text-right font-bold text-slate-900 dark:text-white">
-                        {eq.ownership === "RENTED" && eq.rentalRateDailyETB > 0
-                          ? `ETB ${Number(eq.rentalRateDailyETB).toLocaleString()}`
-                          : eq.internalCostPerDayETB > 0
-                            ? `ETB ${Number(eq.internalCostPerDayETB).toLocaleString()} (int)`
-                            : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <OrderStatusDonut poStats={poStats} totalOrders={totalOrdersCount} isDark={isDark} />
         </div>
 
-        {/* ── RIGHT COLUMN (5 COLS): Intelligence, Ratios & Action Hub ── */}
-        <div className="lg:col-span-5 space-y-6">
-
-          {/* Section: Unified Priority Action Center */}
-          <div className={`${card} p-5`}>
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                  <AlertTriangle className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-black text-slate-900 dark:text-white">
-                    Operations Attention Hub
-                  </h2>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Prioritized operational flags requiring supervisor response
-                  </p>
-                </div>
+        <div className={`relative overflow-hidden rounded-3xl border p-6 ${cardSurface}`}>
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#2daebf] via-[#16a34a] to-transparent" />
+          <div className="flex items-center justify-between gap-2 mb-5">
+            <div className="flex items-center gap-3">
+              <span className="p-2.5 rounded-2xl bg-[#2daebf]/15 text-[#2daebf]">
+                <BarChart3 className="w-4 h-4" />
+              </span>
+              <div>
+                <h2 className="text-base font-black">Top Sites: Requests vs. Fleet</h2>
+                <p className="text-xs text-slate-400">Pending site requests compared to deployed equipment</p>
               </div>
-              <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30">
-                {unifiedAlerts.length} Actionable
+            </div>
+            <div className="flex items-center gap-3 text-[10px] font-bold shrink-0">
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-[#16a34a]" /> Requests
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-[#2563eb]" /> Fleet
               </span>
             </div>
+          </div>
 
-            {unifiedAlerts.length > 0 ? (
-              <div className="space-y-2.5">
-                {unifiedAlerts.slice(0, 5).map((alert) => (
-                  <div
-                    key={alert.id}
-                    className={`p-3.5 rounded-xl border transition-all flex items-start gap-3 ${
-                      alert.severity === "critical"
-                        ? isDark
-                          ? "bg-rose-950/20 border-rose-500/30 text-rose-200"
-                          : "bg-rose-50 border-rose-200 text-rose-900"
-                        : isDark
-                          ? "bg-amber-950/20 border-amber-500/30 text-amber-200"
-                          : "bg-amber-50 border-amber-200 text-amber-900"
-                    }`}
-                  >
-                    <div className="mt-0.5 shrink-0">
-                      {alert.severity === "critical" ? (
-                        <AlertCircle className="w-4 h-4 text-rose-500" />
-                      ) : (
-                        <AlertTriangle className="w-4 h-4 text-amber-500" />
-                      )}
+          <div className="space-y-3.5">
+            {topSites.length === 0 ? (
+              <p className="text-xs text-slate-400 text-center py-8">No active site demand or deployed fleet.</p>
+            ) : (
+              topSites.map((s) => (
+                <div
+                  key={s.id}
+                  onClick={() => navigate("/procurement/material-requests")}
+                  className={`p-3 rounded-2xl border cursor-pointer transition-colors ${
+                    isDark ? "bg-slate-950/50 border-slate-800 hover:border-[#2563eb]" : "bg-slate-50 border-slate-200 hover:border-[#2563eb]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs font-black mb-2">
+                    <span className="truncate">{s.projectName}</span>
+                    <span className="text-[10px] text-slate-400 tabular-nums shrink-0">
+                      Req {s.requests} · Fleet {s.fleet}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className={`h-1.5 w-full rounded-full overflow-hidden ${isDark ? "bg-slate-800" : "bg-slate-200"}`}>
+                      <div className="h-full rounded-full bg-[#16a34a]" style={{ width: `${Math.round((s.requests / maxReq) * 100)}%` }} />
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1">
-                        <p className="font-bold text-xs truncate">{alert.title}</p>
-                        <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/20">
-                          {alert.timestamp}
-                        </span>
-                      </div>
-                      <p className="text-[11px] opacity-80 mt-0.5 leading-snug">
-                        {alert.subtitle}
-                      </p>
-                      <div className="mt-2 flex items-center justify-end">
-                        <Link
-                          to={alert.link}
-                          className="text-[10px] font-black px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs hover:scale-105 transition-all inline-flex items-center gap-1"
-                        >
-                          <span>{alert.actionText}</span>
-                          <ChevronRight className="w-3 h-3" />
-                        </Link>
-                      </div>
+                    <div className={`h-1.5 w-full rounded-full overflow-hidden ${isDark ? "bg-slate-800" : "bg-slate-200"}`}>
+                      <div className="h-full rounded-full bg-[#2563eb]" style={{ width: `${Math.round((s.fleet / maxFleet) * 100)}%` }} />
                     </div>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-center">
-                <CheckCircle2 className="w-5 h-5 text-emerald-500 mx-auto mb-1.5" />
-                <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                  All Systems In Optimal State
-                </p>
-                <p className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80 mt-0.5">
-                  No critical stock shortages or urgent fleet service overdue
-                </p>
-              </div>
+                </div>
+              ))
             )}
           </div>
-
-          {/* Section: Operational Capacity & Resource Balance */}
-          <div className={`${card} p-5 space-y-4`}>
-            <div className="flex items-center gap-2">
-              <div className="p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400">
-                <ShieldCheck className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 className="text-sm font-black text-slate-900 dark:text-white">
-                  Capacity & Resource Health
-                </h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Fleet ownership equilibrium and inventory health ratio
-                </p>
-              </div>
-            </div>
-
-            {/* Metric 1: Fleet Ownership Ratio */}
-            <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
-              <div className="flex items-center justify-between text-xs font-bold mb-2">
-                <span className="text-slate-700 dark:text-slate-200">
-                  Fleet Ownership Balance
-                </span>
-                <span className="text-slate-400 text-[11px]">
-                  {equipmentList.filter((e) => e.ownership === "COMPANY_OWNED").length} Owned vs {equipmentList.filter((e) => e.ownership === "RENTED").length} Leased
-                </span>
-              </div>
-              {/* Stacked bar */}
-              <div className="h-2.5 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden flex">
-                <div
-                  style={{
-                    width: `${totalFleet > 0 ? (equipmentList.filter((e) => e.ownership === "COMPANY_OWNED").length / totalFleet) * 100 : 50}%`,
-                  }}
-                  className="bg-indigo-500 h-full transition-all"
-                  title="Company-Owned"
-                />
-                <div
-                  style={{
-                    width: `${totalFleet > 0 ? (equipmentList.filter((e) => e.ownership === "RENTED").length / totalFleet) * 100 : 50}%`,
-                  }}
-                  className="bg-cyan-500 h-full transition-all"
-                  title="Rented"
-                />
-              </div>
-              <div className="flex items-center justify-between text-[10px] text-slate-400 font-bold mt-2">
-                <span className="flex items-center gap-1.5 text-indigo-500">
-                  <span className="w-2 h-2 rounded-full bg-indigo-500" /> Company Assets (CAPEX)
-                </span>
-                <span className="flex items-center gap-1.5 text-cyan-500">
-                  <span className="w-2 h-2 rounded-full bg-cyan-500" /> Supplier Leased (OPEX)
-                </span>
-              </div>
-            </div>
-
-            {/* Metric 2: Inventory Safety Level */}
-            <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
-              <div className="flex items-center justify-between text-xs font-bold mb-2">
-                <span className="text-slate-700 dark:text-slate-200">
-                  Warehouse Material Safety
-                </span>
-                <span className="text-emerald-600 dark:text-emerald-400 text-[11px]">
-                  {Math.max(0, totalMaterialsCount - (stats?.materials?.lowStock || 0) - (stats?.materials?.outOfStock || 0))} Healthy Lines
-                </span>
-              </div>
-              <div className="h-2.5 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden flex">
-                <div
-                  style={{
-                    width: `${totalMaterialsCount > 0 ? ((totalMaterialsCount - (stats?.materials?.lowStock || 0) - (stats?.materials?.outOfStock || 0)) / totalMaterialsCount) * 100 : 100}%`,
-                  }}
-                  className="bg-emerald-500 h-full transition-all"
-                />
-                <div
-                  style={{
-                    width: `${totalMaterialsCount > 0 ? ((stats?.materials?.lowStock || 0) / totalMaterialsCount) * 100 : 0}%`,
-                  }}
-                  className="bg-amber-500 h-full transition-all"
-                />
-                <div
-                  style={{
-                    width: `${totalMaterialsCount > 0 ? ((stats?.materials?.outOfStock || 0) / totalMaterialsCount) * 100 : 0}%`,
-                  }}
-                  className="bg-rose-500 h-full transition-all"
-                />
-              </div>
-              <div className="flex items-center justify-between text-[10px] text-slate-400 font-bold mt-2">
-                <span className="text-emerald-500">Optimal Stock</span>
-                <span className="text-amber-500">{stats?.materials?.lowStock || 0} Low Stock</span>
-                <span className="text-rose-500">{stats?.materials?.outOfStock || 0} Depleted</span>
-              </div>
-            </div>
-
-            {/* Quick Supplier Reach Summary */}
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
-              <div>
-                <p className="font-bold text-slate-900 dark:text-white">Active Supplier Network</p>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  Supporting aggregate, cement, steel, crane & plant leasing
-                </p>
-              </div>
-              <Link
-                to="/procurement/suppliers"
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] transition-all flex items-center gap-1 shrink-0"
-              >
-                <span>Directory</span>
-                <ExternalLink className="w-3 h-3" />
-              </Link>
-            </div>
-          </div>
         </div>
       </div>
 
-      {/* ── Unified Quick Workflow Launchpad ──────────────────────────── */}
-      <div className={`${card} p-5`}>
-        <div className="flex items-center justify-between mb-3.5">
-          <div className="flex items-center gap-2">
-            <Boxes className="w-4 h-4 text-emerald-500" />
-            <h3 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Procurement Operations Gateway
-            </h3>
+      {/* Section 3: 6 Core Procurement Module Summaries (3x2 Grid) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 gm-fade-up" style={{ animationDelay: "100ms" }}>
+        {[
+          {
+            title: "Inventory & Materials",
+            metric: `${totalMaterials} Materials`,
+            sub: `${lowStock} Low Stock · ${outOfStock} Out-of-Stock`,
+            Icon: Package,
+            color: "#ff5c00",
+            path: "/procurement/inventory",
+          },
+          {
+            title: "Equipment & Machinery",
+            metric: `${fleetTotal} Units (${utilization}% Active)`,
+            sub: `${formatETB(dailyBurn)}/day Burn · ${expiringCount} Ending ≤7d`,
+            Icon: Wrench,
+            color: "#16a34a",
+            path: "/procurement/equipment",
+          },
+          {
+            title: "Suppliers",
+            metric: `${supplierCount} Active Suppliers`,
+            sub: `${onTimePct}% On-Time Delivery Performance`,
+            Icon: Building2,
+            color: "#2563eb",
+            path: "/procurement/suppliers",
+          },
+          {
+            title: "Material Requests",
+            metric: `${totalAwaiting} Awaiting Action`,
+            sub: `${matAwaitingCount} Materials · ${eqAwaitingCount} Equipment`,
+            Icon: ClipboardCheck,
+            color: "#2daebf",
+            path: "/procurement/material-requests",
+          },
+          {
+            title: "Deliveries & Receiving",
+            metric: `${deliveries.length} Deliveries`,
+            sub: `${grnStats.inTransit || 0} In Transit · ${edinStats.awaiting || 0} EDIN · ${grnDiscrepancies} Issues`,
+            Icon: Truck,
+            color: "#ff5c00",
+            path: "/procurement/goods-receiving",
+          },
+          {
+            title: "Material Issuance (SIV)",
+            metric: `${readyCount} Ready to Issue`,
+            sub: `${formatETB(repMat?.kpis?.issuedValueETB || 0)} Issued · ${repMat?.kpis?.wastePct ?? 0}% Waste`,
+            Icon: PackageMinus,
+            color: "#16a34a",
+            path: "/procurement/material-issuance",
+          },
+        ].map(({ title, metric, sub, Icon, color, path }) => (
+          <button
+            key={title}
+            type="button"
+            onClick={() => navigate(path)}
+            className={`group text-left p-5 rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer flex items-center justify-between gap-3 ${cardSurface}`}
+          >
+            <div className="min-w-0">
+              <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">{title}</span>
+              <p className="text-base font-black mt-1 truncate">{metric}</p>
+              <p className="text-xs text-slate-400 mt-0.5 truncate">{sub}</p>
+            </div>
+            <span
+              className="p-3 rounded-2xl shrink-0 group-hover:scale-110 transition-transform"
+              style={{ backgroundColor: `${color}20`, color }}
+            >
+              <Icon className="w-5 h-5" />
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* Section 4: Recent Procurement Activity */}
+      <div className={`rounded-3xl border overflow-hidden ${cardSurface}`}>
+        <div className="px-6 py-5 border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="p-2.5 rounded-2xl bg-[#2563eb]/15 text-[#2563eb]">
+              <Activity className="w-4 h-4" />
+            </span>
+            <div>
+              <h2 className="text-base font-black">Recent Procurement Activity</h2>
+              <p className="text-xs text-slate-400">Latest material requests, equipment needs, POs, and deliveries</p>
+            </div>
           </div>
-          <span className="text-[11px] text-slate-400">Direct Module Access</span>
+
+          <button
+            type="button"
+            onClick={() => navigate("/procurement/notifications")}
+            className="flex items-center gap-1.5 text-xs font-bold text-[#2563eb] hover:underline cursor-pointer"
+          >
+            <span>Open Notifications</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {[
-            {
-              label: "Warehouse Inventory",
-              sub: `${totalMaterialsCount} items`,
-              path: "/procurement/inventory",
-              icon: Package,
-              accent: "hover:border-blue-500/50 hover:bg-blue-500/5",
-              color: "text-blue-500 bg-blue-500/10",
-            },
-            {
-              label: "Equipment & Fleet",
-              sub: `${totalFleet} machines`,
-              path: "/procurement/equipment",
-              icon: Truck,
-              accent: "hover:border-cyan-500/50 hover:bg-cyan-500/5",
-              color: "text-cyan-500 bg-cyan-500/10",
-            },
-            {
-              label: "Suppliers & Lessors",
-              sub: `${activeSuppliersCount} vendors`,
-              path: "/procurement/suppliers",
-              icon: Building2,
-              accent: "hover:border-emerald-500/50 hover:bg-emerald-500/5",
-              color: "text-emerald-500 bg-emerald-500/10",
-            },
-            {
-              label: "Material Requests",
-              sub: "Site requisitions",
-              path: "/procurement/material-requests",
-              icon: Layers,
-              accent: "hover:border-purple-500/50 hover:bg-purple-500/5",
-              color: "text-purple-500 bg-purple-500/10",
-            },
-            {
-              label: "Purchase Orders",
-              sub: "PO approvals",
-              path: "/procurement/procurement",
-              icon: Coins,
-              accent: "hover:border-amber-500/50 hover:bg-amber-500/5",
-              color: "text-amber-500 bg-amber-500/10",
-            },
-            {
-              label: "Goods Receiving",
-              sub: "GRN inspection",
-              path: "/procurement/goods-receiving",
-              icon: CheckCircle2,
-              accent: "hover:border-teal-500/50 hover:bg-teal-500/5",
-              color: "text-teal-500 bg-teal-500/10",
-            },
-          ].map((gateway) => {
-            const Icon = gateway.icon;
-            return (
-              <Link
-                key={gateway.path}
-                to={gateway.path}
-                className={`p-3.5 rounded-xl border text-center transition-all flex flex-col items-center justify-center gap-1.5 group ${gateway.accent} ${
-                  isDark ? "bg-[#09152b] border-slate-800/80" : "bg-slate-50 border-slate-200"
+        <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-3">
+          {recentActivity.length === 0 ? (
+            <p className="col-span-full py-8 text-center text-xs text-slate-400">No recent procurement activity.</p>
+          ) : (
+            recentActivity.map((act) => (
+              <div
+                key={act.id}
+                onClick={() => navigate(act.path)}
+                className={`p-4 rounded-2xl border border-l-4 border-l-[#2563eb] flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                  isDark ? "bg-slate-950/60 border-slate-800 hover:border-[#2563eb]" : "bg-slate-50 border-slate-200 hover:border-[#2563eb]"
                 }`}
               >
-                <div className={`p-2 rounded-xl ${gateway.color} group-hover:scale-110 transition-transform`}>
-                  <Icon className="w-4 h-4" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-black truncate">{act.title}</span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-500/10 text-slate-400 shrink-0">
+                      {act.tag}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-1 truncate">{act.sub}</p>
                 </div>
-                <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  {gateway.label}
+                <span className="text-[10px] text-slate-400 flex items-center gap-1 shrink-0">
+                  <Clock className="w-3 h-3" />
+                  {new Date(act.createdAt).toLocaleDateString()}
                 </span>
-                <span className="text-[10px] text-slate-400 font-medium">
-                  {gateway.sub}
-                </span>
-              </Link>
-            );
-          })}
+              </div>
+            ))
+          )}
         </div>
       </div>
+
+      {/* Procurement Action Queue Modal */}
+      {showActionModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
+          <div
+            className={`w-full max-w-xl rounded-3xl border shadow-2xl overflow-hidden gm-fade-up ${
+              isDark ? "bg-slate-900 border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-900"
+            }`}
+          >
+            <div className="px-6 py-5 border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-black">Procurement Action Queue ({totalActions})</h3>
+                <p className="text-xs text-slate-400 mt-0.5">Priority items requiring Procurement Officer attention</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowActionModal(false)}
+                className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-3 text-xs">
+              {[
+                { label: "Urgent Material & Equipment Requests", count: urgentAwaiting, path: "/procurement/material-requests", color: "#ff5c00" },
+                { label: "Orders Pending GM Approval", count: pendingGmCount, path: "/procurement/purchase-orders", color: "#2563eb" },
+                { label: "GRN Receiving Discrepancies", count: grnDiscrepancies, path: "/procurement/goods-receiving", color: "#ff5c00" },
+                { label: "Rented Equipment Ending ≤7 Days", count: expiringCount, path: "/procurement/equipment", color: "#16a34a" },
+                { label: "Unread Procurement Notifications", count: unreadTotal, path: "/procurement/notifications", color: "#2daebf" },
+              ].map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => {
+                    setShowActionModal(false);
+                    navigate(item.path);
+                  }}
+                  className={`w-full p-4 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                    isDark ? "bg-slate-950/60 border-slate-800 hover:border-[#2563eb]" : "bg-slate-50 border-slate-200 hover:border-[#2563eb]"
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                    <span className="font-black">{item.label}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-slate-500/15 font-black tabular-nums">{item.count}</span>
+                    <ArrowRight className="w-3.5 h-3.5 opacity-60" />
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

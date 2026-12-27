@@ -515,7 +515,7 @@ export default function SupervisorAttendancePage() {
 
       await supervisorApi.saveAttendance(payload);
 
-      // 2. Submit to HR
+      // 2. Submit to HR and Accountant
       const res = await supervisorApi.submitAttendance({
         projectId: selectedProjectId,
         date: selectedDate,
@@ -523,7 +523,7 @@ export default function SupervisorAttendancePage() {
 
       if (res.success) {
         setStatusMsg({
-          text: "✓ Daily attendance submitted to HR Manager for review and labor-cost calculation!",
+          text: "✓ Daily attendance submitted successfully! Records are now available to HR Manager for workforce tracking and to Accountant for daily labor cost & wage review.",
           type: "success",
         });
         loadAttendanceRoster();
@@ -739,7 +739,11 @@ export default function SupervisorAttendancePage() {
                 ? "bg-blue-500/10 text-blue-500 border-blue-500/20"
                 : "bg-slate-500/10 text-slate-400 border-slate-500/20"
             }`}>
-              {sheetApprovalStatus === "APPROVED" ? "Approved by HR" : sheetApprovalStatus === "SUBMITTED" ? "Submitted to HR" : "Draft Mode"}
+              {sheetApprovalStatus === "APPROVED"
+                ? "✓ Approved & Labor Cost Posted"
+                : sheetApprovalStatus === "SUBMITTED"
+                ? "✓ Submitted (Visible to HR & Accountant)"
+                : "Draft Mode"}
             </span>
           </div>
         )}
@@ -916,9 +920,9 @@ export default function SupervisorAttendancePage() {
               <button
                 onClick={handleSubmitAttendance}
                 disabled={saving || submitting}
-                className="px-5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-md shadow-blue-600/20 transition-all hover:scale-[1.02]"
+                className="px-5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-md shadow-blue-600/20 transition-all hover:scale-[1.02] cursor-pointer disabled:opacity-50"
               >
-                {submitting ? "Submitting..." : "Submit to HR"}
+                {submitting ? "Submitting..." : "Submit Daily Attendance"}
               </button>
             </div>
           </div>

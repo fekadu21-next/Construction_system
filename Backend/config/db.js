@@ -342,6 +342,18 @@ async function ensureSupervisorTables(client) {
       ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "vendor" TEXT;
       ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "invoiceNumber" TEXT;
       ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "status" TEXT DEFAULT 'PENDING';
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "currency" TEXT DEFAULT 'ETB';
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "supplierId" TEXT;
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "approvalStatus" TEXT DEFAULT 'PENDING';
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "approvedById" TEXT;
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "approvedAt" TIMESTAMP(3);
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "paymentStatus" TEXT DEFAULT 'UNPAID';
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "expenseType" TEXT DEFAULT 'DIRECT';
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "attendanceSheetDate" DATE;
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "invoiceId" TEXT;
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "paymentMethod" TEXT DEFAULT 'BANK_TRANSFER';
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "referenceNumber" TEXT;
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "payee" TEXT;
 
       CREATE TABLE IF NOT EXISTS "material_deliveries" (
         "id" TEXT NOT NULL PRIMARY KEY,
@@ -612,6 +624,83 @@ async function ensureSupervisorTables(client) {
       CREATE INDEX IF NOT EXISTS "equipment_maintenances_equipmentId_idx" ON "equipment_maintenances"("equipmentId");
       CREATE INDEX IF NOT EXISTS "equipment_maintenances_projectId_idx" ON "equipment_maintenances"("projectId");
       CREATE INDEX IF NOT EXISTS "equipment_maintenances_status_idx" ON "equipment_maintenances"("status");
+
+      -- Construction Labor Cost & Worker Payment System tables
+      CREATE TABLE IF NOT EXISTS "labor_payments" (
+        "id" TEXT PRIMARY KEY,
+        "paymentNumber" TEXT UNIQUE NOT NULL,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "workerType" TEXT NOT NULL,
+        "periodType" TEXT NOT NULL,
+        "periodLabel" TEXT NOT NULL,
+        "periodStart" DATE,
+        "periodEnd" DATE,
+        "workerCount" INTEGER NOT NULL DEFAULT 1,
+        "totalGross" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "totalPaye" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "totalEmployeePension" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "totalEmployerPension" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "totalOtherDeductions" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "totalDeductions" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "totalNet" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "totalPaid" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "remainingBalance" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "status" TEXT NOT NULL DEFAULT 'PAID',
+        "paymentDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "paymentMethod" TEXT DEFAULT 'BANK_TRANSFER',
+        "referenceNumber" TEXT,
+        "expenseId" TEXT REFERENCES "project_expenses"("id") ON DELETE SET NULL,
+        "createdById" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
+        "notes" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "labor_payments_projectId_idx" ON "labor_payments"("projectId");
+      CREATE INDEX IF NOT EXISTS "labor_payments_workerType_idx" ON "labor_payments"("workerType");
+      CREATE INDEX IF NOT EXISTS "labor_payments_paymentDate_idx" ON "labor_payments"("paymentDate");
+      CREATE INDEX IF NOT EXISTS "labor_payments_status_idx" ON "labor_payments"("status");
+
+      CREATE TABLE IF NOT EXISTS "labor_payment_items" (
+        "id" TEXT PRIMARY KEY,
+        "laborPaymentId" TEXT NOT NULL REFERENCES "labor_payments"("id") ON DELETE CASCADE,
+        "employeeId" TEXT NOT NULL REFERENCES "employees"("id") ON DELETE CASCADE,
+        "employeeCode" TEXT,
+        "workerName" TEXT NOT NULL,
+        "workerType" TEXT NOT NULL,
+        "trade" TEXT,
+        "projectId" TEXT NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+        "periodLabel" TEXT NOT NULL,
+        "workingDays" DECIMAL(5, 1) DEFAULT 0.0,
+        "workHours" DECIMAL(6, 1) DEFAULT 0.0,
+        "rate" DECIMAL(12, 2) DEFAULT 0.00,
+        "grossAmount" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "payeTax" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "employeePension" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "employerPension" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "otherDeductions" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "totalDeductions" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "netAmount" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "paidAmount" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "remainingBalance" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+        "status" TEXT NOT NULL DEFAULT 'PAID',
+        "paymentDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "paymentMethod" TEXT DEFAULT 'BANK_TRANSFER',
+        "referenceNumber" TEXT,
+        "expenseId" TEXT REFERENCES "project_expenses"("id") ON DELETE SET NULL,
+        "notes" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "labor_payment_items_laborPaymentId_idx" ON "labor_payment_items"("laborPaymentId");
+      CREATE INDEX IF NOT EXISTS "labor_payment_items_employeeId_idx" ON "labor_payment_items"("employeeId");
+      CREATE INDEX IF NOT EXISTS "labor_payment_items_projectId_idx" ON "labor_payment_items"("projectId");
+
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "sourceType" TEXT DEFAULT 'DIRECT';
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "sourceId" TEXT;
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "grossLaborCost" DECIMAL(15, 2);
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "netCashPaid" DECIMAL(15, 2);
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "employeeDeductions" DECIMAL(15, 2);
+      ALTER TABLE "project_expenses" ADD COLUMN IF NOT EXISTS "employerContributions" DECIMAL(15, 2);
     `);
     console.log("Supervisor and site operations tables verified successfully.");
   } catch (err) {

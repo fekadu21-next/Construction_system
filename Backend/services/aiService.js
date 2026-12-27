@@ -53,7 +53,18 @@ export const aiService = {
   async getCostPrediction(projectId) {
     const project = await prisma.project.findUnique({
       where: { id: projectId },
-      select: { id: true, projectName: true, projectCode: true, budget: true, currency: true, startDate: true, endDate: true },
+      select: {
+        id: true,
+        projectName: true,
+        projectCode: true,
+        description: true,
+        scopeSummary: true,
+        location: true,
+        budget: true,
+        currency: true,
+        startDate: true,
+        endDate: true,
+      },
     });
     if (!project) throw new Error("Project not found");
 
@@ -68,6 +79,12 @@ export const aiService = {
     `, projectId).catch(() => []);
 
     const pyResult = await runPythonEngine("cost", {
+      projectName: project.projectName,
+      description: project.description,
+      scopeSummary: project.scopeSummary,
+      location: project.location,
+      startDate: project.startDate,
+      endDate: project.endDate,
       budget: Number(project.budget || 0),
       expenses,
       tasks,
@@ -129,7 +146,16 @@ export const aiService = {
       }
     }
 
-    // Persist prediction for historical tracing
+    // Persist prediction with data fingerprint for smart auto-refresh detection
+    const totalSpentRounded = Math.round(
+      expenses.reduce((s, e) => s + Number(e.amount || 0), 0) * 100
+    ) / 100;
+    const avgProgRounded =
+      tasks.length > 0
+        ? Math.round((tasks.reduce((s, t) => s + Number(t.progressPercent || 0), 0) / tasks.length) * 10) / 10
+        : 0;
+    const fingerprint = `${expenses.length}|${totalSpentRounded}|${avgProgRounded}`;
+
     try {
       await prisma.aiPrediction.create({
         data: {
@@ -137,8 +163,8 @@ export const aiService = {
           predictionType: "COST_FORECAST",
           result,
           confidenceScore: result.confidenceScore || null,
-          dataPeriod: `${expenses.length} records analyzed`,
-          modelVersion: result.modelVersion || "v1.2",
+          dataPeriod: fingerprint,
+          modelVersion: result.modelVersion || "v2.0-hist-gradient-boosting",
           contributingFactors: result.contributingFactors || null,
           recommendedActions: result.recommendedActions || null,
           limitations: result.limitations || null,
@@ -152,7 +178,9 @@ export const aiService = {
       projectId,
       projectName: project.projectName,
       projectCode: project.projectCode,
+      location: project.location,
       currency: project.currency,
+      lastPredictedAt: new Date().toISOString(),
       ...result,
     };
   },
@@ -312,29 +340,68 @@ export const aiService = {
   },
 
   /**
-   * All Cross-Project Executive AI Insights
+   * All Cross-Project Executive Cost Predictions
+   * Smart Auto-Prediction Strategy:
+   * - Computes a live data fingerprint (approvedExpenseCount | totalSpent | avgProgress)
+   * - If the fingerprint changed since the last saved AiPrediction (new expenses/progress)
+   *   OR no v2.0 prediction exists yet, it automatically runs the ML model once and persists it.
+   * - If nothing changed in PostgreSQL, it serves the saved prediction instantly.
    */
   async getAllInsights() {
     const projects = await prisma.project.findMany({
       where: { archivedAt: null },
-      select: { id: true, projectName: true, projectCode: true, budget: true, status: true },
+      select: { id: true, projectName: true, projectCode: true, location: true, budget: true, status: true },
+      orderBy: { createdAt: "desc" },
     });
 
     const insights = await Promise.all(
       projects.map(async (p) => {
-        const [cost, delay] = await Promise.all([
-          this.getCostPrediction(p.id).catch(() => null),
-          this.getDelayPrediction(p.id).catch(() => null),
+        const [latestCost, expenseAgg, taskAgg] = await Promise.all([
+          prisma.aiPrediction.findFirst({
+            where: { projectId: p.id, predictionType: "COST_FORECAST" },
+            orderBy: { createdAt: "desc" },
+          }),
+          prisma.projectExpense.aggregate({
+            where: { projectId: p.id, approvalStatus: { in: ["APPROVED", "POSTED"] } },
+            _count: { id: true },
+            _sum: { amount: true },
+          }),
+          prisma.$queryRawUnsafe(
+            `SELECT COALESCE(AVG("progressPercent"), 0) as "avgProgress" FROM tasks WHERE "projectId" = $1`,
+            p.id
+          ).catch(() => [{ avgProgress: 0 }]),
         ]);
+
+        const expCount = expenseAgg?._count?.id || 0;
+        const totalSpentRounded = Math.round(Number(expenseAgg?._sum?.amount || 0) * 100) / 100;
+        const avgProgRounded = Math.round(Number(taskAgg?.[0]?.avgProgress || 0) * 10) / 10;
+        const liveFingerprint = `${expCount}|${totalSpentRounded}|${avgProgRounded}`;
+
+        const isStale =
+          !latestCost ||
+          latestCost.dataPeriod !== liveFingerprint ||
+          (expCount >= 3 && latestCost.modelVersion !== "v2.0-hist-gradient-boosting");
+
+        const cost = isStale
+          ? await this.getCostPrediction(p.id).catch(() => null)
+          : {
+              projectId: p.id,
+              projectName: p.projectName,
+              projectCode: p.projectCode,
+              location: p.location,
+              lastPredictedAt: latestCost.createdAt,
+              ...(typeof latestCost.result === "object" && latestCost.result ? latestCost.result : {}),
+            };
 
         return {
           projectId: p.id,
           projectName: p.projectName,
           projectCode: p.projectCode,
+          location: p.location,
           budget: Number(p.budget),
           status: p.status,
+          approvedExpenseCount: expCount,
           costAnalysis: cost,
-          delayAnalysis: delay,
         };
       })
     );

@@ -21,6 +21,16 @@ import CreateProjectPage from "./pages/general-manager/CreateProjectPage.jsx";
 import SettingsPage from "./pages/general-manager/SettingsPage.jsx";
 import PlaceholderPage from "./pages/general-manager/PlaceholderPage.jsx";
 import ProfilePage from "./pages/general-manager/ProfilePage.jsx";
+import GMWorkforcePage from "./pages/general-manager/WorkforcePage.jsx";
+import GMInventoryPage from "./pages/general-manager/InventoryPage.jsx";
+import GMEquipmentPage from "./pages/general-manager/EquipmentPage.jsx";
+import GMProcurementPage from "./pages/general-manager/ProcurementPage.jsx";
+import GMTasksPage from "./pages/general-manager/TasksPage.jsx";
+import GMFinancePage from "./pages/general-manager/FinancePage.jsx";
+import GMReportsPage from "./pages/general-manager/ReportsPage.jsx";
+import GMAiInsightsPage from "./pages/general-manager/AiInsightsPage.jsx";
+import GMAuditLogsPage from "./pages/general-manager/AuditLogsPage.jsx";
+import GMNotificationsPage from "./pages/general-manager/NotificationsPage.jsx";
 
 // Auth & Roles
 import { ProtectedRoute, RoleProtectedRoute } from "./components/ProtectedRoute.jsx";
@@ -72,9 +82,12 @@ import AccountantDashboardPage from "./pages/accountant/AccountantDashboardPage.
 import AccountantBudgetsPage from "./pages/accountant/AccountantBudgetsPage.jsx";
 import AccountantExpensesPage from "./pages/accountant/AccountantExpensesPage.jsx";
 import AccountantLaborCostsPage from "./pages/accountant/AccountantLaborCostsPage.jsx";
+import AccountantProcurementCostsPage from "./pages/accountant/AccountantProcurementCostsPage.jsx";
 import AccountantInvoicesPage from "./pages/accountant/AccountantInvoicesPage.jsx";
-import AccountantMaterialCostsPage from "./pages/accountant/AccountantMaterialCostsPage.jsx";
+import AccountantEquipmentOtherCostsPage from "./pages/accountant/AccountantEquipmentOtherCostsPage.jsx";
+import AccountantAnalysisPage from "./pages/accountant/AccountantAnalysisPage.jsx";
 import AccountantReportsPage from "./pages/accountant/AccountantReportsPage.jsx";
+import AccountantNotificationsPage from "./pages/accountant/AccountantNotificationsPage.jsx";
 import AccountantProfilePage from "./pages/accountant/AccountantProfilePage.jsx";
 import AccountantSettingsPage from "./pages/accountant/AccountantSettingsPage.jsx";
 
@@ -107,6 +120,32 @@ const SEWorkforcePage = lazy(() => import("./pages/site-engineer/WorkforcePage.j
 const SEEquipmentPage = lazy(() => import("./pages/site-engineer/EquipmentPage.jsx"));
 const SEProfilePage = lazy(() => import("./pages/site-engineer/ProfilePage.jsx"));
 
+const GM_LANDING_PAGES = [
+  "/general-manager/dashboard",
+  "/general-manager/notifications",
+  "/general-manager/projects",
+  "/general-manager/tasks",
+  "/general-manager/users",
+  "/general-manager/workforce",
+  "/general-manager/inventory",
+  "/general-manager/equipment",
+  "/general-manager/procurement",
+  "/general-manager/finance",
+  "/general-manager/reports",
+  "/general-manager/audit-logs",
+  "/general-manager/settings",
+  "/general-manager/profile",
+];
+
+function resolveLandingRoute(user) {
+  if (!user) return "/login";
+  if (user.role === USER_ROLES.GENERAL_MANAGER) {
+    const preferred = user.preferences?.defaultPage;
+    if (preferred && GM_LANDING_PAGES.includes(preferred)) return preferred;
+  }
+  return getDashboardRoute(user.role) || "/login";
+}
+
 function AppRoutes() {
   const { user, loading } = useAuth();
 
@@ -127,27 +166,35 @@ function AppRoutes() {
       }
     >
       <Routes>
-      <Route path="/login" element={user ? <Navigate to={getDashboardRoute(user.role) || "/login"} replace /> : <LoginPage />} />
+      <Route path="/login" element={user ? <Navigate to={resolveLandingRoute(user)} replace /> : <LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
 
       {/* General Manager Routes */}
-      <Route path="/general-manager" element={<GeneralManagerLayout />}>
+      <Route
+        path="/general-manager"
+        element={
+          <RoleProtectedRoute allowedRoles={[USER_ROLES.GENERAL_MANAGER]}>
+            <GeneralManagerLayout />
+          </RoleProtectedRoute>
+        }
+      >
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="projects" element={<ProjectsPage />} />
         <Route path="projects/create" element={<CreateProjectPage />} />
-        <Route path="notifications" element={<PlaceholderPage title="Notifications" />} />
-        <Route path="tasks" element={<PlaceholderPage title="Tasks & Progress" />} />
-        <Route path="workforce" element={<EmployeesPage />} />
-        <Route path="inventory" element={<PlaceholderPage title="Materials & Inventory" />} />
-        <Route path="procurement" element={<PlaceholderPage title="Procurement & Suppliers" />} />
-        <Route path="finance" element={<PlaceholderPage title="Finance & Expenses" />} />
-        <Route path="ai-insights" element={<PlaceholderPage title="AI Insights" />} />
-        <Route path="reports" element={<PlaceholderPage title="Reports & Analytics" />} />
-        <Route path="audit-logs" element={<PlaceholderPage title="Audit Logs" />} />
+        <Route path="notifications" element={<GMNotificationsPage />} />
+        <Route path="tasks" element={<GMTasksPage />} />
+        <Route path="workforce" element={<GMWorkforcePage />} />
+        <Route path="inventory" element={<GMInventoryPage />} />
+        <Route path="equipment" element={<GMEquipmentPage />} />
+        <Route path="procurement" element={<GMProcurementPage />} />
+        <Route path="finance" element={<GMFinancePage />} />
+        <Route path="ai-insights" element={<GMAiInsightsPage />} />
+        <Route path="reports" element={<GMReportsPage />} />
+        <Route path="audit-logs" element={<GMAuditLogsPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="profile" element={<ProfilePage />} />
       </Route>
@@ -213,10 +260,16 @@ function AppRoutes() {
         <Route path="dashboard" element={<AccountantDashboardPage />} />
         <Route path="budgets" element={<AccountantBudgetsPage />} />
         <Route path="expenses" element={<AccountantExpensesPage />} />
+        <Route path="attendance" element={<AccountantLaborCostsPage />} />
         <Route path="labor-costs" element={<AccountantLaborCostsPage />} />
+        <Route path="payroll" element={<AccountantLaborCostsPage />} />
+        <Route path="procurement-costs" element={<AccountantProcurementCostsPage />} />
+        <Route path="material-costs" element={<AccountantProcurementCostsPage />} />
         <Route path="invoices" element={<AccountantInvoicesPage />} />
-        <Route path="material-costs" element={<AccountantMaterialCostsPage />} />
+        <Route path="equipment-other-costs" element={<AccountantEquipmentOtherCostsPage />} />
+        <Route path="analysis" element={<AccountantAnalysisPage />} />
         <Route path="reports" element={<AccountantReportsPage />} />
+        <Route path="notifications" element={<AccountantNotificationsPage />} />
         <Route path="profile" element={<AccountantProfilePage />} />
         <Route path="settings" element={<AccountantSettingsPage />} />
       </Route>
@@ -295,8 +348,8 @@ function AppRoutes() {
         <Route path="suppliers" element={<ProcurementSuppliersPage />} />
         <Route path="material-issuance" element={<ProcurementMaterialIssuancePage />} />
         <Route path="material-requests" element={<ProcurementMaterialRequestsPage />} />
-        <Route path="procurement" element={<ProcurementPurchaseOrdersPage />} />
-        <Route path="purchase-orders" element={<Navigate to="/procurement/procurement" replace />} />
+        <Route path="purchase-orders" element={<ProcurementPurchaseOrdersPage />} />
+        <Route path="procurement" element={<Navigate to="/procurement/purchase-orders" replace />} />
         <Route path="goods-receiving" element={<ProcurementGoodsReceivingPage />} />
         <Route path="reports" element={<ProcurementReportsPage />} />
         <Route path="notifications" element={<ProcurementNotificationsPage />} />
@@ -306,7 +359,7 @@ function AppRoutes() {
         <Route path="*" element={<Navigate to="dashboard" replace />} />
       </Route>
 
-      <Route path="/" element={<Navigate to={user ? getDashboardRoute(user.role) || "/login" : "/login"} replace />} />
+      <Route path="/" element={<Navigate to={resolveLandingRoute(user)} replace />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes >
     </Suspense>

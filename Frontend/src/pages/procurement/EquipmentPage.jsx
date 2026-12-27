@@ -742,10 +742,6 @@ export default function EquipmentPage() {
 
       {/* Top bar */}
       <div className="flex items-center justify-end gap-3">
-        <button onClick={() => loadAll(true)} disabled={refreshing}
-          className={`p-2.5 rounded-xl border text-xs font-semibold transition-all flex items-center gap-2 ${isDark ? "bg-slate-800/80 hover:bg-slate-700/80 border-slate-700 text-slate-200" : "bg-white hover:bg-slate-50 border-slate-200 text-slate-700 shadow-xs"}`}>
-          <RotateCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} /> Refresh
-        </button>
         <button onClick={openAdd}
           className="px-6 py-2.5 min-w-[220px] rounded-xl text-sm font-bold bg-gradient-to-r from-emerald-600 via-teal-500 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 active:scale-95">
           <Plus className="w-5 h-5 shrink-0" /> Register / Rent Equipment

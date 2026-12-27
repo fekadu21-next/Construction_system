@@ -50,8 +50,8 @@ const HR_CREATABLE_ROLES = [
     bg: "bg-indigo-500/10",
     border: "border-indigo-500/30",
     desc: "Manages financial ledgers, subcontractor payouts & payroll",
-    multi: true,
-    policyText: "Multi-project assignment (Accountants can manage multiple projects)",
+    multi: false,
+    policyText: "Single project assignment (one active project per Accountant)",
   },
   {
     role: "PROCUREMENT_OFFICER",
@@ -157,6 +157,17 @@ export default function AssignmentsPage() {
     reason: "",
   });
 
+  // ─────────────────────────────────────────────────────────────
+  // 3. ACCOUNTANT PROJECT ASSIGNMENT STATE
+  // ─────────────────────────────────────────────────────────────
+  const [accData, setAccData] = useState({ accountants: [], projects: [], history: [] });
+  const [accLoading, setAccLoading] = useState(false);
+  const [accSubmitting, setAccSubmitting] = useState(false);
+  const [selectedAccountantId, setSelectedAccountantId] = useState("");
+  const [accSelectedProjectIds, setAccSelectedProjectIds] = useState([]);
+  const [accAssignNotes, setAccAssignNotes] = useState("");
+  const [reassignModal, setReassignModal] = useState({ open: false, project: null, accountantId: "", notes: "" });
+
   /* ─────────────────────────────────────────────────────────────
      DATA LOADERS
   ───────────────────────────────────────────────────────────── */
@@ -168,6 +179,8 @@ export default function AssignmentsPage() {
     if (activeSection === "workers") {
       loadWorkerAssignments();
       loadAvailableWorkers();
+    } else if (activeSection === "accountants") {
+      loadAccountantAssignments();
     } else {
       loadSystemUsers();
     }
@@ -185,6 +198,7 @@ export default function AssignmentsPage() {
         loadWorkerAssignments(),
         loadAvailableWorkers(),
         loadSystemUsers(),
+        loadAccountantAssignments(),
       ]);
     } catch {
       console.warn("Initial load failed");
@@ -247,6 +261,95 @@ export default function AssignmentsPage() {
       console.warn("Failed to load system users");
     } finally {
       setULoading(false);
+    }
+  };
+
+  const loadAccountantAssignments = async () => {
+    setAccLoading(true);
+    try {
+      const res = await hrApi.getAccountantAssignments();
+      if (res.success && res.data) {
+        setAccData({
+          accountants: res.data.accountants || [],
+          projects: res.data.projects || [],
+          history: res.data.history || [],
+        });
+      }
+    } catch {
+      console.warn("Failed to load accountant assignments");
+    } finally {
+      setAccLoading(false);
+    }
+  };
+
+  const handleSelectAccountantForAssign = (accId) => {
+    setSelectedAccountantId(accId);
+    const acc = accData.accountants.find((a) => a.id === accId);
+    setAccSelectedProjectIds((acc?.assignedProjects || []).map((p) => p.id));
+  };
+
+  const toggleAccProject = (projectId) => {
+    setAccSelectedProjectIds((prev) =>
+      prev.includes(projectId) ? [] : [projectId]
+    );
+  };
+
+  const handleSaveAccountantProjects = async (e) => {
+    e.preventDefault();
+    if (!selectedAccountantId) {
+      setStatusMsg({ text: "Please select an Accountant first.", type: "error" });
+      return;
+    }
+    setAccSubmitting(true);
+    setStatusMsg({ text: "", type: "" });
+    try {
+      const res = await hrApi.assignAccountantProjects({
+        accountantId: selectedAccountantId,
+        projectIds: accSelectedProjectIds,
+        notes: accAssignNotes.trim() || null,
+      });
+      if (res.success) {
+        setStatusMsg({
+          text: "Accountant project assignments updated successfully.",
+          type: "success",
+        });
+        setAccAssignNotes("");
+        await Promise.all([loadAccountantAssignments(), loadSystemUsers()]);
+      } else {
+        setStatusMsg({ text: res.error || "Failed to update accountant assignments", type: "error" });
+      }
+    } catch (err) {
+      setStatusMsg({ text: err.message || "Failed to update accountant assignments", type: "error" });
+    } finally {
+      setAccSubmitting(false);
+    }
+  };
+
+  const handleReassignProjectAccountant = async (e) => {
+    e.preventDefault();
+    if (!reassignModal.project) return;
+    setAccSubmitting(true);
+    setStatusMsg({ text: "", type: "" });
+    try {
+      const res = await hrApi.reassignProjectAccountant({
+        projectId: reassignModal.project.id,
+        accountantId: reassignModal.accountantId || null,
+        notes: reassignModal.notes.trim() || null,
+      });
+      if (res.success) {
+        setStatusMsg({
+          text: `Accountant assignment updated for "${reassignModal.project.projectName}".`,
+          type: "success",
+        });
+        setReassignModal({ open: false, project: null, accountantId: "", notes: "" });
+        await Promise.all([loadAccountantAssignments(), loadSystemUsers()]);
+      } else {
+        setStatusMsg({ text: res.error || "Failed to reassign project accountant", type: "error" });
+      }
+    } catch (err) {
+      setStatusMsg({ text: err.message || "Failed to reassign project accountant", type: "error" });
+    } finally {
+      setAccSubmitting(false);
     }
   };
 
@@ -524,25 +627,22 @@ export default function AssignmentsPage() {
 
       {/* ── Section Switcher ── */}
       <div className="w-full flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-        <div className={`p-1.5 rounded-2xl border flex items-center gap-1.5 ${
-          isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-xs"
-        }`}>
+        <div className={`p-1.5 rounded-2xl border flex items-center gap-1.5 ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-xs"
+          }`}>
           <button
             type="button"
             onClick={() => setActiveSection("workers")}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-              activeSection === "workers"
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${activeSection === "workers"
                 ? "bg-[#2563eb] text-white shadow-md shadow-blue-600/25"
                 : isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"
-            }`}
+              }`}
           >
             <HardHat className="w-4 h-4" />
             <span>Site Workers</span>
-            <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-              activeSection === "workers"
+            <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${activeSection === "workers"
                 ? "bg-white/20 text-white"
                 : isDark ? "bg-slate-800 text-slate-300" : "bg-slate-100 text-slate-600"
-            }`}>
+              }`}>
               {wMetrics.activeAssignments}
             </span>
           </button>
@@ -550,20 +650,36 @@ export default function AssignmentsPage() {
           <button
             type="button"
             onClick={() => setActiveSection("system-users")}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-              activeSection === "system-users"
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${activeSection === "system-users"
                 ? "bg-[#2daebf] text-white shadow-md shadow-cyan-600/25"
                 : isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"
-            }`}
+              }`}
           >
             <Shield className="w-4 h-4" />
             <span>System Users</span>
-            <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-              activeSection === "system-users"
+            <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${activeSection === "system-users"
                 ? "bg-white/20 text-white"
                 : isDark ? "bg-slate-800 text-slate-300" : "bg-slate-100 text-slate-600"
-            }`}>
+              }`}>
               {sysUsers.filter((u) => (u.assignedProjects || []).length > 0).length} / {sysUsers.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSection("accountants")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${activeSection === "accountants"
+                ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
+                : isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"
+              }`}
+          >
+            <Briefcase className="w-4 h-4" />
+            <span>Accountant Assignments</span>
+            <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${activeSection === "accountants"
+                ? "bg-white/20 text-white"
+                : isDark ? "bg-slate-800 text-slate-300" : "bg-slate-100 text-slate-600"
+              }`}>
+              {accData.projects.filter((p) => p.accountant).length} / {accData.projects.length}
             </span>
           </button>
         </div>
@@ -572,11 +688,10 @@ export default function AssignmentsPage() {
       {/* Global Notifications */}
       {statusMsg.text && (
         <div
-          className={`p-4 rounded-2xl border text-xs sm:text-sm font-semibold flex items-center justify-between shadow-sm animate-in fade-in ${
-            statusMsg.type === "success"
+          className={`p-4 rounded-2xl border text-xs sm:text-sm font-semibold flex items-center justify-between shadow-sm animate-in fade-in ${statusMsg.type === "success"
               ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
               : "bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400"
-          }`}
+            }`}
         >
           <div className="flex items-center gap-2">
             {statusMsg.type === "success" ? (
@@ -628,9 +743,8 @@ export default function AssignmentsPage() {
           </div>
 
           {/* Controls Bar: Search, Filters & "Assign Worker" Button */}
-          <div className={`p-4 rounded-2xl border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 ${
-            isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"
-          }`}>
+          <div className={`p-4 rounded-2xl border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"
+            }`}>
             <div className="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-3">
               {/* Search */}
               <div className="relative flex-1">
@@ -640,9 +754,8 @@ export default function AssignmentsPage() {
                   placeholder="Search by worker name, code, trade, or project..."
                   value={wSearch}
                   onChange={(e) => setWSearch(e.target.value)}
-                  className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                    isDark ? "bg-slate-800/80 border-slate-700 text-white placeholder-slate-500" : "bg-slate-50 border-slate-200 text-slate-900"
-                  }`}
+                  className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white placeholder-slate-500" : "bg-slate-50 border-slate-200 text-slate-900"
+                    }`}
                 />
               </div>
 
@@ -650,9 +763,8 @@ export default function AssignmentsPage() {
               <select
                 value={wStatusFilter}
                 onChange={(e) => setWStatusFilter(e.target.value)}
-                className={`px-3 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                  isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-900"
-                }`}
+                className={`px-3 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-900"
+                  }`}
               >
                 <option value="ACTIVE">Active Deployments Only</option>
                 <option value="COMPLETED">Completed / Closed</option>
@@ -663,9 +775,8 @@ export default function AssignmentsPage() {
               <select
                 value={wProjectFilter}
                 onChange={(e) => setWProjectFilter(e.target.value)}
-                className={`px-3 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                  isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-900"
-                }`}
+                className={`px-3 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-900"
+                  }`}
               >
                 <option value="ALL">All Construction Projects</option>
                 {projects.map((p) => (
@@ -679,9 +790,8 @@ export default function AssignmentsPage() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => { loadWorkerAssignments(); loadAvailableWorkers(); }}
-                className={`p-2.5 rounded-xl border transition-all ${
-                  isDark ? "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700" : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
-                }`}
+                className={`p-2.5 rounded-xl border transition-all ${isDark ? "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700" : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+                  }`}
                 title="Refresh worker assignments"
               >
                 <RefreshCw className={`w-4 h-4 ${wLoading ? "animate-spin text-blue-500" : ""}`} />
@@ -715,9 +825,8 @@ export default function AssignmentsPage() {
               <div className="overflow-x-auto w-full">
                 <table className="w-full text-left text-sm border-collapse min-w-[750px]">
                   <thead>
-                    <tr className={`border-b text-[11px] font-bold uppercase tracking-wider ${
-                      isDark ? "border-slate-800 bg-slate-900/60 text-slate-400" : "border-slate-100 bg-slate-50/70 text-slate-500"
-                    }`}>
+                    <tr className={`border-b text-[11px] font-bold uppercase tracking-wider ${isDark ? "border-slate-800 bg-slate-900/60 text-slate-400" : "border-slate-100 bg-slate-50/70 text-slate-500"
+                      }`}>
                       <th className="py-3 px-4">Worker &amp; Code</th>
                       <th className="py-3 px-4">Trade / Specialization</th>
                       <th className="py-3 px-4">Assigned Project Site</th>
@@ -766,11 +875,10 @@ export default function AssignmentsPage() {
                           {a.startDate ? new Date(a.startDate).toLocaleDateString() : "—"}
                         </td>
                         <td className="py-3 px-4">
-                          <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
-                            a.status === "ACTIVE"
+                          <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${a.status === "ACTIVE"
                               ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
                               : "bg-slate-500/10 text-slate-400 border-slate-500/20"
-                          }`}>
+                            }`}>
                             <span className={`w-1.5 h-1.5 rounded-full ${a.status === "ACTIVE" ? "bg-emerald-500" : "bg-slate-400"}`} />
                             {a.status}
                           </span>
@@ -814,9 +922,8 @@ export default function AssignmentsPage() {
                             )}
                             <button
                               onClick={() => openHistoryModal(a)}
-                              className={`p-1.5 rounded-lg border text-xs transition-all ${
-                                isDark ? "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700" : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-                              }`}
+                              className={`p-1.5 rounded-lg border text-xs transition-all ${isDark ? "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700" : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                                }`}
                               title="View assignment audit history"
                             >
                               <Clock className="w-3.5 h-3.5" />
@@ -846,9 +953,8 @@ export default function AssignmentsPage() {
               return (
                 <div
                   key={r.role}
-                  className={`p-3.5 rounded-2xl border transition-all ${
-                    isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"
-                  }`}
+                  className={`p-3.5 rounded-2xl border transition-all ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"
+                    }`}
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span className={`text-[11px] font-bold ${r.color}`}>{r.label}</span>
@@ -857,11 +963,10 @@ export default function AssignmentsPage() {
                     </span>
                   </div>
                   <p className="text-[10px] text-slate-400 mt-1 leading-tight line-clamp-2">{r.desc}</p>
-                  <span className={`text-[9px] font-bold mt-2 inline-block px-1.5 py-0.5 rounded ${
-                    r.multi
+                  <span className={`text-[9px] font-bold mt-2 inline-block px-1.5 py-0.5 rounded ${r.multi
                       ? "bg-indigo-500/15 text-indigo-400 border border-indigo-500/30"
                       : "bg-slate-500/10 text-slate-400 border border-slate-500/20"
-                  }`}>
+                    }`}>
                     {r.multi ? "Multi-Project Allowed" : "Single Project Scope"}
                   </span>
                 </div>
@@ -870,9 +975,8 @@ export default function AssignmentsPage() {
           </div>
 
           {/* Controls Bar: Search, Filters & "Assign System User" Button */}
-          <div className={`p-4 rounded-2xl border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 ${
-            isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"
-          }`}>
+          <div className={`p-4 rounded-2xl border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"
+            }`}>
             <div className="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-3">
               {/* Search */}
               <div className="relative flex-1">
@@ -882,9 +986,8 @@ export default function AssignmentsPage() {
                   placeholder="Search system staff by name, email, phone or project..."
                   value={uSearch}
                   onChange={(e) => setUSearch(e.target.value)}
-                  className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${
-                    isDark ? "bg-slate-800/80 border-slate-700 text-white placeholder-slate-500" : "bg-slate-50 border-slate-200 text-slate-900"
-                  }`}
+                  className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white placeholder-slate-500" : "bg-slate-50 border-slate-200 text-slate-900"
+                    }`}
                 />
               </div>
 
@@ -892,9 +995,8 @@ export default function AssignmentsPage() {
               <select
                 value={uRoleFilter}
                 onChange={(e) => setURoleFilter(e.target.value)}
-                className={`px-3 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${
-                  isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-900"
-                }`}
+                className={`px-3 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-900"
+                  }`}
               >
                 <option value="">All Operational Roles</option>
                 {HR_CREATABLE_ROLES.map((r) => (
@@ -906,9 +1008,8 @@ export default function AssignmentsPage() {
               <select
                 value={uAssignFilter}
                 onChange={(e) => setUAssignFilter(e.target.value)}
-                className={`px-3 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${
-                  isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-900"
-                }`}
+                className={`px-3 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-900"
+                  }`}
               >
                 <option value="ALL">All Staff</option>
                 <option value="UNASSIGNED">Unassigned Only (Needs Project)</option>
@@ -919,9 +1020,8 @@ export default function AssignmentsPage() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={loadSystemUsers}
-                className={`p-2.5 rounded-xl border transition-all ${
-                  isDark ? "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700" : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
-                }`}
+                className={`p-2.5 rounded-xl border transition-all ${isDark ? "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700" : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+                  }`}
                 title="Refresh system users"
               >
                 <RefreshCw className={`w-4 h-4 ${uLoading ? "animate-spin text-teal-500" : ""}`} />
@@ -955,9 +1055,8 @@ export default function AssignmentsPage() {
               <div className="overflow-x-auto w-full">
                 <table className="w-full text-left text-sm border-collapse min-w-[700px]">
                   <thead>
-                    <tr className={`border-b text-[11px] font-bold uppercase tracking-wider ${
-                      isDark ? "border-slate-800 bg-slate-900/60 text-slate-400" : "border-slate-100 bg-slate-50/70 text-slate-500"
-                    }`}>
+                    <tr className={`border-b text-[11px] font-bold uppercase tracking-wider ${isDark ? "border-slate-800 bg-slate-900/60 text-slate-400" : "border-slate-100 bg-slate-50/70 text-slate-500"
+                      }`}>
                       <th className="py-3 px-4">Staff Member</th>
                       <th className="py-3 px-4">Role &amp; Policy</th>
                       <th className="py-3 px-4">Assigned Project(s)</th>
@@ -1006,9 +1105,8 @@ export default function AssignmentsPage() {
                                 {assigned.slice(0, 2).map((p) => (
                                   <span
                                     key={p.id}
-                                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border flex items-center gap-1 max-w-[140px] truncate ${
-                                      isDark ? "bg-slate-800 border-slate-700 text-slate-300" : "bg-slate-50 border-slate-200 text-slate-700"
-                                    }`}
+                                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border flex items-center gap-1 max-w-[140px] truncate ${isDark ? "bg-slate-800 border-slate-700 text-slate-300" : "bg-slate-50 border-slate-200 text-slate-700"
+                                      }`}
                                     title={`${p.projectName} (${p.projectCode || p.location || ""})`}
                                   >
                                     <Building2 className="w-3 h-3 text-blue-500 shrink-0" />
@@ -1035,11 +1133,10 @@ export default function AssignmentsPage() {
                             {u.phone || "—"}
                           </td>
                           <td className="py-3 px-4">
-                            <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
-                              isAssigned
+                            <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${isAssigned
                                 ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
                                 : "bg-amber-500/10 text-amber-500 border-amber-500/20"
-                            }`}>
+                              }`}>
                               <span className={`w-1.5 h-1.5 rounded-full ${isAssigned ? "bg-emerald-500" : "bg-amber-500"}`} />
                               {isAssigned ? "Assigned" : "Available"}
                             </span>
@@ -1108,13 +1205,338 @@ export default function AssignmentsPage() {
       )}
 
       {/* ══════════════════════════════════════════════════════════════
+          SECTION 3: ACCOUNTANT PROJECT ASSIGNMENTS & HISTORY
+      ══════════════════════════════════════════════════════════════ */}
+      {activeSection === "accountants" && (
+        <div className="w-full space-y-6">
+          {/* Assign Multiple Projects to an Accountant */}
+          <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">Assign Project to Accountant</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Strict 1-to-1 assignment: each Accountant manages only one active project, and each project has only one active responsible Accountant.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={loadAccountantAssignments}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold ${isDark ? "border-slate-700 text-slate-300 hover:bg-slate-800" : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                  }`}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${accLoading ? "animate-spin" : ""}`} />
+                <span>Refresh</span>
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveAccountantProjects} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Select Accountant *
+                  </label>
+                  <select
+                    value={selectedAccountantId}
+                    onChange={(e) => handleSelectAccountantForAssign(e.target.value)}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                      }`}
+                  >
+                    <option value="">-- Select an Accountant --</option>
+                    {accData.accountants.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.fullName} ({acc.email}) — {(acc.assignedProjects || []).length} project(s)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Assignment / Reassignment Notes
+                  </label>
+                  <input
+                    type="text"
+                    value={accAssignNotes}
+                    onChange={(e) => setAccAssignNotes(e.target.value)}
+                    placeholder="Optional reason or handover note..."
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                      }`}
+                  />
+                </div>
+              </div>
+
+              {selectedAccountantId && (
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Select Single Project ({accSelectedProjectIds.length === 1 ? "1 selected" : "None selected"})
+                    </label>
+                    {accSelectedProjectIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setAccSelectedProjectIds([])}
+                        className="text-[11px] font-semibold text-rose-500 hover:underline"
+                      >
+                        Clear Selection (Unassign)
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-64 overflow-y-auto p-1">
+                    {accData.projects.map((p) => {
+                      const checked = accSelectedProjectIds.includes(p.id);
+                      const otherOwner = p.accountant && p.accountant.id !== selectedAccountantId ? p.accountant : null;
+                      return (
+                        <label
+                          key={p.id}
+                          className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-all ${checked
+                              ? "border-indigo-500 bg-indigo-500/10"
+                              : isDark
+                                ? "border-slate-700/70 bg-slate-800/40 hover:border-slate-600"
+                                : "border-slate-200 bg-slate-50/70 hover:border-slate-300"
+                            }`}
+                        >
+                          <input
+                            type="radio"
+                            name="accountantSingleProject"
+                            checked={checked}
+                            onChange={() => setAccSelectedProjectIds([p.id])}
+                            className="mt-0.5 border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{p.projectName}</p>
+                            <p className="text-[11px] text-slate-500 truncate">{p.projectCode} • {p.location}</p>
+                            {otherOwner && (
+                              <p className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 mt-1">
+                                Currently: {otherOwner.fullName} {checked ? "(will reassign)" : ""}
+                              </p>
+                            )}
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-4 flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={accSubmitting}
+                      className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm disabled:opacity-50"
+                    >
+                      {accSubmitting ? "Saving..." : "Save Accountant Assignments"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </form>
+          </div>
+
+          {/* Project-by-Project Responsible Accountant */}
+          <div className={`rounded-2xl border overflow-hidden ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Project Responsible Accountants (1 Active Accountant per Project)</h3>
+              <span className="text-xs text-slate-500">{accData.projects.length} projects</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className={`border-b ${isDark ? "border-slate-800 bg-slate-900/40 text-slate-400" : "border-slate-200 bg-slate-50 text-slate-500"}`}>
+                    <th className="py-3 px-4 font-bold uppercase">Project</th>
+                    <th className="py-3 px-4 font-bold uppercase">Code</th>
+                    <th className="py-3 px-4 font-bold uppercase">Status</th>
+                    <th className="py-3 px-4 font-bold uppercase">Responsible Accountant</th>
+                    <th className="py-3 px-4 font-bold uppercase">Assigned Date</th>
+                    <th className="py-3 px-4 font-bold uppercase text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {accData.projects.map((p) => (
+                    <tr key={p.id} className={isDark ? "hover:bg-slate-800/30" : "hover:bg-slate-50"}>
+                      <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">{p.projectName}</td>
+                      <td className="py-3 px-4 text-slate-500 font-mono">{p.projectCode}</td>
+                      <td className="py-3 px-4">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-500/10 text-slate-600 dark:text-slate-300">
+                          {p.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        {p.accountant ? (
+                          <div>
+                            <p className="font-semibold text-indigo-600 dark:text-indigo-400">{p.accountant.fullName}</p>
+                            <p className="text-[11px] text-slate-500">{p.accountant.email}</p>
+                          </div>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600">
+                            Unassigned
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-slate-500">
+                        {p.assignedAt ? new Date(p.assignedAt).toLocaleDateString() : "—"}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReassignModal({
+                              open: true,
+                              project: p,
+                              accountantId: p.accountant?.id || "",
+                              notes: "",
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 hover:bg-indigo-500/20 font-semibold"
+                        >
+                          <ArrowRightLeft className="w-3.5 h-3.5" />
+                          <span>{p.accountant ? "Reassign" : "Assign"}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Assignment History */}
+          <div className={`rounded-2xl border overflow-hidden ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Accountant Assignment History</h3>
+              <span className="text-xs text-slate-500">{accData.history.length} records</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className={`border-b ${isDark ? "border-slate-800 bg-slate-900/40 text-slate-400" : "border-slate-200 bg-slate-50 text-slate-500"}`}>
+                    <th className="py-3 px-4 font-bold uppercase">Project</th>
+                    <th className="py-3 px-4 font-bold uppercase">Accountant</th>
+                    <th className="py-3 px-4 font-bold uppercase">Status</th>
+                    <th className="py-3 px-4 font-bold uppercase">Assigned</th>
+                    <th className="py-3 px-4 font-bold uppercase">Unassigned</th>
+                    <th className="py-3 px-4 font-bold uppercase">Notes</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {accData.history.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-slate-500">
+                        No accountant assignment history recorded yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    accData.history.map((h) => (
+                      <tr key={h.id} className={isDark ? "hover:bg-slate-800/30" : "hover:bg-slate-50"}>
+                        <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
+                          {h.project?.projectName || "—"}
+                        </td>
+                        <td className="py-3 px-4 text-slate-700 dark:text-slate-300">
+                          {h.user?.fullName || "—"}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${h.status === "ACTIVE"
+                                ? "bg-emerald-500/10 text-emerald-600"
+                                : "bg-slate-500/10 text-slate-500"
+                              }`}
+                          >
+                            {h.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-slate-500">
+                          {h.assignedAt ? new Date(h.assignedAt).toLocaleDateString() : "—"}
+                          {h.assignedBy?.fullName ? ` (${h.assignedBy.fullName})` : ""}
+                        </td>
+                        <td className="py-3 px-4 text-slate-500">
+                          {h.unassignedAt ? new Date(h.unassignedAt).toLocaleDateString() : "—"}
+                          {h.unassignedBy?.fullName ? ` (${h.unassignedBy.fullName})` : ""}
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 max-w-xs truncate">{h.notes || "—"}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reassign Project Accountant Modal */}
+      {reassignModal.open && reassignModal.project && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className={`w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden ${isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
+            }`}>
+            <div className="px-5 py-4 border-b border-slate-700/40 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base">Assign / Reassign Accountant</h3>
+                <p className="text-xs text-slate-400">{reassignModal.project.projectName}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReassignModal({ open: false, project: null, accountantId: "", notes: "" })}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleReassignProjectAccountant} className="p-5 space-y-4 text-xs">
+              <div>
+                <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Responsible Accountant
+                </label>
+                <select
+                  value={reassignModal.accountantId}
+                  onChange={(e) => setReassignModal((prev) => ({ ...prev, accountantId: e.target.value }))}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    }`}
+                >
+                  <option value="">-- Unassign Project Accountant --</option>
+                  {accData.accountants.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.fullName} ({acc.email})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Reassignment Notes
+                </label>
+                <input
+                  type="text"
+                  value={reassignModal.notes}
+                  onChange={(e) => setReassignModal((prev) => ({ ...prev, notes: e.target.value }))}
+                  placeholder="Reason for assignment or reassignment..."
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    }`}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setReassignModal({ open: false, project: null, accountantId: "", notes: "" })}
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={accSubmitting}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold disabled:opacity-50"
+                >
+                  {accSubmitting ? "Saving..." : "Confirm Assignment"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════
           MODAL 1: ASSIGN WORKER TO PROJECT (ONLY UNASSIGNED IN DROPDOWN)
       ══════════════════════════════════════════════════════════════ */}
       {assignWorkerModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] ${
-            isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
-          }`}>
+          <div className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] ${isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
+            }`}>
             {/* Header */}
             <div className="px-5 py-4 border-b border-slate-700/40 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
@@ -1150,9 +1572,8 @@ export default function AssignmentsPage() {
                       jobRole: w?.trade || createWorkerForm.jobRole,
                     });
                   }}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                    isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                  }`}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    }`}
                 >
                   <option value="">-- Choose an available unassigned worker ({unassignedWorkers.length} available) --</option>
                   {unassignedWorkers.length === 0 ? (
@@ -1181,9 +1602,8 @@ export default function AssignmentsPage() {
                   required
                   value={createWorkerForm.projectId}
                   onChange={(e) => setCreateWorkerForm({ ...createWorkerForm, projectId: e.target.value })}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                    isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                  }`}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    }`}
                 >
                   <option value="">-- Choose target construction site --</option>
                   {projects.map((p) => (
@@ -1205,9 +1625,8 @@ export default function AssignmentsPage() {
                     value={createWorkerForm.jobRole}
                     onChange={(e) => setCreateWorkerForm({ ...createWorkerForm, jobRole: e.target.value })}
                     placeholder="e.g. Lead Mason, Steel Fixer"
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                      isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                    }`}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                      }`}
                   />
                 </div>
                 <div>
@@ -1219,9 +1638,8 @@ export default function AssignmentsPage() {
                     value={createWorkerForm.workTeam}
                     onChange={(e) => setCreateWorkerForm({ ...createWorkerForm, workTeam: e.target.value })}
                     placeholder="e.g. Structure Crew"
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                      isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                    }`}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                      }`}
                   />
                 </div>
               </div>
@@ -1237,9 +1655,8 @@ export default function AssignmentsPage() {
                     required
                     value={createWorkerForm.startDate}
                     onChange={(e) => setCreateWorkerForm({ ...createWorkerForm, startDate: e.target.value })}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                      isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                    }`}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                      }`}
                   />
                 </div>
                 <div>
@@ -1250,9 +1667,8 @@ export default function AssignmentsPage() {
                     type="date"
                     value={createWorkerForm.endDate}
                     onChange={(e) => setCreateWorkerForm({ ...createWorkerForm, endDate: e.target.value })}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                      isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                    }`}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                      }`}
                   />
                 </div>
               </div>
@@ -1267,9 +1683,8 @@ export default function AssignmentsPage() {
                   value={createWorkerForm.notes}
                   onChange={(e) => setCreateWorkerForm({ ...createWorkerForm, notes: e.target.value })}
                   placeholder="e.g. Assigned to 4th floor concrete pouring shift"
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                    isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                  }`}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    }`}
                 />
               </div>
 
@@ -1278,9 +1693,8 @@ export default function AssignmentsPage() {
                 <button
                   type="button"
                   onClick={() => setAssignWorkerModal(false)}
-                  className={`px-4 py-2.5 rounded-xl border text-xs font-semibold ${
-                    isDark ? "bg-slate-800 border-slate-700 text-slate-300" : "bg-slate-100 border-slate-200 text-slate-700"
-                  }`}
+                  className={`px-4 py-2.5 rounded-xl border text-xs font-semibold ${isDark ? "bg-slate-800 border-slate-700 text-slate-300" : "bg-slate-100 border-slate-200 text-slate-700"
+                    }`}
                 >
                   Cancel
                 </button>
@@ -1302,9 +1716,8 @@ export default function AssignmentsPage() {
       ══════════════════════════════════════════════════════════════ */}
       {assignUserModal.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] ${
-            isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
-          }`}>
+          <div className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] ${isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
+            }`}>
             {/* Header */}
             <div className="px-5 py-4 border-b border-slate-700/40 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
@@ -1332,9 +1745,8 @@ export default function AssignmentsPage() {
                   required
                   value={selectedUserForModal}
                   onChange={(e) => handleModalUserChange(e.target.value)}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${
-                    isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                  }`}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    }`}
                 >
                   <option value="">-- Choose unassigned staff ({unassignedSysUsers.length} available) --</option>
                   {unassignedSysUsers.length === 0 ? (
@@ -1366,11 +1778,10 @@ export default function AssignmentsPage() {
                       <p className="text-[11px] text-slate-400 mt-0.5">{activeModalUserMeta.policyText}</p>
                     </div>
                   </div>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                    activeModalUserMeta.multi
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${activeModalUserMeta.multi
                       ? "bg-indigo-500/20 text-indigo-400 border border-indigo-500/30"
                       : "bg-slate-500/20 text-slate-400 border border-slate-500/30"
-                  }`}>
+                    }`}>
                     {activeModalUserMeta.multi ? "Multi-Project" : "Single Only"}
                   </span>
                 </div>
@@ -1387,9 +1798,8 @@ export default function AssignmentsPage() {
                   </span>
                 </div>
 
-                <div className={`p-2 rounded-xl border max-h-56 overflow-y-auto space-y-1.5 ${
-                  isDark ? "bg-slate-900/40 border-slate-800" : "bg-slate-50 border-slate-200"
-                }`}>
+                <div className={`p-2 rounded-xl border max-h-56 overflow-y-auto space-y-1.5 ${isDark ? "bg-slate-900/40 border-slate-800" : "bg-slate-50 border-slate-200"
+                  }`}>
                   {projects.length === 0 ? (
                     <p className="text-xs text-slate-400 p-3 text-center">No projects available.</p>
                   ) : (
@@ -1399,20 +1809,18 @@ export default function AssignmentsPage() {
                         <div
                           key={p.id}
                           onClick={() => toggleProjectForUser(p.id)}
-                          className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
-                            isSelected
+                          className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${isSelected
                               ? isDark
                                 ? "bg-teal-500/15 border-teal-500/40 text-teal-300"
                                 : "bg-teal-50 border-teal-300 text-teal-800"
                               : isDark
-                              ? "bg-slate-800/40 border-slate-700/60 hover:bg-slate-800 text-slate-300"
-                              : "bg-white border-slate-200 hover:bg-slate-100 text-slate-700"
-                          }`}
+                                ? "bg-slate-800/40 border-slate-700/60 hover:bg-slate-800 text-slate-300"
+                                : "bg-white border-slate-200 hover:bg-slate-100 text-slate-700"
+                            }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <div className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
-                              isSelected ? "bg-teal-600 border-teal-600 text-white" : "border-slate-500"
-                            }`}>
+                            <div className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${isSelected ? "bg-teal-600 border-teal-600 text-white" : "border-slate-500"
+                              }`}>
                               {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                             </div>
                             <div className="min-w-0">
@@ -1437,9 +1845,8 @@ export default function AssignmentsPage() {
                 <button
                   type="button"
                   onClick={() => setAssignUserModal({ open: false, user: null })}
-                  className={`px-4 py-2.5 rounded-xl border text-xs font-semibold ${
-                    isDark ? "bg-slate-800 border-slate-700 text-slate-300" : "bg-slate-100 border-slate-200 text-slate-700"
-                  }`}
+                  className={`px-4 py-2.5 rounded-xl border text-xs font-semibold ${isDark ? "bg-slate-800 border-slate-700 text-slate-300" : "bg-slate-100 border-slate-200 text-slate-700"
+                    }`}
                 >
                   Cancel
                 </button>
@@ -1461,9 +1868,8 @@ export default function AssignmentsPage() {
       ══════════════════════════════════════════════════════════════ */}
       {transferUserModal.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className={`w-full max-w-md rounded-2xl border shadow-2xl p-6 space-y-4 ${
-            isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
-          }`}>
+          <div className={`w-full max-w-md rounded-2xl border shadow-2xl p-6 space-y-4 ${isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
+            }`}>
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-base flex items-center gap-2 text-amber-500">
                 <ArrowRightLeft className="w-5 h-5" />
@@ -1478,9 +1884,8 @@ export default function AssignmentsPage() {
               </button>
             </div>
 
-            <div className={`p-3 rounded-xl border text-xs ${
-              isDark ? "bg-slate-800/40 border-slate-700" : "bg-slate-50 border-slate-200"
-            }`}>
+            <div className={`p-3 rounded-xl border text-xs ${isDark ? "bg-slate-800/40 border-slate-700" : "bg-slate-50 border-slate-200"
+              }`}>
               <p className="font-bold text-sm text-slate-900 dark:text-white">
                 {transferUserModal.user?.fullName}
               </p>
@@ -1504,9 +1909,8 @@ export default function AssignmentsPage() {
                   required
                   value={transferUserForm.toProjectId}
                   onChange={(e) => setTransferUserForm({ ...transferUserForm, toProjectId: e.target.value })}
-                  className={`w-full px-3 py-2.5 rounded-xl border text-sm ${
-                    isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                  }`}
+                  className={`w-full px-3 py-2.5 rounded-xl border text-sm ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    }`}
                 >
                   <option value="">-- Choose destination project site --</option>
                   {projects
@@ -1528,9 +1932,8 @@ export default function AssignmentsPage() {
                   required
                   value={transferUserForm.effectiveDate}
                   onChange={(e) => setTransferUserForm({ ...transferUserForm, effectiveDate: e.target.value })}
-                  className={`w-full px-3 py-2 rounded-xl border text-sm ${
-                    isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                  }`}
+                  className={`w-full px-3 py-2 rounded-xl border text-sm ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    }`}
                 />
               </div>
 
@@ -1543,9 +1946,8 @@ export default function AssignmentsPage() {
                   value={transferUserForm.reason}
                   onChange={(e) => setTransferUserForm({ ...transferUserForm, reason: e.target.value })}
                   placeholder="e.g. Reassigned to manage new project construction phase"
-                  className={`w-full px-3 py-2 rounded-xl border text-sm ${
-                    isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                  }`}
+                  className={`w-full px-3 py-2 rounded-xl border text-sm ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    }`}
                 />
               </div>
 
@@ -1575,9 +1977,8 @@ export default function AssignmentsPage() {
       ══════════════════════════════════════════════════════════════ */}
       {transferModal.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className={`w-full max-w-md rounded-2xl border shadow-2xl p-6 space-y-4 ${
-            isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
-          }`}>
+          <div className={`w-full max-w-md rounded-2xl border shadow-2xl p-6 space-y-4 ${isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
+            }`}>
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-base flex items-center gap-2">
                 <ArrowRightLeft className="w-4 h-4 text-amber-500" />
@@ -1602,9 +2003,8 @@ export default function AssignmentsPage() {
                   required
                   value={transferForm.toProjectId}
                   onChange={(e) => setTransferForm({ ...transferForm, toProjectId: e.target.value })}
-                  className={`w-full px-3 py-2 rounded-xl border text-sm ${
-                    isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                  }`}
+                  className={`w-full px-3 py-2 rounded-xl border text-sm ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    }`}
                 >
                   <option value="">-- Choose destination site --</option>
                   {projects
@@ -1626,9 +2026,8 @@ export default function AssignmentsPage() {
                   required
                   value={transferForm.effectiveDate}
                   onChange={(e) => setTransferForm({ ...transferForm, effectiveDate: e.target.value })}
-                  className={`w-full px-3 py-2 rounded-xl border text-sm ${
-                    isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                  }`}
+                  className={`w-full px-3 py-2 rounded-xl border text-sm ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    }`}
                 />
               </div>
 
@@ -1641,9 +2040,8 @@ export default function AssignmentsPage() {
                   value={transferForm.reason}
                   onChange={(e) => setTransferForm({ ...transferForm, reason: e.target.value })}
                   placeholder="e.g. Critical shuttering milestone started at destination site"
-                  className={`w-full px-3 py-2 rounded-xl border text-sm ${
-                    isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                  }`}
+                  className={`w-full px-3 py-2 rounded-xl border text-sm ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    }`}
                 />
               </div>
 
@@ -1673,9 +2071,8 @@ export default function AssignmentsPage() {
       ══════════════════════════════════════════════════════════════ */}
       {endModal.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className={`w-full max-w-md rounded-2xl border shadow-2xl p-6 space-y-4 ${
-            isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
-          }`}>
+          <div className={`w-full max-w-md rounded-2xl border shadow-2xl p-6 space-y-4 ${isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
+            }`}>
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-base flex items-center gap-2 text-rose-500">
                 <XCircle className="w-5 h-5" />
@@ -1701,9 +2098,8 @@ export default function AssignmentsPage() {
                   required
                   value={endForm.actualEndDate}
                   onChange={(e) => setEndForm({ ...endForm, actualEndDate: e.target.value })}
-                  className={`w-full px-3 py-2 rounded-xl border text-sm ${
-                    isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                  }`}
+                  className={`w-full px-3 py-2 rounded-xl border text-sm ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    }`}
                 />
               </div>
 
@@ -1715,9 +2111,8 @@ export default function AssignmentsPage() {
                   rows={2}
                   value={endForm.reason}
                   onChange={(e) => setEndForm({ ...endForm, reason: e.target.value })}
-                  className={`w-full px-3 py-2 rounded-xl border text-sm ${
-                    isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                  }`}
+                  className={`w-full px-3 py-2 rounded-xl border text-sm ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    }`}
                 />
               </div>
 
@@ -1747,9 +2142,8 @@ export default function AssignmentsPage() {
       ══════════════════════════════════════════════════════════════ */}
       {historyModal.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className={`w-full max-w-lg rounded-2xl border shadow-2xl p-6 space-y-4 max-h-[85vh] flex flex-col ${
-            isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
-          }`}>
+          <div className={`w-full max-w-lg rounded-2xl border shadow-2xl p-6 space-y-4 max-h-[85vh] flex flex-col ${isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
+            }`}>
             <div className="flex items-center justify-between shrink-0">
               <h3 className="font-bold text-base flex items-center gap-2">
                 <Clock className="w-5 h-5 text-blue-500" />
@@ -1770,9 +2164,8 @@ export default function AssignmentsPage() {
                       <span className="font-bold text-slate-900 dark:text-white">
                         {h.project?.projectName || h.projectName || "Project"}
                       </span>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        h.status === "ACTIVE" ? "bg-emerald-500/20 text-emerald-400" : "bg-slate-500/20 text-slate-400"
-                      }`}>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${h.status === "ACTIVE" ? "bg-emerald-500/20 text-emerald-400" : "bg-slate-500/20 text-slate-400"
+                        }`}>
                         {h.status}
                       </span>
                     </div>

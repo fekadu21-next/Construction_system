@@ -1,0 +1,26 @@
+BUILDMANAGE COST PREDICTION — EVALUATION REPORT
+============================================================
+Algorithm: HistGradientBoostingRegressor (scikit-learn)
+Validation: MAE=265,182.80 ETB | MAPE=0.40% | R2=0.9998
+Test (Unseen): MAE=279,202.88 ETB | RMSE=766,308.91 ETB | MAPE=0.40% | R2=0.9998
+
+TEST PERFORMANCE BY LIFECYCLE STAGE (1 -> 8)
+------------------------------------------------------------
+stage_1  | MAE=  590,787.26 ETB | MAPE=  0.81% | R2=0.9992
+stage_2  | MAE=  351,693.08 ETB | MAPE=  0.52% | R2=0.9998
+stage_3  | MAE=  284,753.79 ETB | MAPE=  0.42% | R2=0.9999
+stage_4  | MAE=  236,831.79 ETB | MAPE=  0.35% | R2=0.9999
+stage_5  | MAE=  227,404.32 ETB | MAPE=  0.32% | R2=0.9999
+stage_6  | MAE=  203,078.56 ETB | MAPE=  0.28% | R2=0.9999
+stage_7  | MAE=  185,114.09 ETB | MAPE=  0.25% | R2=0.9999
+stage_8  | MAE=  153,960.11 ETB | MAPE=  0.23% | R2=1.0000
+
+TEST PERFORMANCE BY PROJECT TYPE
+------------------------------------------------------------
+Commercial buildings             | MAPE=  0.38% | R2=0.9998
+Hospitals and health centres     | MAPE=  0.52% | R2=0.9996
+Public and government buildings  | MAPE=  0.33% | R2=0.9999
+Residential buildings            | MAPE=  0.29% | R2=0.9999
+Road construction                | MAPE=  0.56% | R2=0.9994
+Schools                          | MAPE=  0.37% | R2=0.9998
+Water supply and sanitation      | MAPE=  0.53% | R2=0.9997

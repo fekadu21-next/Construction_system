@@ -647,9 +647,10 @@ export default function ActivityFormModal({
                   type="button"
                   onClick={addMaterialRow}
                   disabled={!materialPick || !materialQuantity}
-                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 w-full sm:w-auto"
                 >
-                  <Plus className="w-3.5 h-3.5" /> Add material
+                  <Plus className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline"> Add material</span>
                 </button>
               </div>
 
@@ -743,9 +744,10 @@ export default function ActivityFormModal({
                   type="button"
                   onClick={addEquipmentRow}
                   disabled={!equipmentPick || !equipmentQuantity}
-                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 w-full sm:w-auto"
                 >
-                  <Plus className="w-3.5 h-3.5" /> Add equipment
+                  <Plus className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline"> Add equipment</span>
                 </button>
               </div>
 
@@ -839,9 +841,10 @@ export default function ActivityFormModal({
                   type="button"
                   onClick={addWorkforceRow}
                   disabled={!workforcePick || !workforceQuantity}
-                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 w-full sm:w-auto"
                 >
-                  <Plus className="w-3.5 h-3.5" /> Add workforce
+                  <Plus className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline"> Add workforce</span>
                 </button>
               </div>
 

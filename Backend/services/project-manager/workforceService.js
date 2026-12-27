@@ -133,37 +133,43 @@ export const pmWorkforceService = {
   },
 
   async getPlanOptions(managerId, projectId) {
-    if (!managerId) fail(401, "Project Manager ID is required");
-    if (!projectId) fail(400, "Project ID is required");
-    const project = await repo.findManagedProject(managerId, projectId);
-    if (!project) fail(403, "Project not found or not assigned to you");
-
-    let planRows = [];
     try {
-      planRows = await repo.findPlanItems(project.id);
-    } catch {
-      planRows = [];
-    }
-    let activities = [];
-    try {
-      activities = await pmActivityRepository.findProjectResourceNotes(project.id);
-    } catch {
-      activities = [];
-    }
+      if (!managerId) fail(401, "Project Manager ID is required");
+      if (!projectId) fail(400, "Project ID is required");
+      const project = await repo.findManagedProject(managerId, projectId);
+      if (!project) fail(403, "Project not found or not assigned to you");
 
-    return planRows.map((row) => {
-      const plannedWorkers = Number(row.plannedWorkers || 0);
-      const allocated = sumAllocatedFromNotes(activities, "requiredWorkforce", row.trade);
-      return {
-        planItemId: row.id,
-        trade: row.trade,
-        name: row.trade,
-        unit: "workers",
-        plannedQuantity: plannedWorkers,
-        plannedWorkers,
-        availableToAllocate: Math.max(0, Math.round((plannedWorkers - allocated) * 100) / 100),
-      };
-    });
+      let planRows = [];
+      try {
+        planRows = await repo.findPlanItems(project.id);
+      } catch {
+        planRows = [];
+      }
+      let activities = [];
+      try {
+        activities = await pmActivityRepository.findProjectResourceNotes(project.id);
+      } catch {
+        activities = [];
+      }
+
+      return planRows.map((row) => {
+        const plannedWorkers = Number(row.plannedWorkers || 0);
+        const allocated = sumAllocatedFromNotes(activities, "requiredWorkforce", row.trade);
+        return {
+          planItemId: row.id,
+          trade: row.trade,
+          name: row.trade,
+          unit: "workers",
+          plannedQuantity: plannedWorkers,
+          plannedWorkers,
+          availableToAllocate: Math.max(0, Math.round((plannedWorkers - allocated) * 100) / 100),
+        };
+      });
+    } catch (err) {
+      if (err.statusCode) throw err;
+      console.error("getWorkforcePlanOptions unexpected error:", err);
+      return [];
+    }
   },
 
   async createPlanItem(managerId, payload = {}) {

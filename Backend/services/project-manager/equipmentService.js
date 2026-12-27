@@ -123,36 +123,42 @@ export const pmEquipmentService = {
   },
 
   async getPlanOptions(managerId, projectId) {
-    if (!managerId) fail(401, "Project Manager ID is required");
-    if (!projectId) fail(400, "Project ID is required");
-    const project = await repo.findManagedProject(managerId, projectId);
-    if (!project) fail(403, "Project not found or not assigned to you");
-
-    let planRows = [];
     try {
-      planRows = await repo.findPlanItems(project.id);
-    } catch {
-      planRows = [];
-    }
-    let activities = [];
-    try {
-      activities = await pmActivityRepository.findProjectResourceNotes(project.id);
-    } catch {
-      activities = [];
-    }
+      if (!managerId) fail(401, "Project Manager ID is required");
+      if (!projectId) fail(400, "Project ID is required");
+      const project = await repo.findManagedProject(managerId, projectId);
+      if (!project) fail(403, "Project not found or not assigned to you");
 
-    return planRows.map((row) => {
-      const plannedQuantity = toNumber(row.plannedQuantity);
-      const allocated = sumAllocatedFromNotes(activities, "requiredEquipment", row.name);
-      return {
-        planItemId: row.id,
-        name: row.name,
-        category: row.category,
-        unit: "units",
-        plannedQuantity,
-        availableToAllocate: Math.max(0, Math.round((plannedQuantity - allocated) * 100) / 100),
-      };
-    });
+      let planRows = [];
+      try {
+        planRows = await repo.findPlanItems(project.id);
+      } catch {
+        planRows = [];
+      }
+      let activities = [];
+      try {
+        activities = await pmActivityRepository.findProjectResourceNotes(project.id);
+      } catch {
+        activities = [];
+      }
+
+      return planRows.map((row) => {
+        const plannedQuantity = toNumber(row.plannedQuantity);
+        const allocated = sumAllocatedFromNotes(activities, "requiredEquipment", row.name);
+        return {
+          planItemId: row.id,
+          name: row.name,
+          category: row.category,
+          unit: "units",
+          plannedQuantity,
+          availableToAllocate: Math.max(0, Math.round((plannedQuantity - allocated) * 100) / 100),
+        };
+      });
+    } catch (err) {
+      if (err.statusCode) throw err;
+      console.error("getEquipmentPlanOptions unexpected error:", err);
+      return [];
+    }
   },
 
   async createPlanItem(managerId, payload = {}) {

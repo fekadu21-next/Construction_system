@@ -82,7 +82,6 @@ export const notificationService = {
     type = "INFO",
     category = "GENERAL",
     link = null,
-    projectId = null,
     location = null,
     ownership = null,
     checkpoint = null,
@@ -185,12 +184,6 @@ export const notificationService = {
     };
   },
 
-  async getNotifications({ role = null, userId = null, limit = 20, page = 1, isRead = null }) {
-    const pageNum = Math.max(1, parseInt(page) || 1);
-    const limitNum = Math.max(1, Math.min(100, parseInt(limit) || 20));
-    const skip = (pageNum - 1) * limitNum;
-
-    const where = await this.buildNotificationWhere({ role, userId });
   async getNotifications({
     role = null,
     userId = null,
@@ -398,11 +391,6 @@ export const notificationService = {
     return updated;
   },
 
-  async markAllAsRead({ role = null, userId = null }) {
-    const baseWhere = await this.buildNotificationWhere({ role, userId });
-    const where = {
-      isRead: false,
-      ...baseWhere,
   async dismissNotification(id, { role = null, userId = null } = {}) {
     const notification = await prisma.notification.findUnique({ where: { id } });
     if (!notification) throw notFoundError();

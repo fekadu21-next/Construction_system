@@ -45,13 +45,9 @@ export default function ActivityFormModal({
     title: initial?.title || "",
     description: initial?.description || "",
     priority: initial?.priority || "MEDIUM",
-    plannedQuantity: initial?.plannedQuantity != null ? String(initial.plannedQuantity) : "",
-    quantityUnit: initial?.quantityUnit || "",
     plannedStartDate: toInputDate(initial?.plannedStartDate),
     plannedEndDate: toInputDate(initial?.plannedEndDate),
     completionCriteria: initial?.completionCriteria || "",
-    requiredEquipment: initial?.requiredEquipment || "",
-    requiredWorkforce: initial?.requiredWorkforce || "",
   });
   const [assigneeIds, setAssigneeIds] = useState(initialAssigneeIds);
   const [leadAssigneeId, setLeadAssigneeId] = useState(initialLeadId);
@@ -173,13 +169,11 @@ export default function ActivityFormModal({
       milestoneId: form.milestoneId,
       priority: form.priority,
       isMeasurable: true,
-      plannedQuantity: Number(form.plannedQuantity),
+      plannedQuantity: Number(form.plannedQuantity) || null,
       quantityUnit: form.quantityUnit.trim() || null,
       plannedStartDate: form.plannedStartDate || null,
       plannedEndDate: form.plannedEndDate || null,
       completionCriteria: form.completionCriteria.trim() || null,
-      requiredEquipment: form.requiredEquipment.trim() || null,
-      requiredWorkforce: form.requiredWorkforce.trim() || null,
     };
 
     let response;
@@ -198,18 +192,6 @@ export default function ActivityFormModal({
         assigneeIds,
         leadAssigneeId: leadAssigneeId || null,
         dependencyIds,
-        materialAllocations: materialRows.map((row) => ({
-          materialId: row.materialId,
-          quantity: row.quantity,
-        })),
-        equipmentAllocations: equipmentRows.map((row) => ({
-          planItemId: row.planItemId,
-          quantity: row.quantity,
-        })),
-        workforceAllocations: workforceRows.map((row) => ({
-          planItemId: row.planItemId,
-          quantity: row.quantity,
-        })),
         saveAsDraft,
       });
     }
@@ -395,12 +377,6 @@ export default function ActivityFormModal({
             className={fieldClass(isDark)}
           />
         </section>
-
-        {planLoadError && (
-          <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
-            {planLoadError}
-          </div>
-        )}
 
         <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
           <div className="flex items-center gap-2 mb-2">

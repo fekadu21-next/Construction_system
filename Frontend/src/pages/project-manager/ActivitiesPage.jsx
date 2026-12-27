@@ -43,11 +43,13 @@ export default function ActivitiesPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [projects, setProjects] = useState([]);
+  const [engineers, setEngineers] = useState([]);
   const [milestones, setMilestones] = useState([]);
   const [activities, setActivities] = useState([]);
   const [pendingResourceRequests, setPendingResourceRequests] = useState([]);
 
   const [projectFilter, setProjectFilter] = useState(searchParams.get("projectId") || "ALL");
+  const [engineerFilter, setEngineerFilter] = useState(searchParams.get("engineerId") || "");
   const [milestoneFilter, setMilestoneFilter] = useState(searchParams.get("milestoneId") || "");
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "ALL");
   const [search, setSearch] = useState("");
@@ -79,7 +81,10 @@ export default function ActivitiesPage() {
       projectManagerService.getPendingResourceRequests(),
     ]);
 
-    if (assigneeResponse.success) setProjects(assigneeResponse.data?.projects || []);
+    if (assigneeResponse.success) {
+      setProjects(assigneeResponse.data?.projects || []);
+      setEngineers(assigneeResponse.data?.engineers || []);
+    }
     if (milestoneResponse.success) setMilestones(milestoneResponse.data || []);
     if (activityResponse.success) setActivities(activityResponse.data || []);
     if (resourceResponse.success) setPendingResourceRequests(resourceResponse.data || []);
@@ -101,6 +106,7 @@ export default function ActivitiesPage() {
     const query = search.trim().toLowerCase();
     return activities.filter((activity) => {
       if (projectFilter !== "ALL" && activity.projectId !== projectFilter) return false;
+      if (engineerFilter && !(activity.assignees || []).some((a) => a.siteEngineerId === engineerFilter)) return false;
       if (milestoneFilter && activity.milestoneId !== milestoneFilter) return false;
       if (statusFilter !== "ALL" && activity.status !== statusFilter) return false;
       if (!query) return true;
@@ -114,7 +120,7 @@ export default function ActivitiesPage() {
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(query));
     });
-  }, [activities, projectFilter, milestoneFilter, statusFilter, search]);
+  }, [activities, projectFilter, engineerFilter, milestoneFilter, statusFilter, search]);
 
   const milestoneOptions = useMemo(
     () =>
@@ -136,6 +142,7 @@ export default function ActivitiesPage() {
 
   const resetFilters = () => {
     setProjectFilter("ALL");
+    setEngineerFilter("");
     setMilestoneFilter("");
     setStatusFilter("ALL");
     setSearch("");
@@ -170,7 +177,7 @@ export default function ActivitiesPage() {
   };
 
   const hasFilters =
-    projectFilter !== "ALL" || milestoneFilter || statusFilter !== "ALL" || search.trim();
+    projectFilter !== "ALL" || engineerFilter || milestoneFilter || statusFilter !== "ALL" || search.trim();
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-16">
@@ -303,6 +310,19 @@ export default function ActivitiesPage() {
               <option key={project.id} value={project.id}>
                 {project.projectCode ? `${project.projectCode} · ` : ""}
                 {project.projectName}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={engineerFilter}
+            onChange={(event) => setEngineerFilter(event.target.value)}
+            className={`${fieldClass(isDark)} !w-auto min-w-[170px] !py-1.5 text-xs`}
+          >
+            <option value="">All engineers</option>
+            {engineers.map((engineer) => (
+              <option key={engineer.id} value={engineer.id}>
+                {engineer.fullName}
               </option>
             ))}
           </select>

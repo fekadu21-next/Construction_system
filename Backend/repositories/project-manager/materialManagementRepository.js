@@ -23,7 +23,7 @@ export const pmMaterialManagementRepository = {
   async findManagedProjects(managerId) {
     return prisma.project.findMany({
       where: { projectManagerId: managerId, archivedAt: null },
-      select: { id: true, projectName: true, projectCode: true, status: true },
+      select: { id: true, projectName: true, projectCode: true, status: true, currency: true },
       orderBy: { projectName: "asc" },
     });
   },

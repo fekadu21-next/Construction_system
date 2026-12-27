@@ -11,7 +11,7 @@ export const pmReportService = {
       throw error;
     }
 
-    const overview = await pmDashboardRepository.getMetrics(managerId);
+    const overview = await pmDashboardRepository.getBudgetOverview(managerId);
 
     const totalAssigned = overview.summaryMetrics.assignedProjects;
     const delayed = overview.summaryMetrics.delayedProjects;

@@ -5,6 +5,23 @@ import { usersApi } from "../../services/general-manager/usersApi.js";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 
+const REGION_OPTIONS = [
+  "Addis Ababa",
+  "Afar",
+  "Amhara",
+  "Benishangul-Gumuz",
+  "Central Ethiopia",
+  "Dire Dawa",
+  "Gambela",
+  "Harari",
+  "Oromia",
+  "Sidama",
+  "Somali",
+  "Southern Ethiopia",
+  "Southwest Ethiopia",
+  "Tigray",
+];
+
 export default function CreateProjectPage() {
   const { t } = useLanguage();
   const { isDark } = useTheme();
@@ -24,7 +41,8 @@ export default function CreateProjectPage() {
   const [formData, setFormData] = useState({
     projectName: "",
     projectCode: "",
-    location: "",
+    region: "",
+    city: "",
     description: "",
     startDate: new Date().toISOString().split("T")[0],
     endDate: "",
@@ -98,8 +116,12 @@ export default function CreateProjectPage() {
       errors.projectCode = t("projectCodeRequired") || "Project code is required";
     }
 
-    if (!formData.location.trim()) {
-      errors.location = t("locationRequired") || "Location is required";
+    if (!formData.region.trim()) {
+      errors.region = t("regionRequired") || "Region is required";
+    }
+
+    if (!formData.city.trim()) {
+      errors.city = t("cityRequired") || "City is required";
     }
 
     if (!formData.startDate) {
@@ -131,6 +153,7 @@ export default function CreateProjectPage() {
     try {
       const payload = {
         ...formData,
+        location: `${formData.region.trim()}, ${formData.city.trim()}`,
         budget: parseFloat(formData.budget),
         projectManagerId: formData.projectManagerId || null,
         supervisorId: formData.supervisorId || null,
@@ -270,27 +293,73 @@ export default function CreateProjectPage() {
               </div>
             </div>
 
-            {/* Location */}
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                {t("locationLabel")} <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                placeholder={t("locationPlaceholder")}
-                value={formData.location}
-                onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                className={`w-full px-4 py-2.5 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
-                  fieldErrors.location
-                    ? "border-red-500 bg-red-50/20"
-                    : isDark
-                    ? "bg-slate-900/80 border-slate-700 text-white"
-                    : "bg-white border-slate-300 text-slate-900"
-                }`}
-              />
-              {fieldErrors.location && (
-                <p className="text-xs text-red-500 mt-1">{fieldErrors.location}</p>
-              )}
+            {/* Location — Region & City */}
+            <div
+              className={`p-4 rounded-2xl border space-y-3 ${
+                isDark ? "bg-slate-900/40 border-slate-800" : "bg-slate-50/70 border-slate-200"
+              }`}
+            >
+              <div>
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                  📍 {t("locationSection") || "Location"}
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {t("locationSectionSubheader") || "Specify the region and city where the construction site is located."}
+                </p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {/* Region */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                    {t("regionLabel") || "Region"} <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    list="create-project-regions"
+                    placeholder={t("regionPlaceholder") || "Select or enter region"}
+                    value={formData.region}
+                    onChange={(e) => setFormData({ ...formData, region: e.target.value })}
+                    className={`w-full px-4 py-2.5 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                      fieldErrors.region
+                        ? "border-red-500 bg-red-50/20"
+                        : isDark
+                        ? "bg-slate-900/80 border-slate-700 text-white"
+                        : "bg-white border-slate-300 text-slate-900"
+                    }`}
+                  />
+                  <datalist id="create-project-regions">
+                    {REGION_OPTIONS.map((region) => (
+                      <option key={region} value={region} />
+                    ))}
+                  </datalist>
+                  {fieldErrors.region && (
+                    <p className="text-xs text-red-500 mt-1">{fieldErrors.region}</p>
+                  )}
+                </div>
+
+                {/* City */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                    {t("cityLabel") || "City"} <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={t("cityPlaceholder") || "e.g. Bole"}
+                    value={formData.city}
+                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                    className={`w-full px-4 py-2.5 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                      fieldErrors.city
+                        ? "border-red-500 bg-red-50/20"
+                        : isDark
+                        ? "bg-slate-900/80 border-slate-700 text-white"
+                        : "bg-white border-slate-300 text-slate-900"
+                    }`}
+                  />
+                  {fieldErrors.city && (
+                    <p className="text-xs text-red-500 mt-1">{fieldErrors.city}</p>
+                  )}
+                </div>
+              </div>
             </div>
 
             {/* Description */}

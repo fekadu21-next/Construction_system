@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext.jsx";
 import { NotificationProvider } from "./contexts/NotificationContext.jsx";
@@ -78,35 +79,33 @@ import AccountantProfilePage from "./pages/accountant/AccountantProfilePage.jsx"
 import AccountantSettingsPage from "./pages/accountant/AccountantSettingsPage.jsx";
 
 
-// Project Manager
-import ProjectManagerLayout from "./layouts/ProjectManagerLayout.jsx";
-import PMDashboardPage from "./pages/project-manager/DashboardPage.jsx";
-import PMMyProjectsPage from "./pages/project-manager/MyProjectsPage.jsx";
-import PMManageMaterialsPage from "./pages/project-manager/ManageMaterialsPage.jsx";
-import PMManageEquipmentPage from "./pages/project-manager/ManageEquipmentPage.jsx";
-import PMScheduleMilestonesPage from "./pages/project-manager/ScheduleMilestonesPage.jsx";
-import PMActivitiesPage from "./pages/project-manager/ActivitiesPage.jsx";
-import PMSiteReportsPage from "./pages/project-manager/SiteReportsPage.jsx";
-import PMBudgetPage from "./pages/project-manager/BudgetPage.jsx";
-import PMReportsAnalyticsPage from "./pages/project-manager/ReportsAnalyticsPage.jsx";
-import PMNotificationsPage from "./pages/project-manager/NotificationsPage.jsx";
-import PMProfilePage from "./pages/project-manager/ProfilePage.jsx";
-import PMSettingsPage from "./pages/project-manager/SettingsPage.jsx";
-import PMWorkforceOverviewPage from "./pages/project-manager/WorkforceOverviewPage.jsx";
-import PMAiInsightsPage from "./pages/project-manager/AiInsightsPage.jsx";
+// Project Manager (lazy-loaded for faster initial bundle load)
+const ProjectManagerLayout = lazy(() => import("./layouts/ProjectManagerLayout.jsx"));
+const PMDashboardPage = lazy(() => import("./pages/project-manager/DashboardPage.jsx"));
+const PMMyProjectsPage = lazy(() => import("./pages/project-manager/MyProjectsPage.jsx"));
+const PMManageMaterialsPage = lazy(() => import("./pages/project-manager/ManageMaterialsPage.jsx"));
+const PMManageEquipmentPage = lazy(() => import("./pages/project-manager/ManageEquipmentPage.jsx"));
+const PMScheduleMilestonesPage = lazy(() => import("./pages/project-manager/ScheduleMilestonesPage.jsx"));
+const PMActivitiesPage = lazy(() => import("./pages/project-manager/ActivitiesPage.jsx"));
+const PMSiteReportsPage = lazy(() => import("./pages/project-manager/SiteReportsPage.jsx"));
+const PMBudgetPage = lazy(() => import("./pages/project-manager/BudgetPage.jsx"));
+const PMReportsAnalyticsPage = lazy(() => import("./pages/project-manager/ReportsAnalyticsPage.jsx"));
+const PMProfilePage = lazy(() => import("./pages/project-manager/ProfilePage.jsx"));
+const PMSettingsPage = lazy(() => import("./pages/project-manager/SettingsPage.jsx"));
+const PMWorkforceOverviewPage = lazy(() => import("./pages/project-manager/WorkforceOverviewPage.jsx"));
+const PMAiInsightsPage = lazy(() => import("./pages/project-manager/AiInsightsPage.jsx"));
 
-// Site Engineer
-import SiteEngineerLayout from "./layouts/SiteEngineerLayout.jsx";
-import SEDashboardPage from "./pages/site-engineer/DashboardPage.jsx";
-import SEMyProjectsPage from "./pages/site-engineer/MyProjectsPage.jsx";
-import SEMyActivitiesPage from "./pages/site-engineer/MyActivitiesPage.jsx";
-import SESiteDiaryPage from "./pages/site-engineer/SiteDiaryPage.jsx";
-import SEWorkerAttendancePage from "./pages/site-engineer/WorkerAttendancePage.jsx";
-import SEMaterialRequestsPage from "./pages/site-engineer/MaterialRequestsPage.jsx";
-import SEWorkforcePage from "./pages/site-engineer/WorkforcePage.jsx";
-import SEEquipmentPage from "./pages/site-engineer/EquipmentPage.jsx";
-import SENotificationsPage from "./pages/site-engineer/NotificationsPage.jsx";
-import SEProfilePage from "./pages/site-engineer/ProfilePage.jsx";
+// Site Engineer (lazy-loaded for faster initial bundle load)
+const SiteEngineerLayout = lazy(() => import("./layouts/SiteEngineerLayout.jsx"));
+const SEDashboardPage = lazy(() => import("./pages/site-engineer/DashboardPage.jsx"));
+const SEMyProjectsPage = lazy(() => import("./pages/site-engineer/MyProjectsPage.jsx"));
+const SEMyActivitiesPage = lazy(() => import("./pages/site-engineer/MyActivitiesPage.jsx"));
+const SESiteDiaryPage = lazy(() => import("./pages/site-engineer/SiteDiaryPage.jsx"));
+const SEMaterialRequestsPage = lazy(() => import("./pages/site-engineer/MaterialRequestsPage.jsx"));
+const SEResourceRequestsPage = lazy(() => import("./pages/site-engineer/ResourceRequestsPage.jsx"));
+const SEWorkforcePage = lazy(() => import("./pages/site-engineer/WorkforcePage.jsx"));
+const SEEquipmentPage = lazy(() => import("./pages/site-engineer/EquipmentPage.jsx"));
+const SEProfilePage = lazy(() => import("./pages/site-engineer/ProfilePage.jsx"));
 
 function AppRoutes() {
   const { user, loading } = useAuth();
@@ -120,7 +119,14 @@ function AppRoutes() {
   }
 
   return (
-    <Routes>
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center">
+          <div className="text-gray-600">Loading...</div>
+        </div>
+      }
+    >
+      <Routes>
       <Route path="/login" element={user ? <Navigate to={getDashboardRoute(user.role) || "/login"} replace /> : <LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -226,7 +232,7 @@ function AppRoutes() {
       >
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<PMDashboardPage />} />
-        <Route path="notifications" element={<PMNotificationsPage />} />
+        <Route path="notifications" element={<Navigate to="dashboard" replace />} />
         <Route path="projects" element={<PMMyProjectsPage />} />
         <Route path="schedule" element={<PMScheduleMilestonesPage />} />
         <Route path="activities" element={<PMActivitiesPage />} />
@@ -260,12 +266,13 @@ function AppRoutes() {
         <Route path="tasks" element={<Navigate to="activities" replace />} />
         <Route path="activities" element={<SEMyActivitiesPage />} />
         <Route path="site-diary" element={<SESiteDiaryPage />} />
-        <Route path="attendance" element={<SEWorkerAttendancePage />} />
+        <Route path="attendance" element={<Navigate to="dashboard" replace />} />
         <Route path="workforce" element={<SEWorkforcePage />} />
         <Route path="equipment" element={<SEEquipmentPage />} />
         <Route path="progress-reports" element={<Navigate to="activities" replace />} />
         <Route path="material-requests" element={<SEMaterialRequestsPage />} />
-        <Route path="notifications" element={<SENotificationsPage />} />
+        <Route path="resource-requests" element={<SEResourceRequestsPage />} />
+        <Route path="notifications" element={<Navigate to="dashboard" replace />} />
         <Route path="profile" element={<SEProfilePage />} />
       </Route>
 
@@ -302,6 +309,7 @@ function AppRoutes() {
       <Route path="/" element={<Navigate to={user ? getDashboardRoute(user.role) || "/login" : "/login"} replace />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes >
+    </Suspense>
   );
 }
 

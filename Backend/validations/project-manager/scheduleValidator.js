@@ -69,6 +69,15 @@ export const validateCreateActivity = (req, res, next) => {
   if (body.dependencyIds !== undefined && !Array.isArray(body.dependencyIds)) {
     return fail(res, "dependencyIds must be an array.");
   }
+  if (body.materialAllocations !== undefined && !Array.isArray(body.materialAllocations)) {
+    return fail(res, "materialAllocations must be an array.");
+  }
+  if (body.equipmentAllocations !== undefined && !Array.isArray(body.equipmentAllocations)) {
+    return fail(res, "equipmentAllocations must be an array.");
+  }
+  if (body.workforceAllocations !== undefined && !Array.isArray(body.workforceAllocations)) {
+    return fail(res, "workforceAllocations must be an array.");
+  }
 
   next();
 };

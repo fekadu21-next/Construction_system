@@ -35,13 +35,12 @@ const mapRegistration = (row) => ({
 export const seWorkforceService = {
   async getWorkspace(engineerId, { projectId } = {}) {
     const projects = await repo.findAssignedProjects(engineerId);
-    let project = null;
+    const project = projectId
+      ? projects.find((item) => item.id === projectId) || null
+      : projects[0] || null;
 
-    if (projectId) {
-      project = await repo.findAssignedProject(engineerId, projectId);
-      if (!project) fail(403, "Project not found or not assigned to you");
-    } else if (projects.length > 0) {
-      project = await repo.findAssignedProject(engineerId, projects[0].id);
+    if (projectId && !project) {
+      fail(403, "Project not found or not assigned to you");
     }
 
     if (!project) {

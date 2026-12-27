@@ -131,7 +131,7 @@ export const pmBudgetService = {
     }
 
     const [overview, expenses, expenseTotals, budgetRows] = await Promise.all([
-      pmDashboardRepository.getMetrics(managerId),
+      pmDashboardRepository.getBudgetOverview(managerId),
       pmBudgetRepository.findExpenses(managerId, filters),
       pmBudgetRepository.sumApprovedExpensesByCategory(managerId, filters),
       pmBudgetRepository.findApprovedBudgetRows(managerId, filters.projectId),

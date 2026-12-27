@@ -189,6 +189,11 @@ export const projectService = {
 
   async createProject(data, actorId) {
     const code = (data.projectCode || "").trim().toUpperCase();
+    const region = typeof data.region === "string" ? data.region.trim() : "";
+    const city = typeof data.city === "string" ? data.city.trim() : "";
+    const resolvedLocation =
+      (typeof data.location === "string" ? data.location.trim() : "") ||
+      [region, city].filter(Boolean).join(", ");
 
     // Check unique code
     const existing = await projectRepository.findByCode(code);
@@ -258,7 +263,7 @@ export const projectService = {
         projectName: data.projectName.trim(),
         projectCode: code,
         description: data.description ? data.description.trim() : null,
-        location: data.location.trim(),
+        location: resolvedLocation,
         startDate: new Date(data.startDate),
         endDate: data.endDate ? new Date(data.endDate) : null,
         budget: parseFloat(data.budget),
@@ -333,6 +338,8 @@ export const projectService = {
           projectName: project.projectName,
           projectCode: project.projectCode,
           location: project.location,
+          ...(region ? { region } : {}),
+          ...(city ? { city } : {}),
           budget: project.budget.toString(),
           currency: project.currency,
           status: project.status,
@@ -410,7 +417,11 @@ export const projectService = {
       updateData.description = data.description ? data.description.trim() : null;
     }
 
-    if (data.location !== undefined) {
+    const region = typeof data.region === "string" ? data.region.trim() : "";
+    const city = typeof data.city === "string" ? data.city.trim() : "";
+    if (region && city) {
+      updateData.location = `${region}, ${city}`;
+    } else if (data.location !== undefined) {
       updateData.location = data.location.trim();
     }
 

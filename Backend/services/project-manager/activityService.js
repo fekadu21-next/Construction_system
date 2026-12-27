@@ -1,7 +1,13 @@
 import { randomUUID } from "crypto";
 import prisma from "../../config/prisma.js";
-import { pmActivityRepository, pmMaterialManagementRepository } from "../../repositories/project-manager/index.js";
+import {
+  pmActivityRepository,
+  pmMaterialManagementRepository,
+  pmEquipmentRepository,
+  pmWorkforceRepository,
+} from "../../repositories/project-manager/index.js";
 import { notificationService } from "../notificationService.js";
+import { formatResourceRequirement, sumAllocatedFromNotes } from "./resourcePlanAllocation.js";
 import {
   httpError,
   assertNoDependencyCycles,
@@ -123,6 +129,63 @@ async function assertSiteEngineers(assigneeIds, projectId, managerId) {
       "Every assignee must be a Site Engineer assigned to this project by the General Manager."
     );
   }
+}
+
+async function buildResourceRequirement({
+  projectId,
+  entries,
+  field,
+  repo,
+  quantityKey,
+  nameKey,
+  unit,
+  label,
+}) {
+  const existingActivities = await pmActivityRepository.findProjectResourceNotes(projectId);
+  const seen = new Set();
+  const requestedByItem = new Map();
+  const lines = [];
+  const entriesList = Array.isArray(entries) ? entries : [];
+
+  // Prefetch all plan items for this allocation in parallel instead of doing one
+  // sequential round-trip per item.
+  const planItemIds = [...new Set(entriesList.map((entry) => entry?.planItemId).filter(Boolean))];
+  const planItems = planItemIds.length
+    ? await Promise.all(planItemIds.map((id) => repo.findPlanItem(id)))
+    : [];
+  const planItemById = new Map(planItemIds.map((id, index) => [id, planItems[index]]));
+
+  for (const entry of entriesList) {
+    const planItemId = entry?.planItemId;
+    const quantity = Number(entry?.quantity);
+    if (!planItemId) throw httpError(400, `Each activity ${label} item must come from the project plan.`);
+    if (seen.has(planItemId)) {
+      throw httpError(400, `Each ${label} item can only be added once per activity.`);
+    }
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw httpError(400, `Activity ${label} quantities must be greater than zero.`);
+    }
+    const planItem = planItemById.get(planItemId);
+    if (!planItem || planItem.projectId !== projectId) {
+      throw httpError(400, `${label} item is not in this project's plan.`);
+    }
+
+    const planned = Number(planItem[quantityKey] || 0);
+    const allocated = sumAllocatedFromNotes(existingActivities, field, planItem[nameKey]);
+    const requested = requestedByItem.get(planItemId) || 0;
+    if (allocated + requested + quantity > planned) {
+      throw httpError(
+        400,
+        `Allocating ${quantity} ${unit} of "${planItem[nameKey]}" exceeds the ${planned} ${unit} planned. Revise the ${label} plan first.`
+      );
+    }
+
+    seen.add(planItemId);
+    requestedByItem.set(planItemId, requested + quantity);
+    lines.push(formatResourceRequirement(planItem[nameKey], quantity, unit));
+  }
+
+  return lines.length ? lines.join("; ") : null;
 }
 
 async function validateDependencies({ activityId, projectId, dependencyIds }) {
@@ -485,6 +548,30 @@ export const pmActivityService = {
       ? materialAllocations.map((entry) => `${entry.name} — ${entry.quantity} ${entry.unit}`).join("; ")
       : payload.requiredMaterials || null;
 
+    const requiredEquipmentText =
+      (await buildResourceRequirement({
+        projectId: payload.projectId,
+        entries: payload.equipmentAllocations,
+        field: "requiredEquipment",
+        repo: pmEquipmentRepository,
+        quantityKey: "plannedQuantity",
+        nameKey: "name",
+        unit: "units",
+        label: "equipment",
+      })) || (payload.requiredEquipment ? String(payload.requiredEquipment).trim() || null : null);
+
+    const requiredWorkforceText =
+      (await buildResourceRequirement({
+        projectId: payload.projectId,
+        entries: payload.workforceAllocations,
+        field: "requiredWorkforce",
+        repo: pmWorkforceRepository,
+        quantityKey: "plannedWorkers",
+        nameKey: "trade",
+        unit: "workers",
+        label: "workforce",
+      })) || (payload.requiredWorkforce ? String(payload.requiredWorkforce).trim() || null : null);
+
     await prisma.$transaction(async (tx) => {
       await repo.createActivityRecord(
         {
@@ -502,8 +589,8 @@ export const pmActivityService = {
           isMeasurable,
           completionCriteria: payload.completionCriteria || null,
           requiredMaterials: requiredMaterialsText,
-          requiredEquipment: payload.requiredEquipment || null,
-          requiredWorkforce: payload.requiredWorkforce || null,
+          requiredEquipment: requiredEquipmentText,
+          requiredWorkforce: requiredWorkforceText,
           leadAssigneeId: leadAssigneeId || null,
           createdById: managerId || null,
         },

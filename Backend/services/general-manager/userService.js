@@ -1,5 +1,6 @@
 import { hashPassword, normalizeEmail } from "../../utils/auth.js";
 import prisma from "../../config/prisma.js";
+import { clearAuthCache } from "../../middlewares/authMiddleware.js";
 import { WORKER_TRADE } from "../../constants/hrConstants.js";
 
 export const userService = {
@@ -554,6 +555,7 @@ export const userService = {
             where: { userId: id, revokedAt: null },
             data: { revokedAt: new Date() },
           });
+          clearAuthCache(id);
         }
       }
     }
@@ -668,6 +670,7 @@ export const userService = {
         where: { userId: id, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      clearAuthCache(id);
     }
 
     const updatedUser = await prisma.user.update({

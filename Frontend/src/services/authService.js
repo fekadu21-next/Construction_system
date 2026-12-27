@@ -1,4 +1,4 @@
-import api from "./api.js";
+import api, { scheduleProactiveRefresh } from "./api.js";
 
 export const authService = {
   async login(email, password) {
@@ -8,6 +8,8 @@ export const authService = {
 
       if (accessToken) {
         localStorage.setItem("accessToken", accessToken);
+        scheduleProactiveRefresh(accessToken);
+        window.dispatchEvent(new CustomEvent("auth:token-refreshed", { detail: { accessToken } }));
       }
       return { success: true, user, accessToken };
     } catch (err) {

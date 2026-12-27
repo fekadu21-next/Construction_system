@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { AsyncLocalStorage } from "node:async_hooks";
 import dotenv from "dotenv";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -31,6 +32,47 @@ const prismaClientSingleton = () => {
 };
 
 const client = globalThis.prismaGlobal ?? prismaClientSingleton();
+
+// Per-request query counting (enabled with PRISMA_LOG_QUERIES=true). Used by the
+// perf middleware to report DB query counts without adding overhead when off.
+export const prismaQueryStorage = new AsyncLocalStorage();
+
+if (process.env.PRISMA_LOG_QUERIES === "true") {
+  client.$on("query", (event) => {
+    const store = prismaQueryStorage.getStore();
+    if (store) store.queryCount += 1;
+    if (event.duration > 250) {
+      console.log(`[prisma-slow] ${event.duration}ms ${event.query.slice(0, 240)}`);
+    }
+  });
+}
+
+export function getPrismaQueryCount() {
+  return prismaQueryStorage.getStore()?.queryCount || 0;
+}
+
+// Retry wrapper for transient database errors (deadlocks, connection resets,
+// pooler timeouts). The remote Supabase pooler occasionally returns 40P01
+// deadlocks or P1001 connection errors under concurrent load. Retrying with
+// backoff avoids surfacing these to the user as page load failures.
+const RETRYABLE_CODES = new Set(["P1001", "P2028", "40P01"]);
+
+export async function withDbRetry(fn, { maxRetries = 3, baseDelayMs = 300 } = {}) {
+  let lastError;
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error;
+      const code = error.code || (error.meta && error.meta.code) || "";
+      const isRetryable = RETRYABLE_CODES.has(code) || error.message.includes("ConnectionReset") || error.message.includes("deadlock");
+      if (!isRetryable || attempt === maxRetries - 1) break;
+      const delay = baseDelayMs * Math.pow(2, attempt) + Math.floor(Math.random() * 200);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  throw lastError;
+}
 
 // Provide compatibility aliases between singular and plural/snake_case model access
 const modelAliases = {

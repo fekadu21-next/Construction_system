@@ -127,12 +127,19 @@ function serializeDiaryActivity(activity) {
 }
 
 async function recomputeMilestone(tx, milestoneId) {
-  const milestone = await repo.findMilestoneCore(milestoneId, tx);
+  const milestone = await tx.milestone.findUnique({
+    where: { id: milestoneId },
+    select: {
+      dueDate: true,
+      activities: {
+        select: { id: true, status: true, progressPercent: true, plannedQuantity: true, isMeasurable: true },
+      },
+    },
+  });
   if (!milestone) return;
-  const activities = await repo.findMilestoneActivities(milestoneId, tx);
-  const derived = deriveMilestoneState(activities, milestone.dueDate);
+  const derived = deriveMilestoneState(milestone.activities, milestone.dueDate);
   if (!derived) return;
-  await prisma.milestone.update({
+  await tx.milestone.update({
     where: { id: milestoneId },
     data: { progressPercent: derived.progressPercent, status: derived.status },
   });
@@ -231,13 +238,13 @@ export const seScheduleService = {
   },
 
   async getActivityById(engineerId, activityId) {
-    const activity = await repo.findActivityById(activityId, engineerId);
+    const activity = await repo.findActivityContext(activityId, engineerId);
     if (!activity) throw httpError(404, "Activity not found or not assigned to you.");
     return serializeActivity(activity, engineerId);
   },
 
   async acceptActivity(engineerId, activityId) {
-    const activity = await repo.findActivityById(activityId, engineerId);
+    const activity = await repo.findActivityContext(activityId, engineerId);
     if (!activity) throw httpError(404, "Activity not found or not assigned to you.");
     const assignee = getMyAssignableActivity(activity, engineerId);
 
@@ -274,7 +281,7 @@ export const seScheduleService = {
     if (!message || !String(message).trim()) {
       throw httpError(400, "A clarification message is required.");
     }
-    const activity = await repo.findActivityById(activityId, engineerId);
+    const activity = await repo.findActivityContext(activityId, engineerId);
     if (!activity) throw httpError(404, "Activity not found or not assigned to you.");
     const assignee = getMyAssignableActivity(activity, engineerId);
     if (!["PENDING_ACCEPTANCE", "DRAFT"].includes(activity.status)) {
@@ -304,7 +311,7 @@ export const seScheduleService = {
   },
 
   async startActivity(engineerId, activityId) {
-    const activity = await repo.findActivityById(activityId, engineerId);
+    const activity = await repo.findActivityContext(activityId, engineerId);
     if (!activity) throw httpError(404, "Activity not found or not assigned to you.");
     const assignee = getMyAssignableActivity(activity, engineerId);
     if (!assignee.isLead) throw httpError(403, "Only the Lead Site Engineer can start this activity.");
@@ -346,7 +353,7 @@ export const seScheduleService = {
 
   async reportBlocker(engineerId, activityId, reason) {
     if (!reason || !String(reason).trim()) throw httpError(400, "A blocker reason is required.");
-    const activity = await repo.findActivityById(activityId, engineerId);
+    const activity = await repo.findActivityContext(activityId, engineerId);
     if (!activity) throw httpError(404, "Activity not found or not assigned to you.");
     getMyAssignableActivity(activity, engineerId);
     if (!["ACCEPTED", "IN_PROGRESS"].includes(activity.status)) {
@@ -383,7 +390,7 @@ export const seScheduleService = {
   },
 
   async submitForReview(engineerId, activityId) {
-    const activity = await repo.findActivityById(activityId, engineerId);
+    const activity = await repo.findActivityContext(activityId, engineerId);
     if (!activity) throw httpError(404, "Activity not found or not assigned to you.");
     const assignee = getMyAssignableActivity(activity, engineerId);
     if (!assignee.isLead) {
@@ -438,7 +445,22 @@ export const seScheduleService = {
   },
 
   async createWorkLog(engineerId, activityId, body) {
-    const activity = await repo.findActivityById(activityId, engineerId);
+    if (!body.description || !String(body.description).trim()) {
+      throw httpError(400, "Work description is required.");
+    }
+    if (!body.workDate) throw httpError(400, "Work date is required.");
+    const workDate = toDateOnly(body.workDate);
+    if (!workDate) throw httpError(400, "Work date is invalid.");
+    if (workDate.getTime() > todayDateOnly().getTime()) {
+      throw httpError(400, "Work logs cannot be dated in the future.");
+    }
+
+    // Independent reads: the activity/assignee/dependencies and the duplicate
+    // date check do not depend on each other. Run them concurrently.
+    const [activity, duplicate] = await Promise.all([
+      repo.findActivityContext(activityId, engineerId),
+      repo.findByDate(activityId, engineerId, workDate),
+    ]);
     if (!activity) throw httpError(404, "Activity not found or not assigned to you.");
     const assignee = getMyAssignableActivity(activity, engineerId);
     if (assignee.acceptanceStatus !== "ACCEPTED") {
@@ -453,18 +475,6 @@ export const seScheduleService = {
     if (waiting.length) {
       throw httpError(409, "Complete all prerequisite activities before recording work.");
     }
-
-    if (!body.description || !String(body.description).trim()) {
-      throw httpError(400, "Work description is required.");
-    }
-    if (!body.workDate) throw httpError(400, "Work date is required.");
-    const workDate = toDateOnly(body.workDate);
-    if (!workDate) throw httpError(400, "Work date is invalid.");
-    if (workDate.getTime() > todayDateOnly().getTime()) {
-      throw httpError(400, "Work logs cannot be dated in the future.");
-    }
-
-    const duplicate = await repo.findByDate(activityId, engineerId, workDate);
     if (duplicate) {
       throw httpError(409, "You already recorded work for this activity on that date. Edit the existing log.");
     }
@@ -523,10 +533,7 @@ export const seScheduleService = {
       link: `/project-manager/site-reports?status=PENDING_REVIEW&logId=${created.id}`,
     });
 
-    return {
-      log: serializeWorkLog(created),
-      activity: await this.getActivityById(engineerId, activityId),
-    };
+    return { log: serializeWorkLog(created) };
   },
 
   async updateWorkLog(engineerId, logId, body) {
@@ -616,14 +623,20 @@ export const seScheduleService = {
       throw httpError(409, "Only pending or returned work logs can be deleted.");
     }
 
-    const activity = await repo.findActivityById(log.activityId, engineerId);
+    const activity = await repo.findActivityNotificationContext(log.activityId, engineerId);
+    if (!activity) throw httpError(404, "Activity not found or not assigned to you.");
 
-    await repo.deleteWorkLogRecord(logId);
-    await repo.createEvent({
-      activityId: log.activityId,
-      actorId: engineerId,
-      eventType: "WORK_LOG_DELETED",
-      message: `Daily work log for ${formatDateOnly(log.workDate)} deleted.`,
+    await prisma.$transaction(async (tx) => {
+      await repo.deleteWorkLogRecord(logId, tx);
+      await repo.createEvent(
+        {
+          activityId: log.activityId,
+          actorId: engineerId,
+          eventType: "WORK_LOG_DELETED",
+          message: `Daily work log for ${formatDateOnly(log.workDate)} deleted.`,
+        },
+        tx
+      );
     });
 
     if (activity?.project) {

@@ -45,6 +45,36 @@ export const pmResourceRequestRepository = {
     return attachItems(requests, items);
   },
 
+  async listAllForManager(managerId, { status, projectId } = {}) {
+    const statusClause = status && status !== "ALL" ? Prisma.sql`AND rr.status = ${status}` : Prisma.empty;
+    const projectClause = projectId ? Prisma.sql`AND rr."projectId" = ${projectId}` : Prisma.empty;
+
+    const requests = await prisma.$queryRaw`
+      SELECT ${Prisma.raw(REQUEST_SELECT)}
+      FROM resource_requests rr
+      JOIN projects p ON p.id = rr."projectId"
+      LEFT JOIN users u ON u.id = rr."requestedById"
+      LEFT JOIN activities a ON a.id = rr."activityId"
+      WHERE p."projectManagerId" = ${managerId}
+        AND p."archivedAt" IS NULL
+        ${statusClause}
+        ${projectClause}
+      ORDER BY CASE WHEN rr.status = 'PENDING' THEN 0 ELSE 1 END, rr."createdAt" DESC
+      LIMIT 100
+    `;
+    if (!requests.length) return [];
+
+    const requestIds = requests.map((r) => r.id);
+    const items = await prisma.$queryRaw`
+      SELECT i.id, i."resourceRequestId", i.type, i."resourceId", i."resourceName",
+             i.unit, i."requestedQuantity", i."approvedQuantity", i.status
+      FROM resource_request_items i
+      WHERE i."resourceRequestId" IN (${Prisma.join(requestIds)})
+      ORDER BY i."createdAt" ASC
+    `;
+    return attachItems(requests, items);
+  },
+
   async listPendingForManager(managerId, limit = 25) {
     const requests = await prisma.$queryRaw`
       SELECT ${Prisma.raw(REQUEST_SELECT)}
@@ -65,6 +95,36 @@ export const pmResourceRequestRepository = {
       JOIN resource_requests rr ON rr.id = i."resourceRequestId"
       JOIN projects p ON p.id = rr."projectId"
       WHERE rr.status = 'PENDING' AND p."projectManagerId" = ${managerId}
+      ORDER BY i."createdAt" ASC
+    `;
+    return attachItems(requests, items);
+  },
+
+  async listAllForManager(managerId, { status, projectId } = {}) {
+    const statusClause = status && status !== "ALL" ? Prisma.sql`AND rr.status = ${status}` : Prisma.empty;
+    const projectClause = projectId ? Prisma.sql`AND rr."projectId" = ${projectId}` : Prisma.empty;
+
+    const requests = await prisma.$queryRaw`
+      SELECT ${Prisma.raw(REQUEST_SELECT)}
+      FROM resource_requests rr
+      JOIN projects p ON p.id = rr."projectId"
+      LEFT JOIN users u ON u.id = rr."requestedById"
+      LEFT JOIN activities a ON a.id = rr."activityId"
+      WHERE p."projectManagerId" = ${managerId}
+        AND p."archivedAt" IS NULL
+        ${statusClause}
+        ${projectClause}
+      ORDER BY CASE WHEN rr.status = 'PENDING' THEN 0 ELSE 1 END, rr."createdAt" DESC
+      LIMIT 100
+    `;
+    if (!requests.length) return [];
+
+    const requestIds = requests.map((r) => r.id);
+    const items = await prisma.$queryRaw`
+      SELECT i.id, i."resourceRequestId", i.type, i."resourceId", i."resourceName",
+             i.unit, i."requestedQuantity", i."approvedQuantity", i.status
+      FROM resource_request_items i
+      WHERE i."resourceRequestId" IN (${Prisma.join(requestIds)})
       ORDER BY i."createdAt" ASC
     `;
     return attachItems(requests, items);

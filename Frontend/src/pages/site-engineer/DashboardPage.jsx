@@ -16,6 +16,7 @@ import {
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
+import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 import {
   ACTIVITY_STATUS_STYLES,
   LOG_STATUS_STYLES,
@@ -204,9 +205,11 @@ export default function DashboardPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-slate-500">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading today&apos;s site picture...
-        </div>
+        <PageLoadingSkeleton
+          isDark={isDark}
+          kpiLabels={["Active activities", "Awaiting acceptance", "Logs needing attention", "Assigned projects"]}
+          message="Loading today's site picture..."
+        />
       ) : error ? (
         <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-sm text-rose-700 dark:text-rose-300 flex items-center justify-between">
           <span>{error}</span>

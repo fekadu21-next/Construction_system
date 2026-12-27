@@ -1,17 +1,23 @@
 import api from "./api.js";
+import { authCachePrefix, fetchWithQueryCache, invalidateQueryCache, queryKey } from "../lib/queryCache.js";
 
 const SITE_DIARY_CACHE_MS = 60000;
 const siteDiaryCache = new Map();
 const siteDiaryInFlight = new Map();
 
 const ACTIVITY_LIST_CACHE_MS = 30000;
+const ACTIVITY_DETAIL_CACHE_MS = 30000;
 const activityListCache = new Map();
 const activityListInFlight = new Map();
+const activityDetailCache = new Map();
+const activityDetailInFlight = new Map();
 
 const currentToken = () => localStorage.getItem("accessToken") || "";
 const invalidateEngineerCaches = () => {
   activityListCache.clear();
+  activityDetailCache.clear();
   siteDiaryCache.delete(currentToken());
+  invalidateQueryCache(`${authCachePrefix()}se:`);
 };
 
 export const siteEngineerService = {
@@ -19,16 +25,26 @@ export const siteEngineerService = {
    * Fetch complete Site Engineer dashboard overview
    * GET /api/site-engineer/dashboard
    */
-  async getDashboardOverview() {
+  async getDashboardOverview({ force = false } = {}) {
     try {
-      const response = await api.get("/api/site-engineer/dashboard");
-      if (response.data && response.data.success) {
-        return {
-          success: true,
-          data: response.data.data,
-          isLive: true,
-        };
-      }
+      return await fetchWithQueryCache(
+        queryKey("se:dashboard"),
+        async () => {
+          const response = await api.get("/api/site-engineer/dashboard", { forceRefresh: force });
+          if (response.data && response.data.success) {
+            return {
+              success: true,
+              data: response.data.data,
+              isLive: true,
+            };
+          }
+          return {
+            success: false,
+            error: "Unable to load dashboard data. Please check backend connection.",
+          };
+        },
+        { force }
+      );
     } catch (apiError) {
       console.warn("Site Engineer dashboard API fetch failed:", apiError?.message);
     }
@@ -45,11 +61,13 @@ export const siteEngineerService = {
    */
   async getProjects(params = {}) {
     try {
-      const response = await api.get("/api/site-engineer/projects", { params });
-      return {
-        success: true,
-        data: response.data.data,
-      };
+      return await fetchWithQueryCache(queryKey("se:projects", params), async () => {
+        const response = await api.get("/api/site-engineer/projects", { params });
+        return {
+          success: true,
+          data: response.data.data,
+        };
+      });
     } catch (error) {
       console.error("Get projects error:", error);
       return {
@@ -345,6 +363,27 @@ export const siteEngineerService = {
     }
   },
 
+  async getAllResourceRequests(params = {}, { force = false } = {}) {
+    try {
+      return await fetchWithQueryCache(
+        queryKey("se:resource-requests", params),
+        async () => {
+          const response = await api.get("/api/site-engineer/resource-requests", {
+            params,
+            forceRefresh: force,
+          });
+          return { success: true, data: response.data.data || [] };
+        },
+        { force }
+      );
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load resource requests",
+      };
+    }
+  },
+
   /**
    * Submit a unified resource request (material, workforce, equipment)
    * POST /api/site-engineer/activities/:activityId/resource-requests
@@ -352,6 +391,7 @@ export const siteEngineerService = {
   async createActivityResourceRequest(activityId, payload) {
     try {
       const response = await api.post(`/api/site-engineer/activities/${activityId}/resource-requests`, payload);
+      invalidateEngineerCaches();
       return {
         success: true,
         data: response.data.data,
@@ -391,11 +431,13 @@ export const siteEngineerService = {
    */
   async getActivityMaterialRequests() {
     try {
-      const response = await api.get("/api/site-engineer/activity-material-requests");
-      return {
-        success: true,
-        data: response.data.data,
-      };
+      return await fetchWithQueryCache(queryKey("se:material-requests"), async () => {
+        const response = await api.get("/api/site-engineer/activity-material-requests");
+        return {
+          success: true,
+          data: response.data.data,
+        };
+      });
     } catch (error) {
       return {
         success: false,
@@ -410,11 +452,13 @@ export const siteEngineerService = {
    */
   async getMaterialDeliveries(params = {}) {
     try {
-      const response = await api.get("/api/site-engineer/material-deliveries", { params });
-      return {
-        success: true,
-        data: response.data.data,
-      };
+      return await fetchWithQueryCache(queryKey("se:deliveries", params), async () => {
+        const response = await api.get("/api/site-engineer/material-deliveries", { params });
+        return {
+          success: true,
+          data: response.data.data,
+        };
+      });
     } catch (error) {
       return {
         success: false,
@@ -430,6 +474,7 @@ export const siteEngineerService = {
   async confirmMaterialDelivery(deliveryId, payload) {
     try {
       const response = await api.post(`/api/site-engineer/material-deliveries/${deliveryId}/confirm`, payload);
+      invalidateEngineerCaches();
       return {
         success: true,
         data: response.data.data,
@@ -490,8 +535,10 @@ export const siteEngineerService = {
 
   async getWorkforceWorkspace(params = {}) {
     try {
-      const response = await api.get("/api/site-engineer/workforce", { params });
-      return { success: true, data: response.data.data };
+      return await fetchWithQueryCache(queryKey("se:workforce", params), async () => {
+        const response = await api.get("/api/site-engineer/workforce", { params });
+        return { success: true, data: response.data.data };
+      });
     } catch (error) {
       return {
         success: false,
@@ -503,6 +550,7 @@ export const siteEngineerService = {
   async registerWorkforce(payload) {
     try {
       const response = await api.post("/api/site-engineer/workforce/registrations", payload);
+      invalidateEngineerCaches();
       return {
         success: true,
         data: response.data.data,
@@ -518,8 +566,10 @@ export const siteEngineerService = {
 
   async getEquipmentWorkspace(params = {}) {
     try {
-      const response = await api.get("/api/site-engineer/equipment", { params });
-      return { success: true, data: response.data.data };
+      return await fetchWithQueryCache(queryKey("se:equipment", params), async () => {
+        const response = await api.get("/api/site-engineer/equipment", { params });
+        return { success: true, data: response.data.data };
+      });
     } catch (error) {
       return {
         success: false,
@@ -531,6 +581,7 @@ export const siteEngineerService = {
   async updateEquipmentStatus(equipmentId, payload) {
     try {
       const response = await api.patch(`/api/site-engineer/equipment/${equipmentId}/status`, payload);
+      invalidateEngineerCaches();
       return {
         success: true,
         data: response.data.data,
@@ -601,13 +652,21 @@ export const siteEngineerService = {
     return request;
   },
 
-  async getScheduleActivity(activityId) {
-    try {
-      const response = await api.get(`/api/site-engineer/activities/${activityId}`);
-      return { success: true, data: response.data.data };
-    } catch (error) {
-      return { success: false, error: error.response?.data?.message || "Failed to load activity." };
-    }
+  async getScheduleActivity(activityId, { force = false } = {}) {
+    return fetchWithQueryCache(
+      queryKey("se:activity", activityId),
+      async () => {
+        try {
+          const response = await api.get(`/api/site-engineer/activities/${activityId}`, {
+            forceRefresh: force,
+          });
+          return { success: true, data: response.data.data };
+        } catch (error) {
+          return { success: false, error: error.response?.data?.message || "Failed to load activity." };
+        }
+      },
+      { force }
+    );
   },
 
   async acceptActivity(activityId) {

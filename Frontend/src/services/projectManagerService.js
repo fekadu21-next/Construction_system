@@ -1,8 +1,16 @@
 import api from "./api.js";
+import { authCachePrefix, dedupeFetch, fetchWithQueryCache, invalidateQueryCache, queryKey } from "../lib/queryCache.js";
+
+// Reference fallback data kept locally so offline API failures never throw
+// a ReferenceError (the previous version referenced an undefined identifier).
+const initialProjectManagerData = {
+  projects: [],
+  siteEngineerRequests: [],
+};
 
 const STORAGE_KEY = "buildmanage_pm_data_v1";
 const DASHBOARD_CACHE_KEY = "buildmanage_pm_dashboard_cache_v1";
-const DASHBOARD_FRESH_MS = 30000;
+const DASHBOARD_FRESH_MS = 5 * 60 * 1000; // 5 minutes, matching backend cache TTL
 
 const inFlightGets = new Map();
 let dashboardInFlight = null;
@@ -40,6 +48,15 @@ function writeDashboardCache(userId, data) {
     console.warn("Could not cache PM dashboard data:", e);
   }
 }
+
+const invalidatePmCaches = () => {
+  invalidateQueryCache(`${authCachePrefix()}pm:`);
+  try {
+    localStorage.removeItem(DASHBOARD_CACHE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+};
 
 async function dedupeGet(url, params, fallbackMessage) {
   const token = localStorage.getItem("accessToken") || "";
@@ -100,7 +117,9 @@ export const projectManagerService = {
 
     dashboardInFlight = (async () => {
       try {
-        const response = await api.get("/api/project-manager/dashboard");
+        // forceRefresh only bypasses backend cache when the user explicitly
+        // requests a refresh; normal loads let the backend cache serve warm data.
+        const response = await api.get("/api/project-manager/dashboard", { forceRefresh: force });
         if (response.data && response.data.success) {
           writeDashboardCache(userId, response.data.data);
           return { success: true, data: response.data.data, isLive: true };
@@ -138,8 +157,10 @@ export const projectManagerService = {
    */
   async getProjects(params = {}) {
     try {
-      const response = await api.get("/api/project-manager/projects", { params });
-      return response.data;
+      return await fetchWithQueryCache(queryKey("pm:projects", params), async () => {
+        const response = await api.get("/api/project-manager/projects", { params });
+        return response.data;
+      });
     } catch {
       const overview = await this.getDashboardOverview();
       return {
@@ -201,8 +222,10 @@ export const projectManagerService = {
    */
   async getBudgetSummary(params = {}) {
     try {
-      const response = await api.get("/api/project-manager/budget", { params });
-      return response.data;
+      return await fetchWithQueryCache(queryKey("pm:budget", params), async () => {
+        const response = await api.get("/api/project-manager/budget", { params });
+        return response.data;
+      });
     } catch {
       const overview = await this.getDashboardOverview();
       const comparisons = overview.data?.budgetOverview?.projectComparisons || [];
@@ -255,6 +278,7 @@ export const projectManagerService = {
         note,
       });
       if (response.data?.success) {
+        invalidatePmCaches();
         return {
           success: true,
           message: response.data.message || "Budget saved successfully.",
@@ -279,8 +303,10 @@ export const projectManagerService = {
    */
   async getReportsAnalytics(params = {}) {
     try {
-      const response = await api.get("/api/project-manager/reports", { params });
-      return response.data;
+      return await fetchWithQueryCache(queryKey("pm:reports", params), async () => {
+        const response = await api.get("/api/project-manager/reports", { params });
+        return response.data;
+      });
     } catch {
       const overview = await this.getDashboardOverview();
       return { success: true, data: overview.data };
@@ -373,16 +399,30 @@ export const projectManagerService = {
    * Calls: GET /api/project-manager/workforce
    */
   async getWorkforceOverview(params = {}) {
-    return dedupeGet(
-      "/api/project-manager/workforce/overview",
-      params,
-      "Failed to load workforce."
+    return fetchWithQueryCache(queryKey("pm:workforce", params), () =>
+      dedupeGet(
+        "/api/project-manager/workforce/overview",
+        params,
+        "Failed to load workforce."
+      )
     );
+  },
+
+  async getWorkforcePlanOptions(projectId) {
+    try {
+      const response = await api.get("/api/project-manager/workforce/plan-options", {
+        params: { projectId },
+      });
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load the project workforce plan." };
+    }
   },
 
   async createWorkforcePlanItem(payload) {
     try {
       const response = await api.post("/api/project-manager/workforce/plan", payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to add workforce plan line." };
@@ -392,6 +432,7 @@ export const projectManagerService = {
   async updateWorkforcePlanItem(planItemId, payload) {
     try {
       const response = await api.patch(`/api/project-manager/workforce/plan/${planItemId}`, payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to update workforce plan." };
@@ -401,6 +442,7 @@ export const projectManagerService = {
   async deleteWorkforcePlanItem(planItemId) {
     try {
       const response = await api.delete(`/api/project-manager/workforce/plan/${planItemId}`);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to remove workforce plan line." };
@@ -413,6 +455,7 @@ export const projectManagerService = {
         `/api/project-manager/workforce/registrations/${registrationId}/decision`,
         payload
       );
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to review workforce registration." };
@@ -420,16 +463,30 @@ export const projectManagerService = {
   },
 
   async getEquipmentOverview(params = {}) {
-    return dedupeGet(
-      "/api/project-manager/equipment/overview",
-      params,
-      "Failed to load equipment."
+    return fetchWithQueryCache(queryKey("pm:equipment", params), () =>
+      dedupeGet(
+        "/api/project-manager/equipment/overview",
+        params,
+        "Failed to load equipment."
+      )
     );
+  },
+
+  async getEquipmentPlanOptions(projectId) {
+    try {
+      const response = await api.get("/api/project-manager/equipment/plan-options", {
+        params: { projectId },
+      });
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load the project equipment plan." };
+    }
   },
 
   async createEquipmentPlanItem(payload) {
     try {
       const response = await api.post("/api/project-manager/equipment/plan", payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to add equipment plan line." };
@@ -439,6 +496,7 @@ export const projectManagerService = {
   async updateEquipmentPlanItem(planItemId, payload) {
     try {
       const response = await api.patch(`/api/project-manager/equipment/plan/${planItemId}`, payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to update equipment plan." };
@@ -448,6 +506,7 @@ export const projectManagerService = {
   async deleteEquipmentPlanItem(planItemId) {
     try {
       const response = await api.delete(`/api/project-manager/equipment/plan/${planItemId}`);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to remove equipment plan line." };
@@ -469,8 +528,10 @@ export const projectManagerService = {
    */
   async getAiInsights(params = {}) {
     try {
-      const response = await api.get("/api/project-manager/ai-insights", { params });
-      return response.data;
+      return await fetchWithQueryCache(queryKey("pm:ai-insights", params), async () => {
+        const response = await api.get("/api/project-manager/ai-insights", { params });
+        return response.data;
+      });
     } catch (err) {
       console.warn("API getAiInsights failed:", err.message);
       return {
@@ -592,17 +653,15 @@ export const projectManagerService = {
   // ---------------------------------------------------------------------------
 
   async getScheduleMilestones(params = {}) {
-    try {
-      const response = await api.get("/api/project-manager/schedule/milestones", { params });
-      return response.data;
-    } catch (err) {
-      return { success: false, error: err.response?.data?.message || "Failed to load milestones." };
-    }
+    return fetchWithQueryCache(queryKey("pm:milestones", params), () =>
+      dedupeGet("/api/project-manager/schedule/milestones", params, "Failed to load milestones.")
+    );
   },
 
   async createMilestone(payload) {
     try {
       const response = await api.post("/api/project-manager/milestones", payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to create milestone." };
@@ -612,6 +671,7 @@ export const projectManagerService = {
   async updateMilestoneRecord(milestoneId, payload) {
     try {
       const response = await api.patch(`/api/project-manager/milestones/${milestoneId}`, payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to update milestone." };
@@ -621,6 +681,7 @@ export const projectManagerService = {
   async deleteMilestoneRecord(milestoneId) {
     try {
       const response = await api.delete(`/api/project-manager/milestones/${milestoneId}`);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to delete milestone." };
@@ -628,25 +689,38 @@ export const projectManagerService = {
   },
 
   async getScheduleActivities(params = {}) {
-    return dedupeGet("/api/project-manager/activities", params, "Failed to load activities.");
+    return fetchWithQueryCache(queryKey("pm:activities", params), () =>
+      dedupeGet("/api/project-manager/activities", params, "Failed to load activities.")
+    );
   },
 
-  async getScheduleActivity(activityId) {
-    try {
-      const response = await api.get(`/api/project-manager/activities/${activityId}`);
-      return response.data;
-    } catch (err) {
-      return { success: false, error: err.response?.data?.message || "Failed to load activity." };
-    }
+  async getScheduleActivity(activityId, { force = false } = {}) {
+    return fetchWithQueryCache(
+      queryKey("pm:activity", activityId),
+      async () => {
+        try {
+          const response = await api.get(`/api/project-manager/activities/${activityId}`, {
+            forceRefresh: force,
+          });
+          return response.data;
+        } catch (err) {
+          return { success: false, error: err.response?.data?.message || "Failed to load activity." };
+        }
+      },
+      { force }
+    );
   },
 
   async getScheduleAssignees(params = {}) {
-    return dedupeGet("/api/project-manager/activities/assignees", params, "Failed to load assignees.");
+    return fetchWithQueryCache(queryKey("pm:assignees", params), () =>
+      dedupeGet("/api/project-manager/activities/assignees", params, "Failed to load assignees.")
+    );
   },
 
   async createScheduleActivity(payload) {
     try {
       const response = await api.post("/api/project-manager/activities", payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to create activity." };
@@ -656,6 +730,7 @@ export const projectManagerService = {
   async updateScheduleActivity(activityId, payload) {
     try {
       const response = await api.patch(`/api/project-manager/activities/${activityId}`, payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to update activity." };
@@ -665,6 +740,7 @@ export const projectManagerService = {
   async deleteScheduleActivity(activityId) {
     try {
       const response = await api.delete(`/api/project-manager/activities/${activityId}`);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to delete activity." };
@@ -674,6 +750,7 @@ export const projectManagerService = {
   async cancelScheduleActivity(activityId, reason) {
     try {
       const response = await api.patch(`/api/project-manager/activities/${activityId}/cancel`, { reason });
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to cancel activity." };
@@ -686,6 +763,7 @@ export const projectManagerService = {
         `/api/project-manager/activities/${activityId}/verify-completion`,
         payload
       );
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to verify completion." };
@@ -711,6 +789,7 @@ export const projectManagerService = {
   async reviewScheduleWorkLog(logId, payload) {
     try {
       const response = await api.patch(`/api/project-manager/work-logs/${logId}/review`, payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to review work log." };
@@ -726,7 +805,9 @@ export const projectManagerService = {
    * Stock is read-only for the Project Manager.
    */
   async getMaterialOverview(params = {}) {
-    return dedupeGet("/api/project-manager/materials/overview", params, "Failed to load materials.");
+    return fetchWithQueryCache(queryKey("pm:materials", params), () =>
+      dedupeGet("/api/project-manager/materials/overview", params, "Failed to load materials.")
+    );
   },
 
   async getMaterialCatalogue() {
@@ -750,6 +831,7 @@ export const projectManagerService = {
   async createMaterialPlanItem(payload) {
     try {
       const response = await api.post("/api/project-manager/materials/plan", payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to add planned material." };
@@ -759,6 +841,7 @@ export const projectManagerService = {
   async updateMaterialPlanItem(planItemId, payload) {
     try {
       const response = await api.patch(`/api/project-manager/materials/plan/${planItemId}`, payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to update planned material." };
@@ -768,6 +851,7 @@ export const projectManagerService = {
   async deleteMaterialPlanItem(planItemId) {
     try {
       const response = await api.delete(`/api/project-manager/materials/plan/${planItemId}`);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to remove planned material." };
@@ -786,6 +870,7 @@ export const projectManagerService = {
   async allocateActivityMaterial(activityId, payload) {
     try {
       const response = await api.post(`/api/project-manager/activities/${activityId}/materials`, payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to allocate material." };
@@ -795,6 +880,7 @@ export const projectManagerService = {
   async removeActivityMaterialAllocation(allocationId) {
     try {
       const response = await api.delete(`/api/project-manager/materials/allocations/${allocationId}`);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to remove allocation." };
@@ -804,6 +890,7 @@ export const projectManagerService = {
   async decideActivityMaterialRequest(requestId, payload) {
     try {
       const response = await api.patch(`/api/project-manager/materials/requests/${requestId}/decision`, payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to review material request." };
@@ -831,6 +918,7 @@ export const projectManagerService = {
   async decideResourceRequest(requestId, payload) {
     try {
       const response = await api.patch(`/api/project-manager/resource-requests/${requestId}/decision`, payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to review resource request." };

@@ -1,6 +1,17 @@
 import { verifyAccessToken } from "../utils/auth.js";
 import prisma from "../config/prisma.js";
 
+// Short-lived in-process cache for the active-user check. A single page load fires
+// 10+ concurrent API requests; without this, every request (including the SSE
+// stream) performs a separate round-trip to the remote Supabase pooler.
+const AUTH_CACHE_TTL_MS = 30 * 1000;
+const authCache = new Map();
+
+export function clearAuthCache(userId) {
+  if (userId) authCache.delete(userId);
+  else authCache.clear();
+}
+
 export const authenticate = async (req, res, next) => {
   try {
     let token = null;
@@ -21,13 +32,23 @@ export const authenticate = async (req, res, next) => {
 
     const decoded = verifyAccessToken(token);
 
-    // Verify user is still active
-    const user = await prisma.user.findUnique({
-      where: { id: decoded.userId },
-      select: { isActive: true, role: { select: { name: true } } },
-    });
+    let user = authCache.get(decoded.userId);
+    if (!user || user.expiresAt <= Date.now()) {
+      const dbUser = await prisma.user.findUnique({
+        where: { id: decoded.userId },
+        select: { isActive: true, role: { select: { name: true } } },
+      });
+      user = dbUser
+        ? { isActive: dbUser.isActive, roleName: dbUser.role?.name || null, expiresAt: Date.now() + AUTH_CACHE_TTL_MS }
+        : null;
+      if (user && user.isActive && user.roleName) {
+        authCache.set(decoded.userId, user);
+      } else {
+        authCache.delete(decoded.userId);
+      }
+    }
 
-    if (!user || !user.isActive) {
+    if (!user || !user.isActive || !user.roleName) {
       return res.status(401).json({
         success: false,
         message: "User account is inactive",
@@ -35,7 +56,7 @@ export const authenticate = async (req, res, next) => {
     }
 
     req.userId = decoded.userId;
-    req.userRole = user.role.name;
+    req.userRole = user.roleName;
 
     next();
   } catch (error) {

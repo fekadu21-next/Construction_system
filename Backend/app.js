@@ -21,6 +21,8 @@ import procurementDashboardRoutes from "./routes/procurement/dashboardRoutes.js"
 import equipmentRoutes from "./routes/procurement/equipmentRoutes.js";
 import procurementIntegrationRoutes from "./routes/procurement/integrationRoutes.js";
 import { authenticate } from "./middlewares/authMiddleware.js";
+import { responseCache } from "./middlewares/responseCache.js";
+import { prismaQueryStorage } from "./config/prisma.js";
 import prisma from "./config/prisma.js";
 
 const app = express();
@@ -31,12 +33,28 @@ app.use(
     origin: true,
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "Cache-Control", "X-Force-Refresh"],
   })
 );
 app.use(cookieParser());
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ limit: "10mb", extended: true }));
+
+// Per-request query count/timing (only when PRISMA_LOG_QUERIES=true).
+app.use((req, res, next) => {
+  if (process.env.PRISMA_LOG_QUERIES !== "true") return next();
+  const start = process.hrtime.bigint();
+  const store = { queryCount: 0 };
+  prismaQueryStorage.run(store, () => {
+    res.on("finish", () => {
+      const ms = Number(process.hrtime.bigint() - start) / 1e6;
+      console.log(`[perf] ${req.method} ${req.originalUrl} ${ms.toFixed(0)}ms queries=${store.queryCount} status=${res.statusCode}`);
+    });
+    next();
+  });
+});
+
+app.use(responseCache);
 
 // Log requests in development
 if (process.env.NODE_ENV !== "production") {

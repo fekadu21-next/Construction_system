@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, GitBranch, Link2, Lock, PackagePlus, Plus, Trash2, UserRound } from "lucide-react";
+import {
+  Check,
+  GitBranch,
+  Link2,
+  Lock,
+  PackagePlus,
+  Plus,
+  Trash2,
+  Truck,
+  UserRound,
+  Users,
+} from "lucide-react";
 import { projectManagerService } from "../../../services/projectManagerService.js";
 import {
   ACTIVITY_STATUS_STYLES,
@@ -53,6 +64,16 @@ export default function ActivityFormModal({
   const [materialPick, setMaterialPick] = useState("");
   const [materialQuantity, setMaterialQuantity] = useState("");
   const [materialError, setMaterialError] = useState("");
+  const [equipmentOptionsState, setEquipmentOptionsState] = useState({ projectId: "", options: [] });
+  const [equipmentRows, setEquipmentRows] = useState([]);
+  const [equipmentPick, setEquipmentPick] = useState("");
+  const [equipmentQuantity, setEquipmentQuantity] = useState("");
+  const [equipmentError, setEquipmentError] = useState("");
+  const [workforceOptionsState, setWorkforceOptionsState] = useState({ projectId: "", options: [] });
+  const [workforceRows, setWorkforceRows] = useState([]);
+  const [workforcePick, setWorkforcePick] = useState("");
+  const [workforceQuantity, setWorkforceQuantity] = useState("");
+  const [workforceError, setWorkforceError] = useState("");
   const [assigneeIds, setAssigneeIds] = useState(initialAssigneeIds);
   const [leadAssigneeId, setLeadAssigneeId] = useState(initialLeadId);
   const [dependencyIds, setDependencyIds] = useState(
@@ -95,11 +116,23 @@ export default function ActivityFormModal({
       };
     }
     const requestedProjectId = form.projectId;
-    projectManagerService.getMaterialPlanOptions(requestedProjectId).then((response) => {
+    Promise.all([
+      projectManagerService.getMaterialPlanOptions(requestedProjectId),
+      projectManagerService.getEquipmentPlanOptions(requestedProjectId),
+      projectManagerService.getWorkforcePlanOptions(requestedProjectId),
+    ]).then(([materialResponse, equipmentResponse, workforceResponse]) => {
       if (!active) return;
       setMaterialOptionsState({
         projectId: requestedProjectId,
-        options: response.success ? response.data || [] : [],
+        options: materialResponse.success ? materialResponse.data || [] : [],
+      });
+      setEquipmentOptionsState({
+        projectId: requestedProjectId,
+        options: equipmentResponse.success ? equipmentResponse.data || [] : [],
+      });
+      setWorkforceOptionsState({
+        projectId: requestedProjectId,
+        options: workforceResponse.success ? workforceResponse.data || [] : [],
       });
     });
     return () => {
@@ -111,6 +144,18 @@ export default function ActivityFormModal({
   const availableMaterialOptions = materialOptions.filter((option) => Number(option.availableToAllocate) > 0);
   const materialOptionsLoading =
     !isEdit && Boolean(form.projectId) && materialOptionsState.projectId !== form.projectId;
+
+  const equipmentOptions =
+    equipmentOptionsState.projectId === form.projectId ? equipmentOptionsState.options : [];
+  const availableEquipmentOptions = equipmentOptions.filter((option) => Number(option.availableToAllocate) > 0);
+  const equipmentOptionsLoading =
+    !isEdit && Boolean(form.projectId) && equipmentOptionsState.projectId !== form.projectId;
+
+  const workforceOptions =
+    workforceOptionsState.projectId === form.projectId ? workforceOptionsState.options : [];
+  const availableWorkforceOptions = workforceOptions.filter((option) => Number(option.availableToAllocate) > 0);
+  const workforceOptionsLoading =
+    !isEdit && Boolean(form.projectId) && workforceOptionsState.projectId !== form.projectId;
 
   const dependenciesLocked = isEdit && LOCKED_STATUSES.includes(initial.status);
 
@@ -201,6 +246,80 @@ export default function ActivityFormModal({
     setMaterialRows((prev) => prev.filter((row) => row.materialId !== materialId));
   };
 
+  const addEquipmentRow = () => {
+    setEquipmentError("");
+    const option = availableEquipmentOptions.find((item) => item.planItemId === equipmentPick);
+    if (!option) return setEquipmentError("Select equipment from the project plan.");
+
+    const quantity = Number(equipmentQuantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      return setEquipmentError("Enter a quantity greater than zero.");
+    }
+
+    const alreadyAdded = equipmentRows.reduce(
+      (sum, row) => (row.planItemId === option.planItemId ? sum + row.quantity : sum),
+      0
+    );
+    if (alreadyAdded + quantity > Number(option.availableToAllocate)) {
+      return setEquipmentError(
+        `Only ${option.availableToAllocate} ${option.unit} of ${option.name} remain unallocated in the project plan.`
+      );
+    }
+
+    setEquipmentRows((prev) => [
+      ...prev,
+      {
+        planItemId: option.planItemId,
+        name: option.name,
+        unit: option.unit,
+        quantity,
+      },
+    ]);
+    setEquipmentPick("");
+    setEquipmentQuantity("");
+  };
+
+  const removeEquipmentRow = (planItemId) => {
+    setEquipmentRows((prev) => prev.filter((row) => row.planItemId !== planItemId));
+  };
+
+  const addWorkforceRow = () => {
+    setWorkforceError("");
+    const option = availableWorkforceOptions.find((item) => item.planItemId === workforcePick);
+    if (!option) return setWorkforceError("Select a trade from the workforce plan.");
+
+    const quantity = Number(workforceQuantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      return setWorkforceError("Enter a quantity greater than zero.");
+    }
+
+    const alreadyAdded = workforceRows.reduce(
+      (sum, row) => (row.planItemId === option.planItemId ? sum + row.quantity : sum),
+      0
+    );
+    if (alreadyAdded + quantity > Number(option.availableToAllocate)) {
+      return setWorkforceError(
+        `Only ${option.availableToAllocate} ${option.unit} of ${option.name} remain unallocated in the workforce plan.`
+      );
+    }
+
+    setWorkforceRows((prev) => [
+      ...prev,
+      {
+        planItemId: option.planItemId,
+        name: option.name,
+        unit: option.unit,
+        quantity,
+      },
+    ]);
+    setWorkforcePick("");
+    setWorkforceQuantity("");
+  };
+
+  const removeWorkforceRow = (planItemId) => {
+    setWorkforceRows((prev) => prev.filter((row) => row.planItemId !== planItemId));
+  };
+
   const handleProjectChange = (projectId) => {
     setForm((prev) => ({ ...prev, projectId, milestoneId: "" }));
     setDependencyIds([]);
@@ -210,6 +329,14 @@ export default function ActivityFormModal({
     setMaterialPick("");
     setMaterialQuantity("");
     setMaterialError("");
+    setEquipmentRows([]);
+    setEquipmentPick("");
+    setEquipmentQuantity("");
+    setEquipmentError("");
+    setWorkforceRows([]);
+    setWorkforcePick("");
+    setWorkforceQuantity("");
+    setWorkforceError("");
   };
 
   const handleSubmit = async ({ saveAsDraft = false, publish = false } = {}) => {
@@ -268,6 +395,14 @@ export default function ActivityFormModal({
         dependencyIds,
         materialAllocations: materialRows.map((row) => ({
           materialId: row.materialId,
+          quantity: row.quantity,
+        })),
+        equipmentAllocations: equipmentRows.map((row) => ({
+          planItemId: row.planItemId,
+          quantity: row.quantity,
+        })),
+        workforceAllocations: workforceRows.map((row) => ({
+          planItemId: row.planItemId,
           quantity: row.quantity,
         })),
         saveAsDraft,
@@ -590,25 +725,196 @@ export default function ActivityFormModal({
           )}
         </section>
 
-        <section className="grid sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Required equipment</label>
-            <textarea
-              rows={2}
-              value={form.requiredEquipment}
-              onChange={(event) => setField("requiredEquipment", event.target.value)}
-              className={fieldClass(isDark)}
-            />
+        <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+          <div className="flex items-center gap-2 mb-2">
+            <Truck className="w-4 h-4 text-blue-600" />
+            <h4 className="text-xs font-bold text-slate-700 dark:text-slate-200">Equipment from the project plan</h4>
+            {!isEdit && <span className="text-[10px] font-semibold text-slate-400">{equipmentRows.length} added</span>}
           </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Required workforce</label>
-            <textarea
-              rows={2}
-              value={form.requiredWorkforce}
-              onChange={(event) => setField("requiredWorkforce", event.target.value)}
-              className={fieldClass(isDark)}
-            />
+
+          {isEdit ? (
+            <p className="text-xs text-slate-500">
+              {form.requiredEquipment || "No planned equipment recorded."} Equipment requirements cannot be changed here.
+            </p>
+          ) : (
+            <>
+              <div className="grid sm:grid-cols-[1fr_120px_auto] gap-2">
+                <select
+                  value={equipmentPick}
+                  onChange={(event) => setEquipmentPick(event.target.value)}
+                  disabled={equipmentOptionsLoading || availableEquipmentOptions.length === 0}
+                  className={fieldClass(isDark)}
+                >
+                  <option value="">
+                    {equipmentOptionsLoading
+                      ? "Loading plan equipment…"
+                      : availableEquipmentOptions.length === 0
+                      ? "No planned equipment available"
+                      : "Select planned equipment"}
+                  </option>
+                  {availableEquipmentOptions.map((option) => (
+                    <option key={option.planItemId} value={option.planItemId}>
+                      {option.name} · {option.availableToAllocate} {option.unit} available
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={equipmentQuantity}
+                  onChange={(event) => setEquipmentQuantity(event.target.value)}
+                  placeholder="Quantity"
+                  disabled={!equipmentPick}
+                  className={fieldClass(isDark)}
+                />
+                <button
+                  type="button"
+                  onClick={addEquipmentRow}
+                  disabled={!equipmentPick || !equipmentQuantity}
+                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add equipment
+                </button>
+              </div>
+
+              {!form.projectId ? (
+                <p className="text-[11px] text-slate-500 mt-2">Select a project to load its equipment plan.</p>
+              ) : equipmentOptionsLoading ? (
+                <p className="text-[11px] text-slate-500 mt-2">Loading the project equipment plan…</p>
+              ) : availableEquipmentOptions.length === 0 ? (
+                <p className="text-[11px] text-slate-500 mt-2">
+                  This project has no unallocated planned equipment. Add them in Manage Equipment first.
+                </p>
+              ) : null}
+
+              {equipmentError && (
+                <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-2">{equipmentError}</p>
+              )}
+
+              {equipmentRows.length > 0 && (
+                <div className="mt-2.5 space-y-1.5">
+                  {equipmentRows.map((row) => (
+                    <div
+                      key={row.planItemId}
+                      className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5"
+                    >
+                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 flex-1 min-w-0 truncate">
+                        {row.name}
+                      </span>
+                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+                        {row.quantity} {row.unit}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeEquipmentRow(row.planItemId)}
+                        className="p-1 rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                        aria-label={`Remove ${row.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+          <div className="flex items-center gap-2 mb-2">
+            <Users className="w-4 h-4 text-indigo-600" />
+            <h4 className="text-xs font-bold text-slate-700 dark:text-slate-200">Workforce from the project plan</h4>
+            {!isEdit && <span className="text-[10px] font-semibold text-slate-400">{workforceRows.length} added</span>}
           </div>
+
+          {isEdit ? (
+            <p className="text-xs text-slate-500">
+              {form.requiredWorkforce || "No planned workforce recorded."} Workforce requirements cannot be changed here.
+            </p>
+          ) : (
+            <>
+              <div className="grid sm:grid-cols-[1fr_120px_auto] gap-2">
+                <select
+                  value={workforcePick}
+                  onChange={(event) => setWorkforcePick(event.target.value)}
+                  disabled={workforceOptionsLoading || availableWorkforceOptions.length === 0}
+                  className={fieldClass(isDark)}
+                >
+                  <option value="">
+                    {workforceOptionsLoading
+                      ? "Loading workforce plan…"
+                      : availableWorkforceOptions.length === 0
+                      ? "No planned workforce available"
+                      : "Select planned trade"}
+                  </option>
+                  {availableWorkforceOptions.map((option) => (
+                    <option key={option.planItemId} value={option.planItemId}>
+                      {option.name} · {option.availableToAllocate} {option.unit} available
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={workforceQuantity}
+                  onChange={(event) => setWorkforceQuantity(event.target.value)}
+                  placeholder="Quantity"
+                  disabled={!workforcePick}
+                  className={fieldClass(isDark)}
+                />
+                <button
+                  type="button"
+                  onClick={addWorkforceRow}
+                  disabled={!workforcePick || !workforceQuantity}
+                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add workforce
+                </button>
+              </div>
+
+              {!form.projectId ? (
+                <p className="text-[11px] text-slate-500 mt-2">Select a project to load its workforce plan.</p>
+              ) : workforceOptionsLoading ? (
+                <p className="text-[11px] text-slate-500 mt-2">Loading the project workforce plan…</p>
+              ) : availableWorkforceOptions.length === 0 ? (
+                <p className="text-[11px] text-slate-500 mt-2">
+                  This project has no unallocated planned trades. Add them in Manage Workforce first.
+                </p>
+              ) : null}
+
+              {workforceError && (
+                <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-2">{workforceError}</p>
+              )}
+
+              {workforceRows.length > 0 && (
+                <div className="mt-2.5 space-y-1.5">
+                  {workforceRows.map((row) => (
+                    <div
+                      key={row.planItemId}
+                      className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5"
+                    >
+                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 flex-1 min-w-0 truncate">
+                        {row.name}
+                      </span>
+                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+                        {row.quantity} {row.unit}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeWorkforceRow(row.planItemId)}
+                        className="p-1 rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                        aria-label={`Remove ${row.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
         </section>
 
         <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">

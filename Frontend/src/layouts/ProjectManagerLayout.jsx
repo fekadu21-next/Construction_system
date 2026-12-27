@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, Suspense } from "react";
 import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -65,7 +65,6 @@ export default function ProjectManagerLayout() {
     { label: "Project Budget", path: "/project-manager/budget", icon: DollarSign },
     { label: "Reports & Analytics", path: "/project-manager/reports", icon: TrendingUp },
     { label: "AI Insights", path: "/project-manager/ai-insights", icon: BrainCircuit },
-    { label: "Notifications", path: "/project-manager/notifications", icon: Bell },
   ];
 
   return (
@@ -198,15 +197,16 @@ export default function ProjectManagerLayout() {
                   {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
                 </button>
 
-                {/* Notifications Quick Link */}
-                <NavLink
-                  to="/project-manager/notifications"
-                  className="relative p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 transition-colors"
+                {/* Notifications indicator */}
+                <button
+                  type="button"
+                  className="relative p-2 rounded-xl text-slate-600 dark:text-slate-300 transition-colors"
                   title="Notifications"
+                  aria-label="Notifications"
                 >
                   <Bell className="w-4 h-4" />
                   <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900" />
-                </NavLink>
+                </button>
 
                 {/* PM Profile Dropdown */}
                 <div className="relative" ref={profileMenuRef}>
@@ -320,7 +320,21 @@ export default function ProjectManagerLayout() {
 
         {/* Dynamic Outlet Page Content */}
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <Outlet />
+          <Suspense
+            fallback={
+              <div className="space-y-5 max-w-7xl mx-auto animate-pulse">
+                <div className={`h-20 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`} />
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div key={i} className={`h-24 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`} />
+                  ))}
+                </div>
+                <div className={`h-64 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`} />
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

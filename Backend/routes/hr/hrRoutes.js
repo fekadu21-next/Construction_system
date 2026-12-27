@@ -65,6 +65,7 @@ router.get("/projects", authorize(...ATTENDANCE_VIEWERS), hrController.getProjec
 // Workforce Availability (Available, Assigned, On Leave, Unavailable)
 router.get("/availability", authorize(...HR_AND_GM), hrController.getAvailability);
 router.get("/available-workers", authorize(...HR_AND_GM), hrController.getAvailableWorkers);
+router.get("/resource-requests", authorize(...HR_AND_GM), hrController.getApprovedResourceRequests);
 
 // Project & Site Assignments (HR & GM)
 router.get("/assignments", authorize(...HR_AND_GM), hrController.getAssignments);

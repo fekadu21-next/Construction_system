@@ -1,18 +1,17 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, Suspense } from "react";
 import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { useLanguage } from "../contexts/LanguageContext.jsx";
 import { useTheme } from "../contexts/ThemeContext.jsx";
-import { siteEngineerService } from "../services/siteEngineerService.js";
 import {
   LayoutDashboard,
   HardHat,
   ClipboardList,
   BookOpen,
-  Users,
   UsersRound,
   Truck,
   Package,
+  Layers,
   Bell,
   User as UserIcon,
   Sun,
@@ -43,13 +42,6 @@ export default function SiteEngineerLayout() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      siteEngineerService.getSiteDiary();
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, []);
-
   const handleLogout = async () => {
     setProfileMenuOpen(false);
     await logout();
@@ -62,11 +54,10 @@ export default function SiteEngineerLayout() {
     { label: "My Projects", path: "/site-engineer/projects", icon: HardHat },
     { label: "My Activities", path: "/site-engineer/activities", icon: ClipboardList },
     { label: "Site Diary & Reports", path: "/site-engineer/site-diary", icon: BookOpen },
-    { label: "Worker Attendance", path: "/site-engineer/attendance", icon: Users },
     { label: "Workforce Registration", path: "/site-engineer/workforce", icon: UsersRound },
     { label: "Material Requests", path: "/site-engineer/material-requests", icon: Package },
+    { label: "Resource Requests", path: "/site-engineer/resource-requests", icon: Layers },
     { label: "Project Equipment", path: "/site-engineer/equipment", icon: Truck },
-    { label: "Notifications", path: "/site-engineer/notifications", icon: Bell },
     { label: "Profile", path: "/site-engineer/profile", icon: UserIcon },
   ];
 
@@ -215,15 +206,16 @@ export default function SiteEngineerLayout() {
                   {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
                 </button>
 
-                {/* Quick Notifications Button */}
-                <NavLink
-                  to="/site-engineer/notifications"
-                  className="relative p-2 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                {/* Notifications indicator */}
+                <button
+                  type="button"
+                  className="relative p-2 text-slate-600 dark:text-slate-300 rounded-xl transition-colors"
                   title="Notifications"
+                  aria-label="Notifications"
                 >
                   <Bell className="w-4 h-4" />
                   <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900" />
-                </NavLink>
+                </button>
 
                 {/* User Dropdown */}
                 <div className="relative" ref={profileMenuRef}>
@@ -286,19 +278,6 @@ export default function SiteEngineerLayout() {
                           <UserIcon className="w-4 h-4" />
                           <span>Profile Details</span>
                         </NavLink>
-                        <NavLink
-                          to="/site-engineer/notifications"
-                          onClick={() => setProfileMenuOpen(false)}
-                          className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
-                            location.pathname === "/site-engineer/notifications"
-                              ? "bg-blue-600 text-white"
-                              : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
-                          }`}
-                        >
-                          <Bell className="w-4 h-4" />
-                          <span>Notifications</span>
-                        </NavLink>
-
                         {/* Dark Mode Toggle */}
                         <button
                           type="button"
@@ -336,7 +315,21 @@ export default function SiteEngineerLayout() {
 
         {/* Content Outlet */}
         <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6">
-          <Outlet />
+          <Suspense
+            fallback={
+              <div className="space-y-5 max-w-7xl mx-auto animate-pulse">
+                <div className={`h-20 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`} />
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div key={i} className={`h-24 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`} />
+                  ))}
+                </div>
+                <div className={`h-64 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`} />
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

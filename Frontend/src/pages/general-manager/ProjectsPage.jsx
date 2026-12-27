@@ -232,6 +232,8 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
     setFormData({
       projectName: "",
       projectCode: generatedCode,
+      region: "",
+      city: "",
       location: "",
       description: "",
       startDate: new Date().toISOString().split("T")[0],
@@ -255,10 +257,15 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
 
     // Extract active site engineers if available
     const activeEngineers = (project.siteEngineers || []).map((se) => se.id);
+    const locationParts = String(project.location || "").split(",");
+    const region = locationParts.length > 1 ? locationParts[0].trim() : "";
+    const city = locationParts.length > 1 ? locationParts.slice(1).join(",").trim() : "";
 
     setFormData({
       projectName: project.projectName || "",
       projectCode: project.projectCode || "",
+      region,
+      city,
       location: project.location || "",
       description: project.description || "",
       startDate: project.startDate ? project.startDate.split("T")[0] : "",
@@ -399,7 +406,8 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
     const errs = {};
     if (!formData.projectName.trim()) errs.projectName = "Project name is required.";
     if (!formData.projectCode.trim()) errs.projectCode = "Project code is required.";
-    if (!formData.location.trim()) errs.location = "Site location is required.";
+    if (!formData.region.trim()) errs.region = "Region is required.";
+    if (!formData.city.trim()) errs.city = "City is required.";
     if (!formData.startDate) errs.startDate = "Planned start date is required.";
     if (formData.endDate && formData.startDate && new Date(formData.endDate) < new Date(formData.startDate)) {
       errs.endDate = "End date must be on or after the start date.";
@@ -422,6 +430,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
     try {
       const payload = {
         ...formData,
+        location: `${formData.region.trim()}, ${formData.city.trim()}`,
         budget: parseFloat(formData.budget),
         projectManagerId: formData.projectManagerId || null,
         supervisorId: formData.supervisorId || null,
@@ -1146,18 +1155,48 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                     {formErrors.projectCode && <p className="text-xs text-red-500 mt-1">{formErrors.projectCode}</p>}
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      {t("locationLabel")} <span className="text-red-500">*</span>
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                      📍 {t("locationSection") || "Location"}
                     </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Addis Ababa, Bole"
-                      value={formData.location}
-                      onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
-                    />
-                    {formErrors.location && <p className="text-xs text-red-500 mt-1">{formErrors.location}</p>}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                          {t("regionLabel") || "Region"} <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          list="edit-project-regions"
+                          placeholder={t("regionPlaceholder") || "e.g. Oromia"}
+                          value={formData.region}
+                          onChange={(e) => setFormData({ ...formData, region: e.target.value })}
+                          className="w-full px-3.5 py-2.5 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
+                        />
+                        <datalist id="edit-project-regions">
+                          {[
+                            "Addis Ababa", "Afar", "Amhara", "Benishangul-Gumuz", "Central Ethiopia",
+                            "Dire Dawa", "Gambela", "Harari", "Oromia", "Sidama", "Somali",
+                            "Southern Ethiopia", "Southwest Ethiopia", "Tigray",
+                          ].map((region) => (
+                            <option key={region} value={region} />
+                          ))}
+                        </datalist>
+                        {formErrors.region && <p className="text-xs text-red-500 mt-1">{formErrors.region}</p>}
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                          {t("cityLabel") || "City"} <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          placeholder={t("cityPlaceholder") || "e.g. Bole"}
+                          value={formData.city}
+                          onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                          className="w-full px-3.5 py-2.5 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
+                        />
+                        {formErrors.city && <p className="text-xs text-red-500 mt-1">{formErrors.city}</p>}
+                      </div>
+                    </div>
                   </div>
 
                   <div className="md:col-span-2">

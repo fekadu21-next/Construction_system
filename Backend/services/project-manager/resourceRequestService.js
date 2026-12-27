@@ -72,6 +72,11 @@ export const pmResourceRequestService = {
     return requests.map(mapRequest);
   },
 
+  async listAll(managerId, filters = {}) {
+    const requests = await repo.listAllForManager(managerId, filters);
+    return requests.map(mapRequest);
+  },
+
   async decide(managerId, requestId, { decision, reviewNotes, items } = {}) {
     const verdict = String(decision || "").toUpperCase();
     if (!["APPROVED", "REJECTED"].includes(verdict)) fail(400, "Decision must be APPROVED or REJECTED");

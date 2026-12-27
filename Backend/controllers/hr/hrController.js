@@ -1,6 +1,63 @@
+import prisma from "../../config/prisma.js";
 import { hrService } from "../../services/hr/hrService.js";
 
 export const hrController = {
+  async getApprovedResourceRequests(req, res) {
+    try {
+      const rows = await prisma.$queryRaw`
+        SELECT
+          i.id AS "itemId",
+          rr.id AS "requestId",
+          rr."requestNumber",
+          rr."projectId",
+          rr."activityId",
+          rr.reason,
+          rr.status AS "requestStatus",
+          rr."reviewNotes",
+          rr."reviewedAt",
+          rr."createdAt",
+          i.type,
+          i."resourceId",
+          i."resourceName",
+          i.unit,
+          i."requestedQuantity",
+          i."approvedQuantity",
+          i.status AS "itemStatus",
+          p."projectName",
+          p."projectCode",
+          a.title AS "activityTitle",
+          req_user."fullName" AS "requestedByName",
+          rev_user."fullName" AS "reviewedByName"
+        FROM resource_request_items i
+        JOIN resource_requests rr ON rr.id = i."resourceRequestId"
+        JOIN projects p ON p.id = rr."projectId"
+        LEFT JOIN activities a ON a.id = rr."activityId"
+        LEFT JOIN users req_user ON req_user.id = rr."requestedById"
+        LEFT JOIN users rev_user ON rev_user.id = rr."reviewedById"
+        WHERE i.type = 'WORKFORCE'
+          AND i.status IN ('APPROVED', 'PARTIALLY_APPROVED')
+          AND COALESCE(i."approvedQuantity", 0) > 0
+          AND p."archivedAt" IS NULL
+        ORDER BY rr."reviewedAt" DESC NULLS LAST, rr."createdAt" DESC
+        LIMIT 100
+      `;
+      res.json({
+        success: true,
+        data: rows.map((r) => ({
+          ...r,
+          requestedQuantity: Number(r.requestedQuantity || 0),
+          approvedQuantity: Number(r.approvedQuantity || 0),
+        })),
+      });
+    } catch (error) {
+      console.error("Get HR approved resource requests error:", error);
+      res.status(500).json({
+        success: false,
+        message: "Unable to fetch approved workforce resource requests",
+      });
+    }
+  },
+
   async getHRMetrics(req, res, next) {
     try {
       const metrics = await hrService.getHRMetrics();

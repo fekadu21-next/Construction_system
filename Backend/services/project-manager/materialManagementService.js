@@ -49,13 +49,12 @@ export const pmMaterialManagementService = {
     if (!managerId) fail(401, "Project Manager ID is required");
 
     const projects = await repo.findManagedProjects(managerId);
-    let project = null;
+    const project = projectId
+      ? projects.find((item) => item.id === projectId) || null
+      : projects[0] || null;
 
-    if (projectId) {
-      project = await repo.findManagedProject(managerId, projectId);
-      if (!project) fail(403, "Project not found or not assigned to you");
-    } else if (projects.length > 0) {
-      project = await repo.findManagedProject(managerId, projects[0].id);
+    if (projectId && !project) {
+      fail(403, "Project not found or not assigned to you");
     }
 
     if (!project) {

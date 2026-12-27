@@ -19,31 +19,19 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [staleAt, setStaleAt] = useState(null);
-  const [pendingWorkLogs, setPendingWorkLogs] = useState(0);
 
-  const fetchDashboardData = useCallback(async ({ force = true } = {}) => {
-    setLoading(true);
+  const fetchDashboardData = useCallback(async ({ force = false } = {}) => {
     setError("");
     try {
-      const [res, scheduleRes] = await Promise.all([
-        projectManagerService.getDashboardOverview({ force }),
-        projectManagerService.getScheduleActivities(),
-      ]);
+      const res = await projectManagerService.getDashboardOverview({ force });
       if (res.success) {
         setData(res.data);
         setStaleAt(res.isStale ? res.cachedAt || Date.now() : null);
       } else {
         setError(res.error || "Unable to fetch project manager overview data");
       }
-      if (scheduleRes.success) {
-        setPendingWorkLogs(
-          (scheduleRes.data || []).reduce((total, activity) => total + (activity.pendingLogsCount || 0), 0)
-        );
-      }
     } catch {
       setError("Failed to communicate with project manager service.");
-    } finally {
-      setLoading(false);
     }
   }, []);
 
@@ -51,21 +39,13 @@ export default function DashboardPage() {
     let active = true;
     (async () => {
       try {
-        const [res, scheduleRes] = await Promise.all([
-          projectManagerService.getDashboardOverview(),
-          projectManagerService.getScheduleActivities(),
-        ]);
+        const res = await projectManagerService.getDashboardOverview();
         if (!active) return;
         if (res.success) {
           setData(res.data);
           setStaleAt(res.isStale ? res.cachedAt || Date.now() : null);
         } else {
           setError(res.error || "Unable to fetch project manager overview data");
-        }
-        if (scheduleRes.success) {
-          setPendingWorkLogs(
-            (scheduleRes.data || []).reduce((total, activity) => total + (activity.pendingLogsCount || 0), 0)
-          );
         }
       } catch {
         if (active) setError("Failed to communicate with project manager service.");
@@ -158,12 +138,7 @@ export default function DashboardPage() {
 
       <OverviewKpiCards isDark={isDark} metrics={data?.summaryMetrics} />
 
-      <OverviewNeedsAttention
-        isDark={isDark}
-        pendingWorkLogs={pendingWorkLogs}
-        pendingMaterialRequests={pendingRequests.length}
-      />
-
+    
       <OverviewQuickNav isDark={isDark} />
 
       <UpcomingMilestonesCard milestones={upcomingMilestones} isDark={isDark} />

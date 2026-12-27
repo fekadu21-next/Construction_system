@@ -163,7 +163,29 @@ export const seScheduleRepository = {
   async findActivityById(activityId, engineerId) {
     return prisma.activity.findFirst({
       where: { id: activityId, ...assignedFilter(engineerId) },
-      include: {
+      select: {
+        id: true,
+        projectId: true,
+        milestoneId: true,
+        title: true,
+        description: true,
+        status: true,
+        priority: true,
+        progressPercent: true,
+        isMeasurable: true,
+        plannedQuantity: true,
+        quantityUnit: true,
+        plannedStartDate: true,
+        plannedEndDate: true,
+        leadAssigneeId: true,
+        blockerReason: true,
+        submittedForReviewAt: true,
+        createdAt: true,
+        updatedAt: true,
+        requiredMaterials: true,
+        requiredEquipment: true,
+        requiredWorkforce: true,
+        completionCriteria: true,
         project: {
           select: {
             id: true,
@@ -202,16 +224,24 @@ export const seScheduleRepository = {
             },
           },
         },
-        dependents: {
-          select: {
-            id: true,
-            activityId: true,
-            activity: { select: { id: true, title: true, status: true } },
-          },
-        },
         workLogs: {
           orderBy: [{ workDate: "desc" }, { createdAt: "desc" }],
-          include: {
+          take: 500,
+          select: {
+            id: true,
+            workDate: true,
+            status: true,
+            quantityCompleted: true,
+            quantityUnit: true,
+            reportedPercent: true,
+            description: true,
+            workersCount: true,
+            equipmentUsed: true,
+            problemsDelays: true,
+            photoUrls: true,
+            submittedAt: true,
+            reviewedAt: true,
+            reviewNotes: true,
             siteEngineer: userMini,
             reviewedBy: { select: { id: true, fullName: true } },
           },
@@ -219,8 +249,78 @@ export const seScheduleRepository = {
         events: {
           orderBy: { createdAt: "desc" },
           take: 50,
-          include: { actor: { select: { id: true, fullName: true } } },
+          select: {
+            id: true,
+            eventType: true,
+            message: true,
+            metadata: true,
+            createdAt: true,
+            actor: userMini,
+          },
         },
+      },
+    });
+  },
+
+  async findActivityContext(activityId, engineerId) {
+    return prisma.activity.findFirst({
+      where: { id: activityId, ...assignedFilter(engineerId) },
+      select: {
+        id: true,
+        projectId: true,
+        milestoneId: true,
+        title: true,
+        status: true,
+        progressPercent: true,
+        isMeasurable: true,
+        plannedQuantity: true,
+        quantityUnit: true,
+        plannedStartDate: true,
+        plannedEndDate: true,
+        blockerReason: true,
+        submittedForReviewAt: true,
+        project: {
+          select: {
+            id: true,
+            projectName: true,
+            projectCode: true,
+            projectManagerId: true,
+          },
+        },
+        milestone: milestoneMini,
+        assignees: {
+          where: { isActive: true },
+          select: {
+            id: true,
+            siteEngineerId: true,
+            isLead: true,
+            acceptanceStatus: true,
+            acceptedAt: true,
+            isActive: true,
+            siteEngineer: userMini,
+          },
+        },
+        dependencies: {
+          select: {
+            id: true,
+            dependsOnActivityId: true,
+            dependsOnActivity: {
+              select: { id: true, title: true, status: true, progressPercent: true, plannedEndDate: true },
+            },
+          },
+        },
+      },
+    });
+  },
+
+  async findActivityNotificationContext(activityId, engineerId) {
+    return prisma.activity.findFirst({
+      where: { id: activityId, ...assignedFilter(engineerId) },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        project: { select: { id: true, projectName: true, projectManagerId: true } },
       },
     });
   },

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Clock, BarChart3, ShieldCheck, Zap, Activity, ArrowLeft } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
+import { getProjectSiteEngineers } from "../../utils/pmHelpers.js";
 
 export default function ReportsAnalyticsPage() {
   const { isDark } = useTheme();
@@ -114,7 +115,11 @@ export default function ReportsAnalyticsPage() {
                     <div>
                       <h4 className="font-bold text-sm text-slate-900 dark:text-white">{p.projectName}</h4>
                       <p className="text-xs text-slate-500">
-                        Assigned Engineer: {p.siteEngineer?.fullName} • Status: {p.status}
+                        Assigned Engineers:{" "}
+                        {getProjectSiteEngineers(p)
+                          .map((eng) => (eng.isLead ? `${eng.fullName} (Lead)` : eng.fullName))
+                          .join(", ") || "Unassigned"}{" "}
+                        • Status: {p.status}
                       </p>
                     </div>
 

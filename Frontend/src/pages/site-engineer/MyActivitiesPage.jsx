@@ -3,7 +3,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowRight,
+  CalendarDays,
   CheckCircle2,
+  ChevronRight,
   ClipboardList,
   Clock,
   Eye,
@@ -118,6 +120,24 @@ function StatChip({ icon: Icon, labelText, value, tone }) {
   );
 }
 
+function recomputeActivityCounts(activity) {
+  const logs = Array.isArray(activity?.workLogs) ? activity.workLogs : [];
+  const approved = logs.filter((log) => log.status === "APPROVED");
+  const progress = activity?.isMeasurable
+    ? activity.plannedQuantity > 0
+      ? Math.min(100, Math.round((approved.reduce((sum, log) => sum + Number(log.quantityCompleted || 0), 0) / Number(activity.plannedQuantity)) * 100))
+      : 0
+    : Math.min(100, Math.round(approved.reduce((sum, log) => sum + Number(log.reportedPercent || 0), 0)));
+  const today = siteToday();
+  return {
+    ...activity,
+    progressPercent: progress,
+    pendingLogsCount: logs.filter((log) => log.status === "PENDING_REVIEW").length,
+    returnedLogsCount: logs.filter((log) => log.status === "RETURNED").length,
+    hasLogToday: logs.some((log) => String(log.workDate || "").slice(0, 10) === today),
+  };
+}
+
 function WorkLogModal({ activity, log, onClose, onSaved, isDark }) {
   const editing = Boolean(log);
   const [form, setForm] = useState({
@@ -165,7 +185,7 @@ function WorkLogModal({ activity, log, onClose, onSaved, isDark }) {
       : await siteEngineerService.createWorkLog(activity.id, payload);
     setSaving(false);
     if (result.success) {
-      onSaved(result.message);
+      onSaved(result.data, result.message);
     } else {
       setError(result.error || "Unable to save the work log.");
     }
@@ -363,8 +383,8 @@ function PromptModal({ title, placeholder, submitLabel, onClose, onSubmit, isDar
   );
 }
 
-function ActivityDrawer({ activityId, onClose, onChanged, isDark, currentUserId, initialLog }) {
-  const [activity, setActivity] = useState(null);
+function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged, isDark, currentUserId, initialLog }) {
+  const [activity, setActivity] = useState(initialActivity);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("LOGS");
   const [logModal, setLogModal] = useState(initialLog ? "CREATE" : null);
@@ -378,9 +398,9 @@ function ActivityDrawer({ activityId, onClose, onChanged, isDark, currentUserId,
   const [actionLoading, setActionLoading] = useState("");
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
     setLoading(true);
-    const result = await siteEngineerService.getScheduleActivity(activityId);
+    const result = await siteEngineerService.getScheduleActivity(activityId, { force });
     if (result.success) {
       setActivity(result.data);
       setError("");
@@ -434,8 +454,12 @@ function ActivityDrawer({ activityId, onClose, onChanged, isDark, currentUserId,
     if (!window.confirm("Delete this work log? This cannot be undone.")) return;
     const result = await siteEngineerService.deleteWorkLog(log.id);
     if (result.success) {
-      await load();
-      onChanged?.();
+      const next = recomputeActivityCounts({
+        ...activity,
+        workLogs: (activity.workLogs || []).filter((entry) => entry.id !== log.id),
+      });
+      setActivity(next);
+      onChanged?.(next);
     } else {
       setError(result.error);
     }
@@ -468,54 +492,124 @@ function ActivityDrawer({ activityId, onClose, onChanged, isDark, currentUserId,
     [activity, currentUserId]
   );
 
-  const header = (
-    <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-200/70 dark:border-slate-800">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2 mb-1">
-          {activity && (
-            <Badge className={ACTIVITY_STATUS_STYLES[activity.status]}>{label(activity.status)}</Badge>
-          )}
-          {activity && (
-            <Badge className={PRIORITY_STYLES[activity.priority]}>{activity.priority}</Badge>
-          )}
-          {activity?.myAcceptance?.isLead && (
-            <Badge className="bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800">
-              Lead
-            </Badge>
-          )}
-        </div>
-        <h2 className="text-lg font-black text-slate-900 dark:text-white truncate">
-          {activity?.title || "Loading activity..."}
-        </h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-          {activity ? `${activity.project.projectCode} · ${activity.project.projectName}` : ""}
-        </p>
-      </div>
-      <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
-        <X className="w-4 h-4" />
-      </button>
-    </div>
-  );
+  const softCard = isDark
+    ? "bg-slate-900/60 border-slate-800"
+    : "bg-slate-50/80 border-slate-200/80";
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm" onClick={onClose} />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5">
       <div
-        className={`relative h-full w-full max-w-2xl flex flex-col shadow-2xl border-l ${
-          isDark ? "bg-[#0b1329] border-slate-800" : "bg-white border-slate-200"
+        className="absolute inset-0 bg-slate-950/65 backdrop-blur-xs animate-in fade-in duration-150"
+        onClick={onClose}
+      />
+      <div
+        className={`relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden animate-in zoom-in-95 fade-in duration-150 ${
+          isDark ? "bg-[#0b172d] border-slate-700/80" : "bg-white border-slate-200"
         }`}
       >
-        {header}
-        {loading ? (
-          <div className="flex-1 flex items-center justify-center text-slate-500">
-            <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading activity...
+        <header
+          className={`relative shrink-0 overflow-hidden border-b ${
+            isDark
+              ? "border-slate-800 bg-gradient-to-r from-blue-950/80 via-[#0d1c33] to-[#0b172d]"
+              : "border-slate-200 bg-gradient-to-r from-blue-50/90 via-white to-white"
+          }`}
+        >
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-600 via-cyan-500 to-indigo-500" />
+          <div className="px-5 sm:px-6 py-4 flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.15em] text-blue-600 dark:text-cyan-400 mb-1.5">
+                <ClipboardList className="w-3.5 h-3.5" /> Activity details
+              </div>
+              <h2 className="text-lg sm:text-xl font-black tracking-tight text-slate-900 dark:text-white leading-snug">
+                {activity?.title || "Loading activity..."}
+              </h2>
+              {activity && (
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-1">
+                  <span className="px-1.5 py-0.5 rounded-md bg-blue-100/90 dark:bg-blue-500/15 text-blue-700 dark:text-cyan-300 font-mono text-[10px]">
+                    {activity.project?.projectCode}
+                  </span>
+                  <span className="truncate">{activity.project?.projectName}</span>
+                  <ChevronRight className="w-3 h-3 text-slate-400 shrink-0" />
+                  <span className="truncate">{activity.milestone?.milestoneName}</span>
+                </p>
+              )}
+              {activity && (
+                <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                  <Badge className={ACTIVITY_STATUS_STYLES[activity.status]}>{label(activity.status)}</Badge>
+                  <Badge className={PRIORITY_STYLES[activity.priority]}>{activity.priority} priority</Badge>
+                  {activity.myAcceptance?.isLead && (
+                    <Badge className="bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800">
+                      Lead engineer
+                    </Badge>
+                  )}
+                </div>
+              )}
+            </div>
+            <button
+              onClick={onClose}
+              className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800 transition-colors shrink-0"
+              aria-label="Close activity"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-        ) : !activity ? (
-          <div className="p-6 text-sm text-rose-600">{error || "Activity not found."}</div>
-        ) : (
-          <>
-            <div className="flex-1 overflow-y-auto">
-              <div className="p-5 space-y-5">
+        </header>
+
+        {activity && (
+          <div
+            className={`px-5 sm:px-6 py-3 border-b shrink-0 grid grid-cols-2 sm:grid-cols-4 gap-2.5 ${
+              isDark ? "border-slate-800 bg-slate-900/40" : "border-slate-200 bg-slate-50/70"
+            }`}
+          >
+            <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Schedule</p>
+              <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
+                {formatDate(activity.plannedStartDate)} → {formatDate(activity.plannedEndDate)}
+              </p>
+            </div>
+            <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Progress</p>
+              <div className="flex items-center gap-2 mt-1">
+                <ProgressBar value={activity.progressPercent} tone={activity.isOverdue ? "rose" : "blue"} className="flex-1" />
+                <span className="text-xs font-black tabular-nums text-slate-800 dark:text-slate-100">
+                  {activity.progressPercent ?? 0}%
+                </span>
+              </div>
+            </div>
+            <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Role &amp; Team</p>
+              <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
+                {activity.myAcceptance?.isLead ? "Lead Engineer" : "Site Engineer"}
+                {activity.teamSize ? ` · ${activity.teamSize} on team` : ""}
+              </p>
+            </div>
+            <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">My work logs</p>
+              <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">
+                {loading && !Array.isArray(activity.workLogs)
+                  ? "Syncing…"
+                  : `${myLogs.length} logged${activity.pendingLogsCount ? ` · ${activity.pendingLogsCount} pending` : ""}`}
+              </p>
+            </div>
+          </div>
+        )}
+
+        <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5">
+          {loading && !activity ? (
+            <div className="space-y-4 animate-pulse">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className={`h-14 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-slate-100 border-slate-200"}`} />
+                ))}
+              </div>
+              <div className={`h-40 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-slate-100 border-slate-200"}`} />
+            </div>
+          ) : !activity ? (
+            <div className="py-12 text-center text-sm font-semibold text-rose-600">
+              {error || "Activity not found."}
+            </div>
+          ) : (
+            <div className="space-y-5">
                 {activity.status === "BLOCKED" && activity.blockerReason && (
                   <div className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-semibold">
                     <ShieldAlert className="w-4 h-4 shrink-0" />
@@ -532,66 +626,63 @@ function ActivityDrawer({ activityId, onClose, onChanged, isDark, currentUserId,
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Progress</p>
-                    <ProgressBar value={activity.progressPercent} tone={activity.progressPercent >= 100 ? "emerald" : "blue"} className="mt-1.5" />
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className={`rounded-xl border p-3.5 ${softCard}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Progress</p>
+                      <span className="text-sm font-black text-blue-600 dark:text-cyan-400">
+                        {activity.progressPercent ?? 0}%
+                      </span>
+                    </div>
+                    <ProgressBar
+                      value={activity.progressPercent}
+                      tone={activity.progressPercent >= 100 ? "emerald" : "blue"}
+                      className="mt-2.5"
+                    />
                   </div>
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Planned end</p>
-                    <p className={`text-sm font-bold mt-1 ${activity.isOverdue ? "text-rose-600" : "text-slate-800 dark:text-slate-100"}`}>
+                  <div className={`rounded-xl border p-3.5 ${softCard}`}>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                      <CalendarDays className="w-3 h-3" /> Planned end
+                    </p>
+                    <p className={`text-sm font-black mt-1.5 ${activity.isOverdue ? "text-rose-600" : "text-slate-800 dark:text-slate-100"}`}>
                       {formatDate(activity.plannedEndDate)}
                     </p>
                   </div>
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Planned qty</p>
-                    <p className="text-sm font-bold text-slate-800 dark:text-slate-100 mt-1">
+                  <div className={`rounded-xl border p-3.5 ${softCard}`}>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Planned qty</p>
+                    <p className="text-sm font-black text-slate-800 dark:text-slate-100 mt-1.5">
                       {activity.isMeasurable
                         ? `${activity.plannedQuantity ?? "—"} ${activity.quantityUnit || ""}`
                         : "Non-measurable"}
                     </p>
                   </div>
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Milestone</p>
-                    <p className="text-sm font-bold text-slate-800 dark:text-slate-100 mt-1 truncate">
+                  <div className={`rounded-xl border p-3.5 ${softCard}`}>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                      <Layers className="w-3 h-3" /> Milestone
+                    </p>
+                    <p className="text-sm font-black text-slate-800 dark:text-slate-100 mt-1.5 truncate" title={activity.milestone?.milestoneName}>
                       {activity.milestone?.milestoneName || "—"}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
+                <div className={`rounded-2xl border p-3.5 flex flex-wrap items-center gap-2 ${softCard}`}>
                   {activity.myAcceptance?.acceptanceStatus !== "ACCEPTED" && (
                     <button
                       onClick={() => runAction("accept", () => siteEngineerService.acceptActivity(activity.id))}
                       disabled={actionLoading === "accept"}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm shadow-emerald-600/20 disabled:opacity-60"
                     >
                       <CheckCircle2 className="w-4 h-4" /> Accept assignment
-                    </button>
-                  )}
-                  {["PENDING_ACCEPTANCE", "DRAFT"].includes(activity.status) && (
-                    <button
-                      onClick={() => setPrompt("CLARIFY")}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-                    >
-                      Request clarification
                     </button>
                   )}
                   {activity.canStart && (
                     <button
                       onClick={() => runAction("start", () => siteEngineerService.startActivity(activity.id))}
                       disabled={actionLoading === "start"}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-sm shadow-blue-600/20 disabled:opacity-60"
                     >
                       <ArrowRight className="w-4 h-4" /> Start activity
-                    </button>
-                  )}
-                  {["ACCEPTED", "IN_PROGRESS"].includes(activity.status) && (
-                    <button
-                      onClick={() => setPrompt("BLOCK")}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 dark:border-rose-900 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                    >
-                      Report blocker
                     </button>
                   )}
                   {activity.canLog && (
@@ -600,7 +691,7 @@ function ActivityDrawer({ activityId, onClose, onChanged, isDark, currentUserId,
                         setEditLog(null);
                         setLogModal("CREATE");
                       }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm shadow-indigo-600/20"
                     >
                       <Plus className="w-4 h-4" /> {activity.hasLogToday ? "Add another log" : "Log today's work"}
                     </button>
@@ -617,27 +708,47 @@ function ActivityDrawer({ activityId, onClose, onChanged, isDark, currentUserId,
                       Submit completion
                     </button>
                   )}
+                  {["PENDING_ACCEPTANCE", "DRAFT"].includes(activity.status) && (
+                    <button
+                      onClick={() => setPrompt("CLARIFY")}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors"
+                    >
+                      Request clarification
+                    </button>
+                  )}
+                  {["ACCEPTED", "IN_PROGRESS"].includes(activity.status) && (
+                    <button
+                      onClick={() => setPrompt("BLOCK")}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-900 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                    >
+                      Report blocker
+                    </button>
+                  )}
                   {!activity.dependenciesReady && activity.dependencies.length > 0 && (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-[11px] font-bold text-amber-700 dark:text-amber-300">
                       <Clock className="w-3.5 h-3.5" /> Waiting on prerequisites
                     </span>
                   )}
                 </div>
 
-                {error && <p className="text-xs font-semibold text-rose-600">{error}</p>}
+                {error && (
+                  <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 px-3.5 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                    {error}
+                  </div>
+                )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div className={`p-3 rounded-xl border ${isDark ? "border-slate-800 bg-slate-900/50" : "border-slate-200 bg-slate-50"}`}>
-                    <p className="font-bold text-slate-700 dark:text-slate-200 mb-1.5 flex items-center gap-1.5">
-                      <Layers className="w-3.5 h-3.5" /> Dependencies
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 text-xs">
+                  <div className={`p-4 rounded-2xl border ${softCard}`}>
+                    <p className="font-black uppercase tracking-wider text-[10px] text-slate-400 mb-2.5 flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-blue-500" /> Dependencies
                     </p>
                     {activity.dependencies.length === 0 ? (
-                      <p className="text-slate-500">No prerequisites.</p>
+                      <p className="text-slate-500">No prerequisites for this activity.</p>
                     ) : (
-                      <ul className="space-y-1">
+                      <ul className="space-y-2">
                         {activity.dependencies.map((dep) => (
                           <li key={dep.id} className="flex items-center justify-between gap-2">
-                            <span className="truncate text-slate-600 dark:text-slate-300">
+                            <span className="truncate text-slate-700 dark:text-slate-300 font-semibold">
                               {dep.dependsOnActivity?.title}
                             </span>
                             <Badge className={ACTIVITY_STATUS_STYLES[dep.dependsOnActivity?.status]}>
@@ -648,18 +759,28 @@ function ActivityDrawer({ activityId, onClose, onChanged, isDark, currentUserId,
                       </ul>
                     )}
                   </div>
-                  <div className={`p-3 rounded-xl border ${isDark ? "border-slate-800 bg-slate-900/50" : "border-slate-200 bg-slate-50"}`}>
-                    <p className="font-bold text-slate-700 dark:text-slate-200 mb-1.5 flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5" /> Site team
+                  <div className={`p-4 rounded-2xl border ${softCard}`}>
+                    <p className="font-black uppercase tracking-wider text-[10px] text-slate-400 mb-2.5 flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-indigo-500" /> Site team
                     </p>
-                    <ul className="space-y-1">
+                    <ul className="space-y-2">
                       {activity.assignees.map((assignee) => (
                         <li key={assignee.id} className="flex items-center justify-between gap-2">
-                          <span className="truncate text-slate-600 dark:text-slate-300">
+                          <span className="truncate text-slate-700 dark:text-slate-300 font-semibold">
                             {assignee.siteEngineer?.fullName}
-                            {assignee.isLead ? " (Lead)" : ""}
+                            {assignee.isLead && (
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[9px] font-black uppercase">
+                                Lead
+                              </span>
+                            )}
                           </span>
-                          <span className="text-[10px] font-bold text-slate-500">
+                          <span
+                            className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                              assignee.acceptanceStatus === "ACCEPTED"
+                                ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                : "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                            }`}
+                          >
                             {assignee.acceptanceStatus === "ACCEPTED" ? "Accepted" : "Pending"}
                           </span>
                         </li>
@@ -669,41 +790,41 @@ function ActivityDrawer({ activityId, onClose, onChanged, isDark, currentUserId,
                 </div>
 
                 {(activity.requiredMaterials || activity.requiredEquipment || activity.requiredWorkforce || activity.completionCriteria) && (
-                  <div className={`p-3 rounded-xl border space-y-1.5 text-xs ${isDark ? "border-slate-800 bg-slate-900/50" : "border-slate-200 bg-slate-50"}`}>
-                    <p className="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
-                      <Wrench className="w-3.5 h-3.5" /> Work requirements
+                  <div className={`p-4 rounded-2xl border space-y-2 text-xs ${softCard}`}>
+                    <p className="font-black uppercase tracking-wider text-[10px] text-slate-400 flex items-center gap-1.5">
+                      <Wrench className="w-3.5 h-3.5 text-cyan-500" /> Work requirements
                     </p>
-                    {activity.requiredMaterials && <p><span className="font-semibold text-slate-500">Materials:</span> <span className="text-slate-600 dark:text-slate-300">{activity.requiredMaterials}</span></p>}
-                    {activity.requiredEquipment && <p><span className="font-semibold text-slate-500">Equipment:</span> <span className="text-slate-600 dark:text-slate-300">{activity.requiredEquipment}</span></p>}
-                    {activity.requiredWorkforce && <p><span className="font-semibold text-slate-500">Workforce:</span> <span className="text-slate-600 dark:text-slate-300">{activity.requiredWorkforce}</span></p>}
-                    {activity.completionCriteria && <p><span className="font-semibold text-slate-500">Completion:</span> <span className="text-slate-600 dark:text-slate-300">{activity.completionCriteria}</span></p>}
+                    <div className="grid sm:grid-cols-2 gap-x-5 gap-y-2">
+                      {activity.requiredMaterials && <p><span className="font-bold text-slate-500">Materials:</span> <span className="text-slate-700 dark:text-slate-200">{activity.requiredMaterials}</span></p>}
+                      {activity.requiredEquipment && <p><span className="font-bold text-slate-500">Equipment:</span> <span className="text-slate-700 dark:text-slate-200">{activity.requiredEquipment}</span></p>}
+                      {activity.requiredWorkforce && <p><span className="font-bold text-slate-500">Workforce:</span> <span className="text-slate-700 dark:text-slate-200">{activity.requiredWorkforce}</span></p>}
+                      {activity.completionCriteria && <p><span className="font-bold text-slate-500">Completion:</span> <span className="text-slate-700 dark:text-slate-200">{activity.completionCriteria}</span></p>}
+                    </div>
                   </div>
                 )}
 
-                <div className="border-b border-slate-200 dark:border-slate-800">
-                  <div className="flex gap-1">
-                    {[
-                      { key: "LOGS", label: `Daily logs (${myLogs.length})`, icon: ClipboardList },
-                      { key: "MATERIALS", label: "Resources", icon: Package },
-                      { key: "REPORTS", label: "Reports", icon: FileText },
-                      { key: "HISTORY", label: "History", icon: History },
-                    ].map((item) => {
-                      const Icon = item.icon;
-                      return (
-                        <button
-                          key={item.key}
-                          onClick={() => setTab(item.key)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-bold border-b-2 -mb-px transition-colors ${
-                            tab === item.key
-                              ? "border-blue-600 text-blue-600 dark:text-blue-400"
-                              : "border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
-                          }`}
-                        >
-                          <Icon className="w-3.5 h-3.5" /> {item.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                <div className="flex gap-1.5 overflow-x-auto p-1 rounded-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-slate-100/80 dark:bg-slate-900/70">
+                  {[
+                    { key: "LOGS", label: `Daily logs (${myLogs.length})`, icon: ClipboardList },
+                    { key: "MATERIALS", label: "Resources", icon: Package },
+                    { key: "REPORTS", label: "Reports", icon: FileText },
+                    { key: "HISTORY", label: "History", icon: History },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.key}
+                        onClick={() => setTab(item.key)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
+                          tab === item.key
+                            ? "bg-white dark:bg-slate-800 text-blue-700 dark:text-cyan-300 shadow-sm"
+                            : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" /> {item.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {tab === "LOGS" && (
@@ -897,10 +1018,9 @@ function ActivityDrawer({ activityId, onClose, onChanged, isDark, currentUserId,
                     )}
                   </div>
                 )}
-              </div>
             </div>
-          </>
-        )}
+          )}
+        </div>
       </div>
 
       {activity && logModal && (
@@ -911,11 +1031,22 @@ function ActivityDrawer({ activityId, onClose, onChanged, isDark, currentUserId,
             setLogModal(null);
             setEditLog(null);
           }}
-          onSaved={async (message) => {
+          onSaved={async (data, message) => {
             setLogModal(null);
             setEditLog(null);
-            await load();
-            onChanged?.();
+            const log = data?.activity ? null : data?.log || (data?.id ? data : null);
+            const next = data?.activity
+              ? data.activity
+              : log
+                ? recomputeActivityCounts({
+                    ...activity,
+                    workLogs: (activity.workLogs || []).some((entry) => entry.id === log.id)
+                      ? activity.workLogs.map((entry) => (entry.id === log.id ? log : entry))
+                      : [...(activity.workLogs || []), log],
+                  })
+                : activity;
+            setActivity(next);
+            onChanged?.(next);
           }}
           isDark={isDark}
         />
@@ -1259,12 +1390,17 @@ export default function MyActivitiesPage() {
       {selectedId && (
         <ActivityDrawer
           activityId={selectedId}
+          initialActivity={activities.find((item) => item.id === selectedId) || null}
           initialLog={openLog}
           onClose={closeDrawer}
-          onChanged={() => {
-            load({ force: true });
-            setToast("Activity updated.");
-          }}
+          onChanged={(updatedActivity) => {
+      if (updatedActivity?.id) {
+        setActivities((prev) => prev.map((item) => (item.id === updatedActivity.id ? { ...item, ...updatedActivity } : item)));
+      } else {
+        load({ force: true });
+      }
+      setToast("Activity updated.");
+    }}
           isDark={isDark}
           currentUserId={user?.id}
         />

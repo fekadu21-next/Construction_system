@@ -68,6 +68,7 @@ function InfoRow({ label: caption, children, icon: Icon }) {
 export default function ActivityDrawer({
   isDark,
   activityId,
+  initialActivity = null,
   initialTab = "overview",
   onClose,
   onEdit,
@@ -75,14 +76,14 @@ export default function ActivityDrawer({
   onChanged,
   notify,
 }) {
-  const [activity, setActivity] = useState(null);
+  const [activity, setActivity] = useState(initialActivity);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState(initialTab);
   const [prompt, setPrompt] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    const response = await projectManagerService.getScheduleActivity(activityId);
+  const load = useCallback(async (force = false) => {
+    const response = await projectManagerService.getScheduleActivity(activityId, { force });
     if (response.success) setActivity(response.data);
     setLoading(false);
   }, [activityId]);
@@ -185,10 +186,10 @@ export default function ActivityDrawer({
 
   return (
     <div className="fixed inset-0 z-[55] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-xs" onClick={onClose} />
       <div
-        className={`relative w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden ${
-          isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-slate-50 border-slate-200 text-slate-900"
+        className={`relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden animate-in zoom-in-95 fade-in duration-150 ${
+          isDark ? "bg-[#0b172d] border-slate-700/80 text-slate-100" : "bg-slate-50 border-slate-200 text-slate-900"
         }`}
       >
         {loading && !activity ? (
@@ -204,10 +205,20 @@ export default function ActivityDrawer({
           </div>
         ) : (
           <>
-            <header className={`px-5 py-4 border-b shrink-0 ${isDark ? "border-slate-800 bg-[#0d1c33]" : "border-slate-200 bg-white"}`}>
+            <header
+              className={`relative px-5 sm:px-6 py-4 border-b shrink-0 overflow-hidden ${
+                isDark
+                  ? "border-slate-800 bg-gradient-to-r from-blue-950/80 via-[#0d1c33] to-[#0b172d]"
+                  : "border-slate-200 bg-gradient-to-r from-blue-50/90 via-white to-white"
+              }`}
+            >
+              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-600 via-cyan-500 to-indigo-500" />
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                  <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.15em] text-blue-600 dark:text-cyan-400 mb-1.5">
+                    <ClipboardList className="w-3.5 h-3.5" /> Activity details
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
                     <Badge className={ACTIVITY_STATUS_STYLES[activity.status] || ""}>{label(activity.status)}</Badge>
                     <Badge className={PRIORITY_STYLES[activity.priority] || ""}>{label(activity.priority)} priority</Badge>
                     {activity.isOverdue && <Badge className="bg-rose-600 text-white border-rose-600">Overdue</Badge>}
@@ -215,17 +226,21 @@ export default function ActivityDrawer({
                       <Badge className="bg-amber-500 text-white border-amber-500">{pendingLogs.length} to review</Badge>
                     )}
                   </div>
-                  <h2 className="text-lg font-black tracking-tight leading-tight truncate">{activity.title}</h2>
-                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-                    {activity.project?.projectCode ? `${activity.project.projectCode} · ` : ""}
-                    {activity.project?.projectName}
-                    <ChevronRight className="w-3 h-3 inline mx-1" />
-                    {activity.milestone?.milestoneName}
+                  <h2 className="text-lg sm:text-xl font-black tracking-tight leading-snug">{activity.title}</h2>
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-1">
+                    {activity.project?.projectCode && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-blue-100/90 dark:bg-blue-500/15 text-blue-700 dark:text-cyan-300 font-mono text-[10px]">
+                        {activity.project.projectCode}
+                      </span>
+                    )}
+                    <span className="truncate">{activity.project?.projectName}</span>
+                    <ChevronRight className="w-3 h-3 text-slate-400 shrink-0" />
+                    <span className="truncate">{activity.milestone?.milestoneName}</span>
                   </p>
                 </div>
                 <button
                   onClick={onClose}
-                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+                  className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800 transition-colors shrink-0"
                   aria-label="Close activity"
                 >
                   <X className="w-4 h-4" />
@@ -284,7 +299,7 @@ export default function ActivityDrawer({
                 <button
                   onClick={() => {
                     setLoading(true);
-                    load();
+                    load(true);
                   }}
                   className="ml-auto inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                   title="Refresh"
@@ -294,21 +309,45 @@ export default function ActivityDrawer({
               </div>
             </header>
 
-            <div className={`px-5 py-3 border-b shrink-0 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
-              <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 mb-1">
-                <span>Approved progress</span>
-                <span className="tabular-nums font-bold text-slate-700 dark:text-slate-200">
-                  {activity.progressPercent ?? 0}%
-                  {activity.isMeasurable && activity.plannedQuantity
-                    ? ` of ${activity.plannedQuantity} ${activity.quantityUnit || ""}`
-                    : ""}
-                </span>
+            {/* Compact 4-stat summary strip */}
+            <div
+              className={`px-5 sm:px-6 py-3 border-b shrink-0 grid grid-cols-2 sm:grid-cols-4 gap-2.5 ${
+                isDark ? "border-slate-800 bg-slate-900/40" : "border-slate-200 bg-white/70"
+              }`}
+            >
+              <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Schedule</p>
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
+                  {formatDate(activity.plannedStartDate)} → {formatDate(activity.plannedEndDate)}
+                </p>
               </div>
-              <ProgressBar value={activity.progressPercent} tone={activity.isOverdue ? "rose" : "blue"} />
+              <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Approved progress</p>
+                <div className="flex items-center gap-2 mt-1">
+                  <ProgressBar value={activity.progressPercent} tone={activity.isOverdue ? "rose" : "blue"} className="flex-1" />
+                  <span className="text-xs font-black tabular-nums text-slate-800 dark:text-slate-100">
+                    {activity.progressPercent ?? 0}%
+                  </span>
+                </div>
+              </div>
+              <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Assigned team</p>
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
+                  {(activity.assignees || []).length} engineer{(activity.assignees || []).length === 1 ? "" : "s"}
+                  {activity.leadAssignee?.fullName ? ` · ${activity.leadAssignee.fullName.split(" ")[0]}` : ""}
+                </p>
+              </div>
+              <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Work logs</p>
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">
+                  {Array.isArray(activity.workLogs) ? `${activity.workLogs.length} logged` : "Syncing…"}
+                  {pendingLogs.length > 0 ? ` · ${pendingLogs.length} pending` : ""}
+                </p>
+              </div>
             </div>
 
-            <nav className={`px-3 border-b shrink-0 overflow-x-auto ${isDark ? "border-slate-800" : "border-slate-200"}`}>
-              <div className="flex items-center gap-0.5">
+            <nav className={`px-5 sm:px-6 py-2.5 border-b shrink-0 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+              <div className={`flex items-center gap-1 overflow-x-auto p-1 rounded-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isDark ? "bg-slate-900/70" : "bg-slate-100/80"}`}>
                 {TABS.map((item) => {
                   const Icon = item.icon;
                   const active = tab === item.key;
@@ -316,10 +355,12 @@ export default function ActivityDrawer({
                     <button
                       key={item.key}
                       onClick={() => setTab(item.key)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-[11px] font-bold border-b-2 whitespace-nowrap ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all ${
                         active
-                          ? "border-blue-600 text-blue-700 dark:text-blue-300"
-                          : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                          ? isDark
+                            ? "bg-slate-800 text-cyan-300 shadow-sm"
+                            : "bg-white text-blue-700 shadow-sm"
+                          : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5" />

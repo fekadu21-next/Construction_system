@@ -78,6 +78,7 @@ router.delete("/tasks/:taskId", pmTaskController.deleteTask);
 // 6. Workforce Management (planning, registrations, approved workers)
 router.get("/workforce", pmWorkforceController.getWorkforce);
 router.get("/workforce/overview", pmWorkforceController.getOverview);
+router.get("/workforce/plan-options", pmWorkforceController.getPlanOptions);
 router.post("/workforce/plan", pmWorkforceController.createPlanItem);
 router.patch("/workforce/plan/:planItemId", pmWorkforceController.updatePlanItem);
 router.delete("/workforce/plan/:planItemId", pmWorkforceController.deletePlanItem);
@@ -85,6 +86,7 @@ router.patch("/workforce/registrations/:registrationId/decision", pmWorkforceCon
 
 // 7. Equipment Management (planning, project fleet, status history)
 router.get("/equipment/overview", pmEquipmentController.getOverview);
+router.get("/equipment/plan-options", pmEquipmentController.getPlanOptions);
 router.post("/equipment/plan", pmEquipmentController.createPlanItem);
 router.patch("/equipment/plan/:planItemId", pmEquipmentController.updatePlanItem);
 router.delete("/equipment/plan/:planItemId", pmEquipmentController.deletePlanItem);
@@ -106,6 +108,7 @@ router.delete("/materials/allocations/:allocationId", pmMaterialManagementContro
 router.patch("/materials/requests/:requestId/decision", pmMaterialManagementController.decideRequest);
 
 // Unified resource requests (material, workforce, equipment)
+router.get("/resource-requests", pmResourceRequestController.listAll);
 router.get("/resource-requests/pending", pmResourceRequestController.getPending);
 router.get("/activities/:activityId/resource-requests", pmResourceRequestController.getActivityRequests);
 router.patch("/resource-requests/:requestId/decision", pmResourceRequestController.decide);

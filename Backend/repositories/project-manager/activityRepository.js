@@ -20,6 +20,13 @@ export const pmActivityRepository = {
     });
   },
 
+  async findProjectResourceNotes(projectId) {
+    return prisma.activity.findMany({
+      where: { projectId, status: { not: "CANCELLED" } },
+      select: { requiredEquipment: true, requiredWorkforce: true },
+    });
+  },
+
   async findProject(projectId, managerId) {
     return prisma.project.findFirst({
       where: { id: projectId, ...managerProjectWhere(managerId) },

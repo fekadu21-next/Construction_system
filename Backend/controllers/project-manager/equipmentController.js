@@ -15,6 +15,15 @@ export const pmEquipmentController = {
     }
   },
 
+  async getPlanOptions(req, res) {
+    try {
+      const data = await service.getPlanOptions(req.userId, req.query.projectId);
+      res.json({ success: true, data });
+    } catch (error) {
+      handle(res, error, "Failed to load equipment plan options");
+    }
+  },
+
   async createPlanItem(req, res) {
     try {
       const data = await service.createPlanItem(req.userId, req.body || {});

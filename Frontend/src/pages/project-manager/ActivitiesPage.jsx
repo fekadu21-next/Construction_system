@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardList,
+  Crown,
   Eye,
   Layers,
   MessageSquare,
@@ -54,7 +55,6 @@ export default function ActivitiesPage() {
   const [activityForm, setActivityForm] = useState(null);
   const [openActivityId, setOpenActivityId] = useState(searchParams.get("activityId") || "");
   const [drawerTab, setDrawerTab] = useState(searchParams.get("tab") === "materials" ? "materials" : "overview");
-  const [detailVersion, setDetailVersion] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -147,9 +147,10 @@ export default function ActivitiesPage() {
   };
 
   const handleSaved = (savedActivity) => {
-    load();
-    setDetailVersion((version) => version + 1);
-    if (savedActivity?.id) openActivity(savedActivity.id);
+    if (savedActivity?.id) {
+      setActivities((prev) => prev.map((activity) => (activity.id === savedActivity.id ? { ...activity, ...savedActivity } : activity)));
+      if (openActivityId === savedActivity.id) setDrawerTab("overview");
+    }
   };
 
   const confirmDelete = async () => {
@@ -160,9 +161,9 @@ export default function ActivitiesPage() {
     setDeleting(false);
     if (response.success) {
       notify("success", "Activity deleted.");
+      setActivities((prev) => prev.filter((activity) => activity.id !== deleteTarget.id));
       if (openActivityId === deleteTarget.id) setOpenActivityId("");
       setDeleteTarget(null);
-      await load();
     } else {
       setDeleteError(response.error || "Unable to delete the activity.");
     }
@@ -385,8 +386,8 @@ export default function ActivitiesPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredActivities.map((activity) => {
-                    const lead = (activity.assignees || []).find((assignee) => assignee.isLead);
-                    const teamSize = (activity.assignees || []).length;
+                    const team = (activity.assignees || []).filter((assignee) => assignee.siteEngineer?.fullName);
+                    const teamSize = team.length;
                     const editable = !["COMPLETED", "CANCELLED"].includes(activity.status);
                     const clarify = activity.pendingClarificationsCount || 0;
                     return (
@@ -436,15 +437,23 @@ export default function ActivitiesPage() {
                           {teamSize === 0 ? (
                             <span className="text-[10px] font-semibold text-slate-400">Unassigned</span>
                           ) : (
-                            <>
-                              <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate max-w-[150px]">
-                                {lead?.siteEngineer?.fullName || activity.assignees[0]?.siteEngineer?.fullName}
-                              </p>
-                              <p className="text-[10px] text-slate-400">
-                                {lead ? "Lead" : "Member"}
-                                {teamSize > 1 ? ` · +${teamSize - 1} more` : ""}
-                              </p>
-                            </>
+                            <div className="space-y-1 min-w-[160px]">
+                              {team.map((assignee) => (
+                                <div key={assignee.siteEngineerId || assignee.siteEngineer?.id} className="flex items-center gap-1.5">
+                                  {assignee.isLead ? (
+                                    <Crown className="w-3 h-3 text-amber-500 shrink-0" />
+                                  ) : (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0 ml-0.5" />
+                                  )}
+                                  <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate max-w-[160px]">
+                                    {assignee.siteEngineer.fullName}
+                                  </span>
+                                  {assignee.isLead && (
+                                    <span className="text-[9px] font-bold text-amber-600 dark:text-amber-400">Lead</span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
                           )}
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
@@ -542,9 +551,10 @@ export default function ActivitiesPage() {
 
       {openActivityId && (
         <ActivityDrawer
-          key={`${openActivityId}-${detailVersion}`}
+          key={openActivityId}
           isDark={isDark}
           activityId={openActivityId}
+          initialActivity={activities.find((item) => item.id === openActivityId) || null}
           initialTab={drawerTab}
           onClose={() => setOpenActivityId("")}
           onEdit={(activity) => setActivityForm({ activity })}

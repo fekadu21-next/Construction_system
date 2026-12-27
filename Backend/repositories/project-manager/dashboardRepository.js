@@ -1,4 +1,5 @@
 import prisma from "../../config/prisma.js";
+import { withDbRetry } from "../../config/prisma.js";
 import { normalizeProjectSiteEngineers } from "../../utils/siteEngineersHelper.js";
 
 export const pmDashboardRepository = {
@@ -15,8 +16,9 @@ export const pmDashboardRepository = {
 
     // Load independent datasets in parallel — the previous sequential chain made
     // the overview wait on five separate remote database round-trips.
+    // Wrapped with retry to handle transient deadlocks from the remote pooler.
     const [statusGroups, projectsDb, expenseGroups, milestonesDb, reportsDb, requestsDb] =
-      await Promise.all([
+      await withDbRetry(async () => Promise.all([
         prisma.project.groupBy({
           by: ["status"],
           where,
@@ -117,7 +119,7 @@ export const pmDashboardRepository = {
             items: true,
           },
         }),
-      ]);
+      ]));
 
     const statusCounts = {
       PLANNED: 0,
@@ -353,6 +355,121 @@ export const pmDashboardRepository = {
       upcomingMilestones,
       recentProgressReports,
       pendingMaterialRequests,
+      budgetOverview: {
+        totalPlannedBudget,
+        actualExpenditure,
+        remainingBudget,
+        utilizationPercentage,
+        currency: "ETB",
+        projectComparisons,
+      },
+    };
+  },
+
+  /**
+   * Lightweight project + budget summary for Budget and Performance Report endpoints
+   * (avoids loading site engineers, activities, progress reports, and material requests).
+   */
+  async getBudgetOverview(managerId) {
+    const where = {
+      projectManagerId: managerId,
+      archivedAt: null,
+    };
+    const now = new Date();
+
+    const [projectsDb, expenseGroups] = await withDbRetry(async () =>
+      Promise.all([
+        prisma.project.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            projectName: true,
+            projectCode: true,
+            status: true,
+            budget: true,
+            currency: true,
+            startDate: true,
+            endDate: true,
+            milestones: { select: { status: true } },
+          },
+        }),
+        prisma.projectExpense.groupBy({
+          by: ["projectId"],
+          where: { project: where },
+          _sum: { amount: true },
+        }),
+      ])
+    );
+
+    const statusCounts = {
+      PLANNED: 0,
+      IN_PROGRESS: 0,
+      ON_HOLD: 0,
+      COMPLETED: 0,
+      CANCELLED: 0,
+      DELAYED: 0,
+    };
+    const expenseByProject = new Map(
+      expenseGroups.map((group) => [group.projectId, Number(group._sum?.amount || 0)])
+    );
+
+    let totalPlannedBudget = 0;
+    let actualExpenditure = 0;
+    let delayedCount = 0;
+    const projectComparisons = [];
+
+    const projects = projectsDb.map((p) => {
+      if (p.status && statusCounts[p.status] !== undefined) {
+        statusCounts[p.status] += 1;
+      }
+      const planned = Number(p.budget || 0);
+      const spent = expenseByProject.get(p.id) || 0;
+      totalPlannedBudget += planned;
+      actualExpenditure += spent;
+
+      const hasBehindMilestone = p.milestones.some((m) => m.status === "BEHIND_SCHEDULE");
+      const isPastDue = p.endDate && new Date(p.endDate) < now && p.status !== "COMPLETED";
+      const isDelayed = p.status === "ON_HOLD" || p.status === "DELAYED" || hasBehindMilestone || isPastDue;
+      if (isDelayed) delayedCount += 1;
+
+      projectComparisons.push({
+        id: p.id,
+        code: p.projectCode,
+        name: p.projectName,
+        shortName: p.projectName.split(" ").slice(0, 2).join(" "),
+        plannedBudget: planned,
+        actualExpenditure: spent,
+        remaining: Math.max(0, planned - spent),
+        utilization: planned > 0 ? parseFloat(((spent / planned) * 100).toFixed(1)) : 0,
+      });
+
+      return {
+        id: p.id,
+        projectName: p.projectName,
+        projectCode: p.projectCode,
+        status: isDelayed && p.status === "IN_PROGRESS" ? "DELAYED" : p.status,
+        plannedBudget: planned,
+        actualExpenditure: spent,
+        currency: p.currency || "ETB",
+        startDate: p.startDate ? p.startDate.toISOString().split("T")[0] : null,
+        endDate: p.endDate ? p.endDate.toISOString().split("T")[0] : null,
+      };
+    });
+
+    statusCounts.DELAYED = delayedCount;
+    const remainingBudget = Math.max(0, totalPlannedBudget - actualExpenditure);
+    const utilizationPercentage =
+      totalPlannedBudget > 0 ? parseFloat(((actualExpenditure / totalPlannedBudget) * 100).toFixed(1)) : 0;
+
+    return {
+      summaryMetrics: {
+        assignedProjects: projects.length,
+        projectsInProgress: statusCounts.IN_PROGRESS || 0,
+        delayedProjects: delayedCount,
+      },
+      statusCounts,
+      projects,
       budgetOverview: {
         totalPlannedBudget,
         actualExpenditure,

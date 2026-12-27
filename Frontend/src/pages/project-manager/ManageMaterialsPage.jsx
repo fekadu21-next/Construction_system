@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Boxes, ClipboardList, History, PackageSearch, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
+import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 import MaterialPlanningTab from "../../components/project-manager/materials/MaterialPlanningTab.jsx";
 import MaterialHistoryTab from "../../components/project-manager/materials/MaterialHistoryTab.jsx";
 import MaterialStockTab from "../../components/project-manager/materials/MaterialStockTab.jsx";
@@ -235,11 +236,12 @@ export default function ManageMaterialsPage() {
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((item) => (
-            <div key={item} className={`h-24 rounded-2xl border animate-pulse ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`} />
-          ))}
-        </div>
+        <PageLoadingSkeleton
+          isDark={isDark}
+          kpiLabels={["Planned items", "Allocated to activities", "Pending requests", "Materials in stock"]}
+          showTabs
+          message="Loading materials..."
+        />
       ) : error ? (
         <div className={`rounded-2xl border p-8 text-center ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
           <PackageSearch className="w-6 h-6 mx-auto text-slate-400" />

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Gauge, History, RefreshCw, Truck, Wrench, X } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
+import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 
 const STATUS_OPTIONS = [
   { value: "ON_SITE", label: "On site" },
@@ -294,11 +295,11 @@ export default function EquipmentPage() {
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((item) => (
-            <div key={item} className={`h-24 rounded-2xl border animate-pulse ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`} />
-          ))}
-        </div>
+        <PageLoadingSkeleton
+          isDark={isDark}
+          kpiLabels={["Project fleet", "On site", "Standby", "Maintenance"]}
+          message="Loading equipment..."
+        />
       ) : error ? (
         <div className={`rounded-2xl border p-8 text-center ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
           <AlertTriangle className="w-6 h-6 mx-auto text-amber-500" />

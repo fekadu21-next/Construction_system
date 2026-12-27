@@ -41,7 +41,7 @@ export default function MyProjectsPage() {
     setTimeout(() => setToastMessage(""), 4000);
   };
 
-  const loadProjects = useCallback(async ({ force = true } = {}) => {
+  const loadProjects = useCallback(async ({ force = false } = {}) => {
     setLoading(true);
     setError("");
     try {
@@ -301,7 +301,7 @@ export default function MyProjectsPage() {
         filteredCount={filteredProjects.length}
         totalCount={projects.length}
         onRefresh={() => {
-          loadProjects();
+          loadProjects({ force: true });
           loadRequests();
         }}
         loading={loading}
@@ -323,17 +323,7 @@ export default function MyProjectsPage() {
         />
       )}
 
-      <SiteEngineerRequestsPanel
-        requests={filteredRequests}
-        counts={requestCounts}
-        statusFilter={requestStatusFilter}
-        onStatusChange={setRequestStatusFilter}
-        onRequestEngineer={() => {
-          if (projects.length > 0) handleOpenRequest(selectedProject || projects[0]);
-        }}
-        loading={requestsLoading}
-        isDark={isDark}
-      />
+      
 
       <ProjectDetailsModal
         project={selectedProject}

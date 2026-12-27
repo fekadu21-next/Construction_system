@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useAuth } from "./AuthContext.jsx";
 import { USER_ROLES } from "../constants/roles.js";
-import { clearQueryCache } from "../lib/queryCache.js";
+import { clearQueryCache, dedupeFetch } from "../lib/queryCache.js";
 import api from "../services/api.js";
 
 const ProjectContext = createContext(null);
@@ -12,12 +12,14 @@ function getStorageKey(userId) {
 
 export function ProjectProvider({ children }) {
   const { user } = useAuth();
+  const userId = user?.id;
+  const userRole = user?.role;
   const [projects, setProjects] = useState([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [loadingProjects, setLoadingProjects] = useState(false);
 
   const loadProjects = useCallback(async () => {
-    if (!user) {
+    if (!userId) {
       clearQueryCache();
       setProjects([]);
       setSelectedProjectId("");
@@ -25,9 +27,9 @@ export function ProjectProvider({ children }) {
     }
 
     let endpoint = null;
-    if (user.role === USER_ROLES.PROJECT_MANAGER || user.role === USER_ROLES.GENERAL_MANAGER) {
+    if (userRole === USER_ROLES.PROJECT_MANAGER || userRole === USER_ROLES.GENERAL_MANAGER) {
       endpoint = "/api/project-manager/projects?limit=100";
-    } else if (user.role === USER_ROLES.SITE_ENGINEER) {
+    } else if (userRole === USER_ROLES.SITE_ENGINEER) {
       endpoint = "/api/site-engineer/projects?limit=100";
     }
 
@@ -40,12 +42,12 @@ export function ProjectProvider({ children }) {
 
     setLoadingProjects(true);
     try {
-      const res = await api.get(endpoint);
+      const res = await dedupeFetch(`GET:${endpoint}`, () => api.get(endpoint));
       const list = res.data?.data?.projects || res.data?.data || [];
       const normalized = Array.isArray(list) ? list : [];
       setProjects(normalized);
 
-      const key = getStorageKey(user.id);
+      const key = getStorageKey(userId);
       const storedId = localStorage.getItem(key) || "";
 
       if (normalized.length === 0) {
@@ -67,11 +69,15 @@ export function ProjectProvider({ children }) {
     } finally {
       setLoadingProjects(false);
     }
-  }, [user]);
+  }, [userId, userRole]);
 
   useEffect(() => {
-    loadProjects();
-  }, [loadProjects]);
+    if (!userId) {
+      clearQueryCache();
+      setProjects([]);
+      setSelectedProjectId("");
+    }
+  }, [userId]);
 
   const selectProject = useCallback(
     (projectId) => {

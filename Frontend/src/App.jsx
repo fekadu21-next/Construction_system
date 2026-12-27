@@ -107,6 +107,7 @@ const PMProfilePage = lazy(() => import("./pages/project-manager/ProfilePage.jsx
 const PMSettingsPage = lazy(() => import("./pages/project-manager/SettingsPage.jsx"));
 const PMWorkforceOverviewPage = lazy(() => import("./pages/project-manager/WorkforceOverviewPage.jsx"));
 const PMAiInsightsPage = lazy(() => import("./pages/project-manager/AiInsightsPage.jsx"));
+const PMResourceRequestsPage = lazy(() => import("./pages/project-manager/ResourceRequestsPage.jsx"));
 
 // Site Engineer (lazy-loaded for faster initial bundle load)
 const SiteEngineerLayout = lazy(() => import("./layouts/SiteEngineerLayout.jsx"));
@@ -293,6 +294,7 @@ function AppRoutes() {
         <Route path="ai-insights" element={<PMAiInsightsPage />} />
         <Route path="materials" element={<PMManageMaterialsPage />} />
         <Route path="equipment" element={<PMManageEquipmentPage />} />
+        <Route path="resource-requests" element={<PMResourceRequestsPage />} />
         <Route path="material-tracking" element={<Navigate to="materials" replace />} />
         <Route path="progress-reports" element={<Navigate to="dashboard" replace />} />
         <Route path="material-requests" element={<Navigate to="materials" replace />} />
@@ -322,6 +324,8 @@ function AppRoutes() {
         <Route path="equipment" element={<SEEquipmentPage />} />
         <Route path="progress-reports" element={<Navigate to="activities" replace />} />
         <Route path="material-tracking" element={<SEMaterialTrackingPage />} />
+        <Route path="material-requests" element={<Navigate to="../material-tracking" replace />} />
+        <Route path="workforce" element={<Navigate to="../dashboard" replace />} />
         <Route path="resource-requests" element={<SEResourceRequestsPage />} />
         <Route path="notifications" element={<Navigate to="dashboard" replace />} />
         <Route path="profile" element={<SEProfilePage />} />

@@ -606,7 +606,7 @@ export const pmMaterialManagementService = {
               message,
               type: approved ? "SUCCESS" : "WARNING",
               category: "MATERIAL_REQUESTS",
-              link: "/site-engineer/material-requests",
+              link: "/site-engineer/material-tracking",
               projectId: request.projectId,
               checkpoint: approved ? "newApprovedMaterialRequests" : "materialRequestUpdates",
             })

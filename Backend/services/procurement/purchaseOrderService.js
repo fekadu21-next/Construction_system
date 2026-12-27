@@ -185,7 +185,7 @@ function partiesFor(row) {
     ownership:
       row.kind === "EQUIPMENT_RENTAL" ? "RENTED" : row.kind === "EQUIPMENT_COMPANY" ? "COMPANY_OWNED" : null,
     createdById: row.createdById,
-    seLink: isMaterial ? "/site-engineer/material-requests" : "/site-engineer/equipment",
+    seLink: isMaterial ? "/site-engineer/material-tracking" : "/site-engineer/equipment",
     pmLink: isMaterial ? "/project-manager/materials" : "/project-manager/equipment",
   };
 }

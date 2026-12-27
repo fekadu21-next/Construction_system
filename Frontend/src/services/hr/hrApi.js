@@ -408,6 +408,16 @@ export const hrApi = {
       return { success: false, error: message };
     }
   },
+
+  async getApprovedResourceRequests() {
+    try {
+      const response = await api.get("/api/hr/resource-requests");
+      return { success: true, data: response.data.data || [] };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to fetch approved workforce requests";
+      return { success: false, error: message, data: [] };
+    }
+  },
 };
 
 export default hrApi;

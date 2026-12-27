@@ -110,7 +110,7 @@ export default function ActivityFormModal({
 
   useEffect(() => {
     let active = true;
-    if (isEdit || !form.projectId) {
+    if (!form.projectId) {
       return () => {
         active = false;
       };
@@ -588,32 +588,11 @@ export default function ActivityFormModal({
                   : "bg-slate-50 border-slate-200 text-slate-600 dark:bg-slate-800/60 dark:border-slate-700 dark:text-slate-300"
               }`}
             >
-              {form.isMeasurable ? "Measured quantity" : "Non-measurable"}
+              {form.isMeasurable ? "Measurable" : "Non-measurable"}
             </button>
           </div>
           {form.isMeasurable && (
             <>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Planned qty *</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={form.plannedQuantity}
-                  onChange={(event) => setField("plannedQuantity", event.target.value)}
-                  placeholder="e.g. 120"
-                  className={fieldClass(isDark)}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Unit *</label>
-                <input
-                  value={form.quantityUnit}
-                  onChange={(event) => setField("quantityUnit", event.target.value)}
-                  placeholder="m³, m², pcs"
-                  className={fieldClass(isDark)}
-                />
-              </div>
             </>
           )}
         </section>

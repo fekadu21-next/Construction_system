@@ -13,6 +13,7 @@ const STATUS_STYLES = {
 
 const TYPE_STYLES = {
   MATERIAL: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
+  WORKFORCE: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
   EQUIPMENT: "bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300",
 };
 
@@ -101,7 +102,7 @@ export default function ResourceRequestsReview({ activityId, isDark, notify, onC
       notify?.(
         "success",
         decision === "APPROVED"
-          ? "Resource request approved. Approved materials were sent to procurement."
+          ? "Resource request approved. Materials & equipment were sent to Procurement, and workforce to HR."
           : "Resource request rejected."
       );
       onChanged?.();

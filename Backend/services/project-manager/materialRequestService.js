@@ -56,7 +56,7 @@ export const pmMaterialRequestService = {
           message: `Project Manager approved ${request.requestNumber}${reviewNotes ? `. Note: ${reviewNotes}` : ""}. Procurement will now issue from stock or order from a supplier.`,
           type: "SUCCESS",
           category: "MATERIAL_REQUESTS",
-          link: "/site-engineer/material-requests",
+          link: "/site-engineer/material-tracking",
         });
       }
     } catch (error) {

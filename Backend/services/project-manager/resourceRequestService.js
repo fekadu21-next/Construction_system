@@ -404,7 +404,7 @@ export const pmResourceRequestService = {
             .join(", ")}.`,
           type: "INFO",
           category: "RESOURCE_REQUESTS",
-          link: "/hr/employees",
+          link: "/hr/assignments?section=requests",
         });
       }
     } catch (error) {

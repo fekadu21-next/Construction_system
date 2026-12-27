@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -11,6 +12,7 @@ import {
   Send,
   Trash2,
   Truck,
+  Users,
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
@@ -19,11 +21,13 @@ import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx
 const RESOURCE_TYPES = [
   { key: "MATERIAL", label: "Material", icon: Package },
   { key: "EQUIPMENT", label: "Equipment", icon: Truck },
+  { key: "WORKFORCE", label: "Workforce", icon: Users },
 ];
 
 const TYPE_STYLES = {
   MATERIAL: "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900",
   EQUIPMENT: "bg-violet-100 text-violet-700 border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-900",
+  WORKFORCE: "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
 };
 
 const STATUS_STYLES = {
@@ -57,11 +61,14 @@ function KpiCard({ isDark, label, value, hint, tone = "slate" }) {
 const optionsForType = (options, type) => {
   if (!options) return [];
   if (type === "MATERIAL") return options.materials || [];
+  if (type === "WORKFORCE") return options.workforce || [];
   return options.equipment || [];
 };
 
 export default function ResourceRequestsPage() {
   const { isDark } = useTheme();
+  const [searchParams] = useSearchParams();
+  const requestedActivityParam = searchParams.get("activityId") || "";
 
   const [activities, setActivities] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -103,7 +110,11 @@ export default function ResourceRequestsPage() {
     if (actRes.success) {
       const list = (actRes.data || []).filter((a) => !["COMPLETED", "CANCELLED"].includes(a.status));
       setActivities(list);
-      setSelectedActivityId((prev) => (prev && list.some((a) => a.id === prev) ? prev : list[0]?.id || ""));
+      setSelectedActivityId((prev) => {
+        if (prev && list.some((a) => a.id === prev)) return prev;
+        if (requestedActivityParam && list.some((a) => a.id === requestedActivityParam)) return requestedActivityParam;
+        return list[0]?.id || "";
+      });
     }
     if (reqRes.success) {
       setRequests(reqRes.data || []);
@@ -172,6 +183,9 @@ export default function ResourceRequestsPage() {
     if (type === "EQUIPMENT" && val !== 1) {
       return setFormError("Each equipment line is 1 unit.");
     }
+    if (type === "WORKFORCE" && !Number.isInteger(val)) {
+      return setFormError("Workforce quantity must be a whole number of workers.");
+    }
     if (selectedResource.availableQuantity > 0 && val > selectedResource.availableQuantity) {
       return setFormError(`Only ${formatQty(selectedResource.availableQuantity)} ${selectedResource.unit} available.`);
     }
@@ -195,7 +209,7 @@ export default function ResourceRequestsPage() {
     event.preventDefault();
     setFormError("");
     if (!selectedActivityId) return setFormError("Select an activity first.");
-    if (rows.length === 0) return setFormError("Add at least one material or equipment item.");
+    if (rows.length === 0) return setFormError("Add at least one material, equipment, or workforce item.");
     if (reason.trim().length < 3) return setFormError("Enter a short reason (at least 3 characters).");
 
     setSubmitting(true);
@@ -247,7 +261,7 @@ export default function ResourceRequestsPage() {
         <div>
           <h1 className="text-xl sm:text-2xl font-black tracking-tight">Resource Requests</h1>
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-            Select an activity to request additional materials and equipment from the Project Manager.
+            Select an activity to request additional materials, equipment, and workforce from the Project Manager.
           </p>
         </div>
         <button
@@ -297,7 +311,7 @@ export default function ResourceRequestsPage() {
                 <h2 className="text-sm font-black">New Resource Request</h2>
               </div>
               <span className="text-[11px] font-semibold text-slate-400">
-                Approved materials &amp; equipment route to Procurement
+                Approved materials &amp; equipment route to Procurement · Workforce routes to HR
               </span>
             </div>
 
@@ -326,7 +340,7 @@ export default function ResourceRequestsPage() {
 
             {optionsLoading ? (
               <div className="flex items-center gap-2 py-4 text-xs text-slate-500">
-                <Loader2 className="w-4 h-4 animate-spin text-blue-500" /> Loading available materials and equipment...
+                <Loader2 className="w-4 h-4 animate-spin text-blue-500" /> Loading available materials, equipment, and workforce...
               </div>
             ) : optionsError ? (
               <p className="text-xs font-semibold text-rose-500">{optionsError}</p>
@@ -496,6 +510,7 @@ export default function ResourceRequestsPage() {
                   <option value="ALL">All types</option>
                   <option value="MATERIAL">Material</option>
                   <option value="EQUIPMENT">Equipment</option>
+                  <option value="WORKFORCE">Workforce</option>
                 </select>
               </div>
             </div>

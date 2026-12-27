@@ -1,5 +1,5 @@
 import api from "./api.js";
-import { authCachePrefix, dedupeFetch, fetchWithQueryCache, invalidateQueryCache, queryKey } from "../lib/queryCache.js";
+import { authCachePrefix, fetchWithQueryCache, invalidateQueryCache, queryKey } from "../lib/queryCache.js";
 
 // Reference fallback data kept locally so offline API failures never throw
 // a ReferenceError (the previous version referenced an undefined identifier).
@@ -58,14 +58,14 @@ const invalidatePmCaches = () => {
   }
 };
 
-async function dedupeGet(url, params, fallbackMessage) {
+async function dedupeGet(url, params, fallbackMessage, { force = false } = {}) {
   const token = localStorage.getItem("accessToken") || "";
   const key = `${token}::${url}::${JSON.stringify(params || {})}`;
-  if (inFlightGets.has(key)) return inFlightGets.get(key);
+  if (!force && inFlightGets.has(key)) return inFlightGets.get(key);
 
   const request = (async () => {
     try {
-      const response = await api.get(url, { params });
+      const response = await api.get(url, { params, forceRefresh: force });
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || fallbackMessage };
@@ -670,9 +670,11 @@ export const projectManagerService = {
   // Project Schedule: milestones, activities, work logs & reports
   // ---------------------------------------------------------------------------
 
-  async getScheduleMilestones(params = {}) {
-    return fetchWithQueryCache(queryKey("pm:milestones", params), () =>
-      dedupeGet("/api/project-manager/schedule/milestones", params, "Failed to load milestones.")
+  async getScheduleMilestones(params = {}, { force = false } = {}) {
+    return fetchWithQueryCache(
+      queryKey("pm:milestones", params),
+      () => dedupeGet("/api/project-manager/schedule/milestones", params, "Failed to load milestones.", { force }),
+      { force }
     );
   },
 
@@ -729,9 +731,11 @@ export const projectManagerService = {
     );
   },
 
-  async getScheduleAssignees(params = {}) {
-    return fetchWithQueryCache(queryKey("pm:assignees", params), () =>
-      dedupeGet("/api/project-manager/activities/assignees", params, "Failed to load assignees.")
+  async getScheduleAssignees(params = {}, { force = false } = {}) {
+    return fetchWithQueryCache(
+      queryKey("pm:assignees", params),
+      () => dedupeGet("/api/project-manager/activities/assignees", params, "Failed to load assignees.", { force }),
+      { force }
     );
   },
 
@@ -930,6 +934,19 @@ export const projectManagerService = {
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to load pending resource requests." };
+    }
+  },
+
+  /**
+   * Get all resource requests for the PM's projects (pending, approved, rejected).
+   * Calls: GET /api/project-manager/resource-requests?status=&projectId=
+   */
+  async getAllResourceRequests(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/resource-requests", { params });
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load resource requests." };
     }
   },
 

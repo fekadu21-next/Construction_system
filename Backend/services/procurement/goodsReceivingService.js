@@ -85,7 +85,7 @@ function partiesForMaterial(row, materialRequest = row.materialRequest) {
     projectManagerId: row.project?.projectManagerId,
     projectId: row.project?.id || row.projectId || null,
     location: row.project?.location || null,
-    seLink: "/site-engineer/material-requests",
+    seLink: "/site-engineer/material-tracking",
     pmLink: "/project-manager/materials",
   };
 }

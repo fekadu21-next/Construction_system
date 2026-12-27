@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import { hrApi } from "../../services/hr/hrApi.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import {
@@ -82,9 +83,12 @@ const getRoleMeta = (role) =>
 
 export default function AssignmentsPage() {
   const { isDark } = useTheme();
+  const [searchParams] = useSearchParams();
 
-  // Active Section: "workers" | "system-users"
-  const [activeSection, setActiveSection] = useState("workers");
+  // Active Section: "workers" | "system-users" | "accountants" | "requests"
+  const [activeSection, setActiveSection] = useState(() =>
+    searchParams.get("section") === "requests" ? "requests" : "workers"
+  );
 
   // Shared master data
   const [projects, setProjects] = useState([]);
@@ -168,6 +172,12 @@ export default function AssignmentsPage() {
   const [accAssignNotes, setAccAssignNotes] = useState("");
   const [reassignModal, setReassignModal] = useState({ open: false, project: null, accountantId: "", notes: "" });
 
+  // ─────────────────────────────────────────────────────────────
+  // 4. PM-APPROVED WORKFORCE RESOURCE REQUESTS STATE
+  // ─────────────────────────────────────────────────────────────
+  const [workforceRequests, setWorkforceRequests] = useState([]);
+  const [reqLoading, setReqLoading] = useState(false);
+
   /* ─────────────────────────────────────────────────────────────
      DATA LOADERS
   ───────────────────────────────────────────────────────────── */
@@ -181,10 +191,18 @@ export default function AssignmentsPage() {
       loadAvailableWorkers();
     } else if (activeSection === "accountants") {
       loadAccountantAssignments();
+    } else if (activeSection === "requests") {
+      loadWorkforceRequests();
     } else {
       loadSystemUsers();
     }
   }, [activeSection, wStatusFilter, wProjectFilter, wSearch]);
+
+  useEffect(() => {
+    if (searchParams.get("section") === "requests") {
+      setActiveSection("requests");
+    }
+  }, [searchParams]);
 
   const loadInitialData = async () => {
     setLoadingMaster(true);
@@ -199,6 +217,7 @@ export default function AssignmentsPage() {
         loadAvailableWorkers(),
         loadSystemUsers(),
         loadAccountantAssignments(),
+        loadWorkforceRequests(),
       ]);
     } catch {
       console.warn("Initial load failed");
@@ -280,6 +299,33 @@ export default function AssignmentsPage() {
     } finally {
       setAccLoading(false);
     }
+  };
+
+  const loadWorkforceRequests = async () => {
+    setReqLoading(true);
+    try {
+      const res = await hrApi.getApprovedResourceRequests();
+      if (res.success) {
+        setWorkforceRequests(res.data || []);
+      }
+    } catch {
+      console.warn("Failed to load PM-approved workforce requests");
+    } finally {
+      setReqLoading(false);
+    }
+  };
+
+  const handleAssignFromRequest = (req) => {
+    setCreateWorkerForm({
+      workerId: "",
+      projectId: req.projectId || "",
+      jobRole: req.resourceName || "",
+      workTeam: "Structure Crew",
+      startDate: new Date().toISOString().split("T")[0],
+      endDate: "",
+      notes: `Approved request ${req.requestNumber}${req.activityTitle ? ` (${req.activityTitle})` : ""}`,
+    });
+    setAssignWorkerModal(true);
   };
 
   const handleSelectAccountantForAssign = (accId) => {
@@ -682,6 +728,24 @@ export default function AssignmentsPage() {
               {accData.projects.filter((p) => p.accountant).length} / {accData.projects.length}
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSection("requests")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${activeSection === "requests"
+                ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/25"
+                : isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"
+              }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>Workforce Requests</span>
+            <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${activeSection === "requests"
+                ? "bg-white/20 text-white"
+                : isDark ? "bg-slate-800 text-slate-300" : "bg-slate-100 text-slate-600"
+              }`}>
+              {workforceRequests.length}
+            </span>
+          </button>
         </div>
       </div>
 
@@ -929,6 +993,113 @@ export default function AssignmentsPage() {
                               <Clock className="w-3.5 h-3.5" />
                             </button>
                           </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════
+          SECTION 4: PM-APPROVED WORKFORCE REQUESTS
+      ══════════════════════════════════════════════════════════════ */}
+      {activeSection === "requests" && (
+        <div className="w-full space-y-5">
+          <div className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                PM-Approved Workforce Requests
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Workforce requests submitted by Site Engineers and approved by Project Managers for HR staffing &amp; deployment.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={loadWorkforceRequests}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold ${
+                isDark ? "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700" : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${reqLoading ? "animate-spin text-emerald-500" : ""}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          <div className={`rounded-2xl border overflow-hidden ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
+            {reqLoading ? (
+              <div className="py-16 flex flex-col items-center justify-center gap-3">
+                <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+                <p className="text-xs font-semibold text-slate-400">Loading workforce requests...</p>
+              </div>
+            ) : workforceRequests.length === 0 ? (
+              <div className="py-16 text-center text-slate-400">
+                <Users className="w-10 h-10 mx-auto mb-2 opacity-30" />
+                <p className="text-sm font-semibold">No PM-approved workforce requests yet</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  Approved workforce requests from Project Managers will appear here automatically.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto w-full">
+                <table className="w-full text-left text-xs border-collapse min-w-[820px]">
+                  <thead>
+                    <tr className={`border-b text-[11px] font-bold uppercase tracking-wider ${isDark ? "border-slate-800 bg-slate-900/60 text-slate-400" : "border-slate-100 bg-slate-50/70 text-slate-500"}`}>
+                      <th className="py-3 px-4">Request</th>
+                      <th className="py-3 px-4">Project / Activity</th>
+                      <th className="py-3 px-4">Trade / Workers Approved</th>
+                      <th className="py-3 px-4">Requested / Approved By</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4">Approved On</th>
+                      <th className="py-3 px-4 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y ${isDark ? "divide-slate-800/80" : "divide-slate-100"}`}>
+                    {workforceRequests.map((req) => (
+                      <tr key={req.itemId} className={`transition-colors ${isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50/80"}`}>
+                        <td className="py-3 px-4">
+                          <p className="font-mono font-bold text-slate-900 dark:text-white">{req.requestNumber}</p>
+                          {req.reason && <p className="text-[11px] text-slate-400 mt-0.5 max-w-[200px] truncate">{req.reason}</p>}
+                        </td>
+                        <td className="py-3 px-4">
+                          <p className="font-bold text-blue-600 dark:text-blue-400">{req.projectName}</p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">{req.activityTitle || "General site activity"}</p>
+                        </td>
+                        <td className="py-3 px-4">
+                          <p className="font-bold text-slate-900 dark:text-white">{req.resourceName}</p>
+                          <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                            {req.approvedQuantity} {req.unit || "workers"} approved
+                            {req.requestedQuantity !== req.approvedQuantity ? ` (of ${req.requestedQuantity} requested)` : ""}
+                          </p>
+                        </td>
+                        <td className="py-3 px-4">
+                          <p className="text-slate-700 dark:text-slate-300 font-semibold">SE: {req.requestedByName || "Site Engineer"}</p>
+                          <p className="text-[11px] text-slate-400">PM: {req.reviewedByName || "Project Manager"}</p>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
+                            {String(req.itemStatus || req.requestStatus || "APPROVED").replaceAll("_", " ")}
+                          </span>
+                          {req.reviewNotes && (
+                            <p className="text-[10px] text-slate-400 mt-1 max-w-[160px] truncate">{req.reviewNotes}</p>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                          {req.reviewedAt ? new Date(req.reviewedAt).toLocaleDateString() : "—"}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleAssignFromRequest(req)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs"
+                          >
+                            <UserPlus className="w-3.5 h-3.5" />
+                            <span>Assign Worker</span>
+                          </button>
                         </td>
                       </tr>
                     ))}

@@ -428,7 +428,7 @@ export const issuanceService = {
     });
 
     await notifyParties(
-      { requestedById: result.requestedById, projectManagerId: result.projectManagerId, projectId: result.projectId, location: result.location, checkpoint: "storeIssuanceReturns", seLink: "/site-engineer/material-requests", pmLink: "/project-manager/materials" },
+      { requestedById: result.requestedById, projectManagerId: result.projectManagerId, projectId: result.projectId, location: result.location, checkpoint: "storeIssuanceReturns", seLink: "/site-engineer/material-tracking", pmLink: "/project-manager/materials" },
       {
         title: `Unused materials returned to store: ${result.requestNumber}`,
         message: `Procurement received back ${result.movements.map((m) => `${m.quantity} ${m.unit} ${m.itemName}`).join(", ")} for ${result.requestNumber} on ${result.projectName || "your project"} (return ${result.returnRef}, condition ${result.condition}). Reason: ${result.reason}. Warehouse stock has been restored.`,

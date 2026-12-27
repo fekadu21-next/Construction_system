@@ -597,7 +597,7 @@ export const procurementRequestService = {
         }${purchaseOrderRef ? `, PO ${purchaseOrderRef}` : ""}${expectedDeliveryDate ? `, expected ${expectedDeliveryDate.toLocaleDateString()}` : ""}.${notes ? ` Note: ${notes}` : ""}`,
         type: procurementStatus === "FULFILLED" ? "SUCCESS" : procurementStatus === "CANCELLED" ? "WARNING" : "INFO",
         category: "MATERIAL_REQUESTS",
-        seLink: "/site-engineer/material-requests",
+        seLink: "/site-engineer/material-tracking",
         pmLink: "/project-manager/materials",
       }
     );
@@ -747,7 +747,7 @@ export const procurementRequestService = {
         message: `Procurement issued ${result.movements.map((m) => `${m.quantity} ${m.unit} ${m.itemName}`).join(", ")} from warehouse stock for ${result.requestNumber} on ${result.projectName || "your project"} (SIV ${result.sivNumber}, gate pass ${result.gatePassRef}, received by ${result.recipientName})${result.fullyIssued ? ". This request is now fulfilled." : ". Remaining items are still being processed."}${notes ? ` Note: ${notes}` : ""}`,
         type: result.fullyIssued ? "SUCCESS" : "INFO",
         category: "MATERIAL_REQUESTS",
-        seLink: "/site-engineer/material-requests",
+        seLink: "/site-engineer/material-tracking",
         pmLink: "/project-manager/materials",
       }
     );

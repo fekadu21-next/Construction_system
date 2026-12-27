@@ -52,6 +52,7 @@ export default function ScheduleMilestonesPage() {
   const [searchParams] = useSearchParams();
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [milestones, setMilestones] = useState([]);
   const [projects, setProjects] = useState([]);
@@ -78,11 +79,14 @@ export default function ScheduleMilestonesPage() {
 
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ silent = false, force = false } = {}) => {
+    if (!silent) {
+      setLoading((prev) => (prev ? true : false));
+      setRefreshing(true);
+    }
     const [assigneeResponse, milestoneResponse] = await Promise.all([
-      projectManagerService.getScheduleAssignees(),
-      projectManagerService.getScheduleMilestones(),
+      projectManagerService.getScheduleAssignees({}, { force }),
+      projectManagerService.getScheduleMilestones({}, { force }),
     ]);
 
     if (assigneeResponse.success) {
@@ -99,11 +103,30 @@ export default function ScheduleMilestonesPage() {
         ""
     );
     setLoading(false);
+    setRefreshing(false);
   }, []);
 
   useEffect(() => {
-    load();
+    load({ silent: true });
   }, [load]);
+
+  const handleMilestoneSaved = useCallback(
+    (savedMilestone) => {
+      if (!savedMilestone?.id) {
+        load({ silent: true, force: true });
+        return;
+      }
+      setMilestones((prev) => {
+        const exists = prev.some((item) => item.id === savedMilestone.id);
+        const next = exists
+          ? prev.map((item) => (item.id === savedMilestone.id ? { ...item, ...savedMilestone } : item))
+          : [...prev, savedMilestone];
+        return [...next].sort((a, b) => String(a.dueDate || "").localeCompare(String(b.dueDate || "")));
+      });
+      setDetailMilestone((prev) => (prev?.id === savedMilestone.id ? { ...prev, ...savedMilestone } : prev));
+    },
+    [load]
+  );
 
   const filteredMilestones = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -137,9 +160,10 @@ export default function ScheduleMilestonesPage() {
     setDeleting(false);
     if (response.success) {
       notify("success", "Milestone deleted.");
+      const deletedId = deleteTarget.id;
+      setMilestones((prev) => prev.filter((m) => m.id !== deletedId));
       setDeleteTarget(null);
-      if (detailMilestone?.id === deleteTarget.id) setDetailMilestone(null);
-      await load();
+      if (detailMilestone?.id === deletedId) setDetailMilestone(null);
     } else {
       setDeleteError(response.error || "Unable to delete the milestone.");
     }
@@ -182,11 +206,11 @@ export default function ScheduleMilestonesPage() {
             <ClipboardList className="w-4 h-4 text-indigo-500" /> All activities
           </button>
           <button
-            onClick={load}
+            onClick={() => load({ force: true })}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-xs hover:bg-slate-50 dark:hover:bg-slate-700"
             title="Refresh schedule"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`w-4 h-4 ${loading || refreshing ? "animate-spin" : ""}`} />
           </button>
           <button
             onClick={() => setMilestoneForm({ presetProjectId: projectFilter !== "ALL" ? projectFilter : "" })}
@@ -201,7 +225,7 @@ export default function ScheduleMilestonesPage() {
         <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           {loadError}
-          <button onClick={load} className="ml-auto font-black underline">
+          <button onClick={() => load({ force: true })} className="ml-auto font-black underline">
             Retry
           </button>
         </div>
@@ -321,7 +345,7 @@ export default function ScheduleMilestonesPage() {
           projects={projects}
           engineers={engineers}
           onClose={() => setMilestoneForm(null)}
-          onSaved={() => load()}
+          onSaved={handleMilestoneSaved}
           notify={notify}
         />
       )}

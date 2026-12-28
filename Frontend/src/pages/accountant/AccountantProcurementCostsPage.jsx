@@ -75,7 +75,8 @@ export default function AccountantProcurementCostsPage() {
   const [activeTab, setActiveTab] = useState("site"); // "site" | "catalogue" | "purchases" | "consumption" | "pending"
   const [stockStatusFilter, setStockStatusFilter] = useState("ALL");
   const [projectId, setProjectId] = useState("all");
-  const [sourceFilter, setSourceFilter] = useState("all");
+  const [siteFilter, setSiteFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [supplierFilter, setSupplierFilter] = useState("all");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -95,7 +96,7 @@ export default function AccountantProcurementCostsPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [projectId, sourceFilter, supplierFilter, paymentStatus, startDate, endDate, search]);
+  }, [activeTab, stockStatusFilter, projectId, siteFilter, categoryFilter, supplierFilter, startDate, endDate, search]);
 
   useEffect(() => {
     setHistoryPage(1);
@@ -158,12 +159,7 @@ export default function AccountantProcurementCostsPage() {
     }
   };
 
-  const filteredRecords = records.filter((r) => {
-    if (sourceFilter !== "all" && r.sourceType !== sourceFilter) return false;
-    if (supplierFilter !== "all" && (r.supplier || "") !== supplierFilter) return false;
-    return true;
-  });
-  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(activeRows.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const paginated = activeRows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
@@ -461,24 +457,9 @@ export default function AccountantProcurementCostsPage() {
           </select>
 
           <select
-            value={sourceFilter}
-            onChange={(e) => setSourceFilter(e.target.value)}
-            className={`px-3 py-1.5 rounded-xl border text-sm font-semibold ${
-              isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
-            }`}
-          >
-            <option value="all">All Sources</option>
-            <option value="PURCHASE_ORDER">Purchase Orders (PO)</option>
-            <option value="STOCK_ISSUANCE">Warehouse Stock Issues (SIV)</option>
-            <option value="MATERIAL_DELIVERY">Material Deliveries</option>
-            <option value="SUPPLIER_INVOICE">Supplier Invoices</option>
-            <option value="MATERIAL_EXPENSE">Direct Material Expenses</option>
-            <option value="MATERIAL_REQUEST">Material Requests (Est.)</option>
-          </select>
-
-          <select
-            value={supplierFilter}
-            onChange={(e) => setSupplierFilter(e.target.value)}
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            aria-label="Filter by material category"
             className={`px-3 py-1.5 rounded-xl border text-sm font-semibold ${
               isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
             }`}

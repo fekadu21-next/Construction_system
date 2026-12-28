@@ -792,16 +792,16 @@ export default function MaterialRequestsPage() {
                             <p className="mt-0.5 truncate text-[11px] font-semibold text-slate-700 dark:text-slate-200" title={request.project?.projectName || "Project"}>{request.project?.projectName || "Project"}</p>
                           </div>
                           <div className="min-w-0">
-                            <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400"><FileText className="h-3 w-3" /> Requested by</p>
-                            <p className="mt-0.5 truncate text-[11px] font-semibold text-slate-700 dark:text-slate-200" title={request.requestedBy?.fullName || "Site Engineer"}>{request.requestedBy?.fullName || "Site Engineer"}</p>
+                            <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400"><User className="h-3 w-3 text-[#2563eb]" /> Site Engineer</p>
+                            <p className="mt-0.5 truncate text-[11px] font-semibold text-slate-700 dark:text-slate-200" title={request.requestedBy?.fullName || request.project?.siteEngineer?.fullName || "Site Engineer"}>{request.requestedBy?.fullName || request.project?.siteEngineer?.fullName || "Site Engineer"}</p>
+                          </div>
+                          <div className="min-w-0">
+                            <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400"><UserCheck className="h-3 w-3 text-[#16a34a]" /> Project Manager</p>
+                            <p className="mt-0.5 truncate text-[11px] font-semibold text-slate-700 dark:text-slate-200" title={request.reviewedBy?.fullName || request.project?.projectManager?.fullName || "Project Manager"}>{request.reviewedBy?.fullName || request.project?.projectManager?.fullName || "Project Manager"}</p>
                           </div>
                           <div className="min-w-0">
                             <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400"><CalendarDays className="h-3 w-3" /> Raised</p>
                             <p className="mt-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200">{formatDate(request.createdAt)}</p>
-                          </div>
-                          <div className="min-w-0">
-                            <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400"><Package className="h-3 w-3" /> Estimated value</p>
-                            <p className="mt-0.5 text-[11px] font-semibold tabular-nums text-slate-700 dark:text-slate-200">{request.totalEstimatedCost ? formatMoney(request.totalEstimatedCost) : "—"}</p>
                           </div>
                         </div>
                         <div className="flex flex-wrap gap-1.5 mt-2">
@@ -1397,6 +1397,9 @@ function IssueFromStockModal({ isDark, request, saving, error, onClose, onSubmit
 
         {(request.items || []).map((item) => {
           const issuable = Boolean(item.materialId) && (item.stock || 0) > 0 && item.remainingQuantity > 0;
+          const unitPrice = Number(item.catalogueUnitPrice || item.effectiveUnitPrice || item.estimatedUnitCost || 0);
+          const issueQty = Number(quantities[item.id] || 0);
+          const lineTotal = issueQty * unitPrice;
           return (
             <div
               key={item.id}
@@ -1421,24 +1424,51 @@ function IssueFromStockModal({ isDark, request, saving, error, onClose, onSubmit
                   <strong className={(item.stock || 0) > 0 ? "text-[#16a34a]" : "text-[#ff5c00]"}>
                     {item.stock === null || item.stock === undefined ? "Not linked" : `${item.stock} ${item.unit}`}
                   </strong>
+                  {" · "}Unit Price:{" "}
+                  <strong className="font-mono text-slate-800 dark:text-slate-200">
+                    {unitPrice > 0 ? `ETB ${unitPrice.toLocaleString()}` : "Not set"}
+                  </strong>
                 </p>
               </div>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                disabled={!issuable || saving}
-                value={quantities[item.id] || ""}
-                onChange={(e) => {
-                  onClearError();
-                  setQuantities((c) => ({ ...c, [item.id]: e.target.value }));
-                }}
-                className={`${inputClass} w-28 mt-0 disabled:opacity-40`}
-                placeholder="Qty"
-              />
+              <div className="flex items-center gap-2.5">
+                {unitPrice > 0 && issueQty > 0 && (
+                  <span className="text-xs font-mono font-extrabold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                    ETB {lineTotal.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                  </span>
+                )}
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  disabled={!issuable || saving}
+                  value={quantities[item.id] || ""}
+                  onChange={(e) => {
+                    onClearError();
+                    setQuantities((c) => ({ ...c, [item.id]: e.target.value }));
+                  }}
+                  className={`${inputClass} w-28 mt-0 disabled:opacity-40`}
+                  placeholder="Qty"
+                />
+              </div>
             </div>
           );
         })}
+
+        {(() => {
+          const totalValue = (request.items || []).reduce((sum, item) => {
+            const unitPrice = Number(item.catalogueUnitPrice || item.effectiveUnitPrice || item.estimatedUnitCost || 0);
+            const qty = Number(quantities[item.id] || 0);
+            return sum + qty * unitPrice;
+          }, 0);
+          return (
+            <div className={`flex items-center justify-between rounded-xl border px-4 py-2.5 ${isDark ? "border-emerald-500/30 bg-emerald-500/10" : "border-emerald-200 bg-emerald-50/70"}`}>
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Total Warehouse Issue Value</span>
+              <span className="text-sm font-black font-mono text-emerald-700 dark:text-emerald-400">
+                ETB {totalValue.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+              </span>
+            </div>
+          );
+        })()}
 
         <label className="block">
           <span className={labelClass}>Store Issue Notes / Gate Pass Ref (optional)</span>

@@ -165,6 +165,19 @@ model User {
   createdEquipment            Equipment[]               @relation("EquipmentCreator")
 
   // Planning, Revisions, Quality, Closeout
+  uploadedDocuments        ProjectDocument[]   @relation("DocumentUploader")
+  reviewedDocuments        ProjectDocument[]   @relation("DocumentReviewer")
+  createdResourcePlans     ResourcePlanItem[]  @relation("ResourcePlanCreator")
+  equipmentAllocations     EquipmentAllocation[] @relation("EquipmentAllocator")
+  submittedRevisions       ChangeRevision[]    @relation("RevisionSubmitter")
+  reviewedRevisions        ChangeRevision[]    @relation("RevisionReviewer")
+  qualityInspections       QualityInspection[] @relation("QualityInspector")
+  createdQualityInspections QualityInspection[] @relation("QualityInspectionCreator")
+  closedProjects           ProjectCloseout[]   @relation("ProjectCloser")
+  labor_payments           labor_payments[]
+  workerRequests           WorkerRequest[]         @relation("WorkerRequestSiteEngineer")
+  workerRequestApprovals   WorkerRequestApproval[] @relation("WorkerRequestApprover")
+
   uploadedDocuments         ProjectDocument[]     @relation("DocumentUploader")
   reviewedDocuments         ProjectDocument[]     @relation("DocumentReviewer")
   createdResourcePlans      ResourcePlanItem[]    @relation("ResourcePlanCreator")
@@ -286,15 +299,24 @@ model Supplier {
 }
 
 model StockMovement {
-  id           String       @id @default(uuid())
-  materialId   String
-  projectId    String?
-  movementType MovementType
-  quantity     Decimal      @db.Decimal(10, 2)
-  reference    String?
-  notes        String?
-  createdById  String?
-  createdAt    DateTime     @default(now())
+  id                    String       @id @default(uuid())
+  materialId            String
+  projectId             String?
+  movementType          MovementType
+  quantity              Decimal      @db.Decimal(10, 2)
+  unitPrice             Decimal?     @db.Decimal(15, 2)
+  totalCost             Decimal?     @db.Decimal(15, 2)
+  reference             String?
+  notes                 String?
+  sivNumber             String?
+  materialRequestId     String?
+  materialRequestItemId String?
+  recipientName         String?
+  binLocation           String?
+  gatePassRef           String?
+  costCode              String?
+  createdById           String?
+  createdAt             DateTime     @default(now())
 
   material  Material @relation(fields: [materialId], references: [id])
   project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
@@ -316,6 +338,14 @@ model Notification {
   type            String   @default("INFO")
   category        String   @default("GENERAL")
   link            String?
+  // Procurement routing tags (set at creation; null = company-wide/legacy):
+  // projectId/location drive the project + site filters on the Procurement
+  // Notification Center and Reports; ownership separates rented units from
+  // company-owned fleet; checkpoint is the Settings toggle key that gates
+  // visibility, SSE popups and email for the receiving user.
+  location        String?
+  ownership       String?
+  checkpoint      String?
   isRead          Boolean  @default(false)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -323,6 +353,8 @@ model Notification {
   @@index([recipientRole])
   @@index([isRead])
   @@index([createdAt])
+  @@index([ownership])
+  @@index([checkpoint])
   @@map("notifications")
 }
 
@@ -337,6 +369,9 @@ model Project {
   description      String?
   scopeSummary     String?
   clientName       String?
+  projectType      String?
+  region           String?
+  city             String?
   location         String
   startDate        DateTime
   endDate          DateTime?
@@ -395,6 +430,7 @@ model Project {
   closeout              ProjectCloseout?
   labor_payment_items   labor_payment_items[]
   labor_payments        labor_payments[]
+  workerRequests        WorkerRequest[]
   projectSiteEngineers  ProjectSiteEngineer[]
   siteEngineerRequests  SiteEngineerRequest[]
   activities            Activity[]
@@ -531,24 +567,28 @@ model Employee {
 }
 
 model ProjectAssignment {
-  id           String    @id @default(uuid())
-  employeeId   String
-  projectId    String
-  jobRole      String?
-  workTeam     String?
-  startDate    DateTime? @db.Date
-  endDate      DateTime? @db.Date
-  status       String    @default("ACTIVE")
-  notes        String?
-  assignedById String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id                  String             @id @default(uuid())
+  employeeId          String
+  projectId           String
+  workerRequestItemId String?
+  jobRole             String?
+  workTeam            String?
+  workShift           String?
+  startDate           DateTime?          @db.Date
+  endDate             DateTime?          @db.Date
+  status              String             @default("ACTIVE")
+  notes               String?
+  assignedById        String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
 
-  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  project  Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  employee          Employee           @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  project           Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workerRequestItem WorkerRequestItem? @relation(fields: [workerRequestItemId], references: [id], onDelete: SetNull)
 
   @@index([employeeId])
   @@index([projectId])
+  @@index([workerRequestItemId])
   @@map("project_assignments")
 }
 
@@ -813,6 +853,7 @@ model Material {
   code         String   @unique
   name         String
   unit         String
+  unitPrice    Decimal  @default(0.00) @db.Decimal(15, 2)
   reorderLevel Decimal  @default(0.00) @db.Decimal(10, 2)
   currentStock Decimal  @default(0.00) @db.Decimal(10, 2)
   description  String?
@@ -1109,6 +1150,12 @@ model ProjectExpense {
   employeeDeductions    Decimal?  @db.Decimal(15, 2)
   employerContributions Decimal?  @db.Decimal(15, 2)
   attendanceSheetDate   DateTime? @db.Date
+  invoiceId           String?
+  paymentMethod       String    @default("BANK_TRANSFER")
+  status         String    @default("PENDING")
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
   invoiceId             String?
   paymentMethod         String    @default("BANK_TRANSFER")
   status                String    @default("PENDING")
@@ -1769,6 +1816,76 @@ model labor_payments {
   @@index([workerType])
 }
 
+// ----------------------------------------------------
+// SITE ENGINEER -> PM -> HR WORKER REQUEST WORKFLOW
+// ----------------------------------------------------
+
+model WorkerRequest {
+  id               String   @id @default(uuid())
+  requestNumber    String   @unique
+  projectId        String
+  siteEngineerId   String
+  requestDate      DateTime @default(now())
+  priority         String   @default("NORMAL")
+  justification    String
+  description      String?
+  notes            String?
+  requiredStartDate DateTime? @db.Date
+  expectedEndDate  DateTime? @db.Date
+  status           String   @default("DRAFT")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  project      Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  siteEngineer User                    @relation("WorkerRequestSiteEngineer", fields: [siteEngineerId], references: [id], onDelete: Cascade)
+  items        WorkerRequestItem[]
+  approvals    WorkerRequestApproval[]
+
+  @@index([projectId])
+  @@index([siteEngineerId])
+  @@index([status])
+  @@index([requestDate])
+  @@map("worker_requests")
+}
+
+model WorkerRequestItem {
+  id                String    @id @default(uuid())
+  workerRequestId   String
+  workerCategory    String
+  trade             String
+  requestedQuantity Int
+  approvedQuantity  Int       @default(0)
+  assignedQuantity  Int       @default(0)
+  workTeam          String?
+  workShift         String?
+  requiredStartDate DateTime? @db.Date
+  expectedEndDate   DateTime? @db.Date
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  workerRequest WorkerRequest       @relation(fields: [workerRequestId], references: [id], onDelete: Cascade)
+  assignments   ProjectAssignment[]
+
+  @@index([workerRequestId])
+  @@index([workerCategory, trade])
+  @@map("worker_request_items")
+}
+
+model WorkerRequestApproval {
+  id               String   @id @default(uuid())
+  workerRequestId  String
+  projectManagerId String
+  decision         String
+  comments         String?
+  itemDecisions    Json?
+  approvedAt       DateTime @default(now())
+
+  workerRequest  WorkerRequest @relation(fields: [workerRequestId], references: [id], onDelete: Cascade)
+  projectManager User          @relation("WorkerRequestApprover", fields: [projectManagerId], references: [id], onDelete: Cascade)
+
+  @@index([workerRequestId])
+  @@index([projectManagerId])
+  @@map("worker_request_approvals")
 enum SiteEngineerRequestStatus {
   PENDING
   APPROVED

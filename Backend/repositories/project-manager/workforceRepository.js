@@ -58,10 +58,10 @@ export const pmWorkforceRepository = {
           : {}),
       },
       include: {
-        projects: {
+        assignedProject: {
           select: { id: true, projectName: true, projectCode: true },
         },
-        attendances: {
+        attendanceLogs: {
           where: {
             date: {
               gte: today,
@@ -70,7 +70,7 @@ export const pmWorkforceRepository = {
           },
           take: 1,
         },
-        leave_requests: {
+        leaveRequests: {
           where: {
             status: "APPROVED",
             startDate: { lte: today },
@@ -97,12 +97,12 @@ export const pmWorkforceRepository = {
       let availabilityLabel = "Off Duty / Available";
       let todayAttendance = null;
 
-      if (w.leave_requests && w.leave_requests.length > 0) {
+      if (w.leaveRequests && w.leaveRequests.length > 0) {
         availability = "ON_LEAVE";
         availabilityLabel = "On Approved Leave";
         onLeaveToday++;
-      } else if (w.attendances && w.attendances.length > 0) {
-        const att = w.attendances[0];
+      } else if (w.attendanceLogs && w.attendanceLogs.length > 0) {
+        const att = w.attendanceLogs[0];
         todayAttendance = {
           status: att.status,
           checkInTime: att.checkInTime,
@@ -140,7 +140,7 @@ export const pmWorkforceRepository = {
         currency: w.currency || "ETB",
         status: w.status,
         assignedProjectId: w.assignedProjectId,
-        project: w.projects,
+        project: w.assignedProject,
         availability,
         availabilityLabel,
         todayAttendance,

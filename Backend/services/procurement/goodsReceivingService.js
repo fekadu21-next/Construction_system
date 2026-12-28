@@ -74,6 +74,7 @@ const MATERIAL_INCLUDE = {
       location: true,
       projectManagerId: true,
       projectManager: { select: { id: true, fullName: true, email: true } },
+      siteEngineer: { select: { id: true, fullName: true, email: true } },
     },
   },
   material: { select: { id: true, code: true, name: true, unit: true, currentStock: true } },
@@ -95,7 +96,35 @@ async function attachPurchaseOrders(rows) {
   if (!orderNumbers.length) return new Map();
   const orders = await prisma.purchaseOrder.findMany({
     where: { orderNumber: { in: orderNumbers } },
-    select: { id: true, orderNumber: true, status: true, kind: true, totalETB: true },
+    select: {
+      id: true,
+      orderNumber: true,
+      status: true,
+      kind: true,
+      totalETB: true,
+      materialRequestId: true,
+      materialRequest: {
+        select: {
+          id: true,
+          requestNumber: true,
+          requestedById: true,
+          procurementStatus: true,
+          status: true,
+          requestedBy: { select: { id: true, fullName: true, email: true } },
+          reviewedBy: { select: { id: true, fullName: true, email: true } },
+        },
+      },
+      equipmentRequest: {
+        select: {
+          id: true,
+          requestNumber: true,
+          requestedById: true,
+          status: true,
+          requestedBy: { select: { id: true, fullName: true, email: true } },
+          reviewedBy: { select: { id: true, fullName: true, email: true } },
+        },
+      },
+    },
   });
   return new Map(orders.map((o) => [o.orderNumber, o]));
 }
@@ -142,7 +171,7 @@ function enrichDelivery(row, poByNumber, reqById = new Map()) {
     material: row.material
       ? { ...row.material, currentStock: toNumber(row.material.currentStock) }
       : null,
-    materialRequest: row.materialRequestId ? reqById.get(row.materialRequestId) || null : null,
+    materialRequest: (row.materialRequestId ? reqById.get(row.materialRequestId) : null) || po?.materialRequest || null,
     purchaseOrder: po ? { ...po, totalETB: toNumber(po.totalETB) } : null,
   };
 }
@@ -560,6 +589,7 @@ export const goodsReceivingService = {
           requestedById: true,
           status: true,
           requestedBy: { select: { id: true, fullName: true, email: true } },
+          reviewedBy: { select: { id: true, fullName: true, email: true } },
         },
       },
     };

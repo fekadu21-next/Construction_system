@@ -19,6 +19,8 @@ import {
   ShieldAlert,
   TrendingUp,
   Truck,
+  User,
+  UserCheck,
   Warehouse,
   X,
 } from "lucide-react";
@@ -949,7 +951,8 @@ export default function MaterialIssuancePage() {
                           </div>
                           <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                             <span className="inline-flex items-center gap-1"><Building2 className="w-3.5 h-3.5" /> {request.project?.projectName || "Project"}</span>
-                            <span>Requested by {request.requestedBy?.fullName || "Site Engineer"}</span>
+                            <span className="inline-flex items-center gap-1"><User className="w-3.5 h-3.5 text-[#2563eb]" /> SE: <strong className={isDark ? "text-slate-200" : "text-slate-700"}>{request.requestedBy?.fullName || request.project?.siteEngineer?.fullName || "Site Engineer"}</strong></span>
+                            <span className="inline-flex items-center gap-1"><UserCheck className="w-3.5 h-3.5 text-[#16a34a]" /> PM: <strong className={isDark ? "text-slate-200" : "text-slate-700"}>{request.reviewedBy?.fullName || request.project?.projectManager?.fullName || "Project Manager"}</strong></span>
                             <span>Needed {formatDate(request.requiredDate)}</span>
                           </p>
                           <div className="mt-2 h-1.5 w-52 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
@@ -1026,7 +1029,8 @@ export default function MaterialIssuancePage() {
                         <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span className="inline-flex items-center gap-1"><Building2 className="w-3.5 h-3.5" /> {voucher.project?.projectName || "Project"}</span>
                           <span>Request {voucher.materialRequest?.requestNumber || "—"}</span>
-                          <span>Received by {voucher.recipientName || "—"}</span>
+                          <span className="inline-flex items-center gap-1"><User className="w-3.5 h-3.5 text-[#2563eb]" /> SE: <strong className={isDark ? "text-slate-200" : "text-slate-700"}>{voucher.materialRequest?.requestedBy?.fullName || voucher.project?.siteEngineer?.fullName || voucher.recipientName || "—"}</strong></span>
+                          <span className="inline-flex items-center gap-1"><UserCheck className="w-3.5 h-3.5 text-[#16a34a]" /> PM: <strong className={isDark ? "text-slate-200" : "text-slate-700"}>{voucher.materialRequest?.reviewedBy?.fullName || voucher.project?.projectManager?.fullName || "—"}</strong></span>
                           <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> {formatDateTime(voucher.createdAt)}</span>
                         </p>
                         <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1">
@@ -1152,6 +1156,13 @@ export default function MaterialIssuancePage() {
                               <span className="text-xs font-black tabular-nums text-[#16a34a]">{formatQty(row.atSite, row.unit)}</span>
                             </div>
                           </div>
+                          {Number(row.unitPrice || 0) > 0 && (
+                            <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                              <span>Unit Price: <strong className="font-mono text-slate-800 dark:text-slate-200">ETB {Number(row.unitPrice).toLocaleString()}</strong></span>
+                              <span>Issued Value: <strong className="font-mono text-emerald-600 dark:text-emerald-400">ETB {Number(row.issuedValueETB || 0).toLocaleString()}</strong></span>
+                              <span>Used Value: <strong className="font-mono text-blue-600 dark:text-cyan-400">ETB {Number(row.usedValueETB || 0).toLocaleString()}</strong></span>
+                            </div>
+                          )}
                         </div>
 
                         <div className="w-full shrink-0 lg:w-56 lg:border-l lg:border-slate-200/70 lg:pl-4 dark:lg:border-slate-800 space-y-2.5">
@@ -1278,6 +1289,8 @@ export default function MaterialIssuancePage() {
                             <span className="font-black text-slate-700 dark:text-slate-200">{request.equipmentName}</span>
                             <span>{humanize(request.equipmentType)}</span>
                             <span className="inline-flex items-center gap-1"><Building2 className="w-3.5 h-3.5" /> {request.project?.projectName || "Project"}</span>
+                            <span className="inline-flex items-center gap-1"><User className="w-3.5 h-3.5 text-[#2563eb]" /> SE: <strong className={isDark ? "text-slate-200" : "text-slate-700"}>{request.requestedBy?.fullName || request.project?.siteEngineer?.fullName || "Site Engineer"}</strong></span>
+                            <span className="inline-flex items-center gap-1"><UserCheck className="w-3.5 h-3.5 text-[#16a34a]" /> PM: <strong className={isDark ? "text-slate-200" : "text-slate-700"}>{request.reviewedBy?.fullName || request.project?.projectManager?.fullName || "Project Manager"}</strong></span>
                             <span>Needed {formatDate(request.startDate)} → {formatDate(request.endDate)}</span>
                             {request.location && <span>{request.location}</span>}
                           </p>

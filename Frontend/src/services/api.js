@@ -1,4 +1,5 @@
 import axios from "axios";
+import { invalidateQueryCache, clearQueryCache } from "../lib/queryCache.js";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
@@ -8,13 +9,79 @@ const api = axios.create({
   timeout: 25000,
 });
 
+// Central GET in-flight deduplication and persistent session response cache (invalidated on mutations)
+const DEFAULT_GET_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+const MAX_CACHE_ENTRIES = 300;
+const getResponseCache = new Map();
+const inFlightGets = new Map();
+
+function getUserScopeKey() {
+  try {
+    const rawUser = localStorage.getItem("user");
+    if (rawUser) {
+      const parsed = JSON.parse(rawUser);
+      if (parsed?.id) return String(parsed.id);
+    }
+  } catch {
+    // ignore
+  }
+  const token = localStorage.getItem("accessToken");
+  return token ? token.slice(-12) : "anon";
+}
+
+function serializeParams(params) {
+  if (!params || typeof params !== "object") return "";
+  const entries = Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== null && v !== "")
+    .sort(([a], [b]) => a.localeCompare(b));
+  return entries.length ? JSON.stringify(entries) : "";
+}
+
+function buildGetCacheKey(url, config) {
+  const scope = getUserScopeKey();
+  const paramsKey = serializeParams(config?.params);
+  return `${scope}::${url}${paramsKey ? `?${paramsKey}` : ""}`;
+}
+
+function getModulePrefix(url = "") {
+  const clean = String(url).split("?")[0];
+  const parts = clean.split("/").filter(Boolean);
+  // e.g. /api/hr/workers -> /api/hr
+  if (parts.length >= 2 && parts[0] === "api") {
+    return `/${parts[0]}/${parts[1]}`;
+  }
+  return clean;
+}
+
+export function clearApiCache() {
+  getResponseCache.clear();
+  inFlightGets.clear();
+  clearQueryCache();
+}
+
+export function invalidateApiCache(prefix) {
+  if (!prefix) {
+    getResponseCache.clear();
+    return;
+  }
+  for (const key of getResponseCache.keys()) {
+    const [, urlPart = ""] = key.split("::");
+    if (urlPart.startsWith(prefix)) {
+      getResponseCache.delete(key);
+    }
+  }
+  invalidateQueryCache(prefix);
+}
+
 // Deduplicate identical GET requests fired simultaneously (React StrictMode,
 // multiple contexts/pages mounting together) so one page load does not multiply
 // remote database queries.
-const inFlightGets = new Map();
-
 api.interceptors.request.use(
   (config) => {
+    const url = typeof config.url === "string" ? config.url.trim() : "";
+    if (!url || url === "/") {
+      return Promise.reject(new Error(`Blocked unintended API request to "${url || "(empty)"}"`));
+    }
     const token = localStorage.getItem("accessToken");
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -134,10 +201,37 @@ const processQueue = (error, token = null) => {
 
 api.interceptors.response.use(
   (response) => {
+    const method = (response.config?.method || "get").toLowerCase();
+    if (method !== "get" && method !== "head" && method !== "options") {
+      const prefix = getModulePrefix(response.config?.url || "");
+      if (prefix) {
+        invalidateApiCache(prefix);
+        // Cross-module invalidations when projects/staff/materials/budgets mutate
+        invalidateApiCache("/api/shared");
+        invalidateApiCache("/api/notifications");
+        if (prefix === "/api/hr" || prefix === "/api/projects") {
+          invalidateApiCache("/api/project-manager");
+          invalidateApiCache("/api/site-engineer");
+          invalidateApiCache("/api/supervisor");
+          invalidateApiCache("/api/accountant");
+        } else if (prefix === "/api/supervisor") {
+          invalidateApiCache("/api/hr");
+          invalidateApiCache("/api/accountant");
+          invalidateApiCache("/api/project-manager");
+        } else if (prefix === "/api/accountant") {
+          invalidateApiCache("/api/project-manager");
+          invalidateApiCache("/api/general-manager");
+        }
+      }
+    }
     settleDedupedRequest(response.config, response, null);
     return response;
   },
   async (error) => {
+    if (axios.isCancel(error)) {
+      return Promise.reject(error);
+    }
+
     const originalRequest = error.config;
 
     if (!error.response || !originalRequest) {
@@ -185,6 +279,7 @@ api.interceptors.response.use(
       } catch (refreshError) {
         processQueue(refreshError, null);
         if (refreshError.response?.status === 401 || refreshError.response?.status === 403) {
+          clearApiCache();
           localStorage.removeItem("accessToken");
           localStorage.removeItem("user");
 
@@ -206,5 +301,75 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+// Wrap api.get for safe in-flight deduplication and short-TTL caching
+const rawGet = api.get.bind(api);
+api.get = function cachedGet(url, config = {}) {
+  const cleanUrl = typeof url === "string" ? url.trim() : "";
+  if (!cleanUrl || cleanUrl === "/") {
+    return Promise.reject(new Error(`Blocked unintended GET request to "${cleanUrl || "(empty)"}"`));
+  }
+
+  const isAuthOrBinary =
+    cleanUrl.startsWith("/api/auth") ||
+    cleanUrl.includes("/stream") ||
+    (config.responseType && config.responseType !== "json");
+
+  const forceRefresh =
+    Boolean(config.forceRefresh) ||
+    Boolean(config.headers?.["X-Force-Refresh"]) ||
+    Boolean(config.headers?.["x-force-refresh"]);
+
+  // Bypass shared cache/dedup for auth, binary streams, or caller-cancellable signals
+  if (isAuthOrBinary || config.signal || config.cache === false) {
+    return rawGet(cleanUrl, config);
+  }
+
+  const key = buildGetCacheKey(cleanUrl, config);
+  const ttl = typeof config.cacheTtl === "number" ? config.cacheTtl : DEFAULT_GET_CACHE_TTL;
+
+  if (!forceRefresh && ttl > 0) {
+    const cached = getResponseCache.get(key);
+    if (cached && Date.now() - cached.ts < ttl) {
+      return Promise.resolve({
+        data: cached.data,
+        status: cached.status,
+        statusText: "OK",
+        headers: cached.headers,
+        config,
+        fromCache: true,
+      });
+    }
+  }
+
+  if (!forceRefresh && inFlightGets.has(key)) {
+    return inFlightGets.get(key);
+  }
+
+  const reqPromise = rawGet(cleanUrl, config)
+    .then((res) => {
+      if (ttl > 0 && res?.status >= 200 && res?.status < 300) {
+        if (getResponseCache.size >= MAX_CACHE_ENTRIES) {
+          const oldestKey = getResponseCache.keys().next().value;
+          if (oldestKey) getResponseCache.delete(oldestKey);
+        }
+        getResponseCache.set(key, {
+          data: res.data,
+          status: res.status,
+          headers: res.headers,
+          ts: Date.now(),
+        });
+      }
+      return res;
+    })
+    .finally(() => {
+      if (inFlightGets.get(key) === reqPromise) {
+        inFlightGets.delete(key);
+      }
+    });
+
+  inFlightGets.set(key, reqPromise);
+  return reqPromise;
+};
 
 export default api;

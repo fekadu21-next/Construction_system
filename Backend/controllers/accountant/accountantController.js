@@ -74,6 +74,16 @@ export const accountantController = {
     }
   },
 
+  async getCentralizedProjectExpenses(req, res, next) {
+    try {
+      const { projectId, ...filters } = req.query;
+      const data = await accountantService.getAllProjectExpenses(projectId, filters, getUserCtx(req));
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async createExpense(req, res, next) {
     try {
       const data = await accountantService.createExpense(req.body, req.userId, req.userRole);
@@ -292,6 +302,26 @@ export const accountantController = {
     }
   },
 
+  async getMaterialCostAnalysis(req, res, next) {
+    try {
+      const { projectId, ...filters } = req.query;
+      const data = await accountantService.getMaterialCostAnalysis(projectId, filters, getUserCtx(req));
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async getMaterialMovementHistory(req, res, next) {
+    try {
+      const { materialId } = req.params;
+      const data = await accountantService.getMaterialMovementHistory(materialId, req.query, getUserCtx(req));
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async getEquipmentOtherCosts(req, res, next) {
     try {
       const data = await accountantService.getEquipmentOtherCosts(req.query, getUserCtx(req));
@@ -304,6 +334,60 @@ export const accountantController = {
   async getFinancialAnalysis(req, res, next) {
     try {
       const data = await accountantService.getFinancialAnalysis(req.query, getUserCtx(req));
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async getReportRecipients(req, res, next) {
+    try {
+      const data = await accountantService.getReportRecipients(req.query.projectId, getUserCtx(req));
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async generateAndDistributeReport(req, res, next) {
+    try {
+      const data = await accountantService.generateAndDistributeReport(req.body, req.userId, req.userRole);
+      res.status(201).json({ success: true, data, message: "Report generated and distributed successfully" });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async getGeneratedReportsHistory(req, res, next) {
+    try {
+      const data = await accountantService.getGeneratedReportsHistory(req.query, getUserCtx(req));
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async getReportById(req, res, next) {
+    try {
+      const data = await accountantService.getReportForViewOrDownload(req.params.id, getUserCtx(req));
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async markReportViewed(req, res, next) {
+    try {
+      const data = await accountantService.markReportViewed(req.params.id, getUserCtx(req));
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async getProjectManagerReceivedReports(req, res, next) {
+    try {
+      const data = await accountantService.getProjectManagerReceivedReports(req.userId);
       res.json({ success: true, data });
     } catch (err) {
       next(err);

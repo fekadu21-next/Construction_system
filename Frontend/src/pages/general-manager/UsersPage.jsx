@@ -1,748 +1,405 @@
 import { useState, useEffect, useMemo } from "react";
+import {
+  Users,
+  Briefcase,
+  Wallet,
+  ShieldCheck,
+  Search,
+  Building2,
+  Mail,
+  Phone,
+  MapPin,
+  Calendar,
+  Eye,
+  X,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  BadgeDollarSign,
+  Copy,
+  Check,
+} from "lucide-react";
 import { usersApi } from "../../services/general-manager/usersApi.js";
 import { projectsApi } from "../../services/general-manager/projectsApi.js";
-import { USER_ROLES, ROLE_LABELS } from "../../constants/roles.js";
+import { ROLE_LABELS } from "../../constants/roles.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
-import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 
 const ROLE_CONFIGS = {
   GENERAL_MANAGER: {
     label: "General Manager",
-    description: "Oversees the entire organization, users, and projects with full executive permissions.",
-    badgeClass: "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 border-purple-200 dark:border-purple-800",
-    dotClass: "bg-purple-500",
+    badge: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30",
+    avatarGrad: "from-violet-600 to-indigo-600",
+    dot: "bg-violet-500",
   },
   PROJECT_MANAGER: {
     label: "Project Manager",
-    description: "Leads assigned construction projects, milestone delivery, activity scheduling, and site deliverables.",
-    badgeClass: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300 border-blue-200 dark:border-blue-800",
-    dotClass: "bg-blue-500",
+    badge: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30",
+    avatarGrad: "from-blue-600 to-cyan-500",
+    dot: "bg-blue-500",
   },
   SITE_ENGINEER: {
     label: "Site Engineer",
-    description: "Executes on-site engineering operations, daily activity logs, material consumption, and task progress.",
-    badgeClass: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border-amber-200 dark:border-amber-800",
-    dotClass: "bg-amber-500",
+    badge: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30",
+    avatarGrad: "from-amber-500 to-orange-500",
+    dot: "bg-amber-500",
   },
   HR_MANAGER: {
     label: "HR Manager",
-    description: "Handles workforce onboarding, labor allocations, and personnel records.",
-    badgeClass: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
-    dotClass: "bg-emerald-500",
+    badge: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
+    avatarGrad: "from-emerald-500 to-teal-500",
+    dot: "bg-emerald-500",
   },
   PROCUREMENT_OFFICER: {
     label: "Procurement Officer",
-    description: "Manages vendors, purchase orders, materials acquisition, and deliveries.",
-    badgeClass: "bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300 border-rose-200 dark:border-rose-800",
-    dotClass: "bg-rose-500",
+    badge: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30",
+    avatarGrad: "from-rose-500 to-pink-600",
+    dot: "bg-rose-500",
   },
   ACCOUNTANT: {
     label: "Accountant",
-    description: "Tracks project financial ledgers, disbursements, invoicing, and budget compliance.",
-    badgeClass: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
-    dotClass: "bg-indigo-500",
+    badge: "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30",
+    avatarGrad: "from-indigo-600 to-blue-600",
+    dot: "bg-indigo-500",
   },
   SUPERVISOR: {
     label: "Supervisor",
-    description: "Supervises site workforce and daily construction activities.",
-    badgeClass: "bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-300 border-teal-200 dark:border-teal-800",
-    dotClass: "bg-teal-500",
-  },
-  SUPERVISER: {
-    label: "Supervisor",
-    description: "Supervises site workforce and daily construction activities.",
-    badgeClass: "bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-300 border-teal-200 dark:border-teal-800",
-    dotClass: "bg-teal-500",
+    badge: "bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/30",
+    avatarGrad: "from-teal-500 to-cyan-600",
+    dot: "bg-teal-500",
   },
 };
 
+const ROLE_TABS = [
+  { key: "ALL", label: "All Staff" },
+  { key: "PROJECT_MANAGER", label: "Project Managers" },
+  { key: "SITE_ENGINEER", label: "Site Engineers" },
+  { key: "SUPERVISOR", label: "Supervisors" },
+  { key: "PROCUREMENT_OFFICER", label: "Procurement" },
+  { key: "ACCOUNTANT", label: "Accountants" },
+  { key: "HR_MANAGER", label: "HR Managers" },
+];
+
+const fmtETB = (val) =>
+  val !== null && val !== undefined && Number(val) > 0
+    ? `ETB ${Number(val).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+    : null;
+
+const fmtDate = (d) => {
+  if (!d) return "—";
+  const dt = new Date(d);
+  return Number.isNaN(dt.getTime())
+    ? "—"
+    : dt.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+};
+
+const getInitials = (name = "") =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || "")
+    .join("") || "U";
+
+let cachedSummary = null;
+let cachedProjects = null;
+
 export default function UsersPage() {
   const { user: currentAuthUser } = useAuth();
-  const { t } = useLanguage();
   const { isDark } = useTheme();
 
-  // State
   const [users, setUsers] = useState([]);
-  const [summary, setSummary] = useState({
-    totalUsers: 0,
-    activeUsers: 0,
-    inactiveUsers: 0,
-    rolesCount: 7,
-  });
-  const [roles, setRoles] = useState([]);
-  const [projects, setProjects] = useState([]);
+  const [projects, setProjects] = useState(cachedProjects || []);
+  const [summary, setSummary] = useState(
+    cachedSummary || {
+      totalUsers: 0,
+      activeUsers: 0,
+      inactiveUsers: 0,
+      assignedUsersCount: 0,
+      totalMonthlyPayroll: 0,
+      rolesCount: 7,
+      breakdown: [],
+    }
+  );
   const [loading, setLoading] = useState(true);
-  const [summaryLoading, setSummaryLoading] = useState(true);
-  const [notification, setNotification] = useState(null);
+  const [summaryLoading, setSummaryLoading] = useState(!cachedSummary);
+  const [error, setError] = useState("");
 
-  // Search & Filter state
+  // Filters
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState("");
+  const [roleTab, setRoleTab] = useState("ALL");
+  const [projectId, setProjectId] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [activeTab, setActiveTab] = useState("ALL"); // "ALL", "PROJECT_MANAGER", "SITE_ENGINEER", "OTHER"
   const [sortBy, setSortBy] = useState("createdAt");
   const [sortOrder, setSortOrder] = useState("desc");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
-  const limit = 10;
+  const limit = 12;
 
-  // Modals state
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [showViewModal, setShowViewModal] = useState(false);
-  const [showStatusConfirmModal, setShowStatusConfirmModal] = useState(false);
-  const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
-
-  // Selected user
-  const [selectedUser, setSelectedUser] = useState(null);
+  // Detail Modal
   const [viewUserData, setViewUserData] = useState(null);
-  const [viewUserLoading, setViewUserLoading] = useState(false);
+  const [copiedKey, setCopiedKey] = useState("");
 
-  // Form states
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [formData, setFormData] = useState({
-    fullName: "",
-    email: "",
-    employeeId: "",
-    jobPosition: "",
-    department: "",
-    phone: "",
-    address: "",
-    roleId: "",
-    password: "",
-    isActive: true,
-    mustChangePassword: true,
-    assignedProjectId: "",
-  });
-
-  // Fetch initial data
   useEffect(() => {
     fetchSummary();
-    fetchRoles();
-    fetchProjects();
+    if (!cachedProjects) fetchProjects();
   }, []);
 
-  // Sync tab with role filter
-  useEffect(() => {
-    if (activeTab === "ALL") {
-      setRoleFilter("");
-    } else if (activeTab === "PROJECT_MANAGER") {
-      setRoleFilter("PROJECT_MANAGER");
-    } else if (activeTab === "SITE_ENGINEER") {
-      setRoleFilter("SITE_ENGINEER");
-    }
-  }, [activeTab]);
-
-  // Fetch users when query params change
   useEffect(() => {
     fetchUsers();
-  }, [page, search, roleFilter, statusFilter, sortBy, sortOrder]);
-
-  const showToast = (message, type = "success") => {
-    setNotification({ message, type });
-    setTimeout(() => {
-      setNotification((curr) => (curr?.message === message ? null : curr));
-    }, 5000);
-  };
+  }, [page, search, roleTab, projectId, statusFilter, sortBy, sortOrder]);
 
   const fetchSummary = async () => {
-    setSummaryLoading(true);
-    try {
-      const res = await usersApi.getUserSummary();
-      if (res.success && res.data) {
-        setSummary(res.data);
-      }
-    } catch (e) {
-      console.error("Failed to load user summary", e);
-    } finally {
-      setSummaryLoading(false);
+    if (!cachedSummary) setSummaryLoading(true);
+    const res = await usersApi.getUserSummary();
+    if (res.success && res.data) {
+      cachedSummary = res.data;
+      setSummary(res.data);
     }
-  };
-
-  const fetchRoles = async () => {
-    try {
-      const res = await usersApi.getRoles();
-      if (res.success && res.data) {
-        setRoles(res.data);
-      }
-    } catch (e) {
-      console.error("Failed to load roles", e);
-    }
+    setSummaryLoading(false);
   };
 
   const fetchProjects = async () => {
     try {
       const res = await projectsApi.getProjects({ limit: 100 });
       if (res.success && res.data) {
-        setProjects(res.data.projects || []);
+        const list = res.data.projects || res.data || [];
+        cachedProjects = list;
+        setProjects(list);
       }
-    } catch (e) {
-      console.warn("Failed to load projects", e);
-    }
-  };
-/*
-    }
+    } catch {
+      // optional filter
     }
   };
 
-  */
   const fetchUsers = async () => {
     setLoading(true);
-    try {
-      const params = {
-        page,
-        limit,
-        search,
-        role: roleFilter,
-        isActive: statusFilter,
-        sortBy,
-        sortOrder,
-      };
-      const res = await usersApi.getUsers(params);
-      if (res.success && res.data) {
-        setUsers(res.data.users);
-        setTotal(res.data.total);
-      } else {
-        showToast(res.error || "Failed to fetch users", "error");
-      }
-    } catch (err) {
-      showToast("Error connecting to server", "error");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Helper to generate unique temporary password
-  const handleGeneratePassword = () => {
-    const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-    const special = "!@#$%&*";
-    let pwd = "";
-    for (let i = 0; i < 7; i++) {
-      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    pwd += special.charAt(Math.floor(Math.random() * special.length));
-    pwd += Math.floor(100 + Math.random() * 900);
-    setFormData((prev) => ({ ...prev, password: pwd }));
-    setShowPassword(true);
-  };
-
-  // Helper to generate next employee ID
-  const generateEmployeeIdSuggestion = (roleName) => {
-    const prefix = roleName === "PROJECT_MANAGER" ? "EMP-PM" : roleName === "SITE_ENGINEER" ? "EMP-SE" : "EMP";
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    return `${prefix}-${rand}`;
-  };
-
-  // Open Add User Modal with role preset
-  const handleOpenAddModal = (presetRole = "PROJECT_MANAGER") => {
-    setFormError("");
-    const targetRoleId = roles.find((r) => r.name === presetRole)?.id || presetRole;
-    const defaultPosition =
-      presetRole === "PROJECT_MANAGER"
-        ? "Project Manager"
-        : presetRole === "SITE_ENGINEER"
-        ? "Site Engineer"
-        : "";
-    const defaultDept =
-      presetRole === "PROJECT_MANAGER"
-        ? "Project Management"
-        : presetRole === "SITE_ENGINEER"
-        ? "Engineering & Operations"
-        : "";
-
-    setFormData({
-      fullName: "",
-      email: "",
-      employeeId: generateEmployeeIdSuggestion(presetRole),
-      jobPosition: defaultPosition,
-      department: defaultDept,
-      phone: "",
-      address: "",
-      roleId: targetRoleId,
-      password: "",
-      isActive: true,
-      mustChangePassword: true, // Default true: employee must update their temporary password on first login
-      assignedProjectId: projects[0]?.id || "",
+    setError("");
+    const res = await usersApi.getUsers({
+      page,
+      limit,
+      search: search.trim() || undefined,
+      role: roleTab !== "ALL" ? roleTab : undefined,
+      projectId: projectId || undefined,
+      isActive: statusFilter !== "" ? statusFilter : undefined,
+      sortBy,
+      sortOrder,
     });
-    handleGeneratePassword();
-    setShowAddModal(true);
+    if (res.success && res.data) {
+      setUsers(res.data.users || []);
+      setTotal(res.data.total || 0);
+    } else {
+      setError(res.error || "Failed to load system staff");
+    }
+    setLoading(false);
   };
 
-  // Open View User Details
-  const handleOpenViewModal = async (user) => {
-    setSelectedUser(user);
-    setShowViewModal(true);
-    setViewUserLoading(true);
-    try {
-      const res = await usersApi.getUserById(user.id);
-      if (res.success && res.data) {
-        setViewUserData(res.data);
-      } else {
-        setViewUserData(user);
-      }
-    } catch (e) {
-      setViewUserData(user);
-    } finally {
-      setViewUserLoading(false);
+  const openInspector = async (userRow) => {
+    setViewUserData(userRow);
+    const res = await usersApi.getUserById(userRow.id);
+    if (res.success && res.data) {
+      setViewUserData(res.data);
     }
   };
 
-  // Open Edit User Modal
-  const handleOpenEditModal = (user) => {
-    setSelectedUser(user);
-    setFormError("");
-    setFormData({
-      fullName: user.fullName || "",
-      email: user.email || "",
-      employeeId: user.employeeId || "",
-      jobPosition: user.jobPosition || "",
-      department: user.department || "",
-      phone: user.phone || "",
-      address: user.address || "",
-      roleId: user.role?.id || user.role?.name || "",
-      password: "",
-      isActive: user.isActive,
-      mustChangePassword: false,
-    assignedProjectId: "",
-    });
-    setShowPassword(false);
-    setShowEditModal(true);
+  const copyText = (val, key) => {
+    if (!val) return;
+    navigator.clipboard?.writeText(val);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(""), 1600);
   };
 
-  // Open Status Toggle Confirmation
-  const handleOpenStatusModal = (user) => {
-    setSelectedUser(user);
-    setShowStatusConfirmModal(true);
-  };
-
-  // Open Delete Confirmation
-  const handleOpenDeleteModal = (user) => {
-    setSelectedUser(user);
-    setShowDeleteConfirmModal(true);
-  };
-
-  // Submit Create User
-  const handleSubmitCreate = async (e) => {
-    e.preventDefault();
-    setFormError("");
-    setSubmitting(true);
-
-    try {
-      const payload = {
-        fullName: formData.fullName.trim(),
-        email: formData.email.trim().toLowerCase(),
-        employeeId: formData.employeeId ? formData.employeeId.trim() : undefined,
-        jobPosition: formData.jobPosition ? formData.jobPosition.trim() : undefined,
-        department: formData.department ? formData.department.trim() : undefined,
-        phone: formData.phone ? formData.phone.trim() : undefined,
-        address: formData.address ? formData.address.trim() : undefined,
-        roleId: formData.roleId,
-        password: formData.password || undefined,
-        isActive: formData.isActive,
-        mustChangePassword: formData.mustChangePassword,
-      };
-
-      const res = await usersApi.createUser(payload);
-      if (res.success) {
-        showToast(`Employee account registered successfully for ${res.data.fullName} (${res.data.employeeId || "Staff"})`);
-        setShowAddModal(false);
-        fetchUsers();
-        fetchSummary();
-      } else {
-        setFormError(res.error || "Failed to create employee account");
-      }
-    } catch (err) {
-      setFormError("An unexpected error occurred while creating user.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Submit Edit User
-  const handleSubmitEdit = async (e) => {
-    e.preventDefault();
-    if (!selectedUser) return;
-    setFormError("");
-    setSubmitting(true);
-
-    try {
-      const payload = {
-        fullName: formData.fullName.trim(),
-        email: formData.email.trim().toLowerCase(),
-        employeeId: formData.employeeId ? formData.employeeId.trim() : undefined,
-        jobPosition: formData.jobPosition ? formData.jobPosition.trim() : undefined,
-        department: formData.department ? formData.department.trim() : undefined,
-        phone: formData.phone ? formData.phone.trim() : undefined,
-        address: formData.address ? formData.address.trim() : undefined,
-        roleId: formData.roleId,
-        isActive: formData.isActive,
-      };
-      if (formData.password && formData.password.trim()) {
-        payload.password = formData.password.trim();
-        if (formData.mustChangePassword) {
-          payload.mustChangePassword = true;
-        }
-      }
-
-      const res = await usersApi.updateUser(selectedUser.id, payload);
-      if (res.success) {
-        showToast(`Employee details updated for ${res.data.fullName}`);
-        setShowEditModal(false);
-        fetchUsers();
-        fetchSummary();
-      } else {
-        setFormError(res.error || "Failed to update employee account");
-      }
-    } catch (err) {
-      setFormError("An unexpected error occurred while updating employee.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Submit Status Change (Activate / Deactivate)
-  const handleConfirmStatusToggle = async () => {
-    if (!selectedUser) return;
-    setSubmitting(true);
-    try {
-      const newStatus = !selectedUser.isActive;
-      const res = await usersApi.updateUserStatus(selectedUser.id, newStatus);
-      if (res.success) {
-        const actionVerb = newStatus ? "activated" : "deactivated";
-        let message = `Employee ${selectedUser.fullName} has been ${actionVerb}.`;
-        if (res.warning) {
-          message += ` Note: ${res.warning}`;
-          showToast(message, "warning");
-        } else {
-          showToast(message, "success");
-        }
-        setShowStatusConfirmModal(false);
-        fetchUsers();
-        fetchSummary();
-      } else {
-        showToast(res.error || "Failed to change user status", "error");
-        setShowStatusConfirmModal(false);
-      }
-    } catch (e) {
-      showToast("Error updating user status", "error");
-      setShowStatusConfirmModal(false);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Submit Delete User
-  const handleConfirmDelete = async () => {
-    if (!selectedUser) return;
-    setSubmitting(true);
-    try {
-      const res = await usersApi.deleteUser(selectedUser.id);
-      if (res.success) {
-        showToast(`User account ${selectedUser.fullName} has been removed.`);
-        setShowDeleteConfirmModal(false);
-        fetchUsers();
-        fetchSummary();
-      } else {
-        showToast(res.error || "Failed to delete user", "error");
-        setShowDeleteConfirmModal(false);
-      }
-    } catch (e) {
-      showToast("Error deleting user account", "error");
-      setShowDeleteConfirmModal(false);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const clearAllFilters = () => {
+  const resetFilters = () => {
     setSearch("");
-    setRoleFilter("");
+    setRoleTab("ALL");
+    setProjectId("");
     setStatusFilter("");
-    setActiveTab("ALL");
     setSortBy("createdAt");
     setSortOrder("desc");
     setPage(1);
   };
 
-  const isFiltered = search !== "" || roleFilter !== "" || statusFilter !== "" || activeTab !== "ALL";
-  const totalPages = Math.ceil(total / limit) || 1;
+  const isFiltered = Boolean(search || roleTab !== "ALL" || projectId || statusFilter);
+  const totalPages = Math.max(1, Math.ceil(total / limit));
 
-  // Selected role configuration helper
-  const selectedRoleConfig = useMemo(() => {
-    const roleObj = roles.find((r) => r.id === formData.roleId || r.name === formData.roleId);
-    const roleName = roleObj?.name || formData.roleId || "PROJECT_MANAGER";
-    return ROLE_CONFIGS[roleName] || {
-      label: roleName,
-      description: "Custom role permissions and access.",
-      badgeClass: "bg-slate-100 text-slate-800",
-    };
-  }, [formData.roleId, roles]);
+  const roleCountMap = useMemo(() => {
+    const map = new Map();
+    (summary.breakdown || []).forEach((b) => map.set(b.roleName, b.count));
+    return map;
+  }, [summary.breakdown]);
+
+  const cardSurface = isDark
+    ? "bg-[#0d1c33]/90 border-slate-800/90 text-slate-100"
+    : "bg-white border-slate-200/90 text-slate-900 shadow-xs";
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
-      {/* Toast Notification */}
-      {notification && (
-        <div
-          className={`fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-2xl shadow-2xl border transition-all duration-300 animate-in fade-in slide-in-from-top-4 ${
-            notification.type === "success"
-              ? "bg-emerald-600 text-white border-emerald-500 shadow-emerald-500/20"
-              : notification.type === "warning"
-              ? "bg-amber-600 text-white border-amber-500 shadow-amber-500/20"
-              : "bg-rose-600 text-white border-rose-500 shadow-rose-500/20"
-          }`}
-        >
-          <span className="text-xl">
-            {notification.type === "success" ? "✓" : notification.type === "warning" ? "⚠️" : "✕"}
-          </span>
-          <p className="text-sm font-semibold pr-2">{notification.message}</p>
-          <button
-            onClick={() => setNotification(null)}
-            className="ml-auto opacity-75 hover:opacity-100 font-bold text-sm"
-          >
-            ×
-          </button>
-        </div>
-      )}
+    <div className="max-w-7xl mx-auto space-y-5 pb-14">
+      <style>{`
+        @keyframes gmFadeUp {
+          from { opacity: 0; transform: translateY(10px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .gm-fade { animation: gmFadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+      `}</style>
 
-      {/* Page Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="h-11 w-11 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center text-xl shadow-md shadow-blue-500/25">
-              👥
-            </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-                Employee & User Management
-              </h1>
-              <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                Register and administer Project Managers, Site Engineers, and organization personnel.
+      {/* Clean Header (No Black Background) */}
+      <div className="gm-fade flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="h-11 w-11 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-blue-500/20 shrink-0">
+            <Users className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
+              System Staff
+            </h1>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              System users, project assignments &amp; salaries
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* 4 KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {[
+          {
+            label: "Total Staff",
+            value: summaryLoading ? "—" : summary.totalUsers,
+            sub: `${summary.activeUsers} active · ${summary.inactiveUsers} inactive`,
+            icon: Users,
+            accent: "from-blue-500 to-cyan-500",
+            iconCls: "bg-blue-500/10 text-blue-600 dark:text-cyan-400",
+          },
+          {
+            label: "On Projects",
+            value: summaryLoading ? "—" : summary.assignedUsersCount,
+            sub: "Assigned to sites",
+            icon: Briefcase,
+            accent: "from-cyan-500 to-teal-500",
+            iconCls: "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400",
+          },
+          {
+            label: "Monthly Payroll",
+            value: summaryLoading ? "—" : fmtETB(summary.totalMonthlyPayroll) || "ETB 0",
+            sub: "System staff total",
+            icon: Wallet,
+            accent: "from-emerald-500 to-teal-500",
+            iconCls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+            valCls: "text-emerald-600 dark:text-emerald-400",
+          },
+          {
+            label: "Roles",
+            value: summaryLoading ? "—" : summary.rolesCount,
+            sub: "Access groups",
+            icon: ShieldCheck,
+            accent: "from-violet-500 to-indigo-500",
+            iconCls: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
+          },
+        ].map((kpi, idx) => {
+          const Icon = kpi.icon;
+          return (
+            <div
+              key={kpi.label}
+              style={{ animationDelay: `${idx * 45}ms` }}
+              className={`gm-fade group relative overflow-hidden rounded-2xl border p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg ${cardSurface}`}
+            >
+              <div className={`absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r ${kpi.accent}`} />
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {kpi.label}
+                </span>
+                <div className={`h-8 w-8 rounded-xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110 ${kpi.iconCls}`}>
+                  <Icon className="w-4 h-4" />
+                </div>
+              </div>
+              <p className={`text-xl sm:text-2xl font-black mt-1.5 font-mono truncate ${kpi.valCls || ""}`}>
+                {kpi.value}
+              </p>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1 truncate">
+                {kpi.sub}
               </p>
             </div>
-          </div>
-        </div>
-
-        {/* Action Buttons: Dedicated Registration Shortcuts */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={() => {
-              fetchUsers();
-              fetchSummary();
-            }}
-            title="Refresh employee list"
-            className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-xs"
-          >
-            <svg
-              className={`w-5 h-5 ${loading ? "animate-spin text-blue-600" : ""}`}
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
-          </button>
-
-          <button
-            onClick={() => handleOpenAddModal("PROJECT_MANAGER")}
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 text-blue-700 dark:text-blue-300 text-xs font-bold border border-blue-200 dark:border-blue-800 shadow-xs transition-all active:scale-95"
-          >
-            <span>👔</span>
-            <span>Register PM</span>
-          </button>
-
-          <button
-            onClick={() => handleOpenAddModal("SITE_ENGINEER")}
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/30 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-xs font-bold border border-amber-200 dark:border-amber-800 shadow-xs transition-all active:scale-95"
-          >
-            <span>👷‍♂️</span>
-            <span>Register Site Engineer</span>
-          </button>
-
-          <button
-            onClick={() => handleOpenAddModal("PROJECT_MANAGER")}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-black shadow-md shadow-blue-600/30 transition-all hover:shadow-lg hover:shadow-blue-600/40 active:scale-95"
-          >
-            <span className="text-base font-black">+</span>
-            <span>Add User</span>
-          </button>
-        </div>
+          );
+        })}
       </div>
 
-      {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total Employees */}
-        <div className="p-5 rounded-2xl border transition-all duration-200 bg-white dark:bg-[#0c1830] border-slate-200/90 dark:border-slate-800/90 shadow-xs hover:shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Total Personnel
-            </span>
-            <div className="h-9 w-9 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center text-base">
-              👥
-            </div>
-          </div>
-          <div className="mt-3">
-            <p className="text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-              {summaryLoading ? "..." : summary.totalUsers}
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Registered employees & staff
-            </p>
-          </div>
+      {/* Filters & Role Pills */}
+      <div className={`gm-fade rounded-2xl border p-4 space-y-3.5 ${cardSurface}`}>
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          {ROLE_TABS.map((tab) => {
+            const active = roleTab === tab.key;
+            const count = tab.key === "ALL" ? summary.totalUsers : roleCountMap.get(tab.key) ?? 0;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => {
+                  setRoleTab(tab.key);
+                  setPage(1);
+                }}
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  active
+                    ? "bg-blue-600 text-white shadow-sm shadow-blue-500/25"
+                    : isDark
+                    ? "bg-slate-800/70 text-slate-300 hover:bg-slate-800"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200/70"
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+                    active ? "bg-white/20 text-white" : "bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Active Personnel */}
-        <div className="p-5 rounded-2xl border transition-all duration-200 bg-white dark:bg-[#0c1830] border-slate-200/90 dark:border-slate-800/90 shadow-xs hover:shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-              Active Employees
-            </span>
-            <div className="h-9 w-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-base">
-              🟢
-            </div>
-          </div>
-          <div className="mt-3">
-            <p className="text-3xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
-              {summaryLoading ? "..." : summary.activeUsers}
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Eligible for project assignments
-            </p>
-          </div>
-        </div>
-
-        {/* Inactive Personnel */}
-        <div className="p-5 rounded-2xl border transition-all duration-200 bg-white dark:bg-[#0c1830] border-slate-200/90 dark:border-slate-800/90 shadow-xs hover:shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-              Inactive Accounts
-            </span>
-            <div className="h-9 w-9 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center text-base">
-              ⏸️
-            </div>
-          </div>
-          <div className="mt-3">
-            <p className="text-3xl font-black tracking-tight text-amber-600 dark:text-amber-400">
-              {summaryLoading ? "..." : summary.inactiveUsers}
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Access temporarily restricted
-            </p>
-          </div>
-        </div>
-
-        {/* System Roles */}
-        <div className="p-5 rounded-2xl border transition-all duration-200 bg-white dark:bg-[#0c1830] border-slate-200/90 dark:border-slate-800/90 shadow-xs hover:shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
-              Organizational Roles
-            </span>
-            <div className="h-9 w-9 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center text-base">
-              🛡️
-            </div>
-          </div>
-          <div className="mt-3">
-            <p className="text-3xl font-black tracking-tight text-purple-600 dark:text-purple-400">
-              {summaryLoading ? "..." : summary.rolesCount}
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Role permissions enabled
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Role Navigation Tabs & Search/Filter Toolbar */}
-      <div className="p-4 sm:p-5 rounded-2xl border bg-white dark:bg-[#0c1830] border-slate-200/90 dark:border-slate-800/90 shadow-xs space-y-4">
-        {/* Navigation Tabs */}
-        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3 flex-wrap gap-2">
-          <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/70 rounded-xl">
-            <button
-              onClick={() => setActiveTab("ALL")}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === "ALL"
-                  ? "bg-white dark:bg-[#0c1830] text-blue-600 dark:text-white shadow-xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              All Staff
-            </button>
-            <button
-              onClick={() => setActiveTab("PROJECT_MANAGER")}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                activeTab === "PROJECT_MANAGER"
-                  ? "bg-blue-600 text-white shadow-xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <span>👔 Project Managers</span>
-            </button>
-            <button
-              onClick={() => setActiveTab("SITE_ENGINEER")}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                activeTab === "SITE_ENGINEER"
-                  ? "bg-amber-600 text-white shadow-xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <span>👷 Site Engineers</span>
-            </button>
-          </div>
-
-          {isFiltered && (
-            <button
-              onClick={clearAllFilters}
-              className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline px-2 py-1"
-            >
-              Reset Filters
-            </button>
-          )}
-        </div>
-
-        {/* Search & Select Filters */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
-          {/* Search by name, email, employeeId, phone */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
           <div className="lg:col-span-5 relative">
-            <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-            </span>
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
-              placeholder="Search by name, employee ID, email, or position..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800 transition-all"
+              placeholder="Search name, ID, email, position..."
+              className={`w-full pl-9 pr-3 py-2 rounded-xl border text-xs sm:text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
+                isDark
+                  ? "bg-[#091526] border-slate-700 text-white placeholder-slate-500"
+                  : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white"
+              }`}
             />
           </div>
 
-          {/* Role Filter */}
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-3 relative">
+            <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
             <select
-              value={roleFilter}
+              value={projectId}
               onChange={(e) => {
-                setRoleFilter(e.target.value);
-                setActiveTab(e.target.value === "PROJECT_MANAGER" ? "PROJECT_MANAGER" : e.target.value === "SITE_ENGINEER" ? "SITE_ENGINEER" : "ALL");
+                setProjectId(e.target.value);
                 setPage(1);
               }}
-              className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800 transition-all"
+              className={`w-full pl-9 pr-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500 ${
+                isDark ? "bg-[#091526] border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
+              }`}
             >
-              <option value="">All Roles ▾</option>
-              {Object.values(USER_ROLES).map((role) => (
-                <option key={role} value={role}>
-                  {ROLE_LABELS[role] || role}
+              <option value="">All Projects</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.projectCode ? `${p.projectCode} — ` : ""}
+                  {p.projectName}
                 </option>
               ))}
             </select>
           </div>
 
-          {/* Status Filter */}
           <div className="lg:col-span-2">
             <select
               value={statusFilter}
@@ -750,16 +407,17 @@ export default function UsersPage() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800 transition-all"
+              className={`w-full px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500 ${
+                isDark ? "bg-[#091526] border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
+              }`}
             >
-              <option value="">Account Status ▾</option>
-              <option value="true">Active Only</option>
-              <option value="false">Inactive Only</option>
+              <option value="">All Status</option>
+              <option value="true">Active</option>
+              <option value="false">Inactive</option>
             </select>
           </div>
 
-          {/* Sort Column */}
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-2 flex items-center gap-2">
             <select
               value={`${sortBy}-${sortOrder}`}
               onChange={(e) => {
@@ -768,1026 +426,409 @@ export default function UsersPage() {
                 setSortOrder(so);
                 setPage(1);
               }}
-              className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800 transition-all"
+              className={`w-full px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500 ${
+                isDark ? "bg-[#091526] border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
+              }`}
             >
-              <option value="createdAt-desc">Newest First</option>
-              <option value="createdAt-asc">Oldest First</option>
-              <option value="fullName-asc">Name (A-Z)</option>
-              <option value="fullName-desc">Name (Z-A)</option>
+              <option value="createdAt-desc">Newest</option>
+              <option value="createdAt-asc">Oldest</option>
+              <option value="fullName-asc">Name A–Z</option>
+              <option value="fullName-desc">Name Z–A</option>
             </select>
+            {isFiltered && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                title="Reset filters"
+                className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-blue-600 cursor-pointer shrink-0"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Users Table Card */}
-      <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0c1830] shadow-sm overflow-hidden">
-        {loading ? (
-          <div className="p-16 text-center">
-            <div className="inline-block w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
-            <p className="mt-3 text-sm font-semibold text-slate-500 dark:text-slate-400">
-              Loading employee database...
-            </p>
-          </div>
-        ) : users.length === 0 ? (
-          <div className="p-16 text-center">
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-3xl mb-3">
-              👥
-            </div>
-            <h4 className="text-base font-bold text-slate-900 dark:text-white">
-              No employees found
-            </h4>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
-              {isFiltered
-                ? "No employee records match your active search or filter criteria. Try resetting filters."
-                : "No accounts exist yet. Click Register PM or Register Site Engineer to onboard personnel."}
-            </p>
-            {isFiltered && (
-              <button
-                onClick={clearAllFilters}
-                className="mt-4 px-4 py-2 text-xs font-bold rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-cyan-400 hover:bg-blue-100 transition-colors"
-              >
-                Clear all filters
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800">
-              <thead className="bg-slate-50/80 dark:bg-slate-800/50">
+      {error && (
+        <div className="p-3.5 rounded-xl border border-rose-300 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 text-xs font-semibold">
+          {error}
+        </div>
+      )}
+
+      {/* Modern Executive Table */}
+      <div className={`gm-fade rounded-2xl border overflow-hidden ${cardSurface}`}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm border-collapse">
+            <thead className={isDark ? "bg-[#091526]" : "bg-slate-50/90"}>
+              <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                <th className="py-3.5 px-4">Employee</th>
+                <th className="py-3.5 px-4">Role &amp; Position</th>
+                <th className="py-3.5 px-4">Project(s)</th>
+                <th className="py-3.5 px-4 text-right">Salary / Mo</th>
+                <th className="py-3.5 px-4 text-center">Status</th>
+                <th className="py-3.5 px-4 text-center">View</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+              {loading ? (
+                Array.from({ length: 6 }).map((_, i) => (
+                  <tr key={i} className="animate-pulse">
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center gap-3">
+                        <div className="h-9 w-9 rounded-xl bg-slate-200 dark:bg-slate-800" />
+                        <div className="space-y-1.5">
+                          <div className="h-3.5 w-32 rounded bg-slate-200 dark:bg-slate-800" />
+                          <div className="h-2.5 w-24 rounded bg-slate-200 dark:bg-slate-800" />
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4"><div className="h-5 w-28 rounded-full bg-slate-200 dark:bg-slate-800" /></td>
+                    <td className="py-3.5 px-4"><div className="h-4 w-36 rounded bg-slate-200 dark:bg-slate-800" /></td>
+                    <td className="py-3.5 px-4"><div className="h-4 w-20 ml-auto rounded bg-slate-200 dark:bg-slate-800" /></td>
+                    <td className="py-3.5 px-4"><div className="h-5 w-14 mx-auto rounded-full bg-slate-200 dark:bg-slate-800" /></td>
+                    <td className="py-3.5 px-4"><div className="h-7 w-7 mx-auto rounded-lg bg-slate-200 dark:bg-slate-800" /></td>
+                  </tr>
+                ))
+              ) : users.length === 0 ? (
                 <tr>
-                  <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    Employee / Staff
-                  </th>
-                  <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    Role & Position
-                  </th>
-                  <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    Contact & Address
-                  </th>
-                  <th className="px-6 py-4 text-center text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    Assigned Projects
-                  </th>
-                  <th className="px-6 py-4 text-center text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    Status
-                  </th>
-                  <th className="px-6 py-4 text-right text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    Actions
-                  </th>
+                  <td colSpan="6" className="py-12 text-center">
+                    <Users className="w-8 h-8 mx-auto text-slate-400 mb-2" />
+                    <p className="text-sm font-bold text-slate-700 dark:text-slate-300">No matching system staff</p>
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800 bg-white dark:bg-[#0c1830]">
-                {users.map((item) => {
-                  const roleConfig = ROLE_CONFIGS[item.role?.name] || {
-                    label: item.role?.name || "Staff",
-                    badgeClass: "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300",
-                    dotClass: "bg-slate-400",
+              ) : (
+                users.map((item, idx) => {
+                  const roleName = item.role?.name || "USER";
+                  const rc = ROLE_CONFIGS[roleName] || {
+                    label: ROLE_LABELS[roleName] || roleName,
+                    badge: "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300",
+                    avatarGrad: "from-slate-600 to-slate-700",
+                    dot: "bg-slate-500",
                   };
-                  const isCurrentGM = item.id === currentAuthUser?.id;
-                  const projectCount = item.assignedProjectsCount ?? item.assignedProjects?.length ?? 0;
+                  const isSelf = currentAuthUser?.id === item.id;
+                  const projectsList = item.assignedProjects || [];
+                  const monthlyStr = fmtETB(item.salary?.monthlySalary);
+                  const dailyStr = fmtETB(item.salary?.dailyRate);
 
                   return (
                     <tr
                       key={item.id}
-                      className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
+                      onClick={() => openInspector(item)}
+                      style={{ animationDelay: `${Math.min(idx, 11) * 25}ms` }}
+                      className="gm-fade group hover:bg-blue-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
                     >
-                      {/* Name & Employee ID with Avatar */}
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
-                          <div className="h-10 w-10 rounded-full bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-500 text-white font-extrabold flex items-center justify-center text-sm shadow-xs shrink-0 ring-2 ring-blue-500/20">
+                          <div className="relative shrink-0">
                             {item.profilePhotoUrl ? (
                               <img
                                 src={item.profilePhotoUrl}
                                 alt={item.fullName}
-                                className="h-10 w-10 rounded-full object-cover"
+                                className="h-9 w-9 rounded-xl object-cover ring-1 ring-slate-200 dark:ring-slate-700"
                               />
                             ) : (
-                              item.fullName?.charAt(0).toUpperCase() || "E"
+                              <div className={`h-9 w-9 rounded-xl bg-gradient-to-br ${rc.avatarGrad} text-white font-black text-xs flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform`}>
+                                {getInitials(item.fullName)}
+                              </div>
                             )}
+                            <span
+                              className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-[#0d1c33] ${
+                                item.isActive ? "bg-emerald-500" : "bg-slate-400"
+                              }`}
+                            />
                           </div>
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-cyan-400 transition-colors truncate">
                                 {item.fullName}
                               </span>
-                              {isCurrentGM && (
-                                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-cyan-400 border border-blue-500/20">
+                              {isSelf && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-500/10 text-blue-600 dark:text-cyan-400">
                                   You
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-2 mt-0.5">
-                              <span className="inline-block px-1.5 py-0.2 rounded font-mono text-[11px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                                {item.employeeId || "EMP-NA"}
-                              </span>
-                              <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                                {item.email}
-                              </span>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">
+                              {item.employeeId || item.salary?.employeeCode || "STAFF"} · {item.email}
                             </div>
                           </div>
                         </div>
                       </td>
 
-                      {/* Role & Job Position */}
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div>
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${roleConfig.badgeClass}`}
-                          >
-                            <span className={`w-1.5 h-1.5 rounded-full ${roleConfig.dotClass}`} />
-                            {roleConfig.label}
-                          </span>
-                          <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-1">
-                            {item.jobPosition || (item.role?.name === "PROJECT_MANAGER" ? "Project Manager" : item.role?.name === "SITE_ENGINEER" ? "Site Engineer" : "Staff Member")}
-                          </p>
-                          {item.department && (
-                            <p className="text-[11px] text-slate-400">
-                              {item.department}
-                            </p>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Phone & Address */}
-                      <td className="px-6 py-4 whitespace-nowrap text-xs text-slate-600 dark:text-slate-300">
-                        <div>
-                          <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 block">
-                            {item.phone || "—"}
-                          </span>
-                          <span className="text-[11px] text-slate-400 truncate block max-w-xs mt-0.5">
-                            {item.address || "Location not specified"}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Assigned Projects Count */}
-                      <td className="px-6 py-4 whitespace-nowrap text-center">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-1 rounded-xl text-xs font-black ${
-                            projectCount > 0
-                              ? "bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800"
-                              : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
-                          }`}
-                        >
-                          {projectCount} {projectCount === 1 ? "Project" : "Projects"}
+                      <td className="py-3 px-4">
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${rc.badge}`}>
+                          <span className={`h-1.5 w-1.5 rounded-full ${rc.dot}`} />
+                          {rc.label}
                         </span>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate max-w-[180px]">
+                          {item.jobPosition || "—"}
+                        </div>
                       </td>
 
-                      {/* Account Status Badge */}
-                      <td className="px-6 py-4 whitespace-nowrap text-center">
-                        {item.isActive ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                            Active
+                      <td className="py-3 px-4 max-w-[240px]">
+                        {projectsList.length === 0 ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                            Head Office
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                            <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                            Inactive
-                          </span>
+                          <div className="flex flex-wrap gap-1">
+                            {projectsList.slice(0, 2).map((p) => (
+                              <span
+                                key={p.id}
+                                title={`${p.projectCode} — ${p.projectName}`}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-blue-500/10 text-blue-700 dark:text-cyan-300 max-w-[200px] truncate"
+                              >
+                                <span className="font-mono">{p.projectCode}</span>
+                                <span className="truncate">{p.projectName}</span>
+                              </span>
+                            ))}
+                            {projectsList.length > 2 && (
+                              <span className="px-1.5 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                +{projectsList.length - 2}
+                              </span>
+                            )}
+                          </div>
                         )}
                       </td>
 
-                      {/* Actions */}
-                      <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {/* View button */}
-                          <button
-                            onClick={() => handleOpenViewModal(item)}
-                            title="View details"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors"
-                          >
-                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                            </svg>
-                          </button>
+                      <td className="py-3 px-4 text-right font-mono font-bold whitespace-nowrap">
+                        {monthlyStr ? (
+                          <span className="text-emerald-600 dark:text-emerald-400">{monthlyStr}</span>
+                        ) : dailyStr ? (
+                          <span className="text-amber-600 dark:text-amber-400">{dailyStr}/d</span>
+                        ) : (
+                          <span className="text-xs font-normal text-slate-400">—</span>
+                        )}
+                      </td>
 
-                          {/* Edit button */}
-                          <button
-                            onClick={() => handleOpenEditModal(item)}
-                            title="Edit user details"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 transition-colors"
-                          >
-                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                            </svg>
-                          </button>
+                      <td className="py-3 px-4 text-center">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                            item.isActive
+                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                              : "bg-slate-500/10 text-slate-500"
+                          }`}
+                        >
+                          {item.isActive ? "Active" : "Inactive"}
+                        </span>
+                      </td>
 
-                          {/* Toggle status (Activate/Deactivate) */}
-                          <button
-                            onClick={() => handleOpenStatusModal(item)}
-                            title={item.isActive ? "Deactivate user" : "Activate user"}
-                            className={`p-1.5 rounded-lg transition-colors ${
-                              item.isActive
-                                ? "text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30"
-                                : "text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
-                            }`}
-                          >
-                            {item.isActive ? (
-                              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                              </svg>
-                            ) : (
-                              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                              </svg>
-                            )}
-                          </button>
-
-                          {/* Delete button (hidden for self) */}
-                          {!isCurrentGM && (
-                            <button
-                              onClick={() => handleOpenDeleteModal(item)}
-                              title="Delete user account"
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
-                            >
-                              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                              </svg>
-                            </button>
-                          )}
-                        </div>
+                      <td className="py-3 px-4 text-center">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openInspector(item);
+                          }}
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          title="View Details"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
                       </td>
                     </tr>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
 
-        {/* Pagination Bar */}
+        {/* Pagination */}
         {total > 0 && (
-          <div className="px-6 py-4 border-t border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-800/20">
-            <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-              Showing <span className="font-bold text-slate-700 dark:text-slate-200">{(page - 1) * limit + 1}</span> to{" "}
-              <span className="font-bold text-slate-700 dark:text-slate-200">{Math.min(page * limit, total)}</span> of{" "}
-              <span className="font-bold text-slate-700 dark:text-slate-200">{total}</span> employees
-            </div>
-
+          <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              <strong>{(page - 1) * limit + 1}</strong>–<strong>{Math.min(page * limit, total)}</strong> of{" "}
+              <strong>{total}</strong>
+            </span>
             <div className="flex items-center gap-1.5">
               <button
+                type="button"
+                disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-                className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 font-bold disabled:opacity-40 cursor-pointer"
               >
-                Previous
+                <ChevronLeft className="w-3.5 h-3.5" /> Prev
               </button>
-
-              <div className="px-3 py-1 text-xs font-extrabold text-blue-600 dark:text-cyan-400">
-                Page {page} of {totalPages}
-              </div>
-
+              <span className="font-bold text-blue-600 dark:text-cyan-400 px-2">
+                {page} / {totalPages}
+              </span>
               <button
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                type="button"
                 disabled={page >= totalPages}
-                className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none transition-colors"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 font-bold disabled:opacity-40 cursor-pointer"
               >
-                Next
+                Next <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
         )}
       </div>
 
-      {/* ========================================================================= */}
-      {/* REGISTER / ADD EMPLOYEE MODAL                                             */}
-      {/* ========================================================================= */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c1830] shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-            {/* Modal Header */}
-            <div className="p-6 border-b border-slate-100 dark:border-slate-800/80 bg-gradient-to-r from-blue-600/10 via-indigo-600/5 to-cyan-500/10 flex items-center justify-between">
-              <div>
-                <h3 className="text-xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-                  <span>Register Employee</span>
-                  <span className={`text-xs px-2.5 py-0.5 rounded-full font-bold border ${selectedRoleConfig.badgeClass}`}>
-                    {selectedRoleConfig.label}
-                  </span>
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Assign credentials, job position, and temporary access key.
-                </p>
-              </div>
-              <button
-                onClick={() => setShowAddModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold p-1"
-              >
-                ✕
-              </button>
-            </div>
+      {/* Employee Profile & Compensation Modal */}
+      {viewUserData && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200"
+          onClick={() => setViewUserData(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl border shadow-2xl animate-in zoom-in-95 duration-200 ${
+              isDark ? "bg-[#0d1c33] border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-900"
+            }`}
+          >
+            {(() => {
+              const roleName = viewUserData.role?.name || "USER";
+              const rc = ROLE_CONFIGS[roleName] || {
+                label: ROLE_LABELS[roleName] || roleName,
+                badge: "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300",
+                avatarGrad: "from-blue-600 to-indigo-600",
+                dot: "bg-blue-500",
+              };
+              const sal = viewUserData.salary || {};
+              const projectsList = viewUserData.assignedProjects || [];
 
-            {/* Modal Body */}
-            <form onSubmit={handleSubmitCreate} className="p-6 overflow-y-auto space-y-4 flex-1">
-              {formError && (
-                <div className="p-3.5 rounded-xl text-xs font-semibold bg-rose-50 border border-rose-200 text-rose-700 dark:bg-rose-950/40 dark:border-rose-900 dark:text-rose-300">
-                  {formError}
-                </div>
-              )}
-
-              {/* Row 1: Full Name & Employee ID */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    Full Name <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Abebe Kebede"
-                    value={formData.fullName}
-                    onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    Employee ID <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. EMP-0012"
-                    value={formData.employeeId}
-                    onChange={(e) => setFormData({ ...formData, employeeId: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  />
-                </div>
-              </div>
-
-              {/* Row 2: Email & Phone */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    Email Address <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="name@company.com"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    Phone Number
-                  </label>
-                  <input
-                    type="tel"
-                    placeholder="+251 911 000000"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  />
-                </div>
-              </div>
-
-              {/* Row 3: Role & Job Position */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    System Role <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    required
-                    value={formData.roleId}
-                    onChange={(e) => {
-                      const selectedRole = roles.find((r) => r.id === e.target.value || r.name === e.target.value);
-                      const roleName = selectedRole?.name || e.target.value;
-                      setFormData((prev) => ({
-                        ...prev,
-                        roleId: e.target.value,
-                        jobPosition:
-                          roleName === "PROJECT_MANAGER"
-                            ? "Project Manager"
-                            : roleName === "SITE_ENGINEER"
-                            ? "Site Engineer"
-                            : prev.jobPosition,
-                        department:
-                          roleName === "PROJECT_MANAGER"
-                            ? "Project Management"
-                            : roleName === "SITE_ENGINEER"
-                            ? "Engineering & Operations"
-                            : prev.department,
-                      }));
-                    }}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  >
-                    {roles.length > 0 ? (
-                      roles.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {ROLE_LABELS[r.name] || r.name}
-                        </option>
-                      ))
-                    ) : (
-                      Object.values(USER_ROLES).map((role) => (
-                        <option key={role} value={role}>
-                          {ROLE_LABELS[role]}
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    Job Position / Title
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Lead Project Manager / Civil Engineer"
-                    value={formData.jobPosition}
-                    onChange={(e) => setFormData({ ...formData, jobPosition: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  />
-                </div>
-              </div>
-
-              {/* Row 4: Department & Address */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    Department
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Construction & Project Delivery"
-                    value={formData.department}
-                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    Residential / Office Address
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Bole Subcity, Addis Ababa"
-                    value={formData.address}
-                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  />
-                </div>
-              </div>
-
-              {/* Assigned Project Site */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                  Assigned Project Site
-                </label>
-                <select
-                  value={formData.assignedProjectId || ""}
-                  onChange={(e) => setFormData({ ...formData, assignedProjectId: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800 cursor-pointer"
-                >
-                  <option value="">-- No Initial Project (Unassigned) --</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      🏗️ {p.projectName} ({p.projectCode})
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  Optional: Assign this user directly to a construction site project.
-                </p>
-              </div>
-
-              {/* Temporary Password Configuration */}
-              <div className="p-4 rounded-2xl border border-blue-100 dark:border-blue-900/40 bg-blue-50/40 dark:bg-blue-950/20 space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-black uppercase tracking-wider text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
-                    <span>🔑</span> Temporary Login Password
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleGeneratePassword}
-                    className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
-                  >
-                    <span>🎲 Generate New</span>
-                  </button>
-                </div>
-
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    placeholder="Enter temporary password for employee"
-                    value={formData.password}
-                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono font-bold rounded-xl border border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white pr-16 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline"
-                  >
-                    {showPassword ? "Hide" : "Show"}
-                  </button>
-                </div>
-
-                {/* Password change enforcement checkbox */}
-                <label className="flex items-start gap-2.5 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={formData.mustChangePassword}
-                    onChange={(e) =>
-                      setFormData({ ...formData, mustChangePassword: e.target.checked })
-                    }
-                    className="w-4 h-4 mt-0.5 text-blue-600 rounded-md border-slate-300 focus:ring-blue-500"
-                  />
-                  <div>
-                    <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                      Require password change on first login
-                    </span>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Ensures the employee creates their own confidential personal password upon signing in.
-                    </p>
+              return (
+                <div className="p-6 space-y-5">
+                  {/* Modal Header */}
+                  <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className={`h-13 w-13 rounded-2xl bg-gradient-to-br ${rc.avatarGrad} text-white font-black text-lg flex items-center justify-center shadow-md shrink-0`}>
+                        {getInitials(viewUserData.fullName)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h2 className="text-lg font-black truncate">{viewUserData.fullName}</h2>
+                          <button
+                            type="button"
+                            onClick={() => copyText(viewUserData.employeeId || sal.employeeCode, "empId")}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
+                          >
+                            {viewUserData.employeeId || sal.employeeCode || "STAFF"}
+                            {copiedKey === "empId" ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-2 mt-1">
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${rc.badge}`}>
+                            <span className={`h-1.5 w-1.5 rounded-full ${rc.dot}`} />
+                            {rc.label}
+                          </span>
+                          <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {viewUserData.jobPosition || ""}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setViewUserData(null)}
+                      className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
                   </div>
-                </label>
-              </div>
 
-              {/* Active Account Status Checkbox */}
-              <label className="flex items-center gap-3 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/40 dark:bg-slate-800/30 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formData.isActive}
-                  onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
-                  className="w-4 h-4 text-blue-600 rounded-md border-slate-300 focus:ring-blue-500"
-                />
-                <div>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white">
-                    Initial Status: Active
-                  </span>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Only active employees can be assigned to construction projects.
-                  </p>
-                </div>
-              </label>
+                  {/* Salary Strip */}
+                  <div className={`rounded-2xl border p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs ${isDark ? "bg-emerald-500/5 border-emerald-500/25" : "bg-emerald-50/70 border-emerald-200"}`}>
+                    <div>
+                      <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1"><BadgeDollarSign className="w-3.5 h-3.5 text-emerald-600" /> Monthly Salary</span>
+                      <span className="text-sm font-black font-mono text-emerald-700 dark:text-emerald-400 mt-0.5 block">
+                        {fmtETB(sal.monthlySalary) || "Not set"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 dark:text-slate-400 block">Type</span>
+                      <span className="font-bold mt-0.5 block">{(sal.employmentType || "PERMANENT").replace(/_/g, " ")}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 dark:text-slate-400 block">Hire Date</span>
+                      <span className="font-mono font-semibold mt-0.5 block">{fmtDate(sal.hireDate || viewUserData.createdAt)}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 dark:text-slate-400 block">Paid to Date</span>
+                      <span className="font-mono font-bold mt-0.5 block">{fmtETB(sal.totalPaidToDate) || "ETB 0"}</span>
+                    </div>
+                  </div>
 
-              {/* Modal Actions */}
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800/80">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-blue-600/30 transition-all disabled:opacity-50"
-                >
-                  {submitting ? "Registering Employee..." : "Register Employee"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+                  {/* Contact */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    <div className={`rounded-xl border p-3 flex items-center justify-between gap-2 ${isDark ? "bg-[#091526] border-slate-800" : "bg-slate-50 border-slate-200"}`}>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="font-semibold truncate">{viewUserData.email}</span>
+                      </div>
+                      <button type="button" onClick={() => copyText(viewUserData.email, "email")} className="text-slate-400 hover:text-blue-500 cursor-pointer shrink-0">
+                        {copiedKey === "email" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                    <div className={`rounded-xl border p-3 flex items-center gap-2 ${isDark ? "bg-[#091526] border-slate-800" : "bg-slate-50 border-slate-200"}`}>
+                      <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className="font-semibold">{viewUserData.phone || "—"}</span>
+                    </div>
+                    <div className={`rounded-xl border p-3 flex items-center gap-2 ${isDark ? "bg-[#091526] border-slate-800" : "bg-slate-50 border-slate-200"}`}>
+                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className="font-semibold truncate">{viewUserData.address || "—"}</span>
+                    </div>
+                    <div className={`rounded-xl border p-3 flex items-center gap-2 ${isDark ? "bg-[#091526] border-slate-800" : "bg-slate-50 border-slate-200"}`}>
+                      <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>Joined <strong>{fmtDate(viewUserData.createdAt)}</strong></span>
+                    </div>
+                  </div>
 
-      {/* ========================================================================= */}
-      {/* EDIT USER / EMPLOYEE MODAL                                                */}
-      {/* ========================================================================= */}
-      {showEditModal && selectedUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c1830] shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-            <div className="p-6 border-b border-slate-100 dark:border-slate-800/80 bg-gradient-to-r from-indigo-600/10 to-blue-600/10 flex items-center justify-between">
-              <div>
-                <h3 className="text-xl font-black tracking-tight text-slate-900 dark:text-white">
-                  Edit Employee Account
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Update personal details, employee ID, job position, or reset temporary password.
-                </p>
-              </div>
-              <button
-                onClick={() => setShowEditModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold p-1"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitEdit} className="p-6 overflow-y-auto space-y-4 flex-1">
-              {formError && (
-                <div className="p-3.5 rounded-xl text-xs font-semibold bg-rose-50 border border-rose-200 text-rose-700 dark:bg-rose-950/40 dark:border-rose-900 dark:text-rose-300">
-                  {formError}
-                </div>
-              )}
-
-              {/* Row 1: Full Name & Employee ID */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    Full Name <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.fullName}
-                    onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    Employee ID
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.employeeId}
-                    onChange={(e) => setFormData({ ...formData, employeeId: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  />
-                </div>
-              </div>
-
-              {/* Row 2: Email & Phone */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    Email Address <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    Phone Number
-                  </label>
-                  <input
-                    type="tel"
-                    placeholder="+251 911 000000"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  />
-                </div>
-              </div>
-
-              {/* Row 3: Role & Job Position */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    System Role <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    required
-                    value={formData.roleId}
-                    onChange={(e) => setFormData({ ...formData, roleId: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  >
-                    {roles.length > 0 ? (
-                      roles.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {ROLE_LABELS[r.name] || r.name}
-                        </option>
-                      ))
+                  {/* Assigned Projects */}
+                  <div className="space-y-2">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5 text-blue-500" />
+                      Assigned Projects ({projectsList.length})
+                    </span>
+                    {projectsList.length === 0 ? (
+                      <div className={`rounded-xl border p-3 text-xs text-slate-500 ${isDark ? "border-slate-800 bg-[#091526]" : "border-slate-200 bg-slate-50"}`}>
+                        Head Office / Organization-Wide
+                      </div>
                     ) : (
-                      Object.values(USER_ROLES).map((role) => (
-                        <option key={role} value={role}>
-                          {ROLE_LABELS[role]}
-                        </option>
-                      ))
+                      <div className="space-y-1.5">
+                        {projectsList.map((proj) => (
+                          <div
+                            key={proj.id}
+                            className={`rounded-xl border p-3 flex items-center justify-between gap-2 text-xs ${
+                              isDark ? "border-slate-800 bg-[#091526]" : "border-slate-200 bg-slate-50"
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="font-bold truncate">
+                                <span className="font-mono text-blue-600 dark:text-cyan-400 mr-1.5">{proj.projectCode}</span>
+                                {proj.projectName}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {proj.assignmentRole}{proj.location ? ` · ${proj.location}` : ""}
+                              </div>
+                            </div>
+                            <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-600 dark:text-cyan-400">
+                              {proj.status}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     )}
-                  </select>
-                </div>
+                  </div>
 
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    Job Position / Title
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.jobPosition}
-                    onChange={(e) => setFormData({ ...formData, jobPosition: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  />
-                </div>
-              </div>
-
-              {/* Row 4: Department & Address */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    Department
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.department}
-                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                    Address
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.address}
-                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800"
-                  />
-                </div>
-              </div>
-
-              {/* Reset Password (Optional) */}
-              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30 space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    Reset Temporary Password (Optional)
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleGeneratePassword}
-                    className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline"
-                  >
-                    🎲 Generate
-                  </button>
-                </div>
-                <input
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Leave blank to keep existing password"
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-
-                {formData.password && (
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={formData.mustChangePassword}
-                      onChange={(e) => setFormData({ ...formData, mustChangePassword: e.target.checked })}
-                      className="w-4 h-4 text-blue-600 rounded-md border-slate-300 focus:ring-blue-500"
-                    />
-                    <span className="text-xs text-slate-700 dark:text-slate-300 font-semibold">
-                      Force user to update password on next login
+                  <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
+                    <span className="inline-flex items-center gap-1 text-slate-500">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                      {viewUserData.isActive ? "Active" : "Inactive"}
                     </span>
-                  </label>
-                )}
-              </div>
-
-              {/* Account Status toggle */}
-              <label className="flex items-center gap-3 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/40 dark:bg-slate-800/30 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formData.isActive}
-                  onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
-                  className="w-4 h-4 text-blue-600 rounded-md border-slate-300 focus:ring-blue-500"
-                />
-                <div>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white">
-                    Account Enabled
-                  </span>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {formData.isActive ? "Employee can sign in and be assigned to projects." : "Employee is blocked from signing in or project assignments."}
-                  </p>
-                </div>
-              </label>
-
-              {/* Modal Actions */}
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800/80">
-                <button
-                  type="button"
-                  onClick={() => setShowEditModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-blue-600/30 transition-all disabled:opacity-50"
-                >
-                  {submitting ? "Saving..." : "Save Changes"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* VIEW USER DETAILS MODAL                                                   */}
-      {/* ========================================================================= */}
-      {showViewModal && selectedUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c1830] shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-            {/* Header */}
-            <div className="p-6 border-b border-slate-100 dark:border-slate-800/80 bg-gradient-to-r from-blue-600/10 via-indigo-600/5 to-cyan-500/10 flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <div className="h-14 w-14 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-black flex items-center justify-center text-xl shadow-md ring-4 ring-blue-500/20">
-                  {selectedUser.fullName?.charAt(0).toUpperCase() || "E"}
-                </div>
-                <div>
-                  <h3 className="text-xl font-black tracking-tight text-slate-900 dark:text-white">
-                    {selectedUser.fullName}
-                  </h3>
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                      {selectedUser.employeeId || "EMP-NA"}
-                    </span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400">
-                      {selectedUser.email}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setViewUserData(null)}
+                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold cursor-pointer"
+                    >
+                      Close
+                    </button>
                   </div>
                 </div>
-              </div>
-              <button
-                onClick={() => setShowViewModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold p-1"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Content Details */}
-            <div className="p-6 overflow-y-auto space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                    Role & Authority
-                  </span>
-                  <span className="font-bold text-slate-800 dark:text-slate-200 text-sm mt-0.5 block">
-                    {ROLE_CONFIGS[selectedUser.role?.name]?.label || selectedUser.role?.name}
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                    Job Position
-                  </span>
-                  <span className="font-bold text-slate-800 dark:text-slate-200 text-sm mt-0.5 block">
-                    {selectedUser.jobPosition || "Standard Employee"}
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                    Department
-                  </span>
-                  <span className="font-bold text-slate-800 dark:text-slate-200 text-sm mt-0.5 block">
-                    {selectedUser.department || "Operations"}
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                    Contact Phone
-                  </span>
-                  <span className="font-mono font-bold text-slate-800 dark:text-slate-200 text-sm mt-0.5 block">
-                    {selectedUser.phone || "—"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                  Residential / Office Address
-                </span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs mt-0.5 block">
-                  {selectedUser.address || "Not recorded"}
-                </span>
-              </div>
-
-              {/* Status & Assignment Summary */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                    Account Status
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 font-bold text-xs mt-1">
-                    <span className={`w-2 h-2 rounded-full ${selectedUser.isActive ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
-                    {selectedUser.isActive ? "Active (Can be assigned)" : "Inactive (Blocked)"}
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                    Temporary Password Status
-                  </span>
-                  <span className="font-bold text-xs mt-1 block text-slate-700 dark:text-slate-300">
-                    {selectedUser.mustChangePassword ? "⚠️ Update Required On Next Login" : "✓ Personal Password Active"}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-800/30 flex justify-end gap-2">
-              <button
-                onClick={() => {
-                  setShowViewModal(false);
-                  handleOpenEditModal(selectedUser);
-                }}
-                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold shadow-xs hover:bg-blue-700 transition-colors"
-              >
-                Edit Account
-              </button>
-              <button
-                onClick={() => setShowViewModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* STATUS TOGGLE CONFIRMATION MODAL                                          */}
-      {/* ========================================================================= */}
-      {showStatusConfirmModal && selectedUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c1830] shadow-2xl p-6 text-center">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center text-2xl mb-4">
-              ⚠️
-            </div>
-            <h3 className="text-lg font-black text-slate-900 dark:text-white">
-              {selectedUser.isActive ? "Deactivate Employee Account?" : "Activate Employee Account?"}
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
-              {selectedUser.isActive
-                ? `Deactivating ${selectedUser.fullName} will prevent them from signing into the system and prevent them from being assigned to any new projects.`
-                : `Activating ${selectedUser.fullName} will restore their system login rights and make them eligible for project assignments.`}
-            </p>
-
-            <div className="flex items-center justify-center gap-3 mt-6">
-              <button
-                type="button"
-                onClick={() => setShowStatusConfirmModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleConfirmStatusToggle}
-                className={`px-5 py-2 rounded-xl text-white text-xs font-bold shadow-md ${
-                  selectedUser.isActive
-                    ? "bg-amber-600 hover:bg-amber-700 shadow-amber-600/30"
-                    : "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/30"
-                }`}
-              >
-                {submitting ? "Processing..." : selectedUser.isActive ? "Deactivate Account" : "Activate Account"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* DELETE CONFIRMATION MODAL                                                 */}
-      {/* ========================================================================= */}
-      {showDeleteConfirmModal && selectedUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c1830] shadow-2xl p-6 text-center">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-500/10 text-rose-600 flex items-center justify-center text-2xl mb-4">
-              🗑️
-            </div>
-            <h3 className="text-lg font-black text-slate-900 dark:text-white">
-              Delete Employee Record?
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
-              Are you sure you want to delete <span className="font-bold text-slate-900 dark:text-white">{selectedUser.fullName}</span>? This action is permanent and cannot be undone.
-            </p>
-
-            <div className="flex items-center justify-center gap-3 mt-6">
-              <button
-                type="button"
-                onClick={() => setShowDeleteConfirmModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleConfirmDelete}
-                className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md shadow-rose-600/30"
-              >
-                {submitting ? "Deleting..." : "Delete Permanently"}
-              </button>
-            </div>
+              );
+            })()}
           </div>
         </div>
       )}

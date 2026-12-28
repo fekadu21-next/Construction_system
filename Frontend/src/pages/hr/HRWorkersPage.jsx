@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { hrApi } from "../../services/hr/hrApi.js";
 import { usersApi } from "../../services/general-manager/usersApi.js";
+import RegisterSystemUserModal from "../../components/hr/RegisterSystemUserModal.jsx";
+import ApprovedWorkerRequestsTab from "../../components/hr/ApprovedWorkerRequestsTab.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import {
@@ -143,6 +145,10 @@ const BLANK_USER_FORM = {
   email: "",
   phone: "",
   role: "PROJECT_MANAGER", // default to first of the 5 roles
+  jobPosition: "",
+  department: "",
+  address: "",
+  isActive: true,
   assignedProjectId: "",
   password: "",
   mustChangePassword: true,
@@ -281,6 +287,7 @@ export default function HRWorkersPage() {
   const [uViewMode, setUViewMode]     = useState("table"); // "table" | "grid"
 
   const [showUserModal, setShowUserModal]     = useState(false);
+  const [showRegisterSystemUserModal, setShowRegisterSystemUserModal] = useState(false);
   const [editingUser, setEditingUser]         = useState(null);
   const [viewingUser, setViewingUser]         = useState(null);
   const [assigningUser, setAssigningUser]     = useState(null);
@@ -554,9 +561,13 @@ export default function HRWorkersPage() {
       email: u.email || "",
       phone: u.phone || "",
       role: u.role || "PROJECT_MANAGER",
+      jobPosition: u.jobPosition || "",
+      department: u.department || "",
+      address: u.address || "",
+      isActive: u.isActive !== undefined ? Boolean(u.isActive) : true,
       assignedProjectId: u.assignedProjects?.[0]?.id || "",
       password: "",
-      mustChangePassword: true,
+      mustChangePassword: u.mustChangePassword !== undefined ? Boolean(u.mustChangePassword) : true,
     });
     setEditingUser(u);
     setUFormErr("");
@@ -577,6 +588,10 @@ export default function HRWorkersPage() {
         email: userForm.email.trim().toLowerCase(),
         phone: userForm.phone.trim() || undefined,
         role: userForm.role, // strictly one of the 5 allowed roles
+        jobPosition: userForm.jobPosition.trim() || undefined,
+        department: userForm.department.trim() || undefined,
+        address: userForm.address.trim() || undefined,
+        isActive: Boolean(userForm.isActive),
         assignedProjectId: userForm.assignedProjectId || undefined,
         mustChangePassword: userForm.mustChangePassword,
         ...(userForm.password.trim() ? { password: userForm.password.trim() } : {}),
@@ -718,6 +733,18 @@ export default function HRWorkersPage() {
             }`}>
               {filteredSysUsers.length}
             </span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab("approved-requests")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+              activeTab === "approved-requests"
+                ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/25"
+                : isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>Requested Worker</span>
           </button>
         </div>
       </div>
@@ -994,6 +1021,10 @@ export default function HRWorkersPage() {
         </div>
       )}
 
+      {activeTab === "approved-requests" && (
+        <ApprovedWorkerRequestsTab onWorkersAssigned={fetchWorkers} />
+      )}
+
       {/* ══════════════════════════════════════════════════════════════
           TAB 2: SYSTEM USER ACCOUNTS (5 AUTHORIZED ROLES)
       ══════════════════════════════════════════════════════════════ */}
@@ -1104,11 +1135,11 @@ export default function HRWorkersPage() {
               </button>
 
               <button
-                onClick={openAddUser}
+                onClick={() => setShowRegisterSystemUserModal(true)}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/25 transition-all hover:scale-[1.02]"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>Create System User</span>
+                <span>Register System User</span>
               </button>
             </div>
           </div>
@@ -1152,7 +1183,7 @@ export default function HRWorkersPage() {
                       const assigned = u.assignedProjects || [];
                       return (
                         <tr key={u.id} className={`transition-colors ${isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50/80"}`}>
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-4 align-middle">
                             <div className="flex items-center gap-3">
                               <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs shrink-0 ${meta.bg} ${meta.color} border ${meta.border}`}>
                                 {u.fullName?.charAt(0) || "U"}
@@ -1163,56 +1194,41 @@ export default function HRWorkersPage() {
                               </div>
                             </div>
                           </td>
-                          <td className="py-3 px-4">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${meta.bg} ${meta.color} ${meta.border}`}>
+                          <td className="py-3 px-4 align-middle">
+                            <div className="flex items-center gap-1.5 whitespace-nowrap">
+                              <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border shrink-0 ${meta.bg} ${meta.color} ${meta.border}`}>
                                 {meta.label}
                               </span>
-                              {meta.multi && (
-                                <span className="text-[9px] font-bold text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-500/20">
-                                  Multi
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 align-middle text-xs font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                            {u.phone || "—"}
+                          </td>
+                          <td className="py-3 px-4 align-middle">
+                            <div className="flex items-center gap-1.5 whitespace-nowrap">
+                              {assigned.length > 0 ? (
+                                <span
+                                  key={assigned[0].id}
+                                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border inline-flex items-center gap-1 max-w-[190px] truncate ${
+                                    isDark ? "bg-slate-800 border-slate-700 text-slate-300" : "bg-slate-50 border-slate-200 text-slate-700"
+                                  }`}
+                                  title={assigned.map((p) => `${p.projectName}${p.projectCode ? ` (${p.projectCode})` : ""}`).join(", ")}
+                                >
+                                  <Building2 className="w-3 h-3 text-blue-500 shrink-0" />
+                                  <span className="truncate">{assigned[0].projectName}</span>
                                 </span>
+                              ) : (
+                                <span className="text-xs text-slate-400 italic whitespace-nowrap">Unassigned</span>
                               )}
                             </div>
                           </td>
-                          <td className="py-3 px-4 text-xs font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                            {u.phone || "—"}
-                          </td>
-                          <td className="py-3 px-4">
-                            {assigned.length > 0 ? (
-                              <div className="flex flex-wrap gap-1 max-w-[240px]">
-                                {assigned.slice(0, 2).map((p) => (
-                                  <span
-                                    key={p.id}
-                                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border flex items-center gap-1 max-w-[140px] truncate ${
-                                      isDark ? "bg-slate-800 border-slate-700 text-slate-300" : "bg-slate-50 border-slate-200 text-slate-700"
-                                    }`}
-                                    title={`${p.projectName} (${p.projectCode || p.location || ""})`}
-                                  >
-                                    <Building2 className="w-3 h-3 text-blue-500 shrink-0" />
-                                    <span className="truncate">{p.projectName}</span>
-                                  </span>
-                                ))}
-                                {assigned.length > 2 && (
-                                  <span
-                                    className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-indigo-500/30 bg-indigo-500/10 text-indigo-400"
-                                    title={assigned.slice(2).map((p) => p.projectName).join(", ")}
-                                  >
-                                    +{assigned.length - 2} more
-                                  </span>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-xs text-slate-400 italic">Unassigned</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4">
-                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border bg-emerald-500/10 text-emerald-500 border-emerald-500/20">
+                          <td className="py-3 px-4 align-middle">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border bg-emerald-500/10 text-emerald-500 border-emerald-500/20 whitespace-nowrap">
                               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                               {u.status || "Active"}
                             </span>
                           </td>
-                          <td className="py-3 px-4 text-right">
+                          <td className="py-3 px-4 align-middle text-right">
                             <div className="flex items-center justify-end gap-1.5">
                               <button
                                 onClick={() => openAssignProjects(u)}
@@ -1262,7 +1278,7 @@ export default function HRWorkersPage() {
                     }`}
                   >
                     <div className="space-y-4">
-                      {/* Top Row: Avatar, Name & Role Badge */}
+                      {/* Top Row: Avatar, Name, Role Badge & Account Status */}
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                           <div className={`w-11 h-11 rounded-xl flex items-center justify-center font-black text-sm shrink-0 ${meta.bg} ${meta.color} border ${meta.border}`}>
@@ -1272,32 +1288,61 @@ export default function HRWorkersPage() {
                             <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">
                               {u.fullName}
                             </h3>
-                            <div className="flex items-center gap-2 mt-0.5">
+                            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${meta.bg} ${meta.color} ${meta.border}`}>
                                 {meta.label}
                               </span>
-                              {meta.multi && (
-                                <span className="text-[9px] font-bold text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded">
-                                  Multi-Project
+                              {u.employeeCode && (
+                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-500/10 text-slate-400 border border-slate-500/20">
+                                  {u.employeeCode}
                                 </span>
                               )}
                             </div>
                           </div>
                         </div>
+                        <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                          u.isActive !== false
+                            ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                            : "bg-rose-500/10 text-rose-500 border-rose-500/20"
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${u.isActive !== false ? "bg-emerald-500" : "bg-rose-500"}`} />
+                          {u.isActive !== false ? "Active" : "Inactive"}
+                        </span>
                       </div>
 
-                      {/* Contact Info */}
+                      {/* Contact & Account Details */}
                       <div className="space-y-1.5 text-xs text-slate-500 dark:text-slate-400">
                         <div className="flex items-center gap-2">
                           <Mail className="w-3.5 h-3.5 shrink-0 text-slate-400" />
                           <span className="truncate">{u.email}</span>
                         </div>
-                        {u.phone && (
+                        <div className="flex items-center gap-2">
+                          <Phone className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                          <span>{u.phone || "No phone"}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Briefcase className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                          <span className="truncate">
+                            {u.jobPosition || meta.label}
+                            {u.department ? ` · ${u.department}` : ""}
+                          </span>
+                        </div>
+                        {u.address && (
                           <div className="flex items-center gap-2">
-                            <Phone className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-                            <span>{u.phone}</span>
+                            <MapPin className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                            <span className="truncate">{u.address}</span>
                           </div>
                         )}
+                        <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-slate-400">
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="w-3 h-3" />
+                            Joined {u.createdAt ? new Date(u.createdAt).toLocaleDateString() : "—"}
+                          </span>
+                          <span className={`inline-flex items-center gap-1 font-semibold ${u.mustChangePassword ? "text-amber-500" : "text-emerald-500"}`}>
+                            <KeyRound className="w-3 h-3" />
+                            {u.mustChangePassword ? "Pwd Reset Pending" : "Credentials Set"}
+                          </span>
+                        </div>
                       </div>
 
                       {/* Assigned Projects Section */}
@@ -1803,6 +1848,51 @@ export default function HRWorkersPage() {
                 </Field>
               </div>
 
+              {/* Job Position & Department */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label="Job Position / Title">
+                  <Input
+                    isDark={isDark}
+                    type="text"
+                    value={userForm.jobPosition}
+                    onChange={(e) => setUserForm({ ...userForm, jobPosition: e.target.value })}
+                    placeholder="e.g. Senior Site Engineer"
+                  />
+                </Field>
+                <Field label="Department">
+                  <Input
+                    isDark={isDark}
+                    type="text"
+                    value={userForm.department}
+                    onChange={(e) => setUserForm({ ...userForm, department: e.target.value })}
+                    placeholder="e.g. Field Operations"
+                  />
+                </Field>
+              </div>
+
+              {/* Address & Account Status */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label="Address / Office Location">
+                  <Input
+                    isDark={isDark}
+                    type="text"
+                    value={userForm.address}
+                    onChange={(e) => setUserForm({ ...userForm, address: e.target.value })}
+                    placeholder="e.g. Addis Ababa, Bole"
+                  />
+                </Field>
+                <Field label="Account Status">
+                  <Select
+                    isDark={isDark}
+                    value={userForm.isActive ? "true" : "false"}
+                    onChange={(e) => setUserForm({ ...userForm, isActive: e.target.value === "true" })}
+                  >
+                    <option value="true">Active (Login Enabled)</option>
+                    <option value="false">Inactive (Login Disabled)</option>
+                  </Select>
+                </Field>
+              </div>
+
               {/* Password */}
               <Field
                 label={editingUser ? "Change Password (leave empty to keep current)" : "Initial Password"}
@@ -2081,7 +2171,27 @@ export default function HRWorkersPage() {
               </div>
               <div className={`p-3 rounded-xl border ${isDark ? "bg-slate-800/40 border-slate-800" : "bg-slate-50 border-slate-200"}`}>
                 <span className="text-[10px] uppercase font-bold text-slate-400 block">Account Status</span>
-                <span className="font-bold text-emerald-500">{viewingUser.status || "ACTIVE"}</span>
+                <span className={`font-bold ${viewingUser.isActive !== false ? "text-emerald-500" : "text-rose-500"}`}>
+                  {viewingUser.isActive !== false ? "ACTIVE" : "INACTIVE"}
+                </span>
+              </div>
+              <div className={`p-3 rounded-xl border ${isDark ? "bg-slate-800/40 border-slate-800" : "bg-slate-50 border-slate-200"}`}>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Job Position</span>
+                <span className="font-bold">{viewingUser.jobPosition || getRoleMeta(viewingUser.role).label}</span>
+              </div>
+              <div className={`p-3 rounded-xl border ${isDark ? "bg-slate-800/40 border-slate-800" : "bg-slate-50 border-slate-200"}`}>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Department</span>
+                <span className="font-bold">{viewingUser.department || "—"}</span>
+              </div>
+              <div className={`p-3 rounded-xl border ${isDark ? "bg-slate-800/40 border-slate-800" : "bg-slate-50 border-slate-200"}`}>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Address</span>
+                <span className="font-bold">{viewingUser.address || "—"}</span>
+              </div>
+              <div className={`p-3 rounded-xl border ${isDark ? "bg-slate-800/40 border-slate-800" : "bg-slate-50 border-slate-200"}`}>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Employee Code / Joined</span>
+                <span className="font-bold">
+                  {viewingUser.employeeCode || "—"} · {viewingUser.createdAt ? new Date(viewingUser.createdAt).toLocaleDateString() : "—"}
+                </span>
               </div>
             </div>
 
@@ -2155,6 +2265,20 @@ export default function HRWorkersPage() {
           </div>
         </div>
       )}
+      <RegisterSystemUserModal
+        open={showRegisterSystemUserModal}
+        onClose={() => setShowRegisterSystemUserModal(false)}
+        projects={projects}
+        isDark={isDark}
+        onRegistered={(created) => {
+          setUSuccess(
+            `System user "${created?.fullName || ""}" registered (${created?.employeeCode || ""}). Activation invitation generated.`
+          );
+          fetchSystemUsers();
+          fetchWorkers();
+          setTimeout(() => setUSuccess(""), 5000);
+        }}
+      />
     </div>
   );
 }

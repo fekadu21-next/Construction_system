@@ -171,30 +171,33 @@ function PortfolioStatusDonut({ statusCounts, totalProjects, isDark }) {
   );
 }
 
+let _cachedGmMetrics = null;
+
 export default function DashboardPage() {
   const { user } = useAuth();
   const { isDark } = useTheme();
   const navigate = useNavigate();
 
-  const [metrics, setMetrics] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [metrics, setMetrics] = useState(_cachedGmMetrics);
+  const [loading, setLoading] = useState(!_cachedGmMetrics);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [showActionModal, setShowActionModal] = useState(false);
 
   const fetchMetrics = async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+    else if (!_cachedGmMetrics) setLoading(true);
     setError("");
     try {
       const result = await dashboardApi.getMetrics();
       if (result.success) {
+        _cachedGmMetrics = result.data;
         setMetrics(result.data);
-      } else {
+      } else if (!_cachedGmMetrics) {
         setError(result.error || "Failed to load executive overview.");
       }
     } catch {
-      setError("Failed to load executive overview.");
+      if (!_cachedGmMetrics) setError("Failed to load executive overview.");
     } finally {
       setLoading(false);
       setRefreshing(false);

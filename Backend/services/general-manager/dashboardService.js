@@ -1,7 +1,14 @@
 import prisma from "../../config/prisma.js";
 
+let _gmMetricsCache = null;
+let _gmMetricsCacheAt = 0;
+const GM_METRICS_TTL_MS = 15_000;
+
 export const dashboardService = {
   async getDashboardMetrics() {
+    if (_gmMetricsCache && Date.now() - _gmMetricsCacheAt < GM_METRICS_TTL_MS) {
+      return _gmMetricsCache;
+    }
     const now = new Date();
     const [
       totalUsers,
@@ -227,7 +234,7 @@ export const dashboardService = {
       requestedByName: adj.projectManager?.fullName || "Project Manager",
     }));
 
-    return {
+    _gmMetricsCache = {
       totalUsers,
       activeUsers,
       totalProjects,
@@ -272,6 +279,8 @@ export const dashboardService = {
       topProjects,
       recentActivity,
     };
+    _gmMetricsCacheAt = Date.now();
+    return _gmMetricsCache;
   },
 
   async getAuditLogs({

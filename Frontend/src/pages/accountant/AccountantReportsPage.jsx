@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import { accountantApi } from "../../services/accountant/accountantApi.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { downloadReportAsExcel, downloadReportAsPDF } from "../../utils/reportExport.js";
+import GenerateReportModal from "../../components/accountant/GenerateReportModal.jsx";
 
 const PAGE_SIZE = 10;
 
@@ -31,8 +33,11 @@ export default function AccountantReportsPage() {
 
   const [projects, setProjects] = useState([]);
   const [report, setReport] = useState(null);
+  const [generatedHistory, setGeneratedHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [toast, setToast] = useState("");
 
   // Filters
   const [reportType, setReportType] = useState("OVERALL_SUMMARY");
@@ -45,6 +50,9 @@ export default function AccountantReportsPage() {
 
   useEffect(() => {
     loadProjects();
+    accountantApi.getGeneratedReportsHistory().then((res) => {
+      if (res.success && Array.isArray(res.data)) setGeneratedHistory(res.data);
+    });
   }, []);
 
   useEffect(() => {
@@ -149,8 +157,21 @@ export default function AccountantReportsPage() {
     URL.revokeObjectURL(url);
   };
 
+  const modalReportType =
+    reportType === "PROCUREMENT_COST"
+      ? "MATERIAL_COST_REPORT"
+      : reportType === "EQUIPMENT_COST"
+      ? "EQUIPMENT_OTHER_COST_REPORT"
+      : "LABOR_COST_REPORT";
+
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-10">
+      {toast && (
+        <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 text-sm font-bold flex items-center gap-2">
+          <ShieldCheck className="h-4 w-4 shrink-0" />
+          <span>{toast}</span>
+        </div>
+      )}
       {/* Header & Controls */}
       <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-4`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3.5">
@@ -159,10 +180,14 @@ export default function AccountantReportsPage() {
             <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Financial Reports</h2>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={handleExportCSV} className="px-3.5 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-sm font-bold flex items-center gap-1.5 cursor-pointer hover:bg-emerald-500/20">
-              <Download className="h-4 w-4" />
-              <span>Export CSV</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setReportModalOpen(true)}
+              className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileText className="h-4 w-4" />
+              <span>Generate Report</span>
             </button>
             <button type="button" onClick={handleExportExcel} className="px-3.5 py-2 rounded-xl border border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-400 text-sm font-bold flex items-center gap-1.5 cursor-pointer hover:bg-blue-500/20">
               <Download className="h-4 w-4" />
@@ -236,21 +261,6 @@ export default function AccountantReportsPage() {
         </div>
       </div>
 
-      {/* Category Breakdown Pills */}
-      {breakdownEntries.length > 0 && (
-        <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Expense Breakdown</div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {breakdownEntries.map(([cat, amt]) => (
-              <div key={cat} className={`p-3 rounded-xl border ${isDark ? "bg-[#0a1628] border-slate-800" : "bg-slate-50 border-slate-200/80"}`}>
-                <span className="text-xs font-bold text-slate-500 block">{cat}</span>
-                <span className="text-base font-black font-mono text-slate-900 dark:text-white">{fmtETB(amt)}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Results Table */}
       <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-4`}>
         <div className={`overflow-x-auto rounded-xl border ${isDark ? "border-slate-800" : "border-slate-200"}`}>
@@ -316,6 +326,104 @@ export default function AccountantReportsPage() {
           </div>
         </div>
       </div>
+
+      {/* Distributed Report History (Accountant -> GM & PM) */}
+      <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-4`}>
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div>
+            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+              Generated &amp; Distributed Reports ({generatedHistory.length})
+            </h3>
+            <p className="text-xs text-slate-400">
+              Reports generated from Labor Costs, Material Cost, and Equipment &amp; Other Costs and sent to GM / PM
+            </p>
+          </div>
+        </div>
+
+        <div className={`overflow-x-auto rounded-xl border ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+          <table className="w-full text-left text-xs sm:text-sm border-collapse">
+            <thead className={isDark ? "bg-[#0e1d35]" : "bg-slate-50"}>
+              <tr className={`border-b text-[11px] font-bold uppercase tracking-wider whitespace-nowrap ${isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-600"}`}>
+                <th className="py-2.5 px-3">Report #</th>
+                <th className="py-2.5 px-3">Title</th>
+                <th className="py-2.5 px-3">Type</th>
+                <th className="py-2.5 px-3">Project</th>
+                <th className="py-2.5 px-3">Recipients</th>
+                <th className="py-2.5 px-3 text-center">Format</th>
+                <th className="py-2.5 px-3 text-center">Status</th>
+                <th className="py-2.5 px-3 text-center">Date</th>
+                <th className="py-2.5 px-3 text-center">Download</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+              {generatedHistory.length === 0 ? (
+                <tr>
+                  <td colSpan="9" className="py-8 text-center text-sm text-slate-500">
+                    No distributed reports generated yet.
+                  </td>
+                </tr>
+              ) : (
+                generatedHistory.map((h) => {
+                  const recips = Array.isArray(h.summaryData?.recipients) ? h.summaryData.recipients : [];
+                  const status = h.summaryData?.deliveryStatus || "SENT";
+                  return (
+                    <tr key={h.id} className="whitespace-nowrap hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                      <td className="py-2.5 px-3 font-mono font-bold text-blue-600 dark:text-cyan-400">{h.reportNumber}</td>
+                      <td className="py-2.5 px-3 font-semibold">{h.title}</td>
+                      <td className="py-2.5 px-3 text-xs">{h.reportType.replace(/_/g, " ")}</td>
+                      <td className="py-2.5 px-3">{h.project?.projectName || "—"}</td>
+                      <td className="py-2.5 px-3 text-xs">
+                        {recips.length > 0 ? recips.map((r) => `${r.fullName} (${r.status})`).join(", ") : "—"}
+                      </td>
+                      <td className="py-2.5 px-3 text-center font-mono text-xs">{h.fileFormat}</td>
+                      <td className="py-2.5 px-3 text-center">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            status === "VIEWED"
+                              ? "bg-emerald-500/15 text-emerald-500"
+                              : status === "FAILED"
+                              ? "bg-rose-500/15 text-rose-500"
+                              : "bg-blue-500/15 text-blue-500"
+                          }`}
+                        >
+                          {status}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-center font-mono text-xs">{fmtShortDate(h.createdAt)}</td>
+                      <td className="py-2.5 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => (h.fileFormat === "EXCEL" ? downloadReportAsExcel(h) : downloadReportAsPDF(h))}
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 cursor-pointer"
+                          title={`Download ${h.fileFormat}`}
+                        >
+                          <Download className="h-4 w-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <GenerateReportModal
+        open={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        reportType={modalReportType}
+        projects={projects}
+        defaultProjectId={projectId}
+        allowTypeSelect
+        onSuccess={(rep) => {
+          setToast(`Report ${rep.reportNumber} generated successfully.`);
+          setTimeout(() => setToast(""), 5000);
+          accountantApi.getGeneratedReportsHistory().then((res) => {
+            if (res.success && Array.isArray(res.data)) setGeneratedHistory(res.data);
+          });
+        }}
+      />
     </div>
   );
 }

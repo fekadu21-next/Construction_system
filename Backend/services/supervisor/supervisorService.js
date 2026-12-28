@@ -73,6 +73,41 @@ export function calculateWorkerWage(dailyRate, monthlySalary, status, overtimeHo
   };
 }
 
+const SYSTEM_USER_TRADES = [
+  "GENERAL_MANAGER",
+  "PROJECT_MANAGER",
+  "HR_MANAGER",
+  "SITE_ENGINEER",
+  "ACCOUNTANT",
+  "PROCUREMENT_OFFICER",
+  "SUPERVISOR",
+  "SUPERVISER",
+];
+
+async function getSystemUserIdentifiers() {
+  const sysUsers = await prisma.user.findMany({
+    select: { email: true, employeeId: true },
+  });
+  const emails = new Set(
+    sysUsers.map((u) => (u.email || "").trim().toLowerCase()).filter(Boolean)
+  );
+  const empCodes = new Set(
+    sysUsers.map((u) => (u.employeeId || "").trim().toUpperCase()).filter(Boolean)
+  );
+  return { emails, empCodes };
+}
+
+function isSystemUserEmployee(emp, { emails, empCodes }) {
+  if (!emp) return false;
+  const trade = String(emp.trade || "").trim().toUpperCase();
+  if (SYSTEM_USER_TRADES.includes(trade)) return true;
+  const email = String(emp.email || "").trim().toLowerCase();
+  if (email && emails.has(email)) return true;
+  const code = String(emp.employeeCode || "").trim().toUpperCase();
+  if (code && empCodes.has(code)) return true;
+  return false;
+}
+
 export async function ensureSupervisorEmployee(supervisorUser, projectId) {
   if (!supervisorUser || !supervisorUser.id) return null;
 
@@ -238,44 +273,48 @@ export const supervisorService = {
       throw new Error("You are not authorized to view workers for this project");
     }
 
-    const workers = await prisma.employee.findMany({
-      where: {
-        assignedProjectId: projectId,
-        status: { in: ["ACTIVE", "ON_LEAVE", "PENDING_APPROVAL", "PENDING", "RETURNED", "REJECTED", "DRAFT"] },
-        trade: { notIn: ["SUPERVISOR", "SUPERVISER"] },
-      },
-      select: {
-        id: true,
-        employeeCode: true,
-        fullName: true,
-        phone: true,
-        email: true,
-        address: true,
-        trade: true,
-        employmentType: true,
-        dailyRate: true,
-        monthlySalary: true,
-        currency: true,
-        status: true,
-        nationalId: true,
-        emergencyContactName: true,
-        emergencyContactPhone: true,
-        hireDate: true,
-        workTeam: true,
-        assignedProjectId: true,
-        assignedProject: {
-          select: {
-            id: true,
-            projectName: true,
-            projectCode: true,
-            location: true,
-          },
+    const [rawWorkers, sysIds] = await Promise.all([
+      prisma.employee.findMany({
+        where: {
+          assignedProjectId: projectId,
+          status: { in: ["ACTIVE", "ON_LEAVE", "PENDING_APPROVAL", "PENDING", "RETURNED", "REJECTED", "DRAFT"] },
+          trade: { notIn: SYSTEM_USER_TRADES },
         },
-        createdAt: true,
-        updatedAt: true,
-      },
-      orderBy: { fullName: "asc" },
-    });
+        select: {
+          id: true,
+          employeeCode: true,
+          fullName: true,
+          phone: true,
+          email: true,
+          address: true,
+          trade: true,
+          employmentType: true,
+          dailyRate: true,
+          monthlySalary: true,
+          currency: true,
+          status: true,
+          nationalId: true,
+          emergencyContactName: true,
+          emergencyContactPhone: true,
+          hireDate: true,
+          workTeam: true,
+          assignedProjectId: true,
+          assignedProject: {
+            select: {
+              id: true,
+              projectName: true,
+              projectCode: true,
+              location: true,
+            },
+          },
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: { fullName: "asc" },
+      }),
+      getSystemUserIdentifiers(),
+    ]);
+    const workers = rawWorkers.filter((w) => !isSystemUserEmployee(w, sysIds));
 
     return {
       project,
@@ -481,29 +520,34 @@ export const supervisorService = {
       const projectMap = new Map();
       projects.forEach((p) => projectMap.set(p.id, p));
 
-      // Get assigned workers across all active projects
-      const workers = await prisma.employee.findMany({
-        where: {
-          assignedProjectId: { in: projectIds },
-          status: { in: ["ACTIVE", "ON_LEAVE"] },
-          trade: { notIn: ["SUPERVISOR", "SUPERVISER"] },
-        },
-        select: {
-          id: true,
-          employeeCode: true,
-          fullName: true,
-          trade: true,
-          phone: true,
-          employmentType: true,
-          dailyRate: true,
-          monthlySalary: true,
-          currency: true,
-          workTeam: true,
-          status: true,
-          assignedProjectId: true,
-        },
-        orderBy: [{ assignedProjectId: "asc" }, { fullName: "asc" }],
-      });
+      // Get assigned workers across all active projects (excluding system users)
+      const [rawWorkers, sysIds] = await Promise.all([
+        prisma.employee.findMany({
+          where: {
+            assignedProjectId: { in: projectIds },
+            status: { in: ["ACTIVE", "ON_LEAVE"] },
+            trade: { notIn: SYSTEM_USER_TRADES },
+          },
+          select: {
+            id: true,
+            employeeCode: true,
+            fullName: true,
+            email: true,
+            trade: true,
+            phone: true,
+            employmentType: true,
+            dailyRate: true,
+            monthlySalary: true,
+            currency: true,
+            workTeam: true,
+            status: true,
+            assignedProjectId: true,
+          },
+          orderBy: [{ assignedProjectId: "asc" }, { fullName: "asc" }],
+        }),
+        getSystemUserIdentifiers(),
+      ]);
+      const workers = rawWorkers.filter((w) => !isSystemUserEmployee(w, sysIds));
 
       // Get existing attendance logs for this day across projects
       const logs = await prisma.attendance.findMany({
@@ -699,29 +743,34 @@ export const supervisorService = {
 
 
 
-    // Get assigned workers
-    const workers = await prisma.employee.findMany({
-      where: {
-        assignedProjectId: projectId,
-        status: { in: ["ACTIVE", "ON_LEAVE"] },
-        trade: { notIn: ["SUPERVISOR", "SUPERVISER"] },
-      },
-      select: {
-        id: true,
-        employeeCode: true,
-        fullName: true,
-        trade: true,
-        phone: true,
-        employmentType: true,
-        dailyRate: true,
-        monthlySalary: true,
-        currency: true,
-        workTeam: true,
-        status: true,
-        assignedProjectId: true,
-      },
-      orderBy: { fullName: "asc" },
-    });
+    // Get assigned workers (excluding system users)
+    const [rawWorkers, sysIds] = await Promise.all([
+      prisma.employee.findMany({
+        where: {
+          assignedProjectId: projectId,
+          status: { in: ["ACTIVE", "ON_LEAVE"] },
+          trade: { notIn: SYSTEM_USER_TRADES },
+        },
+        select: {
+          id: true,
+          employeeCode: true,
+          fullName: true,
+          email: true,
+          trade: true,
+          phone: true,
+          employmentType: true,
+          dailyRate: true,
+          monthlySalary: true,
+          currency: true,
+          workTeam: true,
+          status: true,
+          assignedProjectId: true,
+        },
+        orderBy: { fullName: "asc" },
+      }),
+      getSystemUserIdentifiers(),
+    ]);
+    const workers = rawWorkers.filter((w) => !isSystemUserEmployee(w, sysIds));
 
     // Get existing attendance logs for this day
     const logs = await prisma.attendance.findMany({
@@ -1058,8 +1107,16 @@ export const supervisorService = {
       }
     }
 
+    const sysIds = await getSystemUserIdentifiers();
+    const sysEmails = Array.from(sysIds.emails);
+    const sysCodes = Array.from(sysIds.empCodes);
+
     where.employee = {
-      trade: { notIn: ["SUPERVISOR", "SUPERVISER"] },
+      trade: { notIn: SYSTEM_USER_TRADES },
+      AND: [
+        ...(sysEmails.length > 0 ? [{ OR: [{ email: null }, { email: { notIn: sysEmails } }] }] : []),
+        ...(sysCodes.length > 0 ? [{ employeeCode: { notIn: sysCodes } }] : []),
+      ],
     };
 
     if (trade && trade !== "ALL") {
@@ -1826,8 +1883,8 @@ export const supervisorService = {
     const projects = await this.getAuthorizedProjects(userId, userRole);
     const projectIds = projects.map((p) => p.id);
 
-    const today = new Date();
-    today.setUTCHours(0, 0, 0, 0);
+    const now = new Date();
+    const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
 
     if (projectIds.length === 0) {
       return {
@@ -1861,14 +1918,85 @@ export const supervisorService = {
       };
     }
 
-    // Today's attendance across authorized projects
-    const todayLogs = await prisma.attendance.findMany({
-      where: {
-        projectId: { in: projectIds },
-        date: today,
-      },
-      select: { id: true, status: true, approvalStatus: true, workHours: true, overtimeHours: true, employeeId: true },
-    });
+    // Fetch all dashboard datasets in parallel instead of 11 sequential DB round-trips
+    const [
+      todayLogs,
+      pendingSheetsCount,
+      projectEmployees,
+      sysIds,
+      recentTemporaryWorkers,
+      tasksDue,
+      matRequestsSummary,
+      openIncidents,
+    ] = await Promise.all([
+      prisma.attendance.findMany({
+        where: {
+          projectId: { in: projectIds },
+          date: today,
+        },
+        select: { id: true, status: true, approvalStatus: true, workHours: true, overtimeHours: true, employeeId: true },
+      }),
+
+      prisma.attendance.groupBy({
+        by: ["date", "projectId"],
+        where: {
+          projectId: { in: projectIds },
+          approvalStatus: "SUBMITTED",
+        },
+      }).then((r) => r.length).catch(() => 0),
+
+      prisma.employee.findMany({
+        where: {
+          assignedProjectId: { in: projectIds },
+        },
+        select: { id: true, employeeCode: true, email: true, status: true, employmentType: true, trade: true },
+      }),
+
+      getSystemUserIdentifiers(),
+
+      prisma.employee.findMany({
+        where: {
+          assignedProjectId: { in: projectIds },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 4,
+        select: {
+          id: true,
+          employeeCode: true,
+          fullName: true,
+          trade: true,
+          status: true,
+          createdAt: true,
+          assignedProject: { select: { projectName: true, projectCode: true } },
+        },
+      }).catch(() => []),
+
+      prisma.$queryRaw`
+        SELECT 
+          COUNT(*)::int as "totalTasks",
+          COUNT(CASE WHEN status != 'COMPLETED' AND "dueDate" < NOW() THEN 1 END)::int as "overdueTasks",
+          COUNT(CASE WHEN status != 'COMPLETED' AND DATE("dueDate") = CURRENT_DATE THEN 1 END)::int as "dueTodayTasks",
+          COUNT(CASE WHEN status = 'COMPLETED' THEN 1 END)::int as "completedTasks"
+        FROM tasks
+        WHERE "projectId" = ANY(${projectIds})
+      `.then((r) => r[0] || {}).catch(() => ({ totalTasks: 0, overdueTasks: 0, dueTodayTasks: 0, completedTasks: 0 })),
+
+      prisma.$queryRaw`
+        SELECT 
+          COUNT(CASE WHEN status = 'PENDING' THEN 1 END)::int as "pendingRequests",
+          COUNT(CASE WHEN status = 'APPROVED' THEN 1 END)::int as "approvedRequests",
+          COUNT(*)::int as "totalRequests"
+        FROM material_requests
+        WHERE "projectId" = ANY(${projectIds})
+      `.then((r) => r[0] || {}).catch(() => ({ pendingRequests: 0, approvedRequests: 0, totalRequests: 0 })),
+
+      prisma.siteIncident.count({
+        where: {
+          projectId: { in: projectIds },
+          status: { in: ["OPEN", "INVESTIGATING"] },
+        },
+      }).catch(() => 0),
+    ]);
 
     const presentCount = todayLogs.filter((l) => l.status === "PRESENT").length;
     const lateCount = todayLogs.filter((l) => l.status === "LATE").length;
@@ -1889,82 +2017,22 @@ export const supervisorService = {
       }
     }
 
-    const pendingSheetsCount = await prisma.attendance.groupBy({
-      by: ["date", "projectId"],
-      where: {
-        projectId: { in: projectIds },
-        approvalStatus: "SUBMITTED",
-      },
-    }).then((r) => r.length).catch(() => 0);
-
-    // Active workers across projects
-    const totalWorkers = await prisma.employee.count({
-      where: {
-        assignedProjectId: { in: projectIds },
-        status: { in: ["ACTIVE", "ON_LEAVE"] },
-        trade: { notIn: ["SUPERVISOR", "SUPERVISER"] },
-      },
-    });
-
-    // Pending temporary worker registrations
-    const pendingTemporaryRegistrationsCount = await prisma.employee.count({
-      where: {
-        assignedProjectId: { in: projectIds },
-        status: { in: ["PENDING_APPROVAL", "PENDING"] },
-      },
-    }).catch(() => 0);
-
-    // Approved temporary workers
-    const approvedTemporaryCount = await prisma.employee.count({
-      where: {
-        assignedProjectId: { in: projectIds },
-        workerType: "TEMPORARY",
-        status: { in: ["ACTIVE", "ON_LEAVE"] },
-      },
-    }).catch(() => 0);
-
-    // Returned for correction
-    const returnedTemporaryCount = await prisma.employee.count({
-      where: {
-        assignedProjectId: { in: projectIds },
-        status: "RETURNED",
-      },
-    }).catch(() => 0);
-
-    // Permanent vs Temporary worker split
-    const permanentWorkers = await prisma.employee.count({
-      where: {
-        assignedProjectId: { in: projectIds },
-        workerType: "PERMANENT",
-        status: { in: ["ACTIVE", "ON_LEAVE"] },
-      },
-    }).catch(() => 0);
-
-    const temporaryWorkers = await prisma.employee.count({
-      where: {
-        assignedProjectId: { in: projectIds },
-        workerType: "TEMPORARY",
-        status: { in: ["ACTIVE", "ON_LEAVE"] },
-      },
-    }).catch(() => 0);
-
-    // Recent site workforce activity
-    const recentTemporaryWorkers = await prisma.employee.findMany({
-      where: {
-        assignedProjectId: { in: projectIds },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 4,
-      select: {
-        id: true,
-        employeeCode: true,
-        fullName: true,
-        trade: true,
-        status: true,
-        createdAt: true,
-        assignedProject: { select: { projectName: true, projectCode: true } },
-      },
-    }).catch(() => []);
+    const siteEmployees = projectEmployees.filter(
+      (e) =>
+        !SYSTEM_USER_TRADES.includes(String(e.trade || "").toUpperCase()) &&
+        !isSystemUserEmployee(e, sysIds)
+    );
+    const activeSiteWorkers = siteEmployees.filter((e) => ["ACTIVE", "ON_LEAVE"].includes(e.status));
+    const totalWorkers = activeSiteWorkers.length;
+    const permanentWorkers = activeSiteWorkers.filter((e) =>
+      ["PERMANENT", "FULL_TIME"].includes(String(e.employmentType || "").toUpperCase())
+    ).length;
+    const temporaryWorkers = totalWorkers - permanentWorkers;
+    const pendingTemporaryRegistrationsCount = siteEmployees.filter((e) =>
+      ["PENDING_APPROVAL", "PENDING"].includes(e.status)
+    ).length;
+    const approvedTemporaryCount = temporaryWorkers;
+    const returnedTemporaryCount = siteEmployees.filter((e) => e.status === "RETURNED").length;
 
     const recentWorkforceActivity = recentTemporaryWorkers.map((w) => ({
       id: w.id,
@@ -1976,35 +2044,6 @@ export const supervisorService = {
       type: "TEMPORARY_REGISTRATION",
       description: `Registered temporary worker ${w.fullName} (${w.trade}) - Status: ${w.status}`,
     }));
-
-    // Overdue tasks
-    const tasksDue = await prisma.$queryRawUnsafe(`
-      SELECT 
-        COUNT(*)::int as "totalTasks",
-        COUNT(CASE WHEN status != 'COMPLETED' AND "dueDate" < NOW() THEN 1 END)::int as "overdueTasks",
-        COUNT(CASE WHEN status != 'COMPLETED' AND DATE("dueDate") = CURRENT_DATE THEN 1 END)::int as "dueTodayTasks",
-        COUNT(CASE WHEN status = 'COMPLETED' THEN 1 END)::int as "completedTasks"
-      FROM tasks
-      WHERE "projectId" = ANY(ARRAY[${projectIds.map(id => `'${id}'`).join(',')}])
-    `).then(r => r[0] || {}).catch(() => ({ totalTasks: 0, overdueTasks: 0, dueTodayTasks: 0, completedTasks: 0 }));
-
-    // Material requests by status
-    const matRequestsSummary = await prisma.$queryRawUnsafe(`
-      SELECT 
-        COUNT(CASE WHEN status = 'PENDING' THEN 1 END)::int as "pendingRequests",
-        COUNT(CASE WHEN status = 'APPROVED' THEN 1 END)::int as "approvedRequests",
-        COUNT(*)::int as "totalRequests"
-      FROM material_requests
-      WHERE "projectId" = ANY(ARRAY[${projectIds.map(id => `'${id}'`).join(',')}])
-    `).then(r => r[0] || {}).catch(() => ({ pendingRequests: 0, approvedRequests: 0, totalRequests: 0 }));
-
-    // Open site incidents
-    const openIncidents = await prisma.siteIncident.count({
-      where: {
-        projectId: { in: projectIds },
-        status: { in: ["OPEN", "INVESTIGATING"] },
-      },
-    }).catch(() => 0);
 
     return {
       todayDate: today.toISOString().split("T")[0],

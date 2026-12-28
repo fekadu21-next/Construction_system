@@ -116,11 +116,13 @@ function FilterPopover({ label, value, options, onChange, icon: Icon, isDark }) 
   );
 }
 
+let _cachedAiInsights = null;
+
 export default function GMAiInsightsPage() {
   const { isDark } = useTheme();
 
-  const [insights, setInsights] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [insights, setInsights] = useState(_cachedAiInsights || []);
+  const [loading, setLoading] = useState(!_cachedAiInsights);
   const [error, setError] = useState("");
   const [outcomeFilter, setOutcomeFilter] = useState("ALL");
   const [search, setSearch] = useState("");
@@ -136,13 +138,14 @@ export default function GMAiInsightsPage() {
   useEffect(() => {
     let active = true;
     (async () => {
-      setLoading(true);
+      if (!_cachedAiInsights) setLoading(true);
       setError("");
       const res = await aiApi.getAllInsights();
       if (!active) return;
       if (res.success && Array.isArray(res.data)) {
+        _cachedAiInsights = res.data;
         setInsights(res.data);
-      } else {
+      } else if (!_cachedAiInsights) {
         setError(res.error || "Failed to load AI cost predictions.");
       }
       setLoading(false);

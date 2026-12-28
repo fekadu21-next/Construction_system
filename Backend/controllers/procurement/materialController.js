@@ -57,6 +57,7 @@ export const materialController = {
         name,
         categoryId,
         unit,
+        unitPrice,
         reorderLevel,
         currentStock,
         openingQuantity,
@@ -75,6 +76,7 @@ export const materialController = {
           name,
           categoryId,
           unit,
+          unitPrice,
           reorderLevel,
           currentStock,
           openingQuantity: openingQuantity ?? openingStock ?? currentStock,
@@ -115,12 +117,13 @@ export const materialController = {
   async updateMaterial(req, res, next) {
     try {
       const { id } = req.params;
-      const { name, categoryId, unit, reorderLevel, description, isActive } = req.body;
+      const { name, categoryId, unit, unitPrice, reorderLevel, description, isActive } = req.body;
 
       const material = await materialService.updateMaterial(id, {
         name,
         categoryId,
         unit,
+        unitPrice,
         reorderLevel,
         description,
         isActive,

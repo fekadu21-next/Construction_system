@@ -104,7 +104,15 @@ async function notifyPO(parties, { title, message, type = "INFO", category, link
 
 const PO_INCLUDE = {
   project: {
-    select: { id: true, projectName: true, projectCode: true, location: true, projectManagerId: true },
+    select: {
+      id: true,
+      projectName: true,
+      projectCode: true,
+      location: true,
+      projectManagerId: true,
+      projectManager: { select: { id: true, fullName: true, email: true } },
+      siteEngineer: { select: { id: true, fullName: true, email: true } },
+    },
   },
   supplier: { select: { id: true, code: true, name: true } },
   materialRequest: {
@@ -114,6 +122,8 @@ const PO_INCLUDE = {
       requestedById: true,
       status: true,
       procurementStatus: true,
+      requestedBy: { select: { id: true, fullName: true, email: true } },
+      reviewedBy: { select: { id: true, fullName: true, email: true } },
     },
   },
   equipmentRequest: {
@@ -124,6 +134,8 @@ const PO_INCLUDE = {
       quantity: true,
       requestedById: true,
       status: true,
+      requestedBy: { select: { id: true, fullName: true, email: true } },
+      reviewedBy: { select: { id: true, fullName: true, email: true } },
     },
   },
   equipment: {
@@ -190,10 +202,9 @@ function partiesFor(row) {
   };
 }
 
-function computeCommercial(lines, vatRatePercent) {
+function computeCommercial(lines) {
   const subtotal = round2(lines.reduce((sum, l) => sum + toNumber(l.lineTotalETB), 0));
-  const vat = round2((subtotal * (Number(vatRatePercent) || 0)) / 100);
-  return { subtotal, vat, total: round2(subtotal + vat) };
+  return { subtotal, vat: 0, total: subtotal };
 }
 
 export const purchaseOrderService = {
@@ -334,7 +345,7 @@ export const purchaseOrderService = {
     let materialRequestId = null;
     let equipmentRequestId = null;
     let equipmentId = null;
-    let vatRatePercent = payload.vatRatePercent !== undefined && payload.vatRatePercent !== "" ? toNumber(payload.vatRatePercent) : 15;
+    const vatRatePercent = 0;
 
     if (kind === "MATERIAL_PO") {
       materialRequestId = text(payload.materialRequestId, 80) || null;
@@ -509,7 +520,7 @@ export const purchaseOrderService = {
     });
     if (!project) fail(404, "Destination project was not found");
 
-    const { subtotal, vat, total } = computeCommercial(lines, vatRatePercent);
+    const { subtotal, vat, total } = computeCommercial(lines);
     const requiresGmApproval = total > GM_APPROVAL_THRESHOLD_ETB;
 
     let orderNumber = generateOrderNumber(kind);
@@ -552,6 +563,35 @@ export const purchaseOrderService = {
         requiresGmApproval,
         supplierName,
       });
+
+      // Sync PO prices back to linked MaterialRequest & unpriced catalogue Materials
+      if (kind === "MATERIAL_PO") {
+        if (materialRequestId && total > 0) {
+          const mr = await tx.materialRequest.findUnique({
+            where: { id: materialRequestId },
+            select: { totalEstimatedCost: true },
+          });
+          if (mr && toNumber(mr.totalEstimatedCost) <= 0) {
+            await tx.materialRequest.update({
+              where: { id: materialRequestId },
+              data: { totalEstimatedCost: total },
+            });
+          }
+        }
+        const catMats = await tx.material.findMany({ select: { id: true, name: true, unitPrice: true } });
+        for (const l of lines) {
+          if (toNumber(l.unitRateETB) <= 0) continue;
+          const lower = (l.itemName || "").trim().toLowerCase();
+          const matched = catMats.find((m) => m.name.trim().toLowerCase() === lower);
+          if (matched && toNumber(matched.unitPrice) <= 0) {
+            await tx.material.update({
+              where: { id: matched.id },
+              data: { unitPrice: toNumber(l.unitRateETB) },
+            });
+          }
+        }
+      }
+
       return row;
     });
 
@@ -887,7 +927,62 @@ export const purchaseOrderService = {
         fail(400, `Purchase order is ${current.status.toLowerCase().replace(/_/g, " ")} and cannot receive goods`);
       }
 
+      const reqItemIds = current.lines.map((l) => l.materialRequestItemId).filter(Boolean);
+      const [reqItems, allMaterials, officer] = await Promise.all([
+        reqItemIds.length
+          ? tx.materialRequestItem.findMany({ where: { id: { in: reqItemIds } } })
+          : [],
+        tx.material.findMany({ select: { id: true, code: true, name: true, unit: true, currentStock: true } }),
+        officerId
+          ? tx.user.findUnique({ where: { id: officerId }, select: { fullName: true } })
+          : null,
+      ]);
+      const reqItemById = new Map(reqItems.map((it) => [it.id, it]));
+
+      const resolveOrCreateMaterial = async (line) => {
+        const reqItem = line.materialRequestItemId ? reqItemById.get(line.materialRequestItemId) : null;
+        if (reqItem?.materialId) {
+          const byId = allMaterials.find((m) => m.id === reqItem.materialId);
+          if (byId) return byId;
+        }
+        const lower = (line.itemName || "").trim().toLowerCase();
+        const exact = allMaterials.find((m) => m.name.trim().toLowerCase() === lower);
+        if (exact) return exact;
+        const partial = allMaterials.find(
+          (m) => lower.includes(m.name.trim().toLowerCase()) || m.name.trim().toLowerCase().includes(lower)
+        );
+        if (partial) return partial;
+
+        // Auto-register unlinked PO item in Material catalogue so MaterialDelivery + stock tracking work
+        let codeNum = allMaterials.length + 1;
+        let code = `MAT-${String(codeNum).padStart(3, "0")}`;
+        while (allMaterials.some((m) => m.code?.toUpperCase() === code)) {
+          codeNum += 1;
+          code = `MAT-${String(codeNum).padStart(3, "0")}`;
+        }
+        const createdMat = await tx.material.create({
+          data: {
+            code,
+            name: line.itemName,
+            unit: line.unit || "PCS",
+            reorderLevel: 10,
+            currentStock: 0,
+            isActive: true,
+            createdById: officerId || null,
+          },
+          select: { id: true, code: true, name: true, unit: true, currentStock: true },
+        });
+        await tx.$executeRawUnsafe(
+          'UPDATE public.materials SET "unitPrice" = $1 WHERE id = $2',
+          toNumber(line.unitRateETB),
+          createdMat.id
+        );
+        allMaterials.push(createdMat);
+        return createdMat;
+      };
+
       const receivedLines = [];
+      let delIdx = 0;
       for (const incoming of lines) {
         const line = current.lines.find((entry) => entry.id === incoming.lineId);
         if (!line) fail(400, "One of the lines does not belong to this purchase order");
@@ -897,36 +992,104 @@ export const purchaseOrderService = {
         if (round2(already + qty) > toNumber(line.quantity)) {
           fail(400, `Receiving ${qty} more of "${line.itemName}" exceeds the ordered ${toNumber(line.quantity)} (already received ${already})`);
         }
+        const newLineReceived = round2(already + qty);
         await tx.purchaseOrderLine.update({
           where: { id: line.id },
-          data: { receivedQuantity: round2(already + qty) },
+          data: { receivedQuantity: newLineReceived },
         });
         receivedLines.push({ line, qty, already });
 
-        if (current.materialRequestId && line.materialRequestItemId) {
-          const item = await tx.materialRequestItem.findUnique({ where: { id: line.materialRequestItemId } });
-          if (item?.materialId) {
-            const delivery = await tx.materialDelivery.findFirst({
-              where: {
-                materialRequestId: current.materialRequestId,
-                materialId: item.materialId,
-                purchaseOrderId: current.orderNumber,
-              },
-            });
-            if (delivery) {
-              const receivedTotal = round2(toNumber(delivery.receivedQuantity) + qty);
-              const fullyReceived = receivedTotal >= toNumber(delivery.orderedQuantity);
-              await tx.materialDelivery.update({
-                where: { id: delivery.id },
-                data: {
-                  receivedQuantity: receivedTotal,
-                  acceptedQuantity: receivedTotal,
-                  deliveryStatus: fullyReceived ? "DELIVERED" : "PARTIALLY_RECEIVED",
-                  ...(fullyReceived ? { actualDeliveryDate: new Date() } : {}),
-                },
-              });
-            }
-          }
+        const mat = await resolveOrCreateMaterial(line);
+        await tx.material.update({
+          where: { id: mat.id },
+          data: { currentStock: round2(toNumber(mat.currentStock) + qty) },
+        });
+        mat.currentStock = round2(toNumber(mat.currentStock) + qty);
+
+        const unitRate = toNumber(line.unitRateETB);
+        const receiptMov = await tx.stockMovement.create({
+          data: {
+            materialId: mat.id,
+            projectId: current.projectId,
+            movementType: "RECEIPT",
+            quantity: qty,
+            reference: current.orderNumber,
+            materialRequestId: current.materialRequestId || null,
+            materialRequestItemId: line.materialRequestItemId || null,
+            recipientName: officer?.fullName || null,
+            notes: notes || `Received via ${current.orderNumber}`,
+            createdById: officerId || null,
+          },
+        });
+        await tx.$executeRawUnsafe(
+          'UPDATE public.stock_movements SET "unitPrice" = $1, "totalCost" = $2 WHERE id = $3',
+          unitRate,
+          round2(qty * unitRate),
+          receiptMov.id
+        );
+
+        let delivery = await tx.materialDelivery.findFirst({
+          where: {
+            purchaseOrderId: current.orderNumber,
+            materialId: mat.id,
+          },
+        });
+        if (!delivery && current.materialRequestId) {
+          delivery = await tx.materialDelivery.findFirst({
+            where: {
+              materialRequestId: current.materialRequestId,
+              materialId: mat.id,
+            },
+          });
+        }
+
+        const lineFullyReceived = newLineReceived >= toNumber(line.quantity);
+        if (delivery) {
+          const receivedTotal = round2(toNumber(delivery.receivedQuantity) + qty);
+          const fullyReceived = receivedTotal >= toNumber(delivery.orderedQuantity);
+          await tx.materialDelivery.update({
+            where: { id: delivery.id },
+            data: {
+              purchaseOrderId: current.orderNumber,
+              receivedQuantity: receivedTotal,
+              acceptedQuantity: round2(toNumber(delivery.acceptedQuantity) + qty),
+              deliveryStatus: fullyReceived ? "DELIVERED" : "PARTIALLY_RECEIVED",
+              inspectionStatus: "CONFIRMED",
+              inspectedById: officerId || null,
+              inspectedAt: new Date(),
+              receivedById: officerId || null,
+              receivedByName: officer?.fullName || null,
+              actualDeliveryDate: new Date(),
+            },
+          });
+        } else {
+          delIdx += 1;
+          const delNumber = `DEL-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}${delIdx}`;
+          await tx.materialDelivery.create({
+            data: {
+              deliveryNumber: delNumber,
+              materialId: mat.id,
+              projectId: current.projectId,
+              supplierId: current.supplierId || null,
+              supplierName: current.supplierName || "Supplier",
+              materialName: line.itemName,
+              unit: line.unit || mat.unit || "PCS",
+              orderedQuantity: toNumber(line.quantity),
+              receivedQuantity: newLineReceived,
+              acceptedQuantity: newLineReceived,
+              deliveryStatus: lineFullyReceived ? "DELIVERED" : "PARTIALLY_RECEIVED",
+              inspectionStatus: "CONFIRMED",
+              inspectedById: officerId || null,
+              inspectedAt: new Date(),
+              purchaseOrderId: current.orderNumber,
+              materialRequestId: current.materialRequestId || null,
+              expectedDeliveryDate: current.deliveryDate || new Date(),
+              actualDeliveryDate: new Date(),
+              receivedById: officerId || null,
+              receivedByName: officer?.fullName || null,
+              notes: notes || `Received via ${current.orderNumber}`,
+            },
+          });
         }
       }
 
@@ -980,7 +1143,7 @@ export const purchaseOrderService = {
       });
 
       return { updated, fullyDelivered, projectName: current.project?.projectName };
-    });
+    }, { timeout: 20000, maxWait: 10000 });
 
     const fresh = await findPO(id);
     await notifyPO(partiesFor(fresh), {

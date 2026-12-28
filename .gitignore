@@ -32,3 +32,9 @@ scratch/
 Backend/scratch/
 test_*.js
 
+# Python / ML artifacts & datasets
+__pycache__/
+*.pyc
+*.pkl
+*.csv
+

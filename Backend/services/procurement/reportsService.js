@@ -135,6 +135,24 @@ async function resolveUnitCosts(projectIds) {
   }
 
   if (costs.size < 500) {
+    const mvPrices = await prisma.stockMovement.findMany({
+      where: {
+        unitPrice: { not: null },
+        ...(projectIds ? { projectId: { in: projectIds } } : {}),
+      },
+      orderBy: { createdAt: "desc" },
+      select: { materialId: true, unitPrice: true },
+      take: 3000,
+    });
+    for (const mv of mvPrices) {
+      const rate = toNumber(mv.unitPrice);
+      if (mv.materialId && rate > 0 && !costs.has(mv.materialId)) {
+        costs.set(mv.materialId, { unitCost: rate, source: "MOVEMENT" });
+      }
+    }
+  }
+
+  if (costs.size < 500) {
     const estimates = await prisma.materialRequestItem.findMany({
       where: { materialId: { not: null }, estimatedUnitCost: { not: null } },
       orderBy: { createdAt: "desc" },
@@ -200,7 +218,7 @@ export const reportsService = {
         prisma.material.findMany({
           where: { isActive: true },
           select: {
-            id: true, code: true, name: true, unit: true, currentStock: true, reorderLevel: true, createdAt: true,
+            id: true, code: true, name: true, unit: true, currentStock: true, reorderLevel: true, unitPrice: true, createdAt: true,
             category: { select: { name: true } },
           },
           take: 5000,
@@ -212,7 +230,7 @@ export const reportsService = {
             movementType: { in: ["RECEIPT", "ISSUANCE", "RETURN"] },
             ...scopeWhere,
           },
-          select: { materialId: true, projectId: true, movementType: true, quantity: true, createdAt: true },
+          select: { materialId: true, projectId: true, movementType: true, quantity: true, unitPrice: true, totalCost: true, createdAt: true },
           take: 10000,
         }),
         prisma.materialConsumption.findMany({
@@ -221,7 +239,14 @@ export const reportsService = {
           take: 10000,
         }),
         prisma.materialDelivery.findMany({
-          where: { expectedDeliveryDate: { gte: filters.from, lte: filters.to }, ...scopeWhere },
+          where: {
+            OR: [
+              { expectedDeliveryDate: { gte: filters.from, lte: filters.to } },
+              { actualDeliveryDate: { gte: filters.from, lte: filters.to } },
+              { createdAt: { gte: filters.from, lte: filters.to } },
+            ],
+            ...scopeWhere,
+          },
           select: {
             supplierName: true, orderedQuantity: true, acceptedQuantity: true, damagedQuantity: true,
             missingQuantity: true, expectedDeliveryDate: true, actualDeliveryDate: true, deliveryStatus: true, materialId: true,
@@ -242,6 +267,16 @@ export const reportsService = {
           _max: { createdAt: true },
         }),
       ]);
+
+    for (const m of materials) {
+      const cataloguePrice = toNumber(m.unitPrice);
+      if (cataloguePrice > 0) {
+        const existing = costs.get(m.id);
+        if (!existing || existing.source === "ESTIMATE") {
+          costs.set(m.id, { unitCost: cataloguePrice, source: "CATALOGUE" });
+        }
+      }
+    }
 
     const costOf = (materialId) => costs.get(materialId) || { unitCost: 0, source: "NONE" };
 
@@ -295,7 +330,8 @@ export const reportsService = {
     let returnedValue = 0;
     for (const mv of movements) {
       const qty = toNumber(mv.quantity);
-      const value = round2(qty * costOf(mv.materialId).unitCost);
+      const mvUnitCost = toNumber(mv.unitPrice) || costOf(mv.materialId).unitCost;
+      const value = toNumber(mv.totalCost) > 0 ? toNumber(mv.totalCost) : round2(qty * mvUnitCost);
       const idx = bucketIndex.get(bucketKeyFor(mv.createdAt, granularity));
       const mat = ensureMaterial(mv.materialId);
       const proj = ensureProject(mv.projectId);
@@ -415,7 +451,10 @@ export const reportsService = {
       .sort((a, b) => b.stockValueETB - a.stockValueETB);
     const velocityCounts = { FAST: 0, ACTIVE: 0, SLOW: 0, DEAD: 0, DORMANT: 0 };
     velocityRows.forEach((r) => { velocityCounts[r.velocityClass] += 1; });
-    const topIssued = [...velocityRows].sort((a, b) => b.issuedValueETB - a.issuedValueETB).slice(0, 10);
+    const topIssued = velocityRows
+      .filter((r) => r.issuedQtyPeriod > 0)
+      .sort((a, b) => b.issuedValueETB - a.issuedValueETB || b.issuedQtyPeriod - a.issuedQtyPeriod)
+      .slice(0, 10);
     const topWasted = velocityRows.filter((r) => r.wastedQtyPeriod > 0).sort((a, b) => b.wastedQtyPeriod - a.wastedQtyPeriod).slice(0, 10);
 
     // Request funnel
@@ -463,10 +502,14 @@ export const reportsService = {
       if (damaged + missing > 0) discrepancyCount += 1;
       if (d.actualDeliveryDate) {
         deliveredCount += 1;
-        const delay = (new Date(d.actualDeliveryDate).getTime() - new Date(d.expectedDeliveryDate).getTime()) / DAY_MS;
-        delayTotal += delay;
-        delayCount += 1;
-        if (delay <= 0) onTimeCount += 1;
+        if (d.expectedDeliveryDate) {
+          const delay = (new Date(d.actualDeliveryDate).getTime() - new Date(d.expectedDeliveryDate).getTime()) / DAY_MS;
+          delayTotal += delay;
+          delayCount += 1;
+          if (delay <= 0) onTimeCount += 1;
+        } else {
+          onTimeCount += 1;
+        }
       }
     }
     const confirmedQty = acceptedQty + damagedQty + missingQty;

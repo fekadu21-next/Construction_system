@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Users,
   CalendarCheck,
+  Bell,
   Settings as SettingsIcon,
   User as UserIcon,
   LogOut,
@@ -11,12 +12,14 @@ import {
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { useNotifications } from "../../contexts/NotificationContext.jsx";
 
 export default function SupervisorLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef(null);
   const { user, logout } = useAuth();
+  const { unreadCount, refreshNotifications } = useNotifications();
   const { t } = useLanguage();
   const { isDark } = useTheme();
   const location = useLocation();
@@ -69,6 +72,13 @@ export default function SupervisorLayout() {
         badge: "Daily Attendance",
         title: "Site Attendance & Daily Roster",
         subtitle: "Record daily worker check-ins, shift attendance, and overtime hours.",
+      };
+    }
+    if (pathname.includes("/supervisor/notifications")) {
+      return {
+        badge: "Alerts & Updates",
+        title: "Supervisor Notifications",
+        subtitle: "Project-scoped site alerts, attendance updates, and approval notifications.",
       };
     }
     if (pathname.includes("/supervisor/settings")) {
@@ -195,22 +205,32 @@ export default function SupervisorLayout() {
                 </button>
 
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-cyan-400 border border-blue-500/20 shrink-0">
-                      {pageInfo.badge}
-                    </span>
-                    <h1 className="text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-white truncate">
-                      {pageInfo.title}
-                    </h1>
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden md:block mt-0.5">
-                    {pageInfo.subtitle}
-                  </p>
+                  <h1 className="text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-white truncate">
+                    {pageInfo.title}
+                  </h1>
                 </div>
               </div>
 
-              {/* Right: User Avatar & Profile Dropdown */}
+              {/* Right: Notification Bell + User Avatar & Profile Dropdown */}
               <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    refreshNotifications?.();
+                    navigate("/supervisor/notifications");
+                  }}
+                  title="Notifications"
+                  aria-label="Notifications"
+                  className="relative p-2 rounded-xl border transition-all duration-150 bg-slate-100/90 hover:bg-slate-200/80 text-slate-700 dark:bg-slate-800/90 dark:hover:bg-slate-700/80 dark:text-slate-200 border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 cursor-pointer shrink-0"
+                >
+                  <Bell className="w-5 h-5" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center leading-none ring-2 ring-white dark:ring-[#0b172d] tabular-nums">
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  )}
+                </button>
+
                 <div className="relative" ref={profileMenuRef}>
                   <button
                     onClick={() => setProfileMenuOpen(!profileMenuOpen)}

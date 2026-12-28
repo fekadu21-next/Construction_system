@@ -106,6 +106,37 @@ export const hrController = {
     }
   },
 
+  async getNextSystemUserCode(req, res, next) {
+    try {
+      const employeeCode = await hrService.generateNextEmployeeCode();
+      res.json({ success: true, data: { employeeCode } });
+    } catch (error) {
+      console.error("Generate next employee code error:", error);
+      res.status(500).json({
+        success: false,
+        message: "Unable to generate employee ID",
+      });
+    }
+  },
+
+  async registerSystemUser(req, res, next) {
+    try {
+      const result = await hrService.registerSystemUser(req.body || {}, req.userId);
+      res.status(201).json({
+        success: true,
+        data: result,
+        message: `System user "${result.fullName}" registered successfully`,
+      });
+    } catch (error) {
+      const status = error.statusCode || 400;
+      console.error("Register system user error:", error);
+      res.status(status).json({
+        success: false,
+        message: error.message || "Failed to register system user",
+      });
+    }
+  },
+
   async assignProjectsToSystemUser(req, res, next) {
     try {
       const { id } = req.params;
@@ -677,7 +708,22 @@ export const hrController = {
 
   async getProjects(req, res, next) {
     try {
-      const projects = await hrService.getProjects();
+      const VALID_SYSTEM_ROLES = [
+        "PROJECT_MANAGER",
+        "SITE_ENGINEER",
+        "SUPERVISOR",
+        "ACCOUNTANT",
+        "PROCUREMENT_OFFICER",
+      ];
+      const rawRole = req.query?.role ? String(req.query.role).trim().toUpperCase() : undefined;
+      const role = rawRole === "SUPERVISER" ? "SUPERVISOR" : rawRole;
+      if (role && !VALID_SYSTEM_ROLES.includes(role)) {
+        return res.status(400).json({
+          success: false,
+          message: `Invalid system role "${rawRole}". Allowed roles: ${VALID_SYSTEM_ROLES.join(", ")}`,
+        });
+      }
+      const projects = await hrService.getProjects({ role });
       res.json({
         success: true,
         data: { projects },
@@ -705,16 +751,20 @@ export const hrController = {
 
   async assignWorker(req, res, next) {
     try {
-      const assignment = await hrService.assignWorkerToProject(req.body, req.userId);
+      const result = await hrService.assignWorkerToProject(req.body, req.userId);
+      const count = result?.count ?? 1;
       res.status(201).json({
         success: true,
-        message: "Worker successfully assigned to project",
-        data: assignment,
+        message:
+          count > 1
+            ? `${count} workers successfully assigned to project`
+            : "Worker successfully assigned to project",
+        data: result,
       });
     } catch (error) {
       res.status(400).json({
         success: false,
-        message: error.message || "Failed to assign worker",
+        message: error.message || "Failed to assign worker(s)",
       });
     }
   },

@@ -479,7 +479,7 @@ export default function GoodsReceivingPage() {
     const statusConfig = DELIVERY_STATUS_CONFIG[delivery.deliveryStatus] || DELIVERY_STATUS_CONFIG.ORDERED;
     const pct = delivery.orderedQuantity > 0 ? Math.min(100, Math.round((delivery.confirmedQuantity / delivery.orderedQuantity) * 100)) : 0;
     const poNumber = delivery.purchaseOrder?.orderNumber || delivery.purchaseOrderId;
-    const seName = delivery.materialRequest?.requestedBy?.fullName;
+    const seName = delivery.materialRequest?.requestedBy?.fullName || delivery.project?.siteEngineer?.fullName;
     const pmName = delivery.materialRequest?.reviewedBy?.fullName || delivery.project?.projectManager?.fullName;
     const metaItems = [
       { label: "Supplier", value: delivery.supplierName || "Supplier TBD", icon: Building2 },
@@ -608,8 +608,8 @@ export default function GoodsReceivingPage() {
     const isRented = unit.ownership === "RENTED";
     const awaiting = unit.receiptStatus === "AWAITING_CHECK";
     const poNumber = unit.purchaseOrder?.orderNumber;
-    const seName = unit.equipmentRequest?.requestedBy?.fullName;
-    const pmName = unit.project?.projectManager?.fullName;
+    const seName = unit.equipmentRequest?.requestedBy?.fullName || unit.project?.siteEngineer?.fullName;
+    const pmName = unit.equipmentRequest?.reviewedBy?.fullName || unit.project?.projectManager?.fullName;
     const metaItems = [
       { label: "Project", value: unit.project?.projectName || unit.projectName || "Project", icon: MapPin },
       { label: "Supplier / Source", value: isRented ? unit.supplierName || unit.supplier?.name || "Rental supplier" : "Company fleet", icon: Building2 },
@@ -1034,7 +1034,7 @@ function MaterialDetailModal({ isDark, delivery, loading, onClose, actions }) {
       href: delivery.materialRequest?.id ? `/procurement/material-requests?requestId=${encodeURIComponent(delivery.materialRequest.id)}` : "",
     },
     { label: "Catalogue", value: delivery.material ? `${delivery.material.code || ""} ${delivery.material.name} · stock ${formatQty(delivery.material.currentStock, delivery.material.unit)}` : delivery.materialName },
-    { label: "Site Engineer", value: delivery.materialRequest?.requestedBy?.fullName || "—" },
+    { label: "Site Engineer", value: delivery.materialRequest?.requestedBy?.fullName || delivery.project?.siteEngineer?.fullName || "—" },
     { label: "Project Manager", value: delivery.materialRequest?.reviewedBy?.fullName || delivery.project?.projectManager?.fullName || "—" },
     { label: "Expected Delivery", value: formatDateTime(delivery.expectedDeliveryDate) },
     { label: "Arrived At", value: formatDateTime(delivery.actualDeliveryDate) },

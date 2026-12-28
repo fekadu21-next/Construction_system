@@ -39,6 +39,10 @@ export const pmMaterialRequestRepository = {
           requestedBy: { select: { id: true, fullName: true, email: true } },
           reviewedBy: { select: { id: true, fullName: true } },
           items: true,
+          purchaseOrders: {
+            where: { status: { not: "CANCELLED" } },
+            select: { id: true, orderNumber: true, status: true, subtotalETB: true, vatAmountETB: true, totalETB: true },
+          },
         },
       }),
       prisma.materialRequest.count({ where }),

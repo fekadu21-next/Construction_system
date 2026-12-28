@@ -1,5 +1,6 @@
 import express from "express";
 import { hrController } from "../../controllers/hr/hrController.js";
+import { workerRequestController } from "../../controllers/workerRequestController.js";
 import { authenticate, authorize } from "../../middlewares/authMiddleware.js";
 import { USER_ROLES } from "../../constants/roles.js";
 import {
@@ -61,6 +62,7 @@ router.patch("/temporary-requests/:id/return", authorize(...HR_AND_GM), hrContro
 
 // Projects for site attendance & worker assignment
 router.get("/projects", authorize(...ATTENDANCE_VIEWERS), hrController.getProjects);
+router.get("/available-projects", authorize(...HR_AND_GM), hrController.getProjects);
 
 // Workforce Availability (Available, Assigned, On Leave, Unavailable)
 router.get("/availability", authorize(...HR_AND_GM), hrController.getAvailability);
@@ -76,6 +78,8 @@ router.get("/employees/:id/assignments", authorize(...ATTENDANCE_VIEWERS), hrCon
 
 // System Users & Workforce Import (HR & GM)
 router.get("/system-users", authorize(...HR_AND_GM), hrController.getSystemUsers);
+router.get("/system-users/next-code", authorize(...HR_AND_GM), hrController.getNextSystemUserCode);
+router.post("/system-users", authorize(...HR_AND_GM), hrController.registerSystemUser);
 router.patch("/system-users/:id/projects", authorize(...HR_AND_GM), hrController.assignProjectsToSystemUser);
 router.post("/employees/import-users", authorize(...HR_AND_GM), hrController.importUsersToEmployees);
 
@@ -115,5 +119,11 @@ router.patch("/leaves/:id/review", authorize(...HR_AND_GM), validateReviewLeave,
 
 // Payroll & Wage Calculations
 router.get("/payroll", authorize(...PAYROLL_VIEWERS), hrController.getPayrollSheet);
+
+// Approved Worker Requests from Project Managers (HR & GM)
+router.get("/worker-requests", authorize(...HR_AND_GM), workerRequestController.getHrApprovedRequests);
+router.get("/worker-requests/:id", authorize(...HR_AND_GM), workerRequestController.getRequestById);
+router.get("/worker-requests/:id/eligible-workers", authorize(...HR_AND_GM), workerRequestController.getEligibleWorkers);
+router.post("/worker-requests/:id/assign", authorize(...HR_AND_GM), workerRequestController.assignWorkersToRequest);
 
 export default router;

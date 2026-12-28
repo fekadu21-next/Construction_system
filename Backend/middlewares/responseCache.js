@@ -1,4 +1,80 @@
+// Backend/middlewares/responseCache.js
+// User-scoped in-memory GET response cache with automatic mutation invalidation.
 import { verifyAccessToken } from "../utils/auth.js";
+
+const responseStore = new Map();
+const DEFAULT_TTL_MS = 60 * 1000;
+const MAX_BACKEND_CACHE_ENTRIES = 500;
+
+function getScopedCacheKey(req) {
+  const userId = req.userId || "anon";
+  const role = req.userRole || "none";
+  return `${userId}:${role}:${req.originalUrl}`;
+}
+
+export function invalidateResponseCache(prefix = "") {
+  if (!prefix) {
+    responseStore.clear();
+    return;
+  }
+  for (const key of responseStore.keys()) {
+    const urlIndex = key.indexOf(":/");
+    const urlPart = urlIndex >= 0 ? key.slice(urlIndex + 1) : key;
+    if (urlPart.startsWith(prefix)) {
+      responseStore.delete(key);
+    }
+  }
+}
+
+function createScopedResponseCache({ ttlMs = DEFAULT_TTL_MS, prefix = "", invalidatePrefixes = [] } = {}) {
+  return (req, res, next) => {
+    if (req.method !== "GET") {
+      res.on("finish", () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          invalidateResponseCache(prefix || req.baseUrl || "");
+          for (const extra of invalidatePrefixes) {
+            invalidateResponseCache(extra);
+          }
+        }
+      });
+      return next();
+    }
+
+    const forceRefresh =
+      req.headers["x-force-refresh"] === "true" ||
+      req.headers["x-force-refresh"] === "1" ||
+      req.headers["cache-control"] === "no-cache";
+
+    if (forceRefresh) {
+      return next();
+    }
+
+    const key = getScopedCacheKey(req);
+    const cached = responseStore.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader("X-Cache", "HIT");
+      return res.status(cached.statusCode).json(cached.body);
+    }
+
+    const originalJson = res.json.bind(res);
+    res.json = (body) => {
+      if (res.statusCode >= 200 && res.statusCode < 300 && body && body.success !== false) {
+        if (responseStore.size >= MAX_BACKEND_CACHE_ENTRIES) {
+          const oldestKey = responseStore.keys().next().value;
+          if (oldestKey) responseStore.delete(oldestKey);
+        }
+        responseStore.set(key, {
+          statusCode: res.statusCode,
+          body,
+          expiresAt: Date.now() + ttlMs,
+        });
+      }
+      return originalJson(body);
+    };
+
+    next();
+  };
+}
 
 // Response cache for authenticated GET requests.
 // The database is a remote Supabase pooler with ~1-1.5s per round-trip, so a
@@ -90,7 +166,14 @@ function isCacheable(req) {
   return true;
 }
 
-export function responseCache(req, res, next) {
+export function responseCache(arg1, arg2, arg3) {
+  if (arg1 && typeof arg1.method === "string" && typeof arg3 === "function") {
+    return globalResponseCache(arg1, arg2, arg3);
+  }
+  return createScopedResponseCache(arg1 || {});
+}
+
+function globalResponseCache(req, res, next) {
   const userId = getUserId(req);
 
   // Non-GET requests: invalidate related cache entries and pass through.

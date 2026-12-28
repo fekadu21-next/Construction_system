@@ -7,40 +7,70 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const pythonScriptPath = path.join(__dirname, "ai_engine.py");
 
+// Persistent Python worker so pandas/sklearn/joblib load ONCE (~10ms per prediction instead of ~2-3s)
+let _worker = null;
+let _workerBuffer = "";
+let _reqSeq = 0;
+const _pending = new Map();
+
+function getOrStartWorker() {
+  if (_worker && !_worker.killed && _worker.exitCode === null) return _worker;
+  try {
+    const py = spawn("python", [pythonScriptPath, "--worker"]);
+    _workerBuffer = "";
+    py.stdout.on("data", (chunk) => {
+      _workerBuffer += chunk.toString();
+      let idx;
+      while ((idx = _workerBuffer.indexOf("\n")) !== -1) {
+        const line = _workerBuffer.slice(0, idx).trim();
+        _workerBuffer = _workerBuffer.slice(idx + 1);
+        if (!line) continue;
+        try {
+          const msg = JSON.parse(line);
+          const resolver = _pending.get(msg.id);
+          if (resolver) {
+            _pending.delete(msg.id);
+            resolver(msg.result || null);
+          }
+        } catch {
+          // ignore malformed line
+        }
+      }
+    });
+    const cleanup = () => {
+      _worker = null;
+      for (const [, resolve] of _pending) resolve(null);
+      _pending.clear();
+    };
+    py.on("close", cleanup);
+    py.on("error", cleanup);
+    _worker = py;
+    return _worker;
+  } catch {
+    return null;
+  }
+}
+
 function runPythonEngine(action, data) {
   return new Promise((resolve) => {
+    const worker = getOrStartWorker();
+    if (!worker || !worker.stdin.writable) return resolve(null);
+    const id = ++_reqSeq;
+    const timer = setTimeout(() => {
+      if (_pending.has(id)) {
+        _pending.delete(id);
+        resolve(null);
+      }
+    }, 15000);
+    _pending.set(id, (res) => {
+      clearTimeout(timer);
+      resolve(res);
+    });
     try {
-      const py = spawn("python", [pythonScriptPath]);
-      let stdout = "";
-      let stderr = "";
-
-      py.stdout.on("data", (chunk) => {
-        stdout += chunk.toString();
-      });
-      py.stderr.on("data", (chunk) => {
-        stderr += chunk.toString();
-      });
-
-      py.on("close", (code) => {
-        if (code === 0 && stdout.trim()) {
-          try {
-            const parsed = JSON.parse(stdout.trim());
-            return resolve(parsed);
-          } catch (e) {
-            console.warn("Failed to parse Python output, fallback to JS analytics:", e.message);
-          }
-        }
-        // If python execution had issues, fallback to JS
-        resolve(null);
-      });
-
-      py.on("error", () => {
-        resolve(null);
-      });
-
-      py.stdin.write(JSON.stringify({ action, data }));
-      py.stdin.end();
+      worker.stdin.write(JSON.stringify({ id, action, data }) + "\n");
     } catch {
+      _pending.delete(id);
+      clearTimeout(timer);
       resolve(null);
     }
   });
@@ -50,7 +80,8 @@ export const aiService = {
   /**
    * Project Cost Forecast & Overrun Risk
    */
-  async getCostPrediction(projectId) {
+  async getCostPrediction(projectId, userContext = {}) {
+    await assertProjectAccess(projectId, userContext);
     const project = await prisma.project.findUnique({
       where: { id: projectId },
       select: {
@@ -66,7 +97,13 @@ export const aiService = {
         endDate: true,
       },
     });
-    if (!project) throw new Error("Project not found");
+    if (!project) throw createAiError("Project not found", 404);
+
+    const extraMeta = await prisma.$queryRawUnsafe(
+      'SELECT "projectType", region, city FROM projects WHERE id = $1',
+      projectId
+    ).catch(() => []);
+    const projMeta = extraMeta?.[0] || {};
 
     const expenses = await prisma.projectExpense.findMany({
       where: { projectId, approvalStatus: { in: ["APPROVED", "POSTED"] } },
@@ -82,6 +119,9 @@ export const aiService = {
       projectName: project.projectName,
       description: project.description,
       scopeSummary: project.scopeSummary,
+      projectType: projMeta.projectType || null,
+      region: projMeta.region || null,
+      city: projMeta.city || null,
       location: project.location,
       startDate: project.startDate,
       endDate: project.endDate,
@@ -154,7 +194,9 @@ export const aiService = {
       tasks.length > 0
         ? Math.round((tasks.reduce((s, t) => s + Number(t.progressPercent || 0), 0) / tasks.length) * 10) / 10
         : 0;
-    const fingerprint = `${expenses.length}|${totalSpentRounded}|${avgProgRounded}`;
+    const startKey = project.startDate ? new Date(project.startDate).toISOString().slice(0, 10) : "";
+    const endKey = project.endDate ? new Date(project.endDate).toISOString().slice(0, 10) : "";
+    const fingerprint = `${expenses.length}|${totalSpentRounded}|${avgProgRounded}|${Number(project.budget || 0)}|${startKey}|${endKey}|${projMeta.projectType || ""}|${projMeta.region || ""}|${projMeta.city || ""}`;
 
     try {
       await prisma.aiPrediction.create({
@@ -186,110 +228,192 @@ export const aiService = {
   },
 
   /**
-   * Project Delay-Risk Prediction
+   * Project Delay Prediction (Scikit-learn RandomForestRegressor via ai_engine.py)
    */
-  async getDelayPrediction(projectId) {
+  async getDelayPrediction(projectId, userContext = {}) {
+    await assertProjectAccess(projectId, userContext);
+
     const project = await prisma.project.findUnique({
       where: { id: projectId },
-      select: { id: true, projectName: true, projectCode: true, startDate: true, endDate: true },
+      select: { id: true, projectName: true, projectCode: true, startDate: true, endDate: true, budget: true, status: true },
     });
-    if (!project) throw new Error("Project not found");
+    if (!project) throw createAiError("Project not found", 404);
 
-    const tasks = await prisma.$queryRawUnsafe(`
-      SELECT 
-        id, "taskName", status, "progressPercent", "dueDate", "startDate",
-        CASE WHEN status != 'COMPLETED' AND "dueDate" < NOW() THEN true ELSE false END as "isOverdue"
-      FROM tasks 
-      WHERE "projectId" = $1
-    `, projectId).catch(() => []);
-
-    const incidents = await prisma.siteIncident.findMany({
-      where: { projectId },
-      select: { id: true, severity: true, status: true, incidentType: true },
-    });
-
-    // Calculate recent attendance rate
-    const attendances = await prisma.attendance.findMany({
-      where: { projectId },
-      select: { status: true },
-      take: 100,
-    });
-    const presentCount = attendances.filter((a) => ["PRESENT", "LATE", "HALF_DAY"].includes(a.status)).length;
-    const attendanceRate = attendances.length > 0 ? Math.round((presentCount / attendances.length) * 100) : 85;
-
-    const pyResult = await runPythonEngine("delay", {
+    const now = new Date();
+    const [
       tasks,
+      milestones,
+      attendances,
+      activityDowntimeRows,
+      equipMaintDowntimeRows,
       incidents,
-      attendanceRate,
-      startDate: project.startDate,
-      endDate: project.endDate,
+      deliveries,
+      pendingMaterialRequestsCount,
+      approvedExpensesAgg,
+      inspections,
+    ] = await Promise.all([
+      prisma.task.findMany({
+        where: { projectId },
+        select: { id: true, status: true, progressPercent: true, dueDate: true },
+      }),
+      prisma.milestone.findMany({
+        where: { projectId },
+        select: { id: true, status: true, progressPercent: true, dueDate: true },
+      }),
+      prisma.attendance.findMany({
+        where: { projectId },
+        select: { status: true },
+        orderBy: { date: "desc" },
+        take: 200,
+      }),
+      prisma.$queryRaw`SELECT COALESCE(SUM("downtimeHours"), 0) AS total FROM daily_site_activities WHERE "projectId" = ${projectId}`.catch(() => [{ total: 0 }]),
+      prisma.$queryRaw`SELECT COALESCE(SUM("downtimeHours"), 0) AS total FROM equipment_maintenances WHERE "projectId" = ${projectId}`.catch(() => [{ total: 0 }]),
+      prisma.siteIncident.findMany({
+        where: { projectId },
+        select: { id: true, severity: true, status: true },
+      }),
+      prisma.materialDelivery.findMany({
+        where: { projectId },
+        select: { expectedDeliveryDate: true, actualDeliveryDate: true },
+      }),
+      prisma.materialRequest.count({
+        where: { projectId, status: "PENDING" },
+      }),
+      prisma.projectExpense.aggregate({
+        where: { projectId, approvalStatus: { in: ["APPROVED", "POSTED"] } },
+        _sum: { amount: true },
+      }),
+      prisma.$queryRaw`SELECT status FROM quality_inspections WHERE "projectId" = ${projectId}`.catch(() => []),
+    ]);
+
+    if (tasks.length === 0) {
+      return {
+        projectId,
+        projectName: project.projectName,
+        projectCode: project.projectCode,
+        predictionType: "DELAY_PREDICTION",
+        isTrainedModel: false,
+        status: "INSUFFICIENT_DATA",
+        message: "No scheduled tasks registered for this project. At least one task is required to compute Random Forest delay predictions.",
+        predictedDelayDays: null,
+        predictionStatus: "INSUFFICIENT_DATA",
+        plannedCompletionDate: project.endDate ? project.endDate.toISOString().split("T")[0] : null,
+        predictedCompletionDate: null,
+        isEstimate: true,
+        contributingFactors: ["Missing task schedule"],
+        recommendedActions: ["Define project tasks and scheduled milestones with target completion dates."],
+        limitations: "Task timeline analysis requires at least one active task schedule.",
+      };
+    }
+
+    const startDt = project.startDate ? new Date(project.startDate) : null;
+    const endDt = project.endDate ? new Date(project.endDate) : null;
+    const plannedDurationDays =
+      startDt && endDt
+        ? Math.max(1, Math.round((endDt.getTime() - startDt.getTime()) / 86400000))
+        : null;
+
+    const elapsedRatio =
+      startDt && plannedDurationDays
+        ? Math.max(0, Math.round((((now.getTime() - startDt.getTime()) / 86400000) / plannedDurationDays) * 10000) / 10000)
+        : null;
+
+    const avgTaskProgress =
+      Math.round((tasks.reduce((s, t) => s + Number(t.progressPercent || 0), 0) / tasks.length) * 100) / 100;
+
+    const snapshotStage = Math.round((avgTaskProgress / 100) * 100) / 100;
+
+    const expectedProgress = elapsedRatio !== null ? Math.min(100, Math.max(1, elapsedRatio * 100)) : null;
+    const spi =
+      expectedProgress !== null
+        ? Math.round((avgTaskProgress / expectedProgress) * 10000) / 10000
+        : null;
+
+    const overdueTasks = tasks.filter(
+      (t) => t.status !== "COMPLETED" && t.dueDate && new Date(t.dueDate) < now
+    ).length;
+    const blockedTasks = tasks.filter((t) => t.status === "BLOCKED").length;
+    const overdueTaskRatio = Math.round((overdueTasks / tasks.length) * 10000) / 10000;
+    const blockedTaskRatio = Math.round((blockedTasks / tasks.length) * 10000) / 10000;
+
+    const behindScheduleMilestones = milestones.filter(
+      (m) => m.status === "BEHIND_SCHEDULE" || (m.status !== "COMPLETED" && m.dueDate && new Date(m.dueDate) < now)
+    ).length;
+    const behindScheduleMilestoneRatio =
+      milestones.length > 0 ? Math.round((behindScheduleMilestones / milestones.length) * 10000) / 10000 : null;
+
+    const presentCount = attendances.filter((a) => ["PRESENT", "LATE", "HALF_DAY"].includes(a.status)).length;
+    const attendanceRate =
+      attendances.length > 0 ? Math.round((presentCount / attendances.length) * 10000) / 10000 : null;
+
+    const totalDowntimeHours =
+      Number(activityDowntimeRows?.[0]?.total || 0) +
+      Number(equipMaintDowntimeRows?.[0]?.total || 0);
+
+    const openIncidentsCount = incidents.filter((i) => i.status !== "RESOLVED").length;
+    const criticalHighIncidentsCount = incidents.filter(
+      (i) => i.status !== "RESOLVED" && ["HIGH", "CRITICAL"].includes((i.severity || "").toUpperCase())
+    ).length;
+
+    const completedDeliveries = deliveries.filter((d) => d.actualDeliveryDate && d.expectedDeliveryDate);
+    const avgMaterialDelayDays =
+      completedDeliveries.length > 0
+        ? Math.round(
+            (completedDeliveries.reduce((sum, d) => {
+              const diffDays = (new Date(d.actualDeliveryDate).getTime() - new Date(d.expectedDeliveryDate).getTime()) / 86400000;
+              return sum + Math.max(0, diffDays);
+            }, 0) /
+              completedDeliveries.length) *
+              100
+          ) / 100
+        : null;
+
+    const budgetNum = Number(project.budget || 0);
+    const spentNum = Number(approvedExpensesAgg?._sum?.amount || 0);
+    const budgetUtilizationRatio = budgetNum > 0 ? Math.round((spentNum / budgetNum) * 10000) / 10000 : null;
+
+    const failedInspections = inspections.filter((q) => (q.status || "").toUpperCase() === "FAILED").length;
+    const failedInspectionRatio =
+      inspections.length > 0 ? Math.round((failedInspections / inspections.length) * 10000) / 10000 : null;
+
+    const features = {
+      snapshot_stage: snapshotStage,
+      planned_duration_days: plannedDurationDays,
+      elapsed_ratio: elapsedRatio,
+      avg_task_progress: avgTaskProgress,
+      spi,
+      overdue_task_ratio: overdueTaskRatio,
+      blocked_task_ratio: blockedTaskRatio,
+      behind_schedule_milestone_ratio: behindScheduleMilestoneRatio,
+      attendance_rate: attendanceRate,
+      total_downtime_hours: totalDowntimeHours,
+      open_incidents_count: openIncidentsCount,
+      critical_high_incidents_count: criticalHighIncidentsCount,
+      avg_material_delay_days: avgMaterialDelayDays,
+      pending_material_requests_count: pendingMaterialRequestsCount,
+      budget_utilization_ratio: budgetUtilizationRatio,
+      failed_inspection_ratio: failedInspectionRatio,
+    };
+
+    const result = await runPythonEngine("delay", {
+      projectId,
+      plannedCompletionDate: endDt ? endDt.toISOString() : null,
+      features,
     });
 
-    let result = pyResult;
     if (!result || result.status === "ERROR") {
-      const totalTasks = tasks.length;
-      if (totalTasks === 0) {
-        result = {
-          predictionType: "DELAY_RISK",
-          isTrainedModel: false,
-          status: "INSUFFICIENT_DATA",
-          message: "No scheduled tasks registered for this project. Cannot evaluate critical path or schedule slippage.",
-          delayProbability: null,
-          riskLevel: "UNKNOWN",
-          contributingFactors: ["Missing task schedule"],
-          recommendedActions: ["Define project tasks and scheduled milestones with target completion dates."],
-          limitations: "Task timeline analysis requires at least one active task schedule.",
-        };
-      } else {
-        const overdueTasks = tasks.filter((t) => t.isOverdue).length;
-        const completedTasks = tasks.filter((t) => t.status === "COMPLETED").length;
-        const avgProgress = tasks.reduce((s, t) => s + Number(t.progressPercent || 0), 0) / totalTasks;
-        const openIncidents = incidents.filter((i) => i.status !== "RESOLVED").length;
-
-        let riskScore = (overdueTasks / totalTasks) * 40;
-        if (attendanceRate < 75) riskScore += ((75 - attendanceRate) / 75) * 25;
-        riskScore += Math.min(25, openIncidents * 8);
-
-        const delayProb = Math.round(Math.min(98, Math.max(5, riskScore)) * 10) / 10;
-        const riskLevel = delayProb >= 65 ? "HIGH" : delayProb >= 35 ? "MEDIUM" : "LOW";
-
-        result = {
-          predictionType: "DELAY_RISK",
-          isTrainedModel: true,
-          status: "PREDICTED",
-          delayProbability: delayProb,
-          riskLevel,
-          totalTasks,
-          overdueTasks,
-          completedTasks,
-          averageTaskProgress: Math.round(avgProgress * 10) / 10,
-          openIncidentsCount: openIncidents,
-          attendanceRate,
-          confidenceScore: totalTasks >= 5 ? 0.82 : 0.55,
-          modelVersion: "v1.1-schedule-variance-estimator",
-          contributingFactors: [
-            `${overdueTasks} overdue tasks out of ${totalTasks} total activities`,
-            `${openIncidents} active site incident(s) reported`,
-            `Workforce attendance rate standing at ${attendanceRate}%`,
-          ],
-          recommendedActions: [
-            openIncidents > 0 ? "Expedite resolution of open site incidents" : "Maintain incident-free site safety",
-            overdueTasks > 0 ? "Reallocate available skilled trades to overdue critical path tasks" : "Continue scheduled task execution",
-          ],
-          limitations: "Model reflects current recorded progress. Weather disruptions and supply delays may alter timelines.",
-        };
-      }
+      throw createAiError(result?.message || "Python AI delay prediction service failed", 503);
     }
 
     try {
       await prisma.aiPrediction.create({
         data: {
           projectId,
-          predictionType: "DELAY_RISK",
+          predictionType: "DELAY_PREDICTION",
           result,
           confidenceScore: result.confidenceScore || null,
           dataPeriod: `${tasks.length} tasks evaluated`,
-          modelVersion: result.modelVersion || "v1.1",
+          modelVersion: result.modelVersion || "rf-delay-v1.0",
           contributingFactors: result.contributingFactors || null,
           recommendedActions: result.recommendedActions || null,
           limitations: result.limitations || null,
@@ -347,35 +471,69 @@ export const aiService = {
    *   OR no v2.0 prediction exists yet, it automatically runs the ML model once and persists it.
    * - If nothing changed in PostgreSQL, it serves the saved prediction instantly.
    */
-  async getAllInsights() {
+  async getAllInsights(userContext = {}) {
+    const allowedIds = await getAuthorizedProjectIds(userContext);
+    const where = { archivedAt: null };
+    if (allowedIds !== null) where.id = { in: allowedIds };
+
     const projects = await prisma.project.findMany({
       where: { archivedAt: null },
-      select: { id: true, projectName: true, projectCode: true, location: true, budget: true, status: true },
+      select: {
+        id: true,
+        projectName: true,
+        projectCode: true,
+        location: true,
+        budget: true,
+        startDate: true,
+        endDate: true,
+        status: true,
+      },
       orderBy: { createdAt: "desc" },
     });
 
+    if (!projects.length) return [];
+
+    const projectIds = projects.map((p) => p.id);
+    const [extraMetaRows, allExpenseAggs, taskProgressRows, recentPreds] = await Promise.all([
+      prisma.$queryRawUnsafe(
+        `SELECT id, "projectType", region, city FROM projects WHERE id = ANY($1::text[])`,
+        projectIds
+      ).catch(() => []),
+      prisma.projectExpense.groupBy({
+        by: ["projectId"],
+        where: { projectId: { in: projectIds }, approvalStatus: { in: ["APPROVED", "POSTED"] } },
+        _count: { id: true },
+        _sum: { amount: true },
+      }),
+      prisma.$queryRawUnsafe(
+        `SELECT "projectId", COALESCE(AVG("progressPercent"), 0) as "avgProgress" FROM tasks WHERE "projectId" = ANY($1::text[]) GROUP BY "projectId"`,
+        projectIds
+      ).catch(() => []),
+      prisma.aiPrediction.findMany({
+        where: { projectId: { in: projectIds }, predictionType: "COST_FORECAST" },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+
+    const metaById = new Map((extraMetaRows || []).map((r) => [r.id, r]));
+    const expById = new Map((allExpenseAggs || []).map((r) => [r.projectId, r]));
+    const progById = new Map((taskProgressRows || []).map((r) => [r.projectId, Number(r.avgProgress || 0)]));
+    const latestPredById = new Map();
+    for (const pred of recentPreds) {
+      if (!latestPredById.has(pred.projectId)) latestPredById.set(pred.projectId, pred);
+    }
+
     const insights = await Promise.all(
       projects.map(async (p) => {
-        const [latestCost, expenseAgg, taskAgg] = await Promise.all([
-          prisma.aiPrediction.findFirst({
-            where: { projectId: p.id, predictionType: "COST_FORECAST" },
-            orderBy: { createdAt: "desc" },
-          }),
-          prisma.projectExpense.aggregate({
-            where: { projectId: p.id, approvalStatus: { in: ["APPROVED", "POSTED"] } },
-            _count: { id: true },
-            _sum: { amount: true },
-          }),
-          prisma.$queryRawUnsafe(
-            `SELECT COALESCE(AVG("progressPercent"), 0) as "avgProgress" FROM tasks WHERE "projectId" = $1`,
-            p.id
-          ).catch(() => [{ avgProgress: 0 }]),
-        ]);
-
+        const latestCost = latestPredById.get(p.id) || null;
+        const expenseAgg = expById.get(p.id);
         const expCount = expenseAgg?._count?.id || 0;
         const totalSpentRounded = Math.round(Number(expenseAgg?._sum?.amount || 0) * 100) / 100;
-        const avgProgRounded = Math.round(Number(taskAgg?.[0]?.avgProgress || 0) * 10) / 10;
-        const liveFingerprint = `${expCount}|${totalSpentRounded}|${avgProgRounded}`;
+        const avgProgRounded = Math.round((progById.get(p.id) || 0) * 10) / 10;
+        const meta = metaById.get(p.id) || {};
+        const startKey = p.startDate ? new Date(p.startDate).toISOString().slice(0, 10) : "";
+        const endKey = p.endDate ? new Date(p.endDate).toISOString().slice(0, 10) : "";
+        const liveFingerprint = `${expCount}|${totalSpentRounded}|${avgProgRounded}|${Number(p.budget || 0)}|${startKey}|${endKey}|${meta.projectType || ""}|${meta.region || ""}|${meta.city || ""}`;
 
         const isStale =
           !latestCost ||

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, Suspense } from "react";
 import { Outlet, NavLink, useLocation, useNavigate, Link } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -18,6 +18,27 @@ import {
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+
+const PROC_PREFETCH = {
+  "/procurement/dashboard": () => import("../../pages/procurement/DashboardPage.jsx"),
+  "/procurement/notifications": () => import("../../pages/procurement/NotificationsPage.jsx"),
+  "/procurement/inventory": () => import("../../pages/procurement/InventoryPage.jsx"),
+  "/procurement/equipment": () => import("../../pages/procurement/EquipmentPage.jsx"),
+  "/procurement/suppliers": () => import("../../pages/procurement/SuppliersPage.jsx"),
+  "/procurement/material-requests": () => import("../../pages/procurement/MaterialRequestsPage.jsx"),
+  "/procurement/purchase-orders": () => import("../../pages/procurement/PurchaseOrdersPage.jsx"),
+  "/procurement/goods-receiving": () => import("../../pages/procurement/GoodsReceivingPage.jsx"),
+  "/procurement/material-issuance": () => import("../../pages/procurement/MaterialIssuancePage.jsx"),
+  "/procurement/reports": () => import("../../pages/procurement/ReportsPage.jsx"),
+  "/procurement/settings": () => import("../../pages/procurement/SettingsPage.jsx"),
+  "/procurement/profile": () => import("../../pages/procurement/ProfilePage.jsx"),
+};
+const _procPrefetched = new Set();
+function prefetchProcRoute(path) {
+  if (_procPrefetched.has(path) || !PROC_PREFETCH[path]) return;
+  _procPrefetched.add(path);
+  PROC_PREFETCH[path]().catch(() => _procPrefetched.delete(path));
+}
 
 export default function ProcurementLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -248,6 +269,8 @@ export default function ProcurementLayout() {
               <NavLink
                 key={item.path}
                 to={item.path}
+                onMouseEnter={() => prefetchProcRoute(item.path)}
+                onFocus={() => prefetchProcRoute(item.path)}
                 onClick={() => setSidebarOpen(false)}
                 className={`flex items-center gap-4 px-4 py-3 rounded-xl text-[15px] font-semibold transition-all duration-150 group ${isActive
                   ? "bg-gradient-to-r from-emerald-600 to-teal-500 text-white shadow-sm shadow-emerald-600/30 font-bold"
@@ -432,7 +455,9 @@ export default function ProcurementLayout() {
 
         {/* Page Content Body */}
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <Outlet />
+          <Suspense fallback={<div className="py-12 flex items-center justify-center text-xs font-semibold text-slate-400 animate-pulse">Loading...</div>}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

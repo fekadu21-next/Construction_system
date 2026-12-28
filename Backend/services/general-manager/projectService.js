@@ -193,7 +193,8 @@ export const projectService = {
     const city = typeof data.city === "string" ? data.city.trim() : "";
     const resolvedLocation =
       (typeof data.location === "string" ? data.location.trim() : "") ||
-      [region, city].filter(Boolean).join(", ");
+      [city, region].filter(Boolean).join(", ") ||
+      "Addis Ababa";
 
     // Check unique code
     const existing = await projectRepository.findByCode(code);
@@ -257,11 +258,6 @@ export const projectService = {
 
     // Execute in transaction
     const primarySEId = validatedEngineers[0]?.id || null;
-
-    const resolvedLocation =
-      data.location?.trim() ||
-      [data.city?.trim(), data.region?.trim()].filter(Boolean).join(", ") ||
-      "Addis Ababa";
 
     const project = await prisma.project.create({
       data: {

@@ -281,16 +281,6 @@ export default function AccountantProcurementCostsPage() {
             historical unit price and are flagged as <strong>Price Missing</strong> rather than counted as zero.
           </span>
         </div>
-        <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Material Purchases</span>
-            <Package className="h-4 w-4 text-indigo-500" />
-          </div>
-          <p className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 font-mono truncate">{fmtETB(summary.totalMaterialPurchases)}</p>
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-            PO Committed: {fmtETB(summary.poCommittedCosts || 0)} · Stock SIV: {fmtETB(summary.stockIssuedCosts || 0)}
-          </p>
-        </div>
       )}
 
       {/* Budget Integration Bar */}

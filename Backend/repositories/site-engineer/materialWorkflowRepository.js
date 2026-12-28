@@ -104,8 +104,10 @@ export const seMaterialWorkflowRepository = {
 
   async findEngineerActivityRequests(engineerId, limit = 100) {
     const requests = await prisma.$queryRaw`
-      SELECT r.id, r."requestNumber", r."activityId", r.status, r.urgency, r.justification,
-             r."reviewNotes", r."rejectionReason", r."createdAt",
+      SELECT r.id, r."requestNumber", r."projectId", r."activityId", r.status, r.urgency, r.justification,
+             r."reviewNotes", r."rejectionReason", r."requiredDate", r."procurementStatus",
+             r."purchaseOrderRef", r."supplierName", r."orderedQuantity", r."expectedDeliveryDate",
+             r."createdAt",
              p."projectName", a.title AS "activityTitle"
       FROM material_requests r
       JOIN projects p ON p.id = r."projectId"
@@ -164,6 +166,46 @@ export const seMaterialWorkflowRepository = {
       RETURNING id
     `;
     return rows.length > 0;
+  },
+
+  async updatePendingRequest(requestId, engineerId, { urgency, justification, requiredDate, items, requestedMaterials }) {
+    const rows = await prisma.$queryRaw`
+      SELECT id, "projectId", status
+      FROM material_requests
+      WHERE id = ${requestId} AND "requestedById" = ${engineerId}
+      LIMIT 1
+    `;
+    const existing = rows[0];
+    if (!existing) return null;
+    if (!["PENDING", "CHANGES_REQUESTED"].includes(existing.status)) return "LOCKED";
+
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        UPDATE material_requests
+        SET "requestedMaterials" = ${requestedMaterials},
+            urgency = ${urgency || "NORMAL"}::"RequestUrgency",
+            justification = ${justification || null},
+            "requiredDate" = ${requiredDate || null},
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE id = ${requestId}
+      `;
+
+      await tx.$executeRaw`DELETE FROM material_request_items WHERE "materialRequestId" = ${requestId}`;
+
+      for (const item of items) {
+        await tx.$executeRaw`
+          INSERT INTO material_request_items (
+            id, "materialRequestId", "itemName", quantity, unit,
+            "estimatedUnitCost", "materialId", "createdAt"
+          ) VALUES (
+            ${randomUUID()}, ${requestId}, ${item.itemName}, ${item.quantity}, ${item.unit},
+            ${null}, ${item.materialId || null}, CURRENT_TIMESTAMP
+          )
+        `;
+      }
+    });
+
+    return this.findRequestById(requestId);
   },
 
   async insertActivityRequest({ request, items }) {
@@ -238,7 +280,14 @@ export const seMaterialWorkflowRepository = {
              d."actualDeliveryDate",
              d."deliveryStatus",
              d."inspectionStatus",
+             d."inspectionNotes",
+             d."receivedCondition",
+             d."receivedByName",
+             d."documents",
              d."materialRequestId",
+             d."purchaseOrderId",
+             po."poNumber",
+             COALESCE(poi."unitPrice", m."unitPrice", 0) AS "unitPrice",
              d."notes",
              d."discrepancyReason",
              (
@@ -249,6 +298,14 @@ export const seMaterialWorkflowRepository = {
       FROM material_deliveries d
       JOIN projects p ON p.id = d."projectId"
       LEFT JOIN materials m ON m.id = d."materialId"
+      LEFT JOIN purchase_orders po ON po.id = d."purchaseOrderId"
+      LEFT JOIN LATERAL (
+        SELECT "unitPrice"
+        FROM purchase_order_items
+        WHERE "purchaseOrderId" = d."purchaseOrderId"
+          AND "materialId" = d."materialId"
+        LIMIT 1
+      ) poi ON true
       WHERE d."projectId" IN (
         SELECT p2.id FROM projects p2
         LEFT JOIN project_site_engineers pse
@@ -318,6 +375,10 @@ export const seMaterialWorkflowRepository = {
         `;
       }
 
+      const actualDeliveryDate = batch.receivedDate ? new Date(batch.receivedDate) : new Date();
+      const validDeliveryDate = Number.isNaN(actualDeliveryDate.getTime()) ? new Date() : actualDeliveryDate;
+      const attachments = batch.attachmentUrl ? [batch.attachmentUrl] : [];
+
       await tx.$executeRaw`
         UPDATE material_deliveries SET
           "receivedQuantity" = ${cumulativeReceived},
@@ -325,7 +386,7 @@ export const seMaterialWorkflowRepository = {
           "missingQuantity" = COALESCE("missingQuantity", 0) + ${batch.missing},
           "acceptedQuantity" = COALESCE("acceptedQuantity", 0) + ${batch.usable},
           "rejectedQuantity" = COALESCE("rejectedQuantity", 0) + ${batch.damaged + batch.missing},
-          "actualDeliveryDate" = CURRENT_TIMESTAMP,
+          "actualDeliveryDate" = ${validDeliveryDate},
           "deliveryStatus" = ${fullyReceived ? "DELIVERED" : "PARTIAL"},
           "inspectionStatus" = 'CONFIRMED',
           "inspectedAt" = CURRENT_TIMESTAMP,
@@ -333,15 +394,47 @@ export const seMaterialWorkflowRepository = {
           "inspectionNotes" = ${batch.notes || null},
           "receivedById" = ${engineerId},
           "receivedByName" = ${engineerName || null},
-          "receivedCondition" = ${batch.receivedCondition || "Fair"},
+          "receivedCondition" = ${batch.receivedCondition || "Good"},
+          "documents" = CASE
+            WHEN ${attachments.length > 0} THEN COALESCE("documents", '[]'::jsonb) || ${JSON.stringify(attachments)}::jsonb
+            ELSE "documents"
+          END,
           "discrepancyReason" = ${batch.damaged + batch.missing > 0 ? batch.discrepancyReason || "Quantity discrepancy recorded at receipt" : delivery.discrepancyReason || null},
           "updatedAt" = CURRENT_TIMESTAMP
         WHERE id = ${delivery.id}
       `;
+
+      if (delivery.materialRequestId) {
+        const mrRows = await tx.$queryRaw`
+          SELECT "activityId" FROM material_requests WHERE id = ${delivery.materialRequestId} LIMIT 1
+        `;
+        await tx.$executeRaw`
+          UPDATE material_requests
+          SET "procurementStatus" = ${fullyReceived ? "CONFIRMED" : "PARTIALLY_DELIVERED"},
+              "updatedAt" = CURRENT_TIMESTAMP
+          WHERE id = ${delivery.materialRequestId}
+        `;
+        const activityId = mrRows[0]?.activityId;
+        if (activityId) {
+          await tx.$executeRaw`
+            INSERT INTO activity_events (
+              id, "activityId", "actorId", "eventType", message, metadata, "createdAt"
+            ) VALUES (
+              ${randomUUID()},
+              ${activityId},
+              ${engineerId},
+              'MATERIAL_RECEIPT_CONFIRMED',
+              ${`Confirmed receipt for ${delivery.deliveryNumber}: ${batch.usable} usable, ${batch.damaged} damaged, ${batch.missing} missing.`},
+              ${JSON.stringify({ deliveryId: delivery.id, deliveryNumber: delivery.deliveryNumber, batch })}::jsonb,
+              CURRENT_TIMESTAMP
+            )
+          `;
+        }
+      }
     });
   },
 
-  async recordConsumption({ projectId, activityId, engineerId, engineerName, lines }) {
+  async recordConsumption({ projectId, activityId, engineerId, engineerName, lines, totalUsageCost = 0 }) {
     await prisma.$transaction(async (tx) => {
       for (const line of lines) {
         await tx.$executeRaw`
@@ -355,6 +448,25 @@ export const seMaterialWorkflowRepository = {
             CURRENT_TIMESTAMP, ${engineerId}, ${engineerName || null}, ${activityId},
             ${line.purpose || null}, true, ${line.notes || null}, ${line.returnedQuantity}, ${line.wastedQuantity},
             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+          )
+        `;
+      }
+
+      if (activityId && lines.length > 0) {
+        const summaryText = lines
+          .map((l) => `${l.quantity} ${l.unit} ${l.materialName}`)
+          .join(", ");
+        await tx.$executeRaw`
+          INSERT INTO activity_events (
+            id, "activityId", "actorId", "eventType", message, metadata, "createdAt"
+          ) VALUES (
+            ${randomUUID()},
+            ${activityId},
+            ${engineerId},
+            'MATERIAL_USAGE_RECORDED',
+            ${`Recorded material usage: ${summaryText}${totalUsageCost > 0 ? ` (Cost: ETB ${totalUsageCost.toLocaleString()})` : ""}`},
+            ${JSON.stringify({ lines, totalUsageCost })}::jsonb,
+            CURRENT_TIMESTAMP
           )
         `;
       }

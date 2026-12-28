@@ -1,4 +1,9 @@
-import { Package, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { Loader2, Package, Plus, RefreshCw, X } from "lucide-react";
+import { siteEngineerService } from "../../../services/siteEngineerService.js";
+
+const tradeLabel = (value) =>
+  String(value || "").toLowerCase().replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
 
 const STATUS_STYLES = {
   PENDING: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
@@ -13,7 +18,178 @@ const formatDate = (value) => {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 };
 
-export default function SEWorkforceRequestsTab({ isDark, requests, onRefresh }) {
+const inputClass = (isDark) =>
+  `w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+    isDark ? "bg-[#091426] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-900"
+  }`;
+
+function RequestWorkforceModal({ isDark, activities = [], planOptions = [], onClose, onSubmitted }) {
+  const [activityId, setActivityId] = useState(activities[0]?.id || "");
+  const [trade, setTrade] = useState(planOptions[0]?.trade || "");
+  const [quantity, setQuantity] = useState("1");
+  const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setError("");
+    if (!activityId) return setError("Select an activity.");
+    if (!trade.trim()) return setError("Select a planned workforce type.");
+    const count = Number(quantity);
+    if (!Number.isInteger(count) || count <= 0) return setError("Number of workers must be a whole number greater than 0.");
+    if (!notes.trim() || notes.trim().length < 3) {
+      return setError("Enter at least 3 characters of notes / reason for this workforce request.");
+    }
+
+    setSaving(true);
+    const res = await siteEngineerService.createActivityResourceRequest(activityId, {
+      items: [
+        {
+          type: "WORKFORCE",
+          resourceId: trade.trim(),
+          resourceName: trade.trim(),
+          unit: "workers",
+          quantity: count,
+          requestedQuantity: count,
+        },
+      ],
+      reason: notes.trim(),
+    });
+    setSaving(false);
+
+    if (res.success) {
+      onSubmitted?.();
+      onClose();
+    } else {
+      setError(res.error || "Unable to submit workforce request.");
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={saving ? undefined : onClose} />
+      <form
+        onSubmit={submit}
+        className={`relative w-full max-w-md rounded-2xl border shadow-2xl p-5 ${
+          isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-200 text-slate-900"
+        }`}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-black">Request Workforce</h2>
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+              Send a workforce request to your Project Manager.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="space-y-3 mt-4">
+          <label className="block">
+            <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Activity</span>
+            <select
+              value={activityId}
+              onChange={(event) => setActivityId(event.target.value)}
+              className={`mt-1 ${inputClass(isDark)}`}
+              disabled={saving}
+              required
+            >
+              <option value="">{activities.length ? "Select an activity…" : "No assigned activities"}</option>
+              {activities.map((act) => (
+                <option key={act.id} value={act.id}>
+                  {act.title}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Workforce Type</span>
+              <select
+                value={trade}
+                onChange={(event) => setTrade(event.target.value)}
+                className={`mt-1 ${inputClass(isDark)}`}
+                disabled={saving}
+                required
+              >
+                <option value="">
+                  {planOptions.length ? "Select from plan…" : "No planned trades"}
+                </option>
+                {planOptions.map((opt) => (
+                  <option key={opt.id || opt.trade} value={opt.trade}>
+                    {tradeLabel(opt.trade)} ({opt.plannedWorkers} planned)
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Number</span>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={quantity}
+                onChange={(event) => setQuantity(event.target.value)}
+                className={`mt-1 ${inputClass(isDark)} tabular-nums`}
+                disabled={saving}
+                required
+              />
+            </label>
+          </div>
+
+          <label className="block">
+            <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Notes</span>
+            <textarea
+              rows={3}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                isDark ? "bg-[#091426] border-slate-700" : "bg-white border-slate-300"
+              }`}
+              placeholder="Explain why these workers are needed..."
+              disabled={saving}
+              required
+            />
+          </label>
+
+          {error && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">{error}</p>}
+        </div>
+
+        <div className="flex justify-end gap-2 mt-5">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={saving || activities.length === 0 || planOptions.length === 0}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
+          >
+            {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            Submit Request
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export default function SEWorkforceRequestsTab({ isDark, requests, activities = [], planOptions = [], onRefresh }) {
+  const [modalOpen, setModalOpen] = useState(false);
   const items = requests || [];
   const mutedText = isDark ? "text-slate-400" : "text-slate-500";
   const headClass = `text-[10px] font-black uppercase tracking-wide ${mutedText}`;
@@ -27,12 +203,21 @@ export default function SEWorkforceRequestsTab({ isDark, requests, onRefresh }) 
             {items.length} workforce request{items.length === 1 ? "" : "s"}
           </p>
         </div>
-        <button
-          onClick={onRefresh}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-        >
-          <RefreshCw className="w-3.5 h-3.5" /> Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700"
+          >
+            <Plus className="w-3.5 h-3.5" /> Request Workforce
+          </button>
+          <button
+            onClick={onRefresh}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Refresh
+          </button>
+        </div>
       </div>
 
       <div className={`rounded-2xl border overflow-hidden ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
@@ -45,7 +230,7 @@ export default function SEWorkforceRequestsTab({ isDark, requests, onRefresh }) 
           <div className="p-10 text-center">
             <Package className={`w-6 h-6 mx-auto ${mutedText}`} />
             <p className="text-sm font-bold mt-2">No workforce requests</p>
-            <p className={`text-xs ${mutedText} mt-1`}>Raise workforce requests from an activity page.</p>
+            <p className={`text-xs ${mutedText} mt-1`}>Click Request Workforce above to request workers for an activity.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -54,7 +239,7 @@ export default function SEWorkforceRequestsTab({ isDark, requests, onRefresh }) 
                 <tr className={`border-b ${isDark ? "border-slate-800" : "border-slate-200"}`}>
                   <th className={`px-5 py-2.5 ${headClass}`}>Request</th>
                   <th className={`px-3 py-2.5 ${headClass}`}>Activity</th>
-                  <th className={`px-3 py-2.5 ${headClass}`}>Items</th>
+                  <th className={`px-3 py-2.5 ${headClass}`}>Workforce</th>
                   <th className={`px-3 py-2.5 ${headClass}`}>Status</th>
                   <th className={`px-3 py-2.5 ${headClass}`}>Date</th>
                 </tr>
@@ -69,7 +254,12 @@ export default function SEWorkforceRequestsTab({ isDark, requests, onRefresh }) 
                       <p className="max-w-[200px] truncate">{request.activityTitle || "Project request"}</p>
                     </td>
                     <td className="px-3 py-3 text-xs">
-                      <p className="font-bold tabular-nums">{request.items?.length || 0}</p>
+                      <p className="font-semibold">
+                        {(request.items || [])
+                          .filter((i) => i.type === "WORKFORCE")
+                          .map((i) => `${i.requestedQuantity} × ${i.resourceName}`)
+                          .join(", ") || `${request.items?.length || 0} item(s)`}
+                      </p>
                     </td>
                     <td className="px-3 py-3">
                       <span className={`inline-block px-2 py-0.5 rounded-full border text-[9px] font-black uppercase tracking-wide ${STATUS_STYLES[request.status] || "bg-slate-100 text-slate-600 border-slate-200"}`}>
@@ -84,6 +274,16 @@ export default function SEWorkforceRequestsTab({ isDark, requests, onRefresh }) 
           </div>
         )}
       </div>
+
+      {modalOpen && (
+        <RequestWorkforceModal
+          isDark={isDark}
+          activities={activities}
+          planOptions={planOptions}
+          onClose={() => setModalOpen(false)}
+          onSubmitted={onRefresh}
+        />
+      )}
     </div>
   );
 }

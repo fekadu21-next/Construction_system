@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Clock, Package, RefreshCw, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, CheckCircle2, Clock, RefreshCw, X } from "lucide-react";
 import { projectManagerService } from "../../../services/projectManagerService.js";
 
 const STATUS_STYLES = {
@@ -37,16 +37,27 @@ function ReviewModal({ request, isDark, saving, error, onClose, onSubmit }) {
 
   const update = (itemId, value) => setQuantities((prev) => ({ ...prev, [itemId]: value }));
 
+  const [localError, setLocalError] = useState("");
   const submit = (decision) => {
+    setLocalError("");
+    if (decision === "REJECTED" && notes.trim().length < 3) {
+      setLocalError("Enter a rejection reason (at least 3 characters).");
+      return;
+    }
     const items = (request.items || [])
       .map((item) => ({ id: item.id, approvedQuantity: Number(quantities[item.id] || 0) }))
       .filter((item) => item.approvedQuantity > 0);
     if (decision === "APPROVED" && items.length === 0) {
-      window.alert("Approve at least one item or reject the request.");
+      setLocalError("Approve at least one item or reject the request.");
       return;
     }
     onSubmit(decision, items, notes.trim());
   };
+
+  const isPartial = (request.items || []).some((item) => {
+    const qty = Number(quantities[item.id] || 0);
+    return qty > 0 && qty < Number(item.quantity || 0);
+  });
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
@@ -142,7 +153,7 @@ function ReviewModal({ request, isDark, saving, error, onClose, onSubmit }) {
             />
           </label>
 
-          {error && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">{error}</p>}
+          {(localError || error) && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">{localError || error}</p>}
         </div>
 
         <footer className={`px-5 py-4 border-t flex flex-wrap items-center justify-end gap-2 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
@@ -153,7 +164,7 @@ function ReviewModal({ request, isDark, saving, error, onClose, onSubmit }) {
             {saving ? "Saving…" : "Reject request"}
           </button>
           <button type="button" onClick={() => submit("APPROVED")} disabled={saving} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60">
-            <CheckCircle2 className="w-3.5 h-3.5" /> {saving ? "Saving…" : "Approve request"}
+            <CheckCircle2 className="w-3.5 h-3.5" /> {saving ? "Saving…" : isPartial ? "Partially Approve & Forward" : "Approve & Forward to Procurement"}
           </button>
         </footer>
       </div>
@@ -161,7 +172,7 @@ function ReviewModal({ request, isDark, saving, error, onClose, onSubmit }) {
   );
 }
 
-export default function MaterialRequestsTab({ isDark, projectId, requests, loading, error, onRefresh, onChanged }) {
+export default function MaterialRequestsTab({ isDark, projectId, requests, onRefresh, onChanged }) {
   const [items, setItems] = useState(requests || []);
   const [localLoading, setLocalLoading] = useState(false);
   const [localError, setLocalError] = useState("");
@@ -196,8 +207,6 @@ export default function MaterialRequestsTab({ isDark, projectId, requests, loadi
     };
   }, [projectId, onRefresh]);
 
-  const actionable = useMemo(() => items.filter((request) => ACTIONABLE.has(request.status)), [items]);
-
   const openReview = (request) => {
     setActionError("");
     setSelected(request);
@@ -223,29 +232,25 @@ export default function MaterialRequestsTab({ isDark, projectId, requests, loadi
 
   return (
     <div className="space-y-4">
-      <div className={`rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${isDark ? "bg-slate-900/60 border-slate-800" : "bg-slate-50 border-slate-200"}`}>
-        <div className="flex items-center gap-2">
-          <Package className="w-4 h-4 text-slate-400" />
-          <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-            {items.length} request{items.length === 1 ? "" : "s"} for this project · {actionable.length} awaiting action
-          </p>
-        </div>
-        <button
-          onClick={onRefresh}
-          disabled={localLoading}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${localLoading ? "animate-spin" : ""}`} /> Refresh
-        </button>
-      </div>
-
-      {localError && <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">{localError}</p>}
-      {actionError && <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">{actionError}</p>}
+      {(localError || actionError) && (
+        <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">{localError || actionError}</p>
+      )}
 
       <div className={`rounded-2xl border overflow-hidden ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
-        <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-800">
-          <h2 className="text-sm font-black tracking-tight">Material requests</h2>
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Review, approve, partially approve or reject site engineer requests.</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200/70 dark:border-slate-800">
+          <div>
+            <h2 className="text-sm font-black tracking-tight">Material requests</h2>
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              Review Site Engineer requests, approve or partially approve quantities to forward to Procurement, or reject with a reason.
+            </p>
+          </div>
+          <button
+            onClick={onRefresh}
+            disabled={localLoading}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${localLoading ? "animate-spin" : ""}`} /> Refresh
+          </button>
         </div>
 
         {items.length === 0 ? (
@@ -299,6 +304,8 @@ export default function MaterialRequestsTab({ isDark, projectId, requests, loadi
                         >
                           Review <AlertTriangle className="w-3 h-3" />
                         </button>
+                      ) : ["APPROVED", "PARTIALLY_APPROVED"].includes(request.status) ? (
+                        <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">Forwarded</span>
                       ) : (
                         <span className="text-[11px] font-semibold text-slate-400">—</span>
                       )}

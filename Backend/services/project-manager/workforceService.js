@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import prisma from "../../config/prisma.js";
 import { pmWorkforceRepository as repo } from "../../repositories/project-manager/workforceRepository.js";
 import { pmActivityRepository } from "../../repositories/project-manager/activityRepository.js";
@@ -469,8 +470,10 @@ export const pmWorkforceService = {
     });
     if (!employee) fail(404, "Active worker not found on this project");
 
-    const existing = await repo.findAssignmentByEmployeeProject(employeeId, projectId);
-    if (existing) fail(409, "This worker is already assigned to the project");
+    const existing = await repo.findAssignmentByEmployeeProject(employeeId, projectId, activityId || null);
+    if (existing) {
+      fail(409, activityId ? "This worker is already assigned to this activity" : "This worker is already assigned to the project");
+    }
 
     const row = await repo.insertAssignment({
       projectId,
@@ -482,6 +485,16 @@ export const pmWorkforceService = {
       dailyRate: dailyRate || null,
       notes: text(notes).slice(0, 500),
       assignedById: managerId,
+    });
+
+    await notificationService.createNotification({
+      recipientUserId: managerId,
+      recipientRole: "PROJECT_MANAGER",
+      title: "Worker assigned",
+      message: `${employee.fullName} (${employee.employeeCode}) assigned to ${trade} on ${project.projectName}.`,
+      type: "SUCCESS",
+      category: "WORKFORCE",
+      link: "/project-manager/workforce",
     });
 
     return {
@@ -503,18 +516,6 @@ export const pmWorkforceService = {
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
-
-    await notificationService.createNotification({
-      recipientUserId: managerId,
-      recipientRole: "PROJECT_MANAGER",
-      title: "Worker assigned",
-      message: `${employee.fullName} (${employee.employeeCode}) assigned to ${trade} on ${project.projectName}.`,
-      type: "SUCCESS",
-      category: "WORKFORCE",
-      link: "/project-manager/workforce",
-    });
-
-    return row;
   },
 
   async updateAssignment(managerId, assignmentId, payload = {}) {
@@ -606,7 +607,9 @@ export const pmWorkforceService = {
     }
 
     const itemList = items && Array.isArray(items) ? items : [];
+    const dbItems = await repo.listResourceRequestItems(requestId);
 
+    const approvedSummary = [];
     await prisma.$transaction(async (tx) => {
       const locked = await repo.findResourceRequest(requestId, tx);
       if (!locked) fail(404, "Resource request not found");
@@ -618,33 +621,148 @@ export const pmWorkforceService = {
       );
 
       if (itemList.length > 0) {
-        const dbItems = await repo.listResourceRequestItems(requestId);
-        const prepared = itemList.map((item) => {
-          const dbItem = dbItems.find((di) => di.id === item.id);
-          if (!dbItem) return null;
-          return {
-            id: item.id,
-            approvedQuantity: item.approvedQuantity === undefined || item.approvedQuantity === null
-              ? dbItem.approvedQuantity
-              : item.approvedQuantity,
-            status: item.status || dbItem.status,
-          };
-        }).filter(Boolean);
+        const prepared = itemList
+          .map((item) => {
+            const dbItem = dbItems.find((di) => di.id === item.id);
+            if (!dbItem) return null;
+            const requestedQty = Number(dbItem.requestedQuantity || 0);
+            const approvedQty =
+              verdict === "REJECTED"
+                ? 0
+                : item.approvedQuantity === undefined || item.approvedQuantity === null
+                  ? requestedQty
+                  : Math.max(0, Math.min(requestedQty, Number(item.approvedQuantity) || 0));
+            const nextStatus =
+              verdict === "REJECTED" || approvedQty <= 0
+                ? "REJECTED"
+                : approvedQty < requestedQty
+                  ? "PARTIALLY_APPROVED"
+                  : "APPROVED";
+            if (approvedQty > 0 && String(dbItem.type).toUpperCase() === "WORKFORCE") {
+              approvedSummary.push(`${approvedQty} ${dbItem.resourceName}`);
+            }
+            return {
+              id: item.id,
+              approvedQuantity: approvedQty,
+              status: nextStatus,
+            };
+          })
+          .filter(Boolean);
         await repo.markResourceRequestItemsReviewed(requestId, prepared, tx);
+      } else if (verdict !== "REJECTED") {
+        const prepared = dbItems.map((dbItem) => {
+          const requestedQty = Number(dbItem.requestedQuantity || 0);
+          if (requestedQty > 0 && String(dbItem.type).toUpperCase() === "WORKFORCE") {
+            approvedSummary.push(`${requestedQty} ${dbItem.resourceName}`);
+          }
+          return {
+            id: dbItem.id,
+            approvedQuantity: requestedQty,
+            status: "APPROVED",
+          };
+        });
+        if (prepared.length > 0) {
+          await repo.markResourceRequestItemsReviewed(requestId, prepared, tx);
+        }
       }
     });
 
     await notificationService.createNotification({
       recipientUserId: request.requestedById,
       recipientRole: "SITE_ENGINEER",
-      title: `Resource request ${verdict === "APPROVED" ? "approved" : verdict === "REJECTED" ? "rejected" : "partially approved"}`,
-      message: `Request ${request.requestNumber} for "${request.activityTitle || request.projectName}" was ${verdict.toLowerCase()}.${note ? ` Reason: ${note}` : ""}`,
+      title: `Workforce request ${verdict === "APPROVED" ? "approved" : verdict === "REJECTED" ? "rejected" : "partially approved"}`,
+      message: `Request ${request.requestNumber} for "${request.activityTitle || request.projectName}" was ${verdict.toLowerCase().replaceAll("_", " ")}.${note ? ` Reason: ${note}` : ""}`,
       type: verdict === "APPROVED" ? "SUCCESS" : verdict === "REJECTED" ? "WARNING" : "INFO",
       category: "RESOURCE_REQUESTS",
       link: "/site-engineer/workforce",
     });
 
+    if (verdict !== "REJECTED" && approvedSummary.length > 0) {
+      await notificationService.createNotification({
+        recipientRole: "HR_MANAGER",
+        title: `Approved workforce request: ${request.requestNumber}`,
+        message: `${request.requestNumber} for "${request.activityTitle || request.projectName}" was approved by PM and needs workers: ${approvedSummary.join(", ")}.`,
+        type: "INFO",
+        category: "RESOURCE_REQUESTS",
+        link: "/hr/assignments?section=requests",
+      });
+    }
+
     return this.listResourceRequests(managerId, projectId).then((requests) =>
+      requests.find((r) => r.id === requestId)
+    );
+  },
+
+  async createHrWorkerRequest(managerId, projectId, payload = {}) {
+    const pid = text(projectId || payload.projectId);
+    if (!pid) fail(400, "Project is required");
+
+    const project = await repo.findManagedProject(managerId, pid);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const trade = text(payload.trade);
+    if (!trade) fail(400, "Select or enter a trade");
+
+    const quantity = Number(payload.quantity);
+    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 500) {
+      fail(400, "Number of workers must be a whole number between 1 and 500");
+    }
+
+    const activityId = text(payload.activityId) || null;
+    let activityTitle = null;
+    if (activityId) {
+      const act = await prisma.activity.findFirst({
+        where: { id: activityId, projectId: pid },
+        select: { id: true, title: true },
+      });
+      if (!act) fail(404, "Selected activity not found on this project");
+      activityTitle = act.title;
+    }
+
+    const reason = text(payload.reason).slice(0, 500) || `Additional ${trade} workers requested by Project Manager`;
+    const priority = ["LOW", "NORMAL", "HIGH", "URGENT"].includes(text(payload.priority).toUpperCase())
+      ? text(payload.priority).toUpperCase()
+      : "NORMAL";
+    const startDate = payload.startDate || null;
+    const endDate = payload.endDate || null;
+
+    const requestId = randomUUID();
+    const requestNumber = `WR-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        INSERT INTO resource_requests (
+          id, "requestNumber", "projectId", "activityId", "requestedById",
+          reason, status, "startDate", "endDate", priority,
+          "reviewedById", "reviewedAt", "reviewNotes", "createdAt", "updatedAt"
+        ) VALUES (
+          ${requestId}, ${requestNumber}, ${pid}, ${activityId}, ${managerId},
+          ${reason}, 'APPROVED', ${startDate}::date, ${endDate}::date, ${priority},
+          ${managerId}, CURRENT_TIMESTAMP, ${"Direct PM request to HR"}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+        )
+      `;
+
+      await tx.$executeRaw`
+        INSERT INTO resource_request_items (
+          id, "resourceRequestId", type, "resourceId", "resourceName", unit,
+          "requestedQuantity", "approvedQuantity", status, "createdAt", "updatedAt"
+        ) VALUES (
+          ${randomUUID()}, ${requestId}, 'WORKFORCE', ${null}, ${trade}, 'workers',
+          ${quantity}, ${quantity}, 'APPROVED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+        )
+      `;
+    });
+
+    await notificationService.createNotification({
+      recipientRole: "HR_MANAGER",
+      title: `Workforce request from PM: ${requestNumber}`,
+      message: `${project.projectName}${activityTitle ? ` · ${activityTitle}` : ""}: PM requested ${quantity} ${trade} worker(s).`,
+      type: "INFO",
+      category: "RESOURCE_REQUESTS",
+      link: "/hr/assignments?section=requests",
+    });
+
+    return this.listResourceRequests(managerId, pid, { type: "WORKFORCE" }).then((requests) =>
       requests.find((r) => r.id === requestId)
     );
   },

@@ -93,9 +93,18 @@ export const pmMaterialManagementController = {
   async removeAllocation(req, res) {
     try {
       const data = await service.removeAllocation(req.userId, req.params.allocationId);
-      res.json({ success: true, data, message: "Activity allocation removed" });
+      res.json({ success: true, data, message: "Unused allocation released" });
     } catch (error) {
-      handle(res, error, "Failed to remove allocation");
+      handle(res, error, "Failed to release allocation");
+    }
+  },
+
+  async updateAllocation(req, res) {
+    try {
+      const data = await service.updateAllocation(req.userId, req.params.allocationId, req.body || {});
+      res.json({ success: true, data, message: "Allocation updated" });
+    } catch (error) {
+      handle(res, error, "Failed to update allocation");
     }
   },
 

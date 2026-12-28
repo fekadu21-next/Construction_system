@@ -25,6 +25,7 @@ const StatusBadge = ({ status }) => {
 };
 
 export default function SEAttendanceTab({ isDark, attendance }) {
+  const rows = Array.isArray(attendance) ? attendance : attendance?.records || [];
   const mutedText = isDark ? "text-slate-400" : "text-slate-500";
   const headClass = `text-[10px] font-black uppercase tracking-wide ${mutedText}`;
 
@@ -33,11 +34,11 @@ export default function SEAttendanceTab({ isDark, attendance }) {
       <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-800">
         <h2 className="text-sm font-black tracking-tight">Attendance records</h2>
         <p className={`text-[11px] font-semibold ${mutedText}`}>
-          Read-only view of daily attendance for this project.
+          Daily attendance for workers assigned to your activities.
         </p>
       </div>
 
-      {attendance.length === 0 ? (
+      {rows.length === 0 ? (
         <div className="p-10 text-center">
           <Clock className={`w-6 h-6 mx-auto ${mutedText}`} />
           <p className="text-sm font-bold mt-2">No attendance records</p>
@@ -49,6 +50,7 @@ export default function SEAttendanceTab({ isDark, attendance }) {
             <thead>
               <tr className={`border-b ${isDark ? "border-slate-800" : "border-slate-200"}`}>
                 <th className={`px-5 py-2.5 ${headClass}`}>Worker</th>
+                <th className={`px-3 py-2.5 ${headClass}`}>Activity</th>
                 <th className={`px-3 py-2.5 ${headClass}`}>Trade</th>
                 <th className={`px-3 py-2.5 ${headClass}`}>Date</th>
                 <th className={`px-3 py-2.5 ${headClass}`}>Status</th>
@@ -58,20 +60,26 @@ export default function SEAttendanceTab({ isDark, attendance }) {
               </tr>
             </thead>
             <tbody>
-              {attendance.map((row) => (
-                <tr key={row.id} className={`border-b last:border-0 ${isDark ? "border-slate-800/70" : "border-slate-100"}`}>
-                  <td className="px-5 py-3">
-                    <p className="text-xs font-bold">{row.fullName}</p>
-                    <p className={`text-[10px] font-mono ${mutedText}`}>{row.employeeCode}</p>
-                  </td>
-                  <td className="px-3 py-3 text-xs font-semibold">{tradeLabel(row.trade)}</td>
-                  <td className="px-3 py-3 text-xs font-semibold">{formatDate(row.date)}</td>
-                  <td className="px-3 py-3"><StatusBadge status={row.status} /></td>
-                  <td className="px-3 py-3 text-xs font-semibold">{row.checkInTime ? new Date(row.checkInTime).toLocaleTimeString() : "—"}</td>
-                  <td className="px-3 py-3 text-xs font-semibold">{row.checkOutTime ? new Date(row.checkOutTime).toLocaleTimeString() : "—"}</td>
-                  <td className="px-3 py-3 text-right text-xs font-semibold tabular-nums">{row.workHours || "—"}</td>
-                </tr>
-              ))}
+              {rows.map((row) => {
+                const fullName = row.fullName || row.employee?.fullName || "Worker";
+                const employeeCode = row.employeeCode || row.employee?.employeeCode || "—";
+                const trade = row.trade || row.employee?.trade || "";
+                return (
+                  <tr key={row.id} className={`border-b last:border-0 ${isDark ? "border-slate-800/70" : "border-slate-100"}`}>
+                    <td className="px-5 py-3">
+                      <p className="text-xs font-bold">{fullName}</p>
+                      <p className={`text-[10px] font-mono ${mutedText}`}>{employeeCode}</p>
+                    </td>
+                    <td className="px-3 py-3 text-xs font-semibold">{row.activityTitle || "—"}</td>
+                    <td className="px-3 py-3 text-xs font-semibold">{tradeLabel(trade)}</td>
+                    <td className="px-3 py-3 text-xs font-semibold">{formatDate(row.date)}</td>
+                    <td className="px-3 py-3"><StatusBadge status={row.status} /></td>
+                    <td className="px-3 py-3 text-xs font-semibold">{row.checkInTime ? new Date(row.checkInTime).toLocaleTimeString() : "—"}</td>
+                    <td className="px-3 py-3 text-xs font-semibold">{row.checkOutTime ? new Date(row.checkOutTime).toLocaleTimeString() : "—"}</td>
+                    <td className="px-3 py-3 text-right text-xs font-semibold tabular-nums">{row.workHours || "—"}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

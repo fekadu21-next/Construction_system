@@ -1,4 +1,5 @@
 import { seEquipmentRepository as repo } from "../../repositories/site-engineer/equipmentRepository.js";
+import { pmEquipmentRepository as pmRepo } from "../../repositories/project-manager/equipmentRepository.js";
 import prisma from "../../config/prisma.js";
 import { notificationService } from "../notificationService.js";
 
@@ -268,5 +269,73 @@ export const seEquipmentService = {
     }
 
     return next;
+  },
+
+  async createUsageLog(engineerId, payload = {}) {
+    const projectId = text(payload.projectId);
+    if (!projectId) fail(400, "Project is required");
+    const project = await repo.findAssignedProject(engineerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const equipmentId = text(payload.equipmentId);
+    if (!equipmentId) fail(400, "Equipment is required");
+    const equipment = await repo.findEquipmentById(equipmentId);
+    if (!equipment) fail(404, "Equipment not found");
+
+    const activityDate = payload.activityDate;
+    if (!activityDate) fail(400, "Activity date is required");
+    const operatingHours = Number(payload.operatingHours);
+    if (!Number.isFinite(operatingHours) || operatingHours < 0) fail(400, "Operating hours must be a valid number");
+
+    await pmRepo.createUsageLog({
+      equipmentId,
+      projectId,
+      activityDate,
+      operatingHours,
+      fuelConsumedLiters: payload.fuelConsumedLiters || null,
+      activityId: payload.activityId || null,
+      activityName: payload.activityName || null,
+      operatorName: payload.operatorName || null,
+      remarks: payload.remarks || null,
+      loggedById: engineerId,
+      condition: payload.condition || null,
+      hourMeterOut: payload.hourMeterOut || null,
+    });
+
+    await notificationService.createNotification({
+      recipientUserId: project.projectManagerId,
+      recipientRole: "PROJECT_MANAGER",
+      title: `Equipment usage logged: ${equipment.code}`,
+      message: `${equipment.name} usage logged for ${operatingHours} hours on ${project.projectName}.`,
+      type: "INFO",
+      category: "EQUIPMENT",
+      link: "/project-manager/equipment",
+      projectId: project.id,
+    });
+
+    return { id: equipmentId, projectId, activityDate, operatingHours };
+  },
+
+  async listUsageLogs(engineerId, { projectId, equipmentId, activityId, dateFrom, dateTo } = {}) {
+    if (!projectId) fail(400, "Project is required");
+    const project = await repo.findAssignedProject(engineerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const rows = await repo.listUsageLogs(projectId, { equipmentId, activityId, dateFrom, dateTo });
+    return rows.map((row) => ({
+      id: row.id,
+      equipmentId: row.equipmentId,
+      equipmentCode: row.equipmentCode,
+      equipmentName: row.equipmentName,
+      activityDate: row.activityDate,
+      operatingHours: toNumber(row.operatingHours),
+      fuelConsumedLiters: toNumber(row.fuelConsumedLiters),
+      activityId: row.activityId,
+      activityName: row.activityName,
+      operatorName: row.operatorName,
+      remarks: row.remarks,
+      condition: row.condition,
+      createdAt: row.createdAt,
+    }));
   },
 };

@@ -55,7 +55,7 @@ export default function SiteEngineerLayout() {
     { label: "Site Diary & Reports", path: "/site-engineer/site-diary", icon: BookOpen },
     { label: "Manage Materials", path: "/site-engineer/material-tracking", icon: Package },
   { label: "Manage Workforce", path: "/site-engineer/workforce", icon: Users },
-    { label: "Project Equipment", path: "/site-engineer/equipment", icon: Truck },
+    { label: "Manage Equipment", path: "/site-engineer/equipment", icon: Truck },
     { label: "Profile", path: "/site-engineer/profile", icon: UserIcon },
   ];
 

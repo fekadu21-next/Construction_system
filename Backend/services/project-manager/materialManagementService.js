@@ -59,16 +59,75 @@ export const pmMaterialManagementService = {
     }
 
     if (!project) {
-      return { projects, project: null, summary: null, planning: [], allocations: [], stock: [], history: [], requests: [] };
+      return { projects, project: null, summary: null, planning: [], allocations: [], stock: [], history: [], requests: [], deliveries: [] };
     }
 
-    const [planRows, allocationRows, stock, history, requests] = await Promise.all([
+    const [planRows, allocationRows, stock, history, requests, deliveryRows] = await Promise.all([
       repo.findPlanItems(project.id),
       repo.findAllocations(project.id),
       materialStockService.getProjectStock(project.id),
       materialStockService.getProjectHistory(project.id, { limit: 80 }),
       repo.findPendingProjectRequests(project.id),
+      prisma.$queryRaw`
+        SELECT d.id,
+               d."deliveryNumber",
+               d."materialId",
+               COALESCE(m.name, d."materialName") AS "materialName",
+               COALESCE(m.code, '') AS "materialCode",
+               d.unit,
+               d."supplierName",
+               d."orderedQuantity",
+               d."receivedQuantity",
+               d."acceptedQuantity",
+               COALESCE(d."damagedQuantity", 0) AS "damagedQuantity",
+               COALESCE(d."missingQuantity", 0) AS "missingQuantity",
+               d."receivedCondition",
+               d."deliveryStatus",
+               d."inspectionStatus",
+               d."inspectionNotes",
+               d."discrepancyReason",
+               d."receivedByName",
+               d."actualDeliveryDate",
+               d."expectedDeliveryDate",
+               d."purchaseOrderId",
+               po."poNumber",
+               COALESCE(poi."unitPrice", m."unitPrice", 0) AS "unitPrice"
+        FROM material_deliveries d
+        LEFT JOIN materials m ON m.id = d."materialId"
+        LEFT JOIN purchase_orders po ON po.id = d."purchaseOrderId"
+        LEFT JOIN LATERAL (
+          SELECT "unitPrice"
+          FROM purchase_order_items
+          WHERE "purchaseOrderId" = d."purchaseOrderId"
+            AND "materialId" = d."materialId"
+          LIMIT 1
+        ) poi ON true
+        WHERE d."projectId" = ${project.id}
+        ORDER BY d."expectedDeliveryDate" DESC
+      `.catch(() => []),
     ]);
+
+    const deliveries = deliveryRows.map((d) => {
+      const ordered = toNumber(d.orderedQuantity);
+      const unitPrice = toNumber(d.unitPrice);
+      return {
+        ...d,
+        orderedQuantity: ordered,
+        receivedQuantity: toNumber(d.receivedQuantity),
+        acceptedQuantity: toNumber(d.acceptedQuantity),
+        damagedQuantity: toNumber(d.damagedQuantity),
+        missingQuantity: toNumber(d.missingQuantity),
+        unitPrice,
+        deliveryCost: round2(ordered * unitPrice),
+      };
+    });
+
+    const plannedMaterialBudget =
+      round2(planRows.reduce((sum, row) => sum + toNumber(row.estimatedTotalCost), 0)) ||
+      (project.budget === null || project.budget === undefined ? 0 : toNumber(project.budget));
+    const totalReceivedValue = round2(stock.reduce((sum, row) => sum + toNumber(row.receivedCost), 0));
+    const lowStockCount = stock.filter((row) => row.stockStatus === "Low stock" || row.stockStatus === "Out of stock").length;
+    const actualExpenditure = round2(stock.reduce((sum, row) => sum + toNumber(row.usageCost), 0));
 
     const planning = planRows.map((row) => {
       const planned = toNumber(row.plannedQuantity);
@@ -93,18 +152,28 @@ export const pmMaterialManagementService = {
       };
     });
 
-    const allocations = allocationRows.map((row) => ({
-      id: row.id,
-      activityId: row.activityId,
-      activityTitle: row.activityTitle || "Activity",
-      materialId: row.materialId,
-      materialName: row.materialName,
-      materialCode: row.materialCode,
-      unit: row.unit,
-      plannedQuantity: toNumber(row.plannedQuantity),
-      approvedAdditionalQuantity: toNumber(row.approvedAdditionalQuantity),
-      totalApproved: round2(toNumber(row.plannedQuantity) + toNumber(row.approvedAdditionalQuantity)),
-    }));
+    const allocations = allocationRows.map((row) => {
+      const plannedQty = toNumber(row.plannedQuantity);
+      const additionalQty = toNumber(row.approvedAdditionalQuantity);
+      const totalApproved = round2(plannedQty + additionalQty);
+      const used = toNumber(row.usedQuantity);
+      return {
+        id: row.id,
+        activityId: row.activityId,
+        activityTitle: row.activityTitle || "Activity",
+        materialId: row.materialId,
+        materialName: row.materialName,
+        materialCode: row.materialCode,
+        unit: row.unit,
+        plannedQuantity: plannedQty,
+        approvedAdditionalQuantity: additionalQty,
+        totalApproved,
+        used,
+        remaining: round2(Math.max(0, totalApproved - used)),
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt || row.createdAt,
+      };
+    });
 
     return {
       projects,
@@ -115,13 +184,20 @@ export const pmMaterialManagementService = {
         activityAllocations: allocations.length,
         pendingRequests: requests.length,
         stockLines: stock.length,
+        deliveriesCount: deliveries.length,
         projectBudget: project.budget === null || project.budget === undefined ? null : toNumber(project.budget),
+        plannedMaterialBudget,
+        totalReceivedValue,
+        lowStockCount,
+        actualExpenditure,
+        remainingBudget: round2(plannedMaterialBudget - actualExpenditure),
         currency: project.currency || "ETB",
       },
       planning,
       allocations,
       stock,
       history,
+      deliveries,
       requests: requests.map(mapRequest),
     };
   },
@@ -360,7 +436,7 @@ if (plannedQuantity !== undefined && plannedQuantity !== null && plannedQuantity
     };
   },
 
-  async allocateMaterial(managerId, activityId, { materialId, quantity }) {
+  async allocateMaterial(managerId, activityId, { materialId, quantity, notes }) {
     const activity = await repo.findActivity(activityId);
     if (!activity) fail(404, "Activity not found");
 
@@ -392,7 +468,69 @@ if (plannedQuantity !== undefined && plannedQuantity !== null && plannedQuantity
       createdById: managerId,
     });
 
+    await repo.createAuditLog({
+      actorUserId: managerId,
+      action: "MATERIAL_ALLOCATED",
+      entityId: activityId,
+      details: {
+        projectId: activity.projectId,
+        activityId,
+        materialId,
+        materialName: planItem.name,
+        quantity: qty,
+        unit: planItem.unit,
+        notes: notes ? String(notes).trim() : null,
+      },
+    });
+
     return this.getActivityMaterials(managerId, activityId);
+  },
+
+  async updateAllocation(managerId, allocationId, { quantity } = {}) {
+    const allocation = await repo.findAllocationById(allocationId);
+    if (!allocation) fail(404, "Allocation not found");
+
+    const project = await repo.findManagedProject(managerId, allocation.projectId);
+    if (!project) fail(403, "Allocation does not belong to your project");
+
+    const qty = toNumber(quantity);
+    if (qty <= 0) fail(400, "Allocation quantity must be greater than zero. Use Release to remove unused allocation.");
+
+    const used = await repo.countActivityConsumption(allocation.activityId, allocation.materialId);
+    const additional = toNumber(allocation.approvedAdditionalQuantity);
+    if (qty + additional < used) {
+      fail(400, `Cannot reduce allocation below already used quantity (${used}).`);
+    }
+
+    const planItem = await repo.findActivePlanItemByMaterial(allocation.projectId, allocation.materialId);
+    if (planItem) {
+      const totals = await repo.sumAllocatedForMaterial(allocation.projectId, allocation.materialId);
+      const otherCommitted = round2(
+        toNumber(totals.allocated) + toNumber(totals.approved) - toNumber(allocation.plannedQuantity) - additional
+      );
+      if (otherCommitted + qty + additional > toNumber(planItem.plannedQuantity)) {
+        fail(
+          400,
+          `Allocation exceeds the planned quantity (${toNumber(planItem.plannedQuantity)} ${planItem.unit}).`
+        );
+      }
+    }
+
+    await repo.updateAllocationQuantity(allocationId, qty);
+    await repo.createAuditLog({
+      actorUserId: managerId,
+      action: "MATERIAL_ALLOCATION_UPDATED",
+      entityId: allocationId,
+      details: {
+        projectId: allocation.projectId,
+        activityId: allocation.activityId,
+        materialId: allocation.materialId,
+        previousQuantity: toNumber(allocation.plannedQuantity),
+        newQuantity: qty,
+      },
+    });
+
+    return this.getActivityMaterials(managerId, allocation.activityId);
   },
 
   async removeAllocation(managerId, allocationId) {

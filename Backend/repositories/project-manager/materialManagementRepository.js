@@ -189,13 +189,23 @@ export const pmMaterialManagementRepository = {
              a."plannedQuantity",
              a."approvedAdditionalQuantity",
              a."createdAt",
+             a."updatedAt",
              COALESCE(m.name, 'Material') AS "materialName",
              COALESCE(m.code, '') AS "materialCode",
              COALESCE(m.unit, '') AS unit,
-             act.title AS "activityTitle"
+             act.title AS "activityTitle",
+             COALESCE(u.used, 0) AS "usedQuantity"
       FROM activity_material_allocations a
       LEFT JOIN materials m ON m.id = a."materialId"
       LEFT JOIN activities act ON act.id = a."activityId"
+      LEFT JOIN (
+        SELECT "activityId",
+               "materialId",
+               GREATEST(0, SUM(quantity) + SUM("wastedQuantity") - SUM("returnedQuantity")) AS used
+        FROM material_consumptions
+        WHERE "projectId" = ${projectId}
+        GROUP BY "activityId", "materialId"
+      ) u ON u."activityId" = a."activityId" AND u."materialId" = a."materialId"
       WHERE a."projectId" = ${projectId}
       ORDER BY act.title ASC, m.name ASC
     `;
@@ -265,6 +275,15 @@ export const pmMaterialManagementRepository = {
         "plannedQuantity" = activity_material_allocations."plannedQuantity" + EXCLUDED."plannedQuantity",
         "approvedAdditionalQuantity" = activity_material_allocations."approvedAdditionalQuantity" + EXCLUDED."approvedAdditionalQuantity",
         "updatedAt" = CURRENT_TIMESTAMP
+    `;
+  },
+
+  async updateAllocationQuantity(allocationId, plannedQuantity, tx) {
+    await db(tx).$executeRaw`
+      UPDATE activity_material_allocations
+      SET "plannedQuantity" = ${plannedQuantity},
+          "updatedAt" = CURRENT_TIMESTAMP
+      WHERE id = ${allocationId}
     `;
   },
 

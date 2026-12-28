@@ -1,3 +1,4 @@
+import prisma from "../../config/prisma.js";
 import { seAttendanceRepository } from "../../repositories/site-engineer/index.js";
 import { seProjectService } from "./projectService.js";
 
@@ -8,6 +9,88 @@ export const seAttendanceService = {
   async getProjectWorkers(projectId, engineerId) {
     await seProjectService.ensureProjectAssigned(projectId, engineerId);
     return seAttendanceRepository.findEligibleWorkers(projectId);
+  },
+
+  async getActivityAssignedWorkers(engineerId, projectId = "") {
+    if (projectId) {
+      await seProjectService.ensureProjectAssigned(projectId, engineerId);
+    }
+    return prisma.$queryRaw`
+      SELECT wa.id,
+             wa."projectId",
+             wa."activityId",
+             wa."employeeId",
+             wa.trade,
+             wa."startDate",
+             wa."endDate",
+             wa."dailyRate",
+             wa.notes,
+             e."employeeCode",
+             e."fullName",
+             e.phone,
+             e.status::text AS status,
+             a.title AS "activityTitle"
+      FROM workforce_assignments wa
+      JOIN activities a ON a.id = wa."activityId"
+      JOIN activity_assignees aa
+        ON aa."activityId" = a.id
+       AND aa."siteEngineerId" = ${engineerId}
+       AND aa."isActive" = true
+      JOIN employees e ON e.id = wa."employeeId"
+      WHERE e.status::text <> 'TERMINATED'
+        AND (${projectId || null}::text IS NULL OR wa."projectId" = ${projectId || null}::text)
+      ORDER BY a.title ASC, e."fullName" ASC
+    `;
+  },
+
+  async getActivityAssignedAttendance(engineerId, projectId = "") {
+    if (projectId) {
+      await seProjectService.ensureProjectAssigned(projectId, engineerId);
+    }
+    return prisma.$queryRaw`
+      SELECT DISTINCT ON (att.id)
+             att.id,
+             att."employeeId",
+             att."projectId",
+             att.date,
+             att.status::text AS status,
+             att."checkInTime",
+             att."checkOutTime",
+             att."workHours",
+             att."overtimeHours",
+             att.notes,
+             e."employeeCode",
+             e."fullName",
+             e.trade,
+             a.title AS "activityTitle"
+      FROM attendances att
+      JOIN employees e ON e.id = att."employeeId"
+      JOIN workforce_assignments wa
+        ON wa."employeeId" = e.id
+       AND wa."projectId" = att."projectId"
+      JOIN activity_assignees aa
+        ON aa."activityId" = wa."activityId"
+       AND aa."siteEngineerId" = ${engineerId}
+       AND aa."isActive" = true
+      LEFT JOIN activities a ON a.id = wa."activityId"
+      WHERE (${projectId || null}::text IS NULL OR att."projectId" = ${projectId || null}::text)
+      ORDER BY att.id, att.date DESC
+    `;
+  },
+
+  async getWorkforcePlanOptions(engineerId, projectId) {
+    if (!projectId) return [];
+    await seProjectService.ensureProjectAssigned(projectId, engineerId);
+    return prisma.$queryRaw`
+      SELECT id,
+             "projectId",
+             trade,
+             "plannedWorkers",
+             notes
+      FROM workforce_plan_items
+      WHERE "projectId" = ${projectId}
+      ORDER BY trade ASC
+    `;
   },
 
   /**

@@ -392,10 +392,12 @@ export const pmWorkforceRepository = {
     return rows[0] || null;
   },
 
-  async findAssignmentByEmployeeProject(employeeId, projectId) {
+  async findAssignmentByEmployeeProject(employeeId, projectId, activityId = null) {
     const rows = await prisma.$queryRaw`
       SELECT id FROM workforce_assignments
-      WHERE "employeeId" = ${employeeId} AND "projectId" = ${projectId}
+      WHERE "employeeId" = ${employeeId}
+        AND "projectId" = ${projectId}
+        AND "activityId" IS NOT DISTINCT FROM ${activityId || null}
       LIMIT 1
     `;
     return rows[0] || null;

@@ -153,4 +153,55 @@ export const seEquipmentRepository = {
       },
     });
   },
+
+  async createUsageLog(data) {
+    const id = randomUUID();
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        INSERT INTO equipment_usage_logs (
+          id, "equipmentId", "projectId", "activityDate", "operatingHours",
+          "fuelConsumedLiters", "activityId", "activityName", "operatorName",
+          remarks, "loggedById", condition, createdAt
+        ) VALUES (
+          ${id}, ${data.equipmentId}, ${data.projectId}, ${data.activityDate}, ${data.operatingHours},
+          ${data.fuelConsumedLiters || null}, ${data.activityId || null}, ${data.activityName || null},
+          ${data.operatorName || null}, ${data.remarks || null}, ${data.loggedById}, ${data.condition || null}, CURRENT_TIMESTAMP
+        )
+      `;
+      if (data.hourMeterOut !== null && data.hourMeterOut !== undefined) {
+        await tx.$executeRaw`
+          UPDATE equipment SET "currentHourMeter" = ${data.hourMeterOut}, "operatingHours" = COALESCE("operatingHours",0) + ${data.operatingHours || 0}, "updatedAt" = CURRENT_TIMESTAMP
+          WHERE id = ${data.equipmentId}
+        `;
+      }
+      await tx.$executeRaw`
+        INSERT INTO equipment_status_logs (id, "equipmentId", "projectId", status, condition, "hourMeter", notes, "recordedById", "createdAt")
+        VALUES (${randomUUID()}, ${data.equipmentId}, ${data.projectId}, 'IN_USE', ${data.condition || null},
+                ${data.hourMeterOut || null}, ${data.remarks || "Usage logged"}, ${data.loggedById}, CURRENT_TIMESTAMP)
+      `;
+    });
+    return id;
+  },
+
+  async listUsageLogs(projectId, { equipmentId, activityId, dateFrom, dateTo } = {}) {
+    const conditions = [Prisma.sql`u."projectId" = ${projectId}`];
+    if (equipmentId) conditions.push(Prisma.sql`u."equipmentId" = ${equipmentId}`);
+    if (activityId) conditions.push(Prisma.sql`u."activityId" = ${activityId}`);
+    if (dateFrom) conditions.push(Prisma.sql`u."activityDate" >= ${dateFrom}::date`);
+    if (dateTo) conditions.push(Prisma.sql`u."activityDate" <= ${dateTo}::date`);
+    const where = Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`;
+    return prisma.$queryRaw`
+      SELECT u.id, u."equipmentId", u."projectId", u."activityDate", u."operatingHours",
+             u."fuelConsumedLiters", u."activityId", u."activityName", u."operatorName",
+             u.remarks, u."loggedById", u."createdAt", u.condition,
+             e.code AS "equipmentCode", e.name AS "equipmentName", e.category,
+             act.title AS "activityTitle"
+      FROM equipment_usage_logs u
+      JOIN equipment e ON e.id = u."equipmentId"
+      LEFT JOIN activities act ON act.id = u."activityId"
+      ${where}
+      ORDER BY u."activityDate" DESC, u."createdAt" DESC
+      LIMIT 500
+    `;
+  },
 };

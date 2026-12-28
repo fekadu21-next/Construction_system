@@ -20,20 +20,66 @@ export const materialStockService = {
     `;
   },
 
+  async getProjectMaterialUnitPrices(projectId) {
+    if (!projectId) return new Map();
+
+    const [poPrices, planPrices, cataloguePrices] = await Promise.all([
+      prisma.$queryRaw`
+        SELECT DISTINCT ON (poi."materialId")
+               poi."materialId",
+               poi."unitPrice"
+        FROM purchase_order_items poi
+        JOIN purchase_orders po ON po.id = poi."purchaseOrderId"
+        WHERE po."projectId" = ${projectId}
+          AND po.status <> 'CANCELLED'
+          AND poi."materialId" IS NOT NULL
+          AND COALESCE(poi."unitPrice", 0) > 0
+        ORDER BY poi."materialId", po."createdAt" DESC
+      `.catch(() => []),
+      prisma.$queryRaw`
+        SELECT "materialId", "estimatedUnitRate"
+        FROM resource_plan_items
+        WHERE "projectId" = ${projectId}
+          AND category = 'MATERIAL'
+          AND "archivedAt" IS NULL
+          AND "materialId" IS NOT NULL
+          AND COALESCE("estimatedUnitRate", 0) > 0
+      `.catch(() => []),
+      prisma.$queryRaw`
+        SELECT id AS "materialId", "unitPrice"
+        FROM materials
+        WHERE "isActive" = true AND COALESCE("unitPrice", 0) > 0
+      `.catch(() => []),
+    ]);
+
+    const priceMap = new Map();
+    for (const row of cataloguePrices) {
+      if (row.materialId) priceMap.set(row.materialId, round2(row.unitPrice));
+    }
+    for (const row of planPrices) {
+      if (row.materialId) priceMap.set(row.materialId, round2(row.estimatedUnitRate));
+    }
+    for (const row of poPrices) {
+      if (row.materialId) priceMap.set(row.materialId, round2(row.unitPrice));
+    }
+    return priceMap;
+  },
+
   async getProjectStock(projectId) {
     if (!projectId) return [];
 
-    const [receipts, consumptions, adjustments] = await Promise.all([
+    const [receipts, consumptions, adjustments, priceMap] = await Promise.all([
       prisma.$queryRaw`
         SELECT sm."materialId",
                COALESCE(m.name, 'Material') AS "materialName",
                COALESCE(m.code, '') AS "materialCode",
                COALESCE(m.unit, '') AS unit,
+               COALESCE(m."reorderLevel", 0) AS "reorderLevel",
                SUM(sm.quantity) AS quantity
         FROM stock_movements sm
         LEFT JOIN materials m ON m.id = sm."materialId"
         WHERE sm."projectId" = ${projectId} AND sm."movementType" = 'RECEIPT'
-        GROUP BY sm."materialId", m.name, m.code, m.unit
+        GROUP BY sm."materialId", m.name, m.code, m.unit, m."reorderLevel"
       `,
       prisma.$queryRaw`
         SELECT mc."materialId",
@@ -57,6 +103,7 @@ export const materialStockService = {
         WHERE msa."projectId" = ${projectId}
         GROUP BY msa."materialId"
       `,
+      this.getProjectMaterialUnitPrices(projectId),
     ]);
 
     const rows = new Map();
@@ -67,6 +114,7 @@ export const materialStockService = {
           materialName: "Material",
           materialCode: "",
           unit: "",
+          reorderLevel: 0,
           received: 0,
           used: 0,
           wasted: 0,
@@ -83,6 +131,7 @@ export const materialStockService = {
       entry.materialName = row.materialName || entry.materialName;
       entry.materialCode = row.materialCode || entry.materialCode;
       entry.unit = row.unit || entry.unit;
+      entry.reorderLevel = round2(row.reorderLevel);
       entry.received = round2(row.quantity);
     }
 
@@ -104,10 +153,22 @@ export const materialStockService = {
     }
 
     return [...rows.values()]
-      .map((entry) => ({
-        ...entry,
-        available: round2(entry.received + entry.returned + entry.adjustments - entry.used - entry.wasted),
-      }))
+      .map((entry) => {
+        const unitPrice = priceMap.get(entry.materialId) || 0;
+        const netUsed = Math.max(0, round2(entry.used + entry.wasted - entry.returned));
+        const available = round2(entry.received + entry.returned + entry.adjustments - entry.used - entry.wasted);
+        const lowThreshold = entry.reorderLevel > 0 ? entry.reorderLevel : round2(entry.received * 0.15);
+        const stockStatus =
+          available <= 0 ? "Out of stock" : available <= lowThreshold ? "Low stock" : "Available";
+        return {
+          ...entry,
+          unitPrice,
+          receivedCost: round2(entry.received * unitPrice),
+          usageCost: round2(netUsed * unitPrice),
+          available,
+          stockStatus,
+        };
+      })
       .sort((a, b) => a.materialName.localeCompare(b.materialName));
   },
 
@@ -116,7 +177,7 @@ export const materialStockService = {
 
     const take = Math.max(1, Math.min(200, parseInt(limit, 10) || 100));
 
-    const [receipts, consumptions, adjustments] = await Promise.all([
+    const [receipts, consumptions, adjustments, priceMap] = await Promise.all([
       prisma.$queryRaw`
         SELECT sm.id,
                'RECEIPT' AS type,
@@ -179,11 +240,14 @@ export const materialStockService = {
         ORDER BY msa."createdAt" DESC
         LIMIT ${take}
       `,
+      this.getProjectMaterialUnitPrices(projectId),
     ]);
 
     const history = [];
 
     for (const row of receipts) {
+      const unitPrice = priceMap.get(row.materialId) || 0;
+      const q = round2(row.quantity);
       history.push({
         id: row.id,
         type: "RECEIPT",
@@ -191,7 +255,9 @@ export const materialStockService = {
         materialName: row.materialName,
         materialCode: row.materialCode,
         unit: row.unit,
-        quantity: round2(row.quantity),
+        quantity: q,
+        unitPrice,
+        cost: round2(q * unitPrice),
         activityTitle: null,
         source: row.source || "Delivery confirmation",
         recordedBy: row.recordedBy,
@@ -204,12 +270,14 @@ export const materialStockService = {
       const used = round2(row.usedQuantity);
       const wasted = round2(row.wastedQuantity);
       const returned = round2(row.returnedQuantity);
+      const unitPrice = priceMap.get(row.materialId) || 0;
       const base = {
         id: row.id,
         materialId: row.materialId,
         materialName: row.materialName,
         materialCode: row.materialCode,
         unit: row.unit,
+        unitPrice,
         activityTitle: row.activityTitle || null,
         source: row.purpose || "Site usage",
         recordedBy: row.recordedBy,
@@ -217,9 +285,9 @@ export const materialStockService = {
         date: toIso(row.createdAt),
       };
 
-      if (used !== 0) history.push({ ...base, id: `${row.id}-usage`, type: "USAGE", quantity: used });
-      if (wasted !== 0) history.push({ ...base, id: `${row.id}-waste`, type: "WASTAGE", quantity: wasted });
-      if (returned !== 0) history.push({ ...base, id: `${row.id}-return`, type: "RETURN", quantity: returned });
+      if (used !== 0) history.push({ ...base, id: `${row.id}-usage`, type: "USAGE", quantity: used, cost: round2(used * unitPrice) });
+      if (wasted !== 0) history.push({ ...base, id: `${row.id}-waste`, type: "WASTAGE", quantity: wasted, cost: round2(wasted * unitPrice) });
+      if (returned !== 0) history.push({ ...base, id: `${row.id}-return`, type: "RETURN", quantity: returned, cost: round2(-returned * unitPrice) });
     }
 
     for (const row of adjustments) {

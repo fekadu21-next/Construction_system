@@ -42,6 +42,15 @@ export const seMaterialWorkflowController = {
     }
   },
 
+  async updateRequest(req, res) {
+    try {
+      const data = await service.updateActivityRequest(req.userId, req.params.requestId, req.body || {});
+      res.json({ success: true, data, message: "Material request updated" });
+    } catch (error) {
+      handle(res, error, "Failed to update material request");
+    }
+  },
+
   async getDeliveries(req, res) {
     try {
       const data = await service.getDeliveries(req.userId, req.query);

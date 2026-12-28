@@ -95,8 +95,9 @@ router.post("/workforce/assignments", pmWorkforceController.createAssignment);
 router.patch("/workforce/assignments/:assignmentId", pmWorkforceController.updateAssignment);
 router.delete("/workforce/assignments/:assignmentId", pmWorkforceController.deleteAssignment);
 
-// Workforce resource requests (SE -> PM, HR staffing)
+// Workforce resource requests (SE -> PM, PM -> HR staffing)
 router.get("/workforce/requests", pmWorkforceController.listResourceRequests);
+router.post("/workforce/requests", pmWorkforceController.createHrWorkerRequest);
 router.patch("/workforce/requests/:requestId/decision", pmWorkforceController.decideResourceRequest);
 
 // Workforce attendance (read-only)
@@ -110,7 +111,25 @@ router.patch("/equipment/plan/:planItemId", pmEquipmentController.updatePlanItem
 router.delete("/equipment/plan/:planItemId", pmEquipmentController.deletePlanItem);
 router.get("/equipment/requests", pmEquipmentController.listEquipmentRequests);
 router.patch("/equipment/requests/:requestId/review", pmEquipmentController.reviewEquipmentRequest);
+
+// Specific equipment sub-resource routes (must come before /equipment/:equipmentId)
+router.get("/equipment/workspace", pmEquipmentController.getEquipmentWorkspace);
+router.get("/equipment/inventory", pmEquipmentController.listInventory);
+router.post("/equipment", pmEquipmentController.registerEquipment);
+router.get("/equipment/allocations", pmEquipmentController.listAllocations);
+router.post("/equipment/allocations", pmEquipmentController.createAllocation);
+router.patch("/equipment/allocations/:allocationId", pmEquipmentController.reassignAllocation);
+router.patch("/equipment/allocations/:allocationId/release", pmEquipmentController.releaseAllocation);
+router.get("/equipment/usage-logs", pmEquipmentController.listUsageLogs);
+router.get("/equipment/maintenances", pmEquipmentController.listMaintenances);
+router.post("/equipment/maintenances", pmEquipmentController.createMaintenance);
+router.get("/equipment/costs", pmEquipmentController.getCosts);
+
 router.get("/equipment/:equipmentId", pmEquipmentController.getEquipmentDetail);
+router.patch("/equipment/:equipmentId", pmEquipmentController.updateEquipment);
+router.get("/equipment/:equipmentId/full", pmEquipmentController.getEquipmentFullDetail);
+router.patch("/equipment/maintenances/:maintenanceId/resolve", pmEquipmentController.resolveMaintenance);
+router.patch("/equipment/plan/:planItemId/actual", pmEquipmentController.updatePlanActual);
 
 // 8. AI Insights
 router.get("/ai-insights", pmAiInsightsController.getAiInsights);
@@ -125,6 +144,7 @@ router.patch("/materials/plan/:planItemId", pmMaterialManagementController.updat
 router.delete("/materials/plan/:planItemId", pmMaterialManagementController.archivePlanItem);
 router.get("/activities/:activityId/materials", pmMaterialManagementController.getActivityMaterials);
 router.post("/activities/:activityId/materials", pmMaterialManagementController.allocateMaterial);
+router.patch("/materials/allocations/:allocationId", pmMaterialManagementController.updateAllocation);
 router.delete("/materials/allocations/:allocationId", pmMaterialManagementController.removeAllocation);
 router.patch("/materials/requests/:requestId/decision", pmMaterialManagementController.decideRequest);
 

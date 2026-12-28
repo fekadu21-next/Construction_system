@@ -40,6 +40,9 @@ router.get("/projects", seProjectController.getProjects);
 router.get("/projects/:projectId", seProjectController.getProjectById);
 router.get("/projects/:projectId/schedule", seScheduleController.getProjectSchedule);
 router.get("/projects/:projectId/workers", seAttendanceController.getProjectWorkers);
+router.get("/workforce/assigned", seAttendanceController.getActivityAssignedWorkers);
+router.get("/workforce/attendance", seAttendanceController.getActivityAssignedAttendance);
+router.get("/workforce/plan-options", seAttendanceController.getWorkforcePlanOptions);
 
 // 3. Assigned Tasks (legacy)
 router.get("/tasks", seTaskController.getTasks);
@@ -88,6 +91,7 @@ router.post("/activities/:activityId/material-request", seMaterialWorkflowContro
 router.post("/activities/:activityId/material-usage", seMaterialWorkflowController.recordUsage);
 
 router.get("/activity-material-requests", seMaterialWorkflowController.listActivityRequests);
+router.patch("/activity-material-requests/:requestId", seMaterialWorkflowController.updateRequest);
 router.patch("/activity-material-requests/:requestId/cancel", seMaterialWorkflowController.cancelRequest);
 
 // 4d. Unified resource requests (material, workforce, equipment)
@@ -119,6 +123,8 @@ router.post("/equipment/requests", seEquipmentController.createEquipmentRequest)
 router.get("/equipment/requests", seEquipmentController.listMyEquipmentRequests);
 router.patch("/equipment/requests/:requestId/cancel", seEquipmentController.cancelEquipmentRequest);
 router.patch("/equipment/:equipmentId/status", seEquipmentController.updateStatus);
+router.post("/equipment/usage-logs", seEquipmentController.createUsageLog);
+router.get("/equipment/usage-logs", seEquipmentController.listUsageLogs);
 
 // 7. Weekly / Monthly progress reports
 router.get("/progress-reports", seProgressReportController.getProgressReports);

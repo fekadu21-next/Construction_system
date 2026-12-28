@@ -18,6 +18,9 @@ export default function PlanItemModal({ isDark, mode = "add", line, catalogue = 
   const [materialName, setMaterialName] = useState("");
   const [unit, setUnit] = useState("");
   const [plannedQuantity, setPlannedQuantity] = useState(line ? String(line.plannedQuantity) : "");
+  const [estimatedUnitRate, setEstimatedUnitRate] = useState(
+    line?.estimatedUnitRate ? String(line.estimatedUnitRate) : ""
+  );
   const [notes, setNotes] = useState(line?.notes || "");
   const [reason, setReason] = useState("");
   const [localError, setLocalError] = useState("");
@@ -62,6 +65,15 @@ export default function PlanItemModal({ isDark, mode = "add", line, catalogue = 
         return;
       }
       payload.plannedQuantity = quantity;
+      if (estimatedUnitRate !== "") {
+        const rate = Number(estimatedUnitRate);
+        if (!Number.isFinite(rate) || rate < 0) {
+          setLocalError("Estimated unit rate cannot be negative.");
+          return;
+        }
+        payload.estimatedUnitRate = rate;
+        payload.estimatedTotalCost = Math.round(quantity * rate * 100) / 100;
+      }
     }
 
     if (mode === "revise" || mode === "link") {
@@ -158,31 +170,54 @@ export default function PlanItemModal({ isDark, mode = "add", line, catalogue = 
           )}
 
           {mode !== "link" && (
-            <label className="block">
-              <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">
-                Planned quantity{" "}
-                {mode === "add" ? (unit.trim() ? `(${unit.trim()})` : "") : line?.unit ? `(${line.unit})` : ""}
-              </span>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={plannedQuantity}
-                onChange={(event) => setPlannedQuantity(event.target.value)}
-                className={`${inputClass} mt-1 tabular-nums`}
-                placeholder="e.g. 500"
-                disabled={saving}
-              />
-              {line?.allocatedQuantity > 0 && (
-                <p className="text-[10px] font-semibold text-slate-500 mt-1">
-                  Already allocated {line.allocatedQuantity} {line.unit}
-                  {line.approvedAdditionalQuantity > 0
-                    ? ` and ${line.approvedAdditionalQuantity} ${line.unit} approved additional`
-                    : ""}
-                  .
-                </p>
-              )}
-            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block">
+                <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">
+                  Planned quantity{" "}
+                  {mode === "add" ? (unit.trim() ? `(${unit.trim()})` : "") : line?.unit ? `(${line.unit})` : ""}
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={plannedQuantity}
+                  onChange={(event) => setPlannedQuantity(event.target.value)}
+                  className={`${inputClass} mt-1 tabular-nums`}
+                  placeholder="e.g. 500"
+                  disabled={saving}
+                />
+                {line?.allocatedQuantity > 0 && (
+                  <p className="text-[10px] font-semibold text-slate-500 mt-1">
+                    Already allocated {line.allocatedQuantity} {line.unit}
+                    {line.approvedAdditionalQuantity > 0
+                      ? ` and ${line.approvedAdditionalQuantity} ${line.unit} approved additional`
+                      : ""}
+                    .
+                  </p>
+                )}
+              </label>
+
+              <label className="block">
+                <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">
+                  Estimated unit rate
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={estimatedUnitRate}
+                  onChange={(event) => setEstimatedUnitRate(event.target.value)}
+                  className={`${inputClass} mt-1 tabular-nums`}
+                  placeholder="e.g. 850"
+                  disabled={saving}
+                />
+                {Number(plannedQuantity) > 0 && Number(estimatedUnitRate) > 0 && (
+                  <p className="text-[10px] font-semibold text-blue-600 dark:text-cyan-400 mt-1">
+                    Est. total: {(Number(plannedQuantity) * Number(estimatedUnitRate)).toLocaleString()}
+                  </p>
+                )}
+              </label>
+            </div>
           )}
 
           {(mode === "revise" || mode === "link") && (

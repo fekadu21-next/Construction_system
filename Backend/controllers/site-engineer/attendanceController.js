@@ -13,6 +13,51 @@ export const seAttendanceController = {
     }
   },
 
+  async getActivityAssignedWorkers(req, res, next) {
+    try {
+      const workers = await seAttendanceService.getActivityAssignedWorkers(
+        req.userId,
+        req.query.projectId || ""
+      );
+      res.json({
+        success: true,
+        data: workers,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async getActivityAssignedAttendance(req, res, next) {
+    try {
+      const rows = await seAttendanceService.getActivityAssignedAttendance(
+        req.userId,
+        req.query.projectId || ""
+      );
+      res.json({
+        success: true,
+        data: rows,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async getWorkforcePlanOptions(req, res, next) {
+    try {
+      const rows = await seAttendanceService.getWorkforcePlanOptions(
+        req.userId,
+        req.query.projectId || ""
+      );
+      res.json({
+        success: true,
+        data: rows,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   async getAttendance(req, res, next) {
     try {
       const result = await seAttendanceService.getAttendance(req.userId, req.query);

@@ -19,6 +19,7 @@ import WorkforceAttendanceTab from "../../components/project-manager/workforce/W
 import WorkforcePlanItemModal from "../../components/project-manager/workforce/WorkforcePlanItemModal.jsx";
 import WorkforceAssignmentModal from "../../components/project-manager/workforce/WorkforceAssignmentModal.jsx";
 import WorkforceRequestDecisionModal from "../../components/project-manager/workforce/WorkforceRequestDecisionModal.jsx";
+import WorkforceHrRequestModal from "../../components/project-manager/workforce/WorkforceHrRequestModal.jsx";
 
 const TABS = [
   { key: "plan", label: "Workforce Plan", icon: ClipboardList },
@@ -64,6 +65,7 @@ export default function ManageWorkforcePage() {
 
   const [planItems, setPlanItems] = useState([]);
   const [assignments, setAssignments] = useState([]);
+  const [activities, setActivities] = useState([]);
   const [requests, setRequests] = useState([]);
   const [attendance, setAttendance] = useState([]);
 
@@ -76,6 +78,9 @@ export default function ManageWorkforcePage() {
   const [requestModal, setRequestModal] = useState(null);
   const [decidingRequest, setDecidingRequest] = useState(false);
   const [requestError, setRequestError] = useState("");
+  const [hrRequestModal, setHrRequestModal] = useState(null);
+  const [savingHrRequest, setSavingHrRequest] = useState(false);
+  const [hrRequestError, setHrRequestError] = useState("");
   const [toast, setToast] = useState(null);
 
   const notify = (tone, message) => {
@@ -91,19 +96,21 @@ export default function ManageWorkforcePage() {
       const response = await projectManagerService.getWorkforceOverview(params);
       if (response.success) {
         setOverview(response.data);
+        return response.data?.project?.id || "";
       } else {
         setError(response.error || "Failed to load workforce data.");
+        return "";
       }
     } catch {
       setError("Failed to load workforce data.");
+      return "";
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   };
 
-  const loadPlanItems = async () => {
-    const pid = selectedProjectId || overview?.project?.id;
+  const loadPlanItems = async (pid) => {
     if (!pid) { setPlanItems([]); return; }
     try {
       const response = await projectManagerService.getWorkforcePlanItems(pid);
@@ -114,8 +121,7 @@ export default function ManageWorkforcePage() {
     }
   };
 
-  const loadAssignments = async () => {
-    const pid = selectedProjectId || overview?.project?.id;
+  const loadAssignments = async (pid) => {
     if (!pid) { setAssignments([]); return; }
     try {
       const response = await projectManagerService.listWorkforceAssignments(pid);
@@ -126,11 +132,21 @@ export default function ManageWorkforcePage() {
     }
   };
 
-  const loadRequests = async () => {
-    const pid = selectedProjectId || overview?.project?.id;
+  const loadActivities = async (pid) => {
+    if (!pid) { setActivities([]); return; }
+    try {
+      const response = await projectManagerService.getScheduleActivities({ projectId: pid });
+      if (response.success) setActivities(Array.isArray(response.data) ? response.data : []);
+      else setActivities([]);
+    } catch {
+      setActivities([]);
+    }
+  };
+
+  const loadRequests = async (pid) => {
     if (!pid) { setRequests([]); return; }
     try {
-      const response = await projectManagerService.listWorkforceResourceRequests(pid);
+      const response = await projectManagerService.listWorkforceResourceRequests(pid, { type: "WORKFORCE" });
       if (response.success) setRequests(response.data || []);
       else setRequests([]);
     } catch {
@@ -138,8 +154,7 @@ export default function ManageWorkforcePage() {
     }
   };
 
-  const loadAttendance = async () => {
-    const pid = selectedProjectId || overview?.project?.id;
+  const loadAttendance = async (pid) => {
     if (!pid) { setAttendance([]); return; }
     try {
       const response = await projectManagerService.getWorkforceAttendance(pid);
@@ -153,12 +168,16 @@ export default function ManageWorkforcePage() {
   useEffect(() => {
     let active = true;
     (async () => {
-      await loadOverview();
+      const resolvedPid = await loadOverview();
       if (!active) return;
-      await loadPlanItems();
-      await loadAssignments();
-      await loadRequests();
-      await loadAttendance();
+      const pid = selectedProjectId || resolvedPid;
+      await Promise.all([
+        loadPlanItems(pid),
+        loadAssignments(pid),
+        loadActivities(pid),
+        loadRequests(pid),
+        loadAttendance(pid),
+      ]);
     })();
     return () => { active = false; };
   }, [selectedProjectId, refreshKey]);
@@ -207,14 +226,34 @@ export default function ManageWorkforcePage() {
     }
   };
 
-  const openAddAssignment = () => {
-    setAssignmentModal({ mode: "add", assignment: null });
+  const openAddAssignment = (activityId = "", employeeId = "") => {
+    setAssignmentModal({ mode: "add", assignment: null, activityId, employeeId });
     setAssignmentError("");
   };
 
   const openEditAssignment = (assignment) => {
-    setAssignmentModal({ mode: "edit", assignment });
+    setAssignmentModal({ mode: "edit", assignment, activityId: assignment?.activityId || "", employeeId: assignment?.employeeId || "" });
     setAssignmentError("");
+  };
+
+  const openHrRequest = (activityId = "") => {
+    setHrRequestError("");
+    setHrRequestModal({ activityId: activityId || "" });
+  };
+
+  const submitHrRequest = async (payload) => {
+    if (!activeProject) return;
+    setSavingHrRequest(true);
+    setHrRequestError("");
+    const response = await projectManagerService.createHrWorkforceRequest(activeProject.id, payload);
+    setSavingHrRequest(false);
+    if (response.success) {
+      setHrRequestModal(null);
+      notify("success", "Workforce request sent to HR.");
+      setRefreshKey((key) => key + 1);
+    } else {
+      setHrRequestError(response.error || "Unable to send workforce request to HR.");
+    }
   };
 
   const saveAssignment = async (payload) => {
@@ -405,9 +444,12 @@ export default function ManageWorkforcePage() {
             <WorkforceAssignmentsTab
               isDark={isDark}
               assignments={assignments}
+              activities={activities}
+              employees={overview?.employees || []}
               onAdd={openAddAssignment}
               onEdit={openEditAssignment}
               onRemove={removeAssignment}
+              onRequestFromHr={openHrRequest}
             />
           )}
 
@@ -416,6 +458,7 @@ export default function ManageWorkforcePage() {
               isDark={isDark}
               requests={requests}
               onDecision={openRequestDecision}
+              onRequestFromHr={openHrRequest}
             />
           )}
 
@@ -445,16 +488,36 @@ export default function ManageWorkforcePage() {
 
       {assignmentModal && (
         <WorkforceAssignmentModal
-          key={`${assignmentModal.mode}-${assignmentModal.assignment?.id || "new"}`}
+          key={`${assignmentModal.mode}-${assignmentModal.assignment?.id || "new"}-${assignmentModal.employeeId || ""}-${assignmentModal.activityId || ""}`}
           isDark={isDark}
           mode={assignmentModal.mode}
           assignment={assignmentModal.assignment}
+          employees={overview?.employees || []}
+          activities={activities}
+          initialActivityId={assignmentModal.activityId || ""}
+          initialEmployeeId={assignmentModal.employeeId || ""}
           saving={savingAssignment}
           error={assignmentError}
           onClose={() => {
             if (!savingAssignment) setAssignmentModal(null);
           }}
           onSave={saveAssignment}
+          onRequestFromHr={openHrRequest}
+        />
+      )}
+
+      {hrRequestModal && (
+        <WorkforceHrRequestModal
+          key={`hr-req-${hrRequestModal.activityId || "project"}`}
+          isDark={isDark}
+          activities={activities}
+          initialActivityId={hrRequestModal.activityId || ""}
+          saving={savingHrRequest}
+          error={hrRequestError}
+          onClose={() => {
+            if (!savingHrRequest) setHrRequestModal(null);
+          }}
+          onSubmit={submitHrRequest}
         />
       )}
 

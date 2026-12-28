@@ -50,4 +50,22 @@ export const seEquipmentController = {
       handle(res, error, "Failed to cancel equipment request");
     }
   },
+
+  async createUsageLog(req, res) {
+    try {
+      const data = await service.createUsageLog(req.userId, req.body || {});
+      res.status(201).json({ success: true, data, message: "Equipment usage logged" });
+    } catch (error) {
+      handle(res, error, "Failed to log equipment usage");
+    }
+  },
+
+  async listUsageLogs(req, res) {
+    try {
+      const data = await service.listUsageLogs(req.userId, req.query);
+      res.json({ success: true, data });
+    } catch (error) {
+      handle(res, error, "Failed to load equipment usage logs");
+    }
+  },
 };

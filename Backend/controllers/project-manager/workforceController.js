@@ -137,6 +137,19 @@ export const pmWorkforceController = {
     }
   },
 
+  async createHrWorkerRequest(req, res) {
+    try {
+      const data = await service.createHrWorkerRequest(
+        req.userId,
+        req.query.projectId || req.body?.projectId,
+        req.body || {}
+      );
+      res.status(201).json({ success: true, data, message: "Workforce request sent to HR" });
+    } catch (error) {
+      handle(res, error, "Failed to send workforce request to HR");
+    }
+  },
+
   async getAttendance(req, res) {
     try {
       const data = await service.getAttendance(req.userId, req.query.projectId, req.query);

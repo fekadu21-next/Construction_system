@@ -527,6 +527,18 @@ export const projectManagerService = {
     }
   },
 
+  async createHrWorkforceRequest(projectId, payload) {
+    try {
+      const response = await api.post("/api/project-manager/workforce/requests", payload, {
+        params: { projectId },
+      });
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to send workforce request to HR." };
+    }
+  },
+
   async decideWorkforceResourceRequest(requestId, projectId, payload) {
     try {
       const response = await api.patch(
@@ -627,6 +639,131 @@ export const projectManagerService = {
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to review equipment request." };
+    }
+  },
+
+  async getEquipmentWorkspace(params = {}) {
+    return fetchWithQueryCache(queryKey("pm:equipment-workspace", params), () =>
+      dedupeGet("/api/project-manager/equipment/workspace", params, "Failed to load equipment workspace.")
+    );
+  },
+
+  async listEquipmentInventory(params = {}) {
+    return fetchWithQueryCache(queryKey("pm:equipment-inventory", params), () =>
+      dedupeGet("/api/project-manager/equipment/inventory", params, "Failed to load equipment inventory.")
+    );
+  },
+
+  async registerEquipment(payload) {
+    try {
+      const response = await api.post("/api/project-manager/equipment", payload);
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to register equipment." };
+    }
+  },
+
+  async updateEquipment(equipmentId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/equipment/${equipmentId}`, payload);
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to update equipment." };
+    }
+  },
+
+  async getEquipmentFullDetail(equipmentId) {
+    try {
+      const response = await api.get(`/api/project-manager/equipment/${equipmentId}/full`);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load equipment details." };
+    }
+  },
+
+  async listEquipmentAllocations(params = {}) {
+    return fetchWithQueryCache(queryKey("pm:equipment-allocations", params), () =>
+      dedupeGet("/api/project-manager/equipment/allocations", params, "Failed to load equipment allocations.")
+    );
+  },
+
+  async createEquipmentAllocation(payload) {
+    try {
+      const response = await api.post("/api/project-manager/equipment/allocations", payload);
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to allocate equipment." };
+    }
+  },
+
+  async reassignEquipmentAllocation(allocationId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/equipment/allocations/${allocationId}`, payload);
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to reassign equipment." };
+    }
+  },
+
+  async releaseEquipmentAllocation(allocationId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/equipment/allocations/${allocationId}/release`, payload);
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to release equipment." };
+    }
+  },
+
+  async listEquipmentUsageLogs(params = {}) {
+    return fetchWithQueryCache(queryKey("pm:equipment-usage", params), () =>
+      dedupeGet("/api/project-manager/equipment/usage-logs", params, "Failed to load equipment usage logs.")
+    );
+  },
+
+  async listEquipmentMaintenances(params = {}) {
+    return fetchWithQueryCache(queryKey("pm:equipment-maintenances", params), () =>
+      dedupeGet("/api/project-manager/equipment/maintenances", params, "Failed to load equipment maintenance records.")
+    );
+  },
+
+  async createEquipmentMaintenance(payload) {
+    try {
+      const response = await api.post("/api/project-manager/equipment/maintenances", payload);
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to record maintenance." };
+    }
+  },
+
+  async resolveEquipmentMaintenance(maintenanceId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/equipment/maintenances/${maintenanceId}/resolve`, payload);
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to resolve maintenance." };
+    }
+  },
+
+  async getEquipmentCosts(params = {}) {
+    return fetchWithQueryCache(queryKey("pm:equipment-costs", params), () =>
+      dedupeGet("/api/project-manager/equipment/costs", params, "Failed to load equipment costs.")
+    );
+  },
+
+  async updateEquipmentPlanActual(planItemId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/equipment/plan/${planItemId}/actual`, payload);
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to update actual cost." };
     }
   },
 
@@ -1021,6 +1158,16 @@ export const projectManagerService = {
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to allocate material." };
+    }
+  },
+
+  async updateActivityMaterialAllocation(allocationId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/materials/allocations/${allocationId}`, payload);
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to update allocation." };
     }
   },
 

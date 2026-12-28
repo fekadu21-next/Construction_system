@@ -100,7 +100,7 @@ export const seResourceRequestRepository = {
             "requestedQuantity", "approvedQuantity", status, "createdAt"
           ) VALUES (
             ${randomUUID()}, ${requestId}, ${item.type}, ${item.resourceId || null},
-            ${item.resourceName}, ${item.unit}, ${item.quantity}, NULL, 'PENDING', CURRENT_TIMESTAMP
+            ${item.resourceName}, ${item.unit}, ${item.quantity}, 0, 'PENDING', CURRENT_TIMESTAMP
           )
         `;
       }

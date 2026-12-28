@@ -49,7 +49,7 @@ const EQUIPMENT_FULL_SELECT = `
   e."fuelRateType",
   e.condition,
   e.notes,
-  e.returnedAt,
+  e."returnedAt",
   e."finalHourMeter",
   e."offHireCertificateRef",
   e."returnInspectionNotes",
@@ -216,10 +216,10 @@ export const pmEquipmentRepository = {
   async findInventory(projectId, { category, status, condition, ownership } = {}) {
     const conditions = [];
     if (projectId) conditions.push(Prisma.sql`e."projectId" = ${projectId}`);
-    if (category) conditions.push(Prisma.sql`e.category = ${category}`);
-    if (status) conditions.push(Prisma.sql`e.status = ${status}`);
-    if (condition) conditions.push(Prisma.sql`e.condition = ${condition}`);
-    if (ownership) conditions.push(Prisma.sql`e.ownership = ${ownership}`);
+    if (category) conditions.push(Prisma.sql`e.category::text = ${category}`);
+    if (status) conditions.push(Prisma.sql`e.status::text = ${status}`);
+    if (condition) conditions.push(Prisma.sql`e.condition::text = ${condition}`);
+    if (ownership) conditions.push(Prisma.sql`e.ownership::text = ${ownership}`);
     const where = conditions.length ? Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}` : Prisma.empty;
     return prisma.$queryRaw`
       SELECT ${Prisma.raw(EQUIPMENT_FULL_SELECT)}
@@ -295,20 +295,19 @@ export const pmEquipmentRepository = {
     if (activityId) conditions.push(Prisma.sql`a."activityId" = ${activityId}`);
     const where = Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`;
     return prisma.$queryRaw`
-      SELECT a.id, a."equipmentId", a."projectId", a."activityId", a.requestId,
-             a.startDate, a.endDate, a.status, a."allocatedById",
+      SELECT a.id, a."equipmentId", a."projectId", a."activityId", a."requestId",
+             a."startDate", a."endDate", a.status, a."allocatedById",
              a."handoverCondition", a."handoverNotes", a."handoverAt",
-             a.returnedAt, a."returnCondition", a."finalHourMeter", a."returnNotes",
-             a.createdAt, a.updatedAt,
+             a."returnedAt", a."returnCondition", a."finalHourMeter", a."returnNotes",
+             a."createdAt", a."updatedAt",
              e.code AS "equipmentCode", e.name AS "equipmentName", e.model AS "equipmentModel",
              e.category, e.ownership, e.status AS "equipmentStatus", e.condition AS "equipmentCondition",
-             e."serialOrPlate", a."activityId" AS activityId2,
-             act.title AS "activityTitle"
+             e."serialOrPlate", act.title AS "activityTitle"
       FROM equipment_allocations a
       JOIN equipment e ON e.id = a."equipmentId"
       LEFT JOIN activities act ON act.id = a."activityId"
       ${where}
-      ORDER BY a.createdAt DESC
+      ORDER BY a."createdAt" DESC
     `;
   },
 
@@ -318,8 +317,8 @@ export const pmEquipmentRepository = {
       WHERE "equipmentId" = ${equipmentId}
         AND status = 'ACTIVE'
         AND (${excludeAllocationId}::text IS NULL OR id <> ${excludeAllocationId})
-        AND startDate < ${endDate}
-        AND endDate > ${startDate}
+        AND "startDate" < ${endDate}
+        AND "endDate" > ${startDate}
       LIMIT 1
     `;
     return rows[0] || null;
@@ -412,14 +411,14 @@ export const pmEquipmentRepository = {
     return prisma.$queryRaw`
       SELECT u.id, u."equipmentId", u."projectId", u."activityDate", u."operatingHours",
              u."fuelConsumedLiters", u."activityId", u."activityName", u."operatorName",
-             u.remarks, u."loggedById", u.createdAt, u.condition,
+             u.remarks, u."loggedById", u."createdAt", u.condition,
              e.code AS "equipmentCode", e.name AS "equipmentName", e.category,
              act.title AS "activityTitle"
       FROM equipment_usage_logs u
       JOIN equipment e ON e.id = u."equipmentId"
       LEFT JOIN activities act ON act.id = u."activityId"
       ${where}
-      ORDER BY u."activityDate" DESC, u.createdAt DESC
+      ORDER BY u."activityDate" DESC, u."createdAt" DESC
       LIMIT 500
     `;
   },
@@ -463,14 +462,14 @@ export const pmEquipmentRepository = {
       SELECT m.id, m."maintenanceNumber", m."equipmentId", m."projectId", m."reportDate",
              m."issueType", m.severity, m.description, m."breakdownCause", m."actionTaken",
              m.status, m."downtimeHours", m."estimatedCost", m."actualCost",
-             m."repairDate", m."repairedBy", m."reportedById", m.notes, m.createdAt, m.updatedAt,
+             m."repairDate", m."repairedBy", m."reportedById", m.notes, m."createdAt", m."updatedAt",
              e.code AS "equipmentCode", e.name AS "equipmentName", e.category,
              u."fullName" AS "reportedByName"
       FROM equipment_maintenances m
       JOIN equipment e ON e.id = m."equipmentId"
       LEFT JOIN users u ON u.id = m."reportedById"
       ${where}
-      ORDER BY m."reportDate" DESC, m.createdAt DESC
+      ORDER BY m."reportDate" DESC, m."createdAt" DESC
       LIMIT 300
     `;
   },
@@ -535,13 +534,13 @@ export const pmEquipmentRepository = {
       SELECT p.id, p."projectId", p.name, p.category, p."plannedQuantity",
              p."activityId", p."activityName", p."estimatedCost", p."startDate", p."endDate",
              p."actualCost", p.status, p.notes, p."createdAt", p."updatedAt",
-             COALESCE((
-               SELECT COUNT(*) FROM equipment_allocations ea
-               JOIN equipment e2 ON e2.id = ea."equipmentId"
-               WHERE ea."activityId" = p."activityId"
-                 AND e2.category = p.category
-                 AND ea.status = 'ACTIVE'
-             ), 0)::int AS "allocatedQuantity",
+              COALESCE((
+                SELECT COUNT(*) FROM equipment_allocations ea
+                JOIN equipment e2 ON e2.id = ea."equipmentId"
+                WHERE ea."activityId" = p."activityId"
+                  AND e2.category::text = p.category
+                  AND ea.status = 'ACTIVE'
+              ), 0)::int AS "allocatedQuantity",
              COALESCE(p."actualCost", 0)::numeric AS "actualCost"
       FROM equipment_plan_items p
       WHERE p."projectId" = ${projectId} AND p.status = 'ACTIVE'

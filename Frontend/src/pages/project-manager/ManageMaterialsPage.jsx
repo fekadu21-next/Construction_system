@@ -4,15 +4,15 @@ import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 import MaterialPlanningTab from "../../components/project-manager/materials/MaterialPlanningTab.jsx";
-import MaterialHistoryTab from "../../components/project-manager/materials/MaterialHistoryTab.jsx";
 import MaterialStockTab from "../../components/project-manager/materials/MaterialStockTab.jsx";
 import MaterialRequestsTab from "../../components/project-manager/materials/MaterialRequestsTab.jsx";
+import MaterialAllocateTab from "../../components/project-manager/materials/MaterialAllocateTab.jsx";
 import PlanItemModal from "../../components/project-manager/materials/PlanItemModal.jsx";
 
 const TABS = [
   { key: "planning", label: "Material Plan", icon: ClipboardList },
-  { key: "allocations", label: "Allocations", icon: Boxes },
-  { key: "requests", label: "Requests", icon: PackageSearch },
+  { key: "requests", label: "Material Requests", icon: PackageSearch },
+  { key: "allocate", label: "Allocate Materials", icon: Boxes },
   { key: "stock", label: "Stock & Usage", icon: History },
 ];
 
@@ -420,72 +420,17 @@ export default function ManageMaterialsPage() {
             <MaterialPlanningTab
               isDark={isDark}
               planning={planning}
-              requests={requests}
+              allocations={allocations}
+              currency={summary.currency || activeProject.currency}
               onAdd={openAdd}
               onRevise={openRevise}
               onLink={openLink}
+              onAllocate={() => setAllocateModal(true)}
               onArchive={(line) => {
                 setRemoveError("");
                 setConfirmLine(line);
               }}
             />
-          )}
-
-          {tab === "allocations" && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-black tracking-tight">Activity allocations</h2>
-                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Quantities committed to activities, including approved additional requests.</p>
-                </div>
-                <button onClick={() => setAllocateModal(true)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700">
-                  Allocate Materials
-                </button>
-              </div>
-              <div className={`rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
-              <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-800">
-                <h2 className="text-sm font-black tracking-tight">Activity allocations</h2>
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  Quantities committed to activities, including approved additional requests.
-                </p>
-              </div>
-              {allocations.length === 0 ? (
-                <div className="p-10 text-center">
-                  <Boxes className="w-6 h-6 mx-auto text-slate-400" />
-                  <p className="text-sm font-bold mt-2">No allocations yet</p>
-                  <p className="text-xs font-semibold text-slate-500 mt-1">Open an activity to allocate planned materials.</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead>
-                      <tr className={`border-b ${isDark ? "border-slate-800" : "border-slate-200"}`}>
-                        <th className="px-5 py-2.5 text-[10px] font-black uppercase tracking-wide text-slate-400">Activity</th>
-                        <th className="px-3 py-2.5 text-[10px] font-black uppercase tracking-wide text-slate-400">Material</th>
-                        <th className="px-3 py-2.5 text-[10px] font-black uppercase tracking-wide text-slate-400 text-right">Allocated</th>
-                        <th className="px-3 py-2.5 text-[10px] font-black uppercase tracking-wide text-slate-400 text-right">Additional approved</th>
-                        <th className="px-5 py-2.5 text-[10px] font-black uppercase tracking-wide text-slate-400 text-right">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {allocations.map((row) => (
-                        <tr key={row.id} className={`border-b last:border-0 ${isDark ? "border-slate-800/70" : "border-slate-100"}`}>
-                          <td className="px-5 py-3 text-xs font-bold">{row.activityTitle}</td>
-                          <td className="px-3 py-3 text-xs font-semibold">
-                            {row.materialName}
-                            <span className="ml-1 text-[10px] text-slate-400">{row.materialCode}</span>
-                          </td>
-                          <td className="px-3 py-3 text-right text-xs tabular-nums">{Number(row.plannedQuantity || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} {row.unit}</td>
-                          <td className="px-3 py-3 text-right text-xs tabular-nums">{Number(row.approvedAdditionalQuantity || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} {row.unit}</td>
-                          <td className="px-5 py-3 text-right text-xs font-bold tabular-nums">{Number(row.totalApproved || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} {row.unit}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                )}
-              </div>
-            </div>
           )}
 
           {tab === "requests" && (
@@ -499,15 +444,54 @@ export default function ManageMaterialsPage() {
             />
           )}
 
+          {tab === "allocate" && (
+            <MaterialAllocateTab
+              isDark={isDark}
+              allocations={allocations}
+              activities={activities}
+              planning={planning}
+              history={history}
+              onAllocate={async (activityId, payload) => {
+                const res = await projectManagerService.allocateActivityMaterial(activityId, payload);
+                if (res.success) {
+                  notify("success", "Material allocated to activity.");
+                  setRefreshKey((key) => key + 1);
+                }
+                return res;
+              }}
+              onUpdateAllocation={async (allocationId, payload) => {
+                const res = await projectManagerService.updateActivityMaterialAllocation(allocationId, payload);
+                if (res.success) {
+                  notify("success", "Allocation updated.");
+                  setRefreshKey((key) => key + 1);
+                }
+                return res;
+              }}
+              onReleaseAllocation={async (allocationId) => {
+                const res = await projectManagerService.removeActivityMaterialAllocation(allocationId);
+                if (res.success) {
+                  notify("success", "Unused allocation released.");
+                  setRefreshKey((key) => key + 1);
+                }
+                return res;
+              }}
+            />
+          )}
+
           {tab === "stock" && (
-            <div className="space-y-4">
-              <MaterialStockTab isDark={isDark} stock={stock} />
-              <MaterialHistoryTab isDark={isDark} history={history} />
-            </div>
+            <MaterialStockTab
+              isDark={isDark}
+              stock={stock}
+              history={history}
+              planning={planning}
+              allocations={allocations}
+              activities={activities}
+              summary={summary}
+              currency={summary.currency || activeProject.currency}
+            />
           )}
         </>
       )}
-
       {modal && (
         <PlanItemModal
           key={`${modal.mode}-${modal.line?.id || "new"}`}

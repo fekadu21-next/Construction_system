@@ -46,20 +46,31 @@ export const seMaterialWorkflowService = {
     const activity = await repo.findAssignedActivity(engineerId, activityId);
     if (!activity) fail(403, "Activity not found or not assigned to you");
 
-    const [allocations, usage, planRows, requests] = await Promise.all([
+    const [allocations, usage, planRows, requests, projectStock, projectHistory, projectRow] = await Promise.all([
       repo.findActivityAllocations(activityId),
       materialStockService.getActivityUsageTotals(activityId),
       repo.findProjectPlanItems(activity.projectId),
       repo.findActivityRequests(activityId),
+      materialStockService.getProjectStock(activity.projectId),
+      materialStockService.getProjectHistory(activity.projectId, { limit: 60 }),
+      prisma.project.findUnique({
+        where: { id: activity.projectId },
+        select: { budget: true, currency: true },
+      }),
     ]);
+
+    const stockByMaterial = new Map(projectStock.map((row) => [row.materialId, row]));
 
     const materials = allocations.map((row) => {
       const consumption = usage[row.materialId] || { used: 0, wasted: 0, returned: 0 };
+      const stockRow = stockByMaterial.get(row.materialId);
       const planned = toNumber(row.plannedQuantity);
       const approved = toNumber(row.approvedAdditionalQuantity);
       const used = toNumber(consumption.used);
       const wasted = toNumber(consumption.wasted);
       const returned = toNumber(consumption.returned);
+      const unitPrice = stockRow ? toNumber(stockRow.unitPrice) : 0;
+      const netUsed = Math.max(0, round2(used + wasted - returned));
 
       return {
         allocationId: row.id,
@@ -70,12 +81,23 @@ export const seMaterialWorkflowService = {
         plannedQuantity: planned,
         approvedAdditionalQuantity: approved,
         totalApproved: round2(planned + approved),
+        received: stockRow ? toNumber(stockRow.received) : 0,
+        siteAvailable: stockRow ? toNumber(stockRow.available) : 0,
         used,
         wasted,
         returned,
+        unitPrice,
+        usageCost: round2(netUsed * unitPrice),
         remaining: round2(Math.max(0, planned + approved - used - wasted + returned)),
       };
     });
+
+    const plannedMaterialBudget = round2(
+      planRows.reduce((sum, row) => sum + toNumber(row.estimatedTotalCost), 0)
+    ) || toNumber(projectRow?.budget);
+    const actualExpenditure = round2(
+      projectStock.reduce((sum, row) => sum + toNumber(row.usageCost), 0)
+    );
 
     const planOptions = planRows
       .filter((row) => row.materialId)
@@ -95,6 +117,13 @@ export const seMaterialWorkflowService = {
       materials,
       planOptions,
       requests: requests.map(mapRequest),
+      history: projectHistory,
+      budgetSummary: {
+        plannedMaterialBudget,
+        actualExpenditure,
+        remainingBudget: round2(plannedMaterialBudget - actualExpenditure),
+        currency: projectRow?.currency || "ETB",
+      },
     };
   },
 
@@ -164,10 +193,66 @@ export const seMaterialWorkflowService = {
     const rows = await repo.findEngineerActivityRequests(engineerId);
     return rows.map((row) => ({
       ...mapRequest(row),
+      projectId: row.projectId,
       activityId: row.activityId,
       activityTitle: row.activityTitle,
       projectName: row.projectName,
+      procurementStatus: row.procurementStatus || "NOT_ORDERED",
+      purchaseOrderRef: row.purchaseOrderRef || null,
+      supplierName: row.supplierName || null,
+      orderedQuantity: row.orderedQuantity === null || row.orderedQuantity === undefined ? 0 : toNumber(row.orderedQuantity),
+      expectedDeliveryDate: row.expectedDeliveryDate || null,
     }));
+  },
+
+  async updateActivityRequest(engineerId, requestId, { items, urgency, justification, requiredDate } = {}) {
+    if (!Array.isArray(items) || items.length === 0) fail(400, "Add at least one material to the request");
+
+    const existingRows = await prisma.$queryRaw`
+      SELECT id, "projectId", status FROM material_requests
+      WHERE id = ${requestId} AND "requestedById" = ${engineerId}
+      LIMIT 1
+    `;
+    const existing = existingRows[0];
+    if (!existing) fail(404, "Material request not found");
+    if (!["PENDING", "CHANGES_REQUESTED"].includes(existing.status)) {
+      fail(400, "Only pending requests can be edited");
+    }
+
+    const prepared = [];
+    for (const item of items) {
+      const quantity = toNumber(item.quantity);
+      if (quantity <= 0) fail(400, "Requested quantities must be greater than zero");
+
+      let materialId = item.materialId || null;
+      let itemName = item.itemName ? item.itemName.trim() : "";
+      let unit = item.unit ? item.unit.trim() : "";
+
+      if (materialId) {
+        const planItem = await repo.findPlanMaterial(existing.projectId, materialId);
+        if (!planItem) fail(400, "Only materials from the project material plan can be requested");
+        const material = await repo.findMaterial(materialId);
+        if (!material) fail(404, "Material not found in the catalogue");
+        itemName = material.name;
+        unit = material.unit;
+      } else {
+        if (!itemName) fail(400, "Enter a name for the material");
+        if (!unit) fail(400, "Enter a unit for the material");
+      }
+      prepared.push({ materialId, itemName, quantity, unit });
+    }
+
+    const requestedMaterials = prepared.map((item) => `${item.quantity} ${item.unit} ${item.itemName}`).join(", ");
+    const updated = await repo.updatePendingRequest(requestId, engineerId, {
+      urgency: ["LOW", "NORMAL", "HIGH", "EMERGENCY"].includes(urgency) ? urgency : "NORMAL",
+      justification: justification ? justification.trim() : null,
+      requiredDate: requiredDate || null,
+      items: prepared,
+      requestedMaterials,
+    });
+    if (updated === "LOCKED") fail(400, "Only pending requests can be edited");
+
+    return this.listActivityRequests(engineerId);
   },
 
   async cancelRequest(engineerId, requestId) {
@@ -178,31 +263,42 @@ export const seMaterialWorkflowService = {
 
   async getDeliveries(engineerId, query = {}) {
     const rows = await repo.listDeliveries(engineerId, query);
-    return rows.map((row) => ({
-      id: row.id,
-      deliveryNumber: row.deliveryNumber,
-      projectId: row.projectId,
-      projectName: row.projectName,
-      materialId: row.materialId,
-      materialName: row.materialName,
-      materialCode: row.materialCode,
-      unit: row.unit,
-      supplierName: row.supplierName,
-      orderedQuantity: toNumber(row.orderedQuantity),
-      receivedQuantity: toNumber(row.receivedQuantity),
-      confirmedQuantity: toNumber(row.confirmedQuantity),
-      remainingToReceive: round2(Math.max(0, toNumber(row.orderedQuantity) - toNumber(row.confirmedQuantity))),
-      damagedQuantity: toNumber(row.damagedQuantity),
-      missingQuantity: toNumber(row.missingQuantity),
-      acceptedQuantity: toNumber(row.acceptedQuantity),
-      expectedDeliveryDate: row.expectedDeliveryDate,
-      actualDeliveryDate: row.actualDeliveryDate,
-      deliveryStatus: row.deliveryStatus,
-      inspectionStatus: row.inspectionStatus,
-      materialRequestId: row.materialRequestId,
-      notes: row.notes,
-      discrepancyReason: row.discrepancyReason,
-    }));
+    return rows.map((row) => {
+      const ordered = toNumber(row.orderedQuantity);
+      const unitPrice = toNumber(row.unitPrice);
+      return {
+        id: row.id,
+        deliveryNumber: row.deliveryNumber,
+        projectId: row.projectId,
+        projectName: row.projectName,
+        materialId: row.materialId,
+        materialName: row.materialName,
+        materialCode: row.materialCode,
+        unit: row.unit,
+        supplierName: row.supplierName,
+        poNumber: row.poNumber || null,
+        unitPrice,
+        deliveryCost: round2(ordered * unitPrice),
+        orderedQuantity: ordered,
+        receivedQuantity: toNumber(row.receivedQuantity),
+        confirmedQuantity: toNumber(row.confirmedQuantity),
+        remainingToReceive: round2(Math.max(0, ordered - toNumber(row.confirmedQuantity))),
+        damagedQuantity: toNumber(row.damagedQuantity),
+        missingQuantity: toNumber(row.missingQuantity),
+        acceptedQuantity: toNumber(row.acceptedQuantity),
+        expectedDeliveryDate: row.expectedDeliveryDate,
+        actualDeliveryDate: row.actualDeliveryDate,
+        deliveryStatus: row.deliveryStatus,
+        inspectionStatus: row.inspectionStatus,
+        inspectionNotes: row.inspectionNotes || null,
+        receivedCondition: row.receivedCondition || null,
+        receivedByName: row.receivedByName || null,
+        documents: Array.isArray(row.documents) ? row.documents : [],
+        materialRequestId: row.materialRequestId,
+        notes: row.notes,
+        discrepancyReason: row.discrepancyReason,
+      };
+    });
   },
 
   async confirmDelivery(engineerId, deliveryId, payload = {}) {
@@ -238,6 +334,7 @@ export const seMaterialWorkflowService = {
         id: delivery.id,
         projectId: delivery.projectId,
         materialId: delivery.materialId,
+        materialRequestId: delivery.materialRequestId || null,
         deliveryNumber: delivery.deliveryNumber,
         orderedQuantity: ordered,
         discrepancyReason: delivery.discrepancyReason,
@@ -249,13 +346,47 @@ export const seMaterialWorkflowService = {
         damaged,
         missing,
         usable,
+        receivedDate: payload.receivedDate || null,
         notes: payload.notes || delivery.notes || null,
         discrepancyReason: payload.discrepancyReason || null,
-        receivedCondition: payload.receivedCondition || null,
+        receivedCondition: payload.receivedCondition || "Good",
+        attachmentUrl: payload.attachmentUrl || null,
       },
     });
 
     const updated = await repo.findDeliveryForEngineer(engineerId, deliveryId);
+
+    try {
+      const project = await repo.findProject(delivery.projectId);
+      const discrepancyText =
+        damaged + missing > 0
+          ? ` (Damaged: ${damaged}, Missing: ${missing}${payload.discrepancyReason ? ` — ${payload.discrepancyReason}` : ""})`
+          : "";
+      if (project?.projectManagerId) {
+        await notificationService.createNotification({
+          recipientUserId: project.projectManagerId,
+          recipientRole: "PROJECT_MANAGER",
+          title: `Material receipt confirmed: ${updated.deliveryNumber}`,
+          message: `${name} confirmed receipt of ${usable} ${delivery.unit} ${delivery.materialName} on ${project.projectName}${discrepancyText}.`,
+          type: damaged + missing > 0 ? "WARNING" : "SUCCESS",
+          category: "MATERIAL_REQUESTS",
+          link: "/project-manager/materials",
+          projectId: delivery.projectId,
+        });
+      }
+      await notificationService.createNotification({
+        recipientRole: "PROCUREMENT_OFFICER",
+        title: `Delivery receipt confirmed: ${updated.deliveryNumber}`,
+        message: `${name} confirmed ${usable} ${delivery.unit} ${delivery.materialName}${discrepancyText}.`,
+        type: damaged + missing > 0 ? "WARNING" : "INFO",
+        category: "MATERIAL_REQUESTS",
+        link: "/procurement/material-requests",
+        projectId: delivery.projectId,
+      });
+    } catch (err) {
+      console.warn("Receipt confirmation notification failed:", err.message);
+    }
+
     return {
       id: updated.id,
       deliveryNumber: updated.deliveryNumber,
@@ -273,12 +404,14 @@ export const seMaterialWorkflowService = {
 
     if (!Array.isArray(items) || items.length === 0) fail(400, "Add at least one material line");
 
-    const [allocations, usage] = await Promise.all([
+    const [allocations, usage, projectStock] = await Promise.all([
       repo.findActivityAllocations(activityId),
       materialStockService.getActivityUsageTotals(activityId),
+      materialStockService.getProjectStock(activity.projectId),
     ]);
 
     const allocationByMaterial = new Map(allocations.map((row) => [row.materialId, row]));
+    const stockByMaterial = new Map(projectStock.map((row) => [row.materialId, row]));
 
     const grouped = new Map();
     for (const item of items) {
@@ -315,6 +448,8 @@ export const seMaterialWorkflowService = {
       }
 
       const allocation = allocationByMaterial.get(line.materialId);
+      const stockRow = stockByMaterial.get(line.materialId);
+      const siteAvailable = stockRow ? toNumber(stockRow.available) : 0;
       const prior = usage[line.materialId] || { used: 0, wasted: 0, returned: 0 };
       const totalApproved = toNumber(allocation.plannedQuantity) + toNumber(allocation.approvedAdditionalQuantity);
       const remainingBefore = round2(totalApproved - prior.used - prior.wasted + prior.returned);
@@ -326,7 +461,22 @@ export const seMaterialWorkflowService = {
           `Not enough material available for ${line.materialName}. Approved ${totalApproved} ${line.unit}, already used ${prior.used}, remaining ${remainingBefore} ${line.unit}.`
         );
       }
+
+      if (line.quantity + line.wastedQuantity - line.returnedQuantity > siteAvailable + 0.001) {
+        fail(
+          400,
+          `Insufficient confirmed site stock for ${line.materialName}. Confirmed available stock is ${siteAvailable} ${line.unit}. Confirm delivery receipt first.`
+        );
+      }
     }
+
+    const totalUsageCost = round2(
+      [...grouped.values()].reduce((sum, line) => {
+        const unitPrice = stockByMaterial.get(line.materialId)?.unitPrice || 0;
+        const netUsed = Math.max(0, round2(line.quantity + line.wastedQuantity - line.returnedQuantity));
+        return sum + netUsed * unitPrice;
+      }, 0)
+    );
 
     await repo.recordConsumption({
       projectId: activity.projectId,
@@ -334,6 +484,7 @@ export const seMaterialWorkflowService = {
       engineerId,
       engineerName: await engineerName(engineerId),
       lines: [...grouped.values()],
+      totalUsageCost,
     });
 
     return this.getActivityMaterials(engineerId, activityId);

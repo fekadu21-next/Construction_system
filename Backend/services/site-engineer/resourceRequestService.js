@@ -1,3 +1,4 @@
+import prisma from "../../config/prisma.js";
 import { seResourceRequestRepository as repo } from "../../repositories/site-engineer/resourceRequestRepository.js";
 import { seMaterialWorkflowRepository as materialRepo } from "../../repositories/site-engineer/materialWorkflowRepository.js";
 import { notificationService } from "../notificationService.js";
@@ -156,17 +157,26 @@ export const seResourceRequestService = {
           quantity,
         };
       } else if (type === "WORKFORCE") {
-        const trade = String(raw.resourceId || "").trim();
+        const trade = String(raw.resourceId || raw.resourceName || "").trim();
         if (!trade) fail(400, "Select a workforce trade");
         if (!Number.isInteger(quantity)) fail(400, "Workforce quantity must be a whole number of workers");
 
         const tradeRow = await repo.findTrade(trade);
-        if (!tradeRow) fail(400, "The selected trade has no registered active workers");
+        let resolvedTrade = tradeRow?.trade || null;
+        if (!resolvedTrade) {
+          const planRows = await prisma.$queryRaw`
+            SELECT trade FROM workforce_plan_items
+            WHERE "projectId" = ${activity.projectId} AND LOWER(trade) = LOWER(${trade})
+            LIMIT 1
+          `;
+          resolvedTrade = planRows[0]?.trade || null;
+        }
+        if (!resolvedTrade) fail(400, "Select a workforce trade from the project plan");
 
         entry = {
           type,
-          resourceId: tradeRow.trade,
-          resourceName: tradeRow.trade,
+          resourceId: resolvedTrade,
+          resourceName: resolvedTrade,
           unit: "workers",
           quantity,
         };

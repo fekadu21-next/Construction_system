@@ -115,6 +115,57 @@ export const siteEngineerService = {
     }
   },
 
+  async getActivityAssignedWorkers(projectId = "") {
+    try {
+      const response = await api.get("/api/site-engineer/workforce/assigned", {
+        params: projectId ? { projectId } : {},
+      });
+      return {
+        success: true,
+        data: response.data.data || [],
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load assigned activity workers",
+      };
+    }
+  },
+
+  async getActivityAssignedAttendance(projectId = "") {
+    try {
+      const response = await api.get("/api/site-engineer/workforce/attendance", {
+        params: projectId ? { projectId } : {},
+      });
+      return {
+        success: true,
+        data: response.data.data || [],
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load activity attendance",
+      };
+    }
+  },
+
+  async getWorkforcePlanOptions(projectId = "") {
+    try {
+      const response = await api.get("/api/site-engineer/workforce/plan-options", {
+        params: projectId ? { projectId } : {},
+      });
+      return {
+        success: true,
+        data: response.data.data || [],
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load workforce plan options",
+      };
+    }
+  },
+
   /**
    * Fetch assigned tasks
    * GET /api/site-engineer/tasks
@@ -519,6 +570,19 @@ export const siteEngineerService = {
     }
   },
 
+  async updateActivityMaterialRequest(requestId, payload) {
+    try {
+      const response = await api.patch(`/api/site-engineer/activity-material-requests/${requestId}`, payload);
+      invalidateEngineerCaches();
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to update material request",
+      };
+    }
+  },
+
   async cancelActivityMaterialRequest(requestId) {
     try {
       const response = await api.patch(`/api/site-engineer/activity-material-requests/${requestId}/cancel`);
@@ -694,6 +758,24 @@ export const siteEngineerService = {
         success: false,
         error: error.response?.data?.message || "Failed to cancel equipment request",
       };
+    }
+  },
+
+  async createEquipmentUsageLog(payload) {
+    try {
+      const response = await api.post("/api/site-engineer/equipment/usage-logs", payload);
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to log equipment usage" };
+    }
+  },
+
+  async getEquipmentUsageLogs(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/equipment/usage-logs", { params });
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load usage logs", data: [] };
     }
   },
 

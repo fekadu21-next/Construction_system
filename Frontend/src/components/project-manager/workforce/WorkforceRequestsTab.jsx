@@ -1,4 +1,4 @@
-import { AlertTriangle, Clock, Package } from "lucide-react";
+import { AlertTriangle, Clock, Package, UserPlus } from "lucide-react";
 
 const STATUS_STYLES = {
   PENDING: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
@@ -18,7 +18,7 @@ const formatDate = (value) => {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 };
 
-export default function WorkforceRequestsTab({ isDark, requests, onDecision }) {
+export default function WorkforceRequestsTab({ isDark, requests, onDecision, onRequestFromHr }) {
   const items = requests || [];
   const mutedText = isDark ? "text-slate-400" : "text-slate-500";
   const headClass = `text-[10px] font-black uppercase tracking-wide ${mutedText}`;
@@ -32,12 +32,23 @@ export default function WorkforceRequestsTab({ isDark, requests, onDecision }) {
             {items.length} request{items.length === 1 ? "" : "s"} · {items.filter((r) => ACTIONABLE.has(r.status)).length} awaiting action
           </p>
         </div>
+        {onRequestFromHr && (
+          <button
+            type="button"
+            onClick={() => onRequestFromHr("")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700"
+          >
+            <UserPlus className="w-3.5 h-3.5" /> Request worker from HR
+          </button>
+        )}
       </div>
 
       <div className={`rounded-2xl border overflow-hidden ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
         <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-800">
           <h2 className="text-sm font-black tracking-tight">Workforce requests</h2>
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Review, approve or reject Site Engineer workforce requests.</p>
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            Approve Site Engineer workforce requests to forward them to HR, or request additional workers directly from HR.
+          </p>
         </div>
 
         {items.length === 0 ? (
@@ -87,8 +98,10 @@ export default function WorkforceRequestsTab({ isDark, requests, onDecision }) {
                           onClick={() => onDecision(request)}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-blue-600 text-white hover:bg-blue-700"
                         >
-                          Review <AlertTriangle className="w-3 h-3" />
+                          Review &amp; Send to HR <AlertTriangle className="w-3 h-3" />
                         </button>
+                      ) : ["APPROVED", "PARTIALLY_APPROVED"].includes(request.status) ? (
+                        <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">Sent to HR</span>
                       ) : (
                         <span className="text-[11px] font-semibold text-slate-400">—</span>
                       )}

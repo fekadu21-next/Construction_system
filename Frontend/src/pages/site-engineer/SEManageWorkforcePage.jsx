@@ -49,6 +49,8 @@ export default function SEManageWorkforcePage() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [assignedWorkers, setAssignedWorkers] = useState([]);
+  const [activities, setActivities] = useState([]);
+  const [planOptions, setPlanOptions] = useState([]);
   const [workforceRequests, setWorkforceRequests] = useState([]);
   const [attendance, setAttendance] = useState([]);
 
@@ -70,18 +72,44 @@ export default function SEManageWorkforcePage() {
   const loadAssignedWorkers = async () => {
     if (!selectedProjectId) { setAssignedWorkers([]); return; }
     try {
-      const response = await siteEngineerService.getProjectWorkers(selectedProjectId);
-      if (response.success) setAssignedWorkers(response.data || []);
+      const response = await siteEngineerService.getActivityAssignedWorkers(selectedProjectId);
+      if (response.success) setAssignedWorkers(Array.isArray(response.data) ? response.data : []);
       else setAssignedWorkers([]);
     } catch {
       setAssignedWorkers([]);
     }
   };
 
+  const loadActivities = async () => {
+    if (!selectedProjectId) { setActivities([]); return; }
+    try {
+      const response = await siteEngineerService.getActivities({ projectId: selectedProjectId });
+      if (response.success) {
+        const list = Array.isArray(response.data) ? response.data : response.data?.activities || [];
+        setActivities(list.filter((a) => (a.projectId || a.project?.id) === selectedProjectId));
+      } else {
+        setActivities([]);
+      }
+    } catch {
+      setActivities([]);
+    }
+  };
+
+  const loadPlanOptions = async () => {
+    if (!selectedProjectId) { setPlanOptions([]); return; }
+    try {
+      const response = await siteEngineerService.getWorkforcePlanOptions(selectedProjectId);
+      if (response.success) setPlanOptions(Array.isArray(response.data) ? response.data : []);
+      else setPlanOptions([]);
+    } catch {
+      setPlanOptions([]);
+    }
+  };
+
   const loadWorkforceRequests = async () => {
     try {
       const response = await siteEngineerService.getSEWorkforceRequests();
-      if (response.success) setWorkforceRequests(response.data || []);
+      if (response.success) setWorkforceRequests(Array.isArray(response.data) ? response.data : []);
       else setWorkforceRequests([]);
     } catch {
       setWorkforceRequests([]);
@@ -89,10 +117,15 @@ export default function SEManageWorkforcePage() {
   };
 
   const loadAttendance = async () => {
+    if (!selectedProjectId) { setAttendance([]); return; }
     try {
-      const response = await siteEngineerService.getAttendance({ projectId: selectedProjectId });
-      if (response.success) setAttendance(response.data || []);
-      else setAttendance([]);
+      const response = await siteEngineerService.getActivityAssignedAttendance(selectedProjectId);
+      if (response.success) {
+        const list = Array.isArray(response.data) ? response.data : response.data?.records || [];
+        setAttendance(list);
+      } else {
+        setAttendance([]);
+      }
     } catch {
       setAttendance([]);
     }
@@ -112,9 +145,13 @@ export default function SEManageWorkforcePage() {
     let active = true;
     (async () => {
       setLoading(true);
-      await loadAssignedWorkers();
-      await loadWorkforceRequests();
-      await loadAttendance();
+      await Promise.all([
+        loadAssignedWorkers(),
+        loadActivities(),
+        loadPlanOptions(),
+        loadWorkforceRequests(),
+        loadAttendance(),
+      ]);
       if (!active) return;
       setLoading(false);
       setRefreshing(false);
@@ -242,6 +279,8 @@ export default function SEManageWorkforcePage() {
             <SEWorkforceRequestsTab
               isDark={isDark}
               requests={workforceRequests}
+              activities={activities}
+              planOptions={planOptions}
               onRefresh={() => setRefreshKey((key) => key + 1)}
             />
           )}

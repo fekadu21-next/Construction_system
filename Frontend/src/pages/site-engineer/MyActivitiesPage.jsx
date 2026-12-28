@@ -1076,7 +1076,7 @@ export default function MyActivitiesPage() {
                           </Link>
                         )}
                         <Link
-                          to={`/site-engineer/resource-requests?activityId=${activity.id}`}
+                          to={`/site-engineer/material-tracking?activityId=${activity.id}`}
                           onClick={(event) => event.stopPropagation()}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold whitespace-nowrap"
                         >

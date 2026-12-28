@@ -1,6 +1,7 @@
 import { pmEquipmentRepository as repo } from "../../repositories/project-manager/equipmentRepository.js";
 import { pmActivityRepository } from "../../repositories/project-manager/activityRepository.js";
 import { sumAllocatedFromNotes } from "./resourcePlanAllocation.js";
+import prisma from "../../config/prisma.js";
 
 const CATEGORIES = new Set(["EARTHMOVING", "CONCRETE", "LIFTING", "HAULAGE_TRANSPORT", "POWER_ENERGY"]);
 
@@ -243,5 +244,394 @@ export const pmEquipmentService = {
       equipment: mapEquipment(row),
       history: logs.map(mapLog),
     };
+  },
+
+  async getEquipmentWorkspace(managerId, { projectId } = {}) {
+    if (!managerId) fail(401, "Project Manager ID is required");
+
+    const projects = await repo.findManagedProjects(managerId);
+    const project = projectId
+      ? projects.find((item) => item.id === projectId) || null
+      : projects[0] || null;
+
+    if (projectId && !project) {
+      fail(403, "Project not found or not assigned to you");
+    }
+
+    if (!project) {
+      return {
+        projects,
+        project: null,
+        planItems: [],
+        equipment: [],
+        summary: { planLines: 0, plannedUnits: 0, fleetCount: 0, onSite: 0, maintenance: 0 },
+      };
+    }
+
+    const [planRows, equipmentRows] = await Promise.all([
+      repo.findPlanItemsDetailed(project.id),
+      repo.findProjectEquipment(project.id),
+    ]);
+
+    const equipment = equipmentRows.map(mapEquipment);
+    return {
+      projects,
+      project,
+      planItems: planRows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        category: row.category,
+        plannedQuantity: Number(row.plannedQuantity || 0),
+        allocatedQuantity: Number(row.allocatedQuantity || 0),
+        gap: Number(row.plannedQuantity || 0) - Number(row.allocatedQuantity || 0),
+        activityId: row.activityId || null,
+        activityName: row.activityName || "",
+        estimatedCost: toNumber(row.estimatedCost),
+        actualCost: toNumber(row.actualCost),
+        startDate: row.startDate || null,
+        endDate: row.endDate || null,
+        status: row.status || "ACTIVE",
+        notes: row.notes || "",
+      })),
+      equipment,
+      summary: {
+        planLines: planRows.length,
+        plannedUnits: planRows.reduce((sum, row) => sum + Number(row.plannedQuantity || 0), 0),
+        fleetCount: equipment.length,
+        onSite: equipment.filter((item) => item.status === "ON_SITE").length,
+        maintenance: equipment.filter((item) => item.status === "MAINTENANCE" || item.status === "UNDER_MAINTENANCE").length,
+      },
+    };
+  },
+
+  async listInventory(managerId, { projectId, category, status, condition, ownership } = {}) {
+    if (!managerId) fail(401, "Project Manager ID is required");
+    if (!projectId) fail(400, "Project ID is required");
+    const project = await repo.findManagedProject(managerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const rows = await repo.findInventory(projectId, { category, status, condition, ownership });
+    return rows.map(mapEquipment);
+  },
+
+  async registerEquipment(managerId, payload = {}) {
+    const projectId = text(payload.projectId);
+    if (!projectId) fail(400, "Project is required");
+    const project = await repo.findManagedProject(managerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const name = text(payload.name);
+    if (!name) fail(400, "Equipment name is required");
+    const category = text(payload.category).toUpperCase();
+    if (!CATEGORIES.has(category)) fail(400, "Select a valid equipment category");
+    const ownership = text(payload.ownership).toUpperCase();
+    if (!new Set(["RENTED", "COMPANY_OWNED"]).has(ownership)) fail(400, "Ownership must be RENTED or COMPANY_OWNED");
+    const status = text(payload.status).toUpperCase();
+    const validStatuses = new Set(["AVAILABLE", "ON_SITE", "STANDBY", "MAINTENANCE", "ASSIGNED", "RETURNED"]);
+    if (!validStatuses.has(status)) fail(400, "Select a valid equipment status");
+    const condition = text(payload.condition).toUpperCase();
+    const validConditions = new Set(["EXCELLENT", "GOOD", "FAIR", "POOR", "NEEDS_REPAIR", "DAMAGED"]);
+    if (!validConditions.has(condition)) fail(400, "Select a valid equipment condition");
+
+    const row = await repo.registerEquipment({
+      ...payload,
+      name,
+      category,
+      ownership,
+      status,
+      condition,
+      projectId,
+      projectName: project.projectName,
+      createdById: managerId,
+    });
+    return mapEquipment(row);
+  },
+
+  async updateEquipment(managerId, equipmentId, payload = {}) {
+    const existing = await repo.findEquipmentById(equipmentId);
+    if (!existing) fail(404, "Equipment not found");
+    if (existing.projectManagerId !== managerId) fail(403, "Equipment does not belong to your project");
+
+    const status = payload.status === undefined ? existing.status : text(payload.status).toUpperCase();
+    const validStatuses = new Set(["AVAILABLE", "ON_SITE", "STANDBY", "MAINTENANCE", "ASSIGNED", "RETURNED"]);
+    if (!validStatuses.has(status)) fail(400, "Select a valid equipment status");
+
+    const condition = payload.condition === undefined ? existing.condition : text(payload.condition).toUpperCase();
+    const validConditions = new Set(["EXCELLENT", "GOOD", "FAIR", "POOR", "NEEDS_REPAIR", "DAMAGED"]);
+    if (!validConditions.has(condition)) fail(400, "Select a valid equipment condition");
+
+    const row = await repo.updateEquipment(equipmentId, {
+      ...payload,
+      status,
+      condition,
+    });
+    return mapEquipment(row);
+  },
+
+  async getEquipmentFullDetail(managerId, equipmentId) {
+    const row = await repo.findEquipmentById(equipmentId);
+    if (!row) fail(404, "Equipment not found");
+    if (row.projectManagerId !== managerId) fail(403, "Equipment does not belong to your project");
+
+    const [allocations, logs, maintenances] = await Promise.all([
+      repo.listAllocations(row.projectId, { equipmentId }),
+      repo.listUsageLogs(row.projectId, { equipmentId }),
+      repo.listMaintenances(row.projectId, { equipmentId }),
+    ]);
+
+    return {
+      equipment: mapEquipment(row),
+      allocations: allocations.map((a) => ({
+        id: a.id,
+        activityId: a.activityId,
+        activityTitle: a.activityTitle,
+        startDate: a.startDate,
+        endDate: a.endDate,
+        status: a.status,
+        handoverCondition: a.handoverCondition,
+        handoverNotes: a.handoverNotes,
+        returnedAt: a.returnedAt,
+        returnCondition: a.returnCondition,
+        createdAt: a.createdAt,
+      })),
+      usageLogs: logs.map(mapLog),
+      maintenances: maintenances.map((m) => ({
+        id: m.id,
+        maintenanceNumber: m.maintenanceNumber,
+        reportDate: m.reportDate,
+        issueType: m.issueType,
+        severity: m.severity,
+        description: m.description,
+        status: m.status,
+        downtimeHours: toNumber(m.downtimeHours),
+        estimatedCost: toNumber(m.estimatedCost),
+        actualCost: toNumber(m.actualCost),
+        repairDate: m.repairDate,
+        reportedByName: m.reportedByName,
+      })),
+    };
+  },
+
+  async listAllocations(managerId, { projectId, status, equipmentId, activityId } = {}) {
+    if (!managerId) fail(401, "Project Manager ID is required");
+    if (!projectId) fail(400, "Project ID is required");
+    const project = await repo.findManagedProject(managerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const rows = await repo.listAllocations(projectId, { status, equipmentId, activityId });
+    return rows.map((a) => ({
+      id: a.id,
+      equipmentId: a.equipmentId,
+      equipmentCode: a.equipmentCode,
+      equipmentName: a.equipmentName,
+      activityId: a.activityId,
+      activityTitle: a.activityTitle,
+      startDate: a.startDate,
+      endDate: a.endDate,
+      status: a.status,
+      handoverCondition: a.handoverCondition,
+      handoverNotes: a.handoverNotes,
+      handoverAt: a.handoverAt,
+      returnedAt: a.returnedAt,
+      returnCondition: a.returnCondition,
+      createdAt: a.createdAt,
+    }));
+  },
+
+  async createAllocation(managerId, payload = {}) {
+    const projectId = text(payload.projectId);
+    if (!projectId) fail(400, "Project is required");
+    const project = await repo.findManagedProject(managerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const equipmentId = text(payload.equipmentId);
+    if (!equipmentId) fail(400, "Equipment is required");
+
+    const equipment = await repo.findEquipmentById(equipmentId);
+    if (!equipment) fail(404, "Equipment not found");
+    if (equipment.projectManagerId !== managerId) fail(403, "Equipment does not belong to your project");
+
+    const brokenStatuses = new Set(["MAINTENANCE", "UNDER_MAINTENANCE", "DAMAGED", "RETURNED"]);
+    if (brokenStatuses.has(equipment.status)) fail(409, `Equipment is ${equipment.status.toLowerCase()} and cannot be allocated`);
+    const brokenConditions = new Set(["NEEDS_REPAIR", "DAMAGED"]);
+    if (brokenConditions.has(equipment.condition)) fail(409, `Equipment condition is ${equipment.condition.toLowerCase()}`);
+
+    const startDate = payload.startDate;
+    const endDate = payload.endDate;
+    if (!startDate || !endDate) fail(400, "Start date and end date are required");
+    if (new Date(endDate) < new Date(startDate)) fail(400, "End date must be after start date");
+
+    const activityId = payload.activityId || null;
+
+    const conflict = await repo.findOverlapConflict(equipmentId, startDate, endDate, null);
+    if (conflict) fail(409, "Equipment is already allocated during this period");
+
+    const row = await repo.createAllocation({
+      equipmentId,
+      projectId,
+      activityId,
+      requestId: payload.requestId || null,
+      startDate,
+      endDate,
+      allocatedById: managerId,
+      handoverCondition: payload.handoverCondition || null,
+      handoverNotes: payload.handoverNotes || null,
+    });
+    return row;
+  },
+
+  async reassignAllocation(managerId, allocationId, payload = {}) {
+    const current = await prisma.$queryRaw`SELECT * FROM equipment_allocations WHERE id = ${allocationId} LIMIT 1`;
+    if (!current[0]) fail(404, "Allocation not found");
+    const row = current[0];
+    const project = await repo.findManagedProject(managerId, row.projectId);
+    if (!project) fail(403, "Allocation does not belong to your project");
+
+    const startDate = payload.startDate || row.startDate;
+    const endDate = payload.endDate || row.endDate;
+    if (new Date(endDate) < new Date(startDate)) fail(400, "End date must be after start date");
+
+    const conflict = await repo.findOverlapConflict(row.equipmentId, startDate, endDate, allocationId);
+    if (conflict) fail(409, "Equipment is already allocated during this period");
+
+    const updated = await repo.reassignAllocation(allocationId, {
+      activityId: payload.activityId || null,
+      startDate,
+      endDate,
+    });
+    return updated;
+  },
+
+  async releaseAllocation(managerId, allocationId, payload = {}) {
+    const current = await prisma.$queryRaw`SELECT * FROM equipment_allocations WHERE id = ${allocationId} LIMIT 1`;
+    if (!current[0]) fail(404, "Allocation not found");
+    const row = current[0];
+    const project = await repo.findManagedProject(managerId, row.projectId);
+    if (!project) fail(403, "Allocation does not belong to your project");
+
+    const released = await repo.releaseAllocation(allocationId, {
+      returnCondition: payload.returnCondition || null,
+      finalHourMeter: payload.finalHourMeter || null,
+      returnNotes: payload.returnNotes || null,
+      returnToSupplier: payload.returnToSupplier === true,
+    });
+    return released;
+  },
+
+  async listUsageLogs(managerId, { projectId, equipmentId, activityId, dateFrom, dateTo } = {}) {
+    if (!managerId) fail(401, "Project Manager ID is required");
+    if (!projectId) fail(400, "Project ID is required");
+    const project = await repo.findManagedProject(managerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const rows = await repo.listUsageLogs(projectId, { equipmentId, activityId, dateFrom, dateTo });
+    return rows.map(mapLog);
+  },
+
+  async listMaintenances(managerId, { projectId, status, equipmentId, severity } = {}) {
+    if (!managerId) fail(401, "Project Manager ID is required");
+    if (!projectId) fail(400, "Project ID is required");
+    const project = await repo.findManagedProject(managerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const rows = await repo.listMaintenances(projectId, { status, equipmentId, severity });
+    return rows.map((m) => ({
+      id: m.id,
+      maintenanceNumber: m.maintenanceNumber,
+      equipmentId: m.equipmentId,
+      equipmentCode: m.equipmentCode,
+      equipmentName: m.equipmentName,
+      reportDate: m.reportDate,
+      issueType: m.issueType,
+      severity: m.severity,
+      description: m.description,
+      breakdownCause: m.breakdownCause,
+      actionTaken: m.actionTaken,
+      status: m.status,
+      downtimeHours: toNumber(m.downtimeHours),
+      estimatedCost: toNumber(m.estimatedCost),
+      actualCost: toNumber(m.actualCost),
+      repairDate: m.repairDate,
+      repairedBy: m.repairedBy,
+      reportedByName: m.reportedByName,
+      notes: m.notes,
+      createdAt: m.createdAt,
+    }));
+  },
+
+  async createMaintenance(managerId, payload = {}) {
+    const projectId = text(payload.projectId);
+    if (!projectId) fail(400, "Project is required");
+    const project = await repo.findManagedProject(managerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const equipmentId = text(payload.equipmentId);
+    if (!equipmentId) fail(400, "Equipment is required");
+    const equipment = await repo.findEquipmentById(equipmentId);
+    if (!equipment) fail(404, "Equipment not found");
+
+    const row = await repo.createMaintenance({
+      ...payload,
+      equipmentId,
+      projectId,
+      reportedById: managerId,
+    });
+    return row;
+  },
+
+  async resolveMaintenance(managerId, maintenanceId, payload = {}) {
+    const current = await prisma.$queryRaw`SELECT * FROM equipment_maintenances WHERE id = ${maintenanceId} LIMIT 1`;
+    if (!current[0]) fail(404, "Maintenance record not found");
+    const row = current[0];
+    const project = await repo.findManagedProject(managerId, row.projectId);
+    if (!project) fail(403, "Maintenance does not belong to your project");
+
+    const resolved = await repo.resolveMaintenance(maintenanceId, {
+      status: payload.status || "RESOLVED",
+      actionTaken: payload.actionTaken,
+      actualCost: payload.actualCost !== undefined ? payload.actualCost : undefined,
+      repairDate: payload.repairDate || null,
+      repairedBy: payload.repairedBy || null,
+    });
+    return resolved;
+  },
+
+  async getCosts(managerId, projectId) {
+    if (!managerId) fail(401, "Project Manager ID is required");
+    if (!projectId) fail(400, "Project ID is required");
+    const project = await repo.findManagedProject(managerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const [summary, byActivity] = await Promise.all([
+      repo.getCostsSummary(projectId),
+      repo.getCostsByActivity(projectId),
+    ]);
+
+    return {
+      projectId,
+      summary,
+      byActivity: byActivity.map((row) => ({
+        activityId: row.id,
+        activityTitle: row.activityTitle,
+        planned: Number(row.planned || 0),
+        actual: {
+          fuel: Number(row.fuel || 0),
+        },
+        usageLogs: row.usageLogs,
+      })),
+    };
+  },
+
+  async updatePlanActual(managerId, planItemId, payload = {}) {
+    const row = await repo.findPlanItem(planItemId);
+    if (!row) fail(404, "Equipment plan line not found");
+    const project = await repo.findManagedProject(managerId, row.projectId);
+    if (!project) fail(403, "Plan line does not belong to your project");
+
+    const actualCost = Number(payload.actualCost || 0);
+    if (!Number.isFinite(actualCost) || actualCost < 0) fail(400, "Actual cost must be a non-negative number");
+
+    await repo.updatePlanActual(planItemId, actualCost);
+    return { id: planItemId, actualCost };
   },
 };

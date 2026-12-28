@@ -18,6 +18,15 @@ export const pmMaterialManagementController = {
     }
   },
 
+  async getProjectRequests(req, res) {
+    try {
+      const data = await service.listProjectRequests(req.userId, req.query.projectId);
+      res.json({ success: true, data });
+    } catch (error) {
+      handle(res, error, "Failed to load project material requests");
+    }
+  },
+
   async listCatalogue(req, res) {
     try {
       const data = await service.listCatalogue();

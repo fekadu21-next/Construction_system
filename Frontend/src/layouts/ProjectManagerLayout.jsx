@@ -20,7 +20,6 @@ import {
   BrainCircuit,
   Boxes,
   Truck,
-  Inbox,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { useLanguage } from "../contexts/LanguageContext.jsx";
@@ -63,7 +62,6 @@ export default function ProjectManagerLayout() {
     { label: "Manage Workforce", path: "/project-manager/workforce", icon: Users },
     { label: "Manage Materials", path: "/project-manager/materials", icon: Boxes },
     { label: "Manage Equipment", path: "/project-manager/equipment", icon: Truck },
-    { label: "Resource Requests", path: "/project-manager/resource-requests", icon: Inbox },
     { label: "Project Budget", path: "/project-manager/budget", icon: DollarSign },
     { label: "Reports & Analytics", path: "/project-manager/reports", icon: TrendingUp },
     { label: "AI Insights", path: "/project-manager/ai-insights", icon: BrainCircuit },

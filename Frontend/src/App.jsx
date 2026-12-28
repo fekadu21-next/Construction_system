@@ -105,7 +105,7 @@ const PMBudgetPage = lazy(() => import("./pages/project-manager/BudgetPage.jsx")
 const PMReportsAnalyticsPage = lazy(() => import("./pages/project-manager/ReportsAnalyticsPage.jsx"));
 const PMProfilePage = lazy(() => import("./pages/project-manager/ProfilePage.jsx"));
 const PMSettingsPage = lazy(() => import("./pages/project-manager/SettingsPage.jsx"));
-const PMWorkforceOverviewPage = lazy(() => import("./pages/project-manager/WorkforceOverviewPage.jsx"));
+const PMWorkforceOverviewPage = lazy(() => import("./pages/project-manager/ManageWorkforcePage.jsx"));
 const PMAiInsightsPage = lazy(() => import("./pages/project-manager/AiInsightsPage.jsx"));
 const PMResourceRequestsPage = lazy(() => import("./pages/project-manager/ResourceRequestsPage.jsx"));
 
@@ -115,7 +115,8 @@ const SEDashboardPage = lazy(() => import("./pages/site-engineer/DashboardPage.j
 const SEMyProjectsPage = lazy(() => import("./pages/site-engineer/MyProjectsPage.jsx"));
 const SEMyActivitiesPage = lazy(() => import("./pages/site-engineer/MyActivitiesPage.jsx"));
 const SESiteDiaryPage = lazy(() => import("./pages/site-engineer/SiteDiaryPage.jsx"));
-const SEMaterialTrackingPage = lazy(() => import("./pages/site-engineer/MaterialRequestsPage.jsx"));
+const SEMaterialManagementPage = lazy(() => import("./pages/site-engineer/MaterialManagementPage.jsx"));
+const SEWorkforcePage = lazy(() => import("./pages/site-engineer/SEManageWorkforcePage.jsx"));
 const SEResourceRequestsPage = lazy(() => import("./pages/site-engineer/ResourceRequestsPage.jsx"));
 const SEEquipmentPage = lazy(() => import("./pages/site-engineer/EquipmentPage.jsx"));
 const SEProfilePage = lazy(() => import("./pages/site-engineer/ProfilePage.jsx"));
@@ -294,7 +295,7 @@ function AppRoutes() {
         <Route path="ai-insights" element={<PMAiInsightsPage />} />
         <Route path="materials" element={<PMManageMaterialsPage />} />
         <Route path="equipment" element={<PMManageEquipmentPage />} />
-        <Route path="resource-requests" element={<PMResourceRequestsPage />} />
+        <Route path="resource-requests" element={<Navigate to="materials" replace />} />
         <Route path="material-tracking" element={<Navigate to="materials" replace />} />
         <Route path="progress-reports" element={<Navigate to="dashboard" replace />} />
         <Route path="material-requests" element={<Navigate to="materials" replace />} />
@@ -323,10 +324,11 @@ function AppRoutes() {
         <Route path="attendance" element={<Navigate to="dashboard" replace />} />
         <Route path="equipment" element={<SEEquipmentPage />} />
         <Route path="progress-reports" element={<Navigate to="activities" replace />} />
-        <Route path="material-tracking" element={<SEMaterialTrackingPage />} />
+<Route path="material-tracking" element={<SEMaterialManagementPage />} />
+        <Route path="materials" element={<SEMaterialManagementPage />} />
+        <Route path="workforce" element={<SEWorkforcePage />} />
         <Route path="material-requests" element={<Navigate to="../material-tracking" replace />} />
-        <Route path="workforce" element={<Navigate to="../dashboard" replace />} />
-        <Route path="resource-requests" element={<SEResourceRequestsPage />} />
+        <Route path="resource-requests" element={<Navigate to="../material-tracking" replace />} />
         <Route path="notifications" element={<Navigate to="dashboard" replace />} />
         <Route path="profile" element={<SEProfilePage />} />
       </Route>

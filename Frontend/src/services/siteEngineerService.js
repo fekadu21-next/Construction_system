@@ -445,6 +445,19 @@ export const siteEngineerService = {
   },
 
   /**
+   * Get workforce-only resource requests raised by this Site Engineer
+   * Calls: GET /api/site-engineer/resource-requests (filter type=WORKFORCE client-side)
+   */
+  async getSEWorkforceRequests(params = {}, { force = false } = {}) {
+    const result = await this.getAllResourceRequests(params, { force });
+    if (!result.success) return result;
+    const requests = (result.data || []).filter((r) =>
+      (r.items || []).some((item) => item.type === "WORKFORCE")
+    );
+    return { success: true, data: requests };
+  },
+
+  /**
    * Submit a unified resource request (material, equipment)
    * POST /api/site-engineer/activities/:activityId/resource-requests
    */
@@ -502,6 +515,18 @@ export const siteEngineerService = {
       return {
         success: false,
         error: error.response?.data?.message || "Failed to load material requests",
+      };
+    }
+  },
+
+  async cancelActivityMaterialRequest(requestId) {
+    try {
+      const response = await api.patch(`/api/site-engineer/activity-material-requests/${requestId}/cancel`);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to cancel material request",
       };
     }
   },

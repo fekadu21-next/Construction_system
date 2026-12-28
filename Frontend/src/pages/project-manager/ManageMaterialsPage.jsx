@@ -6,15 +6,31 @@ import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx
 import MaterialPlanningTab from "../../components/project-manager/materials/MaterialPlanningTab.jsx";
 import MaterialHistoryTab from "../../components/project-manager/materials/MaterialHistoryTab.jsx";
 import MaterialStockTab from "../../components/project-manager/materials/MaterialStockTab.jsx";
+import MaterialRequestsTab from "../../components/project-manager/materials/MaterialRequestsTab.jsx";
 import PlanItemModal from "../../components/project-manager/materials/PlanItemModal.jsx";
 
 const TABS = [
-  { key: "planning", label: "Planning", icon: ClipboardList },
-  { key: "history", label: "History", icon: History },
-  { key: "stock", label: "Stock", icon: Boxes },
+  { key: "planning", label: "Material Plan", icon: ClipboardList },
+  { key: "allocations", label: "Allocations", icon: Boxes },
+  { key: "requests", label: "Requests", icon: PackageSearch },
+  { key: "stock", label: "Stock & Usage", icon: History },
 ];
 
-function KpiCard({ isDark, label, value, hint, tone = "slate" }) {
+const formatCurrency = (value, currency = "ETB") => {
+  const amount = Number(value || 0);
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency: currency || "ETB",
+    maximumFractionDigits: 0,
+  }).format(amount);
+};
+
+const inputClass = (isDark) =>
+  `w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+    isDark ? "bg-[#0b172d] border-slate-700 text-slate-100 placeholder:text-slate-500" : "bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
+  }`;
+
+function KpiCard({ isDark, label, value, hint, tone = "slate", prefix = "" }) {
   const tones = {
     slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
     blue: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
@@ -25,7 +41,7 @@ function KpiCard({ isDark, label, value, hint, tone = "slate" }) {
     <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
       <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</p>
       <div className="flex items-end justify-between gap-2 mt-1">
-        <p className="text-2xl font-black tabular-nums leading-none">{value}</p>
+        <p className="text-2xl font-black tabular-nums leading-none">{prefix}{value}</p>
         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${tones[tone]}`}>{hint}</span>
       </div>
     </div>
@@ -90,6 +106,16 @@ export default function ManageMaterialsPage() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [catalogue, setCatalogue] = useState([]);
+  const [requestsState, setRequestsState] = useState([]);
+  const [activities, setActivities] = useState([]);
+  const [selectedActivityId, setSelectedActivityId] = useState("");
+  const [planOptions, setPlanOptions] = useState([]);
+  const [allocateModal, setAllocateModal] = useState(false);
+  const [allocateSaving, setAllocateSaving] = useState(false);
+  const [allocateError, setAllocateError] = useState("");
+  const [allocateMaterialId, setAllocateMaterialId] = useState("");
+  const [allocateQuantity, setAllocateQuantity] = useState("");
+  const [requestsLoading, setRequestsLoading] = useState(false);
   const [modal, setModal] = useState(null);
   const [savingPlan, setSavingPlan] = useState(false);
   const [planError, setPlanError] = useState("");
@@ -123,15 +149,55 @@ export default function ManageMaterialsPage() {
     };
   }, [selectedProjectId, refreshKey]);
 
+  useEffect(() => {
+    let active = true;
+    const projectId = selectedProjectId || overview?.project?.id;
+    if (!projectId) {
+      setRequestsState([]);
+      return;
+    }
+    (async () => {
+      setRequestsLoading(true);
+      const response = await projectManagerService.getMaterialRequests(projectId);
+      if (!active) return;
+      if (response.success) setRequestsState(response.data || []);
+      else setRequestsState([]);
+      setRequestsLoading(false);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [selectedProjectId, overview?.project?.id, refreshKey]);
+
+  useEffect(() => {
+    let active = true;
+    const projectId = selectedProjectId || overview?.project?.id;
+    if (!projectId) return;
+    (async () => {
+      const [activityResponse, planResponse] = await Promise.all([
+        projectManagerService.getScheduleActivities({ projectId }),
+        projectManagerService.getMaterialPlanOptions(projectId),
+      ]);
+      if (!active) return;
+      const activityList = activityResponse.success ? activityResponse.data?.activities || activityResponse.data || [] : [];
+      setActivities(activityList);
+      setSelectedActivityId((current) => current || activityList[0]?.id || "");
+      if (planResponse.success) setPlanOptions(planResponse.data || []);
+    })();
+    return () => { active = false; };
+  }, [selectedProjectId, overview?.project?.id]);
+
   const activeProject = overview?.project || null;
   const planning = overview?.planning || [];
   const allocations = overview?.allocations || [];
-  const requests = overview?.requests || [];
+  const requests = requestsState || [];
   const stock = overview?.stock || [];
   const history = overview?.history || [];
   const summary = overview?.summary || {};
 
-  const pendingActivityRequests = requests.filter((request) => request.activityId).length;
+  const actionableRequests = requests.filter((request) =>
+    ["PENDING", "PARTIALLY_APPROVED", "CHANGES_REQUESTED"].includes(request.status)
+  );
 
   const openAdd = () => {
     setModal({ mode: "add", line: null });
@@ -174,6 +240,38 @@ export default function ManageMaterialsPage() {
     }
   };
 
+  const submitAllocate = async (event) => {
+    event.preventDefault();
+    setAllocateError("");
+    if (!selectedActivityId) {
+      setAllocateError("Select an activity.");
+      return;
+    }
+    if (!allocateMaterialId) {
+      setAllocateError("Select a planned material.");
+      return;
+    }
+    const quantity = Number(allocateQuantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      setAllocateError("Enter an allocation quantity greater than zero.");
+      return;
+    }
+    setAllocateSaving(true);
+    const response = await projectManagerService.allocateActivityMaterial(selectedActivityId, {
+      materialId: allocateMaterialId,
+      quantity,
+    });
+    setAllocateSaving(false);
+    if (response.success) {
+      setAllocateModal(false);
+      setAllocateQuantity("");
+      setAllocateMaterialId("");
+      setRefreshKey((key) => key + 1);
+      notify("success", "Material allocated to activity.");
+    } else {
+      setAllocateError(response.error || "Unable to allocate material.");
+    }
+  };
   const removeLine = async () => {
     if (!confirmLine) return;
     setRemoving(true);
@@ -260,16 +358,23 @@ export default function ManageMaterialsPage() {
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <KpiCard isDark={isDark} label="Plan lines" value={summary.planLines ?? 0} hint="Planned" tone="blue" />
-            <KpiCard isDark={isDark} label="Activity allocations" value={summary.activityAllocations ?? 0} hint="Committed" tone="emerald" />
+            <KpiCard isDark={isDark} label="Material Plan" value={summary.planLines ?? 0} hint="Planned lines" tone="blue" />
+            <KpiCard isDark={isDark} label="Allocations" value={summary.activityAllocations ?? 0} hint="Activity commitments" tone="emerald" />
             <KpiCard
               isDark={isDark}
-              label="Pending requests"
-              value={pendingActivityRequests}
-              hint={pendingActivityRequests > 0 ? "Review in activities" : "None"}
-              tone={pendingActivityRequests > 0 ? "amber" : "slate"}
+              label="Pending Requests"
+              value={actionableRequests.length}
+              hint={actionableRequests.length > 0 ? "Awaiting review" : "None"}
+              tone={actionableRequests.length > 0 ? "amber" : "slate"}
             />
-            <KpiCard isDark={isDark} label="Stock lines" value={summary.stockLines ?? 0} hint="Read-only" tone="slate" />
+            <KpiCard
+              isDark={isDark}
+              label="Material Budget"
+              value={formatCurrency(summary.projectBudget, summary.currency || activeProject.currency)}
+              hint="Project budget"
+              tone="slate"
+              prefix=""
+            />
           </div>
 
           {(summary.unlinkedLines || 0) > 0 && (
@@ -315,7 +420,6 @@ export default function ManageMaterialsPage() {
             <MaterialPlanningTab
               isDark={isDark}
               planning={planning}
-              allocations={allocations}
               requests={requests}
               onAdd={openAdd}
               onRevise={openRevise}
@@ -326,8 +430,81 @@ export default function ManageMaterialsPage() {
               }}
             />
           )}
-          {tab === "history" && <MaterialHistoryTab isDark={isDark} history={history} />}
-          {tab === "stock" && <MaterialStockTab isDark={isDark} stock={stock} />}
+
+          {tab === "allocations" && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-black tracking-tight">Activity allocations</h2>
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Quantities committed to activities, including approved additional requests.</p>
+                </div>
+                <button onClick={() => setAllocateModal(true)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700">
+                  Allocate Materials
+                </button>
+              </div>
+              <div className={`rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
+              <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-800">
+                <h2 className="text-sm font-black tracking-tight">Activity allocations</h2>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Quantities committed to activities, including approved additional requests.
+                </p>
+              </div>
+              {allocations.length === 0 ? (
+                <div className="p-10 text-center">
+                  <Boxes className="w-6 h-6 mx-auto text-slate-400" />
+                  <p className="text-sm font-bold mt-2">No allocations yet</p>
+                  <p className="text-xs font-semibold text-slate-500 mt-1">Open an activity to allocate planned materials.</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left">
+                    <thead>
+                      <tr className={`border-b ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+                        <th className="px-5 py-2.5 text-[10px] font-black uppercase tracking-wide text-slate-400">Activity</th>
+                        <th className="px-3 py-2.5 text-[10px] font-black uppercase tracking-wide text-slate-400">Material</th>
+                        <th className="px-3 py-2.5 text-[10px] font-black uppercase tracking-wide text-slate-400 text-right">Allocated</th>
+                        <th className="px-3 py-2.5 text-[10px] font-black uppercase tracking-wide text-slate-400 text-right">Additional approved</th>
+                        <th className="px-5 py-2.5 text-[10px] font-black uppercase tracking-wide text-slate-400 text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {allocations.map((row) => (
+                        <tr key={row.id} className={`border-b last:border-0 ${isDark ? "border-slate-800/70" : "border-slate-100"}`}>
+                          <td className="px-5 py-3 text-xs font-bold">{row.activityTitle}</td>
+                          <td className="px-3 py-3 text-xs font-semibold">
+                            {row.materialName}
+                            <span className="ml-1 text-[10px] text-slate-400">{row.materialCode}</span>
+                          </td>
+                          <td className="px-3 py-3 text-right text-xs tabular-nums">{Number(row.plannedQuantity || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} {row.unit}</td>
+                          <td className="px-3 py-3 text-right text-xs tabular-nums">{Number(row.approvedAdditionalQuantity || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} {row.unit}</td>
+                          <td className="px-5 py-3 text-right text-xs font-bold tabular-nums">{Number(row.totalApproved || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} {row.unit}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === "requests" && (
+            <MaterialRequestsTab
+              isDark={isDark}
+              projectId={activeProject.id}
+              requests={requests}
+              loading={requestsLoading}
+              onRefresh={() => setRefreshKey((key) => key + 1)}
+              onChanged={() => setRefreshKey((key) => key + 1)}
+            />
+          )}
+
+          {tab === "stock" && (
+            <div className="space-y-4">
+              <MaterialStockTab isDark={isDark} stock={stock} />
+              <MaterialHistoryTab isDark={isDark} history={history} />
+            </div>
+          )}
         </>
       )}
 
@@ -358,6 +535,54 @@ export default function ManageMaterialsPage() {
           }}
           onConfirm={removeLine}
         />
+      )}
+
+{allocateModal && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-sm" onClick={allocateSaving ? undefined : () => setAllocateModal(false)} />
+          <form onSubmit={submitAllocate} className={`relative w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden ${isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-200 text-slate-900"}`}>
+            <header className={`px-5 py-4 border-b flex items-center justify-between ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+              <h2 className="text-sm font-black tracking-tight">Allocate material to activity</h2>
+              <button type="button" onClick={() => !allocateSaving && setAllocateModal(false)} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close">
+                <X className="w-4 h-4" />
+              </button>
+            </header>
+            <div className="p-5 space-y-4">
+              <label className="block">
+                <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Activity</span>
+                <select value={selectedActivityId} onChange={(event) => setSelectedActivityId(event.target.value)} className={`${inputClass(isDark)} mt-1`} disabled={allocateSaving}>
+                  {activities.map((activity) => (
+                    <option key={activity.id} value={activity.id}>{activity.title || activity.activityDescription || activity.id}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Planned material</span>
+                <select value={allocateMaterialId} onChange={(event) => setAllocateMaterialId(event.target.value)} className={`${inputClass(isDark)} mt-1`} disabled={allocateSaving}>
+                  <option value="">Select a material…</option>
+                  {planOptions.map((option) => (
+                    <option key={option.planItemId || option.materialId} value={option.materialId}>
+                      {option.materialName} · {Number(option.availableToAllocate).toLocaleString()} {option.unit} available
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Quantity</span>
+                <input type="number" min="0" step="0.01" value={allocateQuantity} onChange={(event) => setAllocateQuantity(event.target.value)} className={`${inputClass(isDark)} mt-1 tabular-nums`} disabled={allocateSaving} />
+              </label>
+              {allocateError && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">{allocateError}</p>}
+            </div>
+            <footer className={`px-5 py-4 border-t flex items-center justify-end gap-2 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+              <button type="button" onClick={() => !allocateSaving && setAllocateModal(false)} className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50">
+                Cancel
+              </button>
+              <button type="submit" disabled={allocateSaving} className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60">
+                {allocateSaving ? "Allocating…" : "Allocate"}
+              </button>
+            </footer>
+          </form>
+        </div>
       )}
 
       {toast && (

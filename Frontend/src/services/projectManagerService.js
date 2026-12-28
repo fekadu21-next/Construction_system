@@ -462,6 +462,96 @@ export const projectManagerService = {
     }
   },
 
+  async getWorkforcePlanItems(projectId) {
+    try {
+      const response = await api.get("/api/project-manager/workforce/plan-items", {
+        params: { projectId },
+      });
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load workforce plan items." };
+    }
+  },
+
+  async listWorkforceAssignments(projectId, filters = {}) {
+    try {
+      const response = await api.get("/api/project-manager/workforce/assignments", {
+        params: { projectId, ...filters },
+      });
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load workforce assignments." };
+    }
+  },
+
+  async createWorkforceAssignment(projectId, payload) {
+    try {
+      const response = await api.post("/api/project-manager/workforce/assignments", payload, {
+        params: { projectId },
+      });
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to assign worker." };
+    }
+  },
+
+  async updateWorkforceAssignment(assignmentId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/workforce/assignments/${assignmentId}`, payload);
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to update assignment." };
+    }
+  },
+
+  async deleteWorkforceAssignment(assignmentId) {
+    try {
+      const response = await api.delete(`/api/project-manager/workforce/assignments/${assignmentId}`);
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to remove assignment." };
+    }
+  },
+
+  async listWorkforceResourceRequests(projectId, filters = {}) {
+    try {
+      const response = await api.get("/api/project-manager/workforce/requests", {
+        params: { projectId, ...filters },
+      });
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load workforce requests." };
+    }
+  },
+
+  async decideWorkforceResourceRequest(requestId, projectId, payload) {
+    try {
+      const response = await api.patch(
+        `/api/project-manager/workforce/requests/${requestId}/decision`,
+        payload,
+        { params: { projectId } }
+      );
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to review workforce request." };
+    }
+  },
+
+  async getWorkforceAttendance(projectId, filters = {}) {
+    try {
+      const response = await api.get("/api/project-manager/workforce/attendance", {
+        params: { projectId, ...filters },
+      });
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load attendance." };
+    }
+  },
+
   async getEquipmentOverview(params = {}) {
     return fetchWithQueryCache(queryKey("pm:equipment", params), () =>
       dedupeGet(
@@ -903,6 +993,15 @@ export const projectManagerService = {
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to remove planned material." };
+    }
+  },
+
+  async getMaterialRequests(projectId) {
+    try {
+      const response = await api.get("/api/project-manager/materials/requests", { params: { projectId } });
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load material requests." };
     }
   },
 

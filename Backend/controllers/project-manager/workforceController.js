@@ -68,4 +68,81 @@ export const pmWorkforceController = {
       handle(res, error, "Failed to review workforce registration");
     }
   },
+
+  async getPlanItems(req, res) {
+    try {
+      const data = await service.getPlanItems(req.userId, req.query.projectId);
+      res.json({ success: true, data });
+    } catch (error) {
+      handle(res, error, "Failed to load workforce plan items");
+    }
+  },
+
+  async listAssignments(req, res) {
+    try {
+      const data = await service.listAssignments(req.userId, req.query.projectId, req.query);
+      res.json({ success: true, data });
+    } catch (error) {
+      handle(res, error, "Failed to load workforce assignments");
+    }
+  },
+
+  async createAssignment(req, res) {
+    try {
+      const data = await service.createAssignment(req.userId, req.query.projectId, req.body || {});
+      res.status(201).json({ success: true, data, message: "Worker assigned" });
+    } catch (error) {
+      handle(res, error, "Failed to assign worker");
+    }
+  },
+
+  async updateAssignment(req, res) {
+    try {
+      const data = await service.updateAssignment(req.userId, req.params.assignmentId, req.body || {});
+      res.json({ success: true, data, message: "Assignment updated" });
+    } catch (error) {
+      handle(res, error, "Failed to update assignment");
+    }
+  },
+
+  async deleteAssignment(req, res) {
+    try {
+      const data = await service.deleteAssignment(req.userId, req.params.assignmentId);
+      res.json({ success: true, data, message: "Assignment removed" });
+    } catch (error) {
+      handle(res, error, "Failed to remove assignment");
+    }
+  },
+
+  async listResourceRequests(req, res) {
+    try {
+      const data = await service.listResourceRequests(req.userId, req.query.projectId, req.query);
+      res.json({ success: true, data });
+    } catch (error) {
+      handle(res, error, "Failed to load resource requests");
+    }
+  },
+
+  async decideResourceRequest(req, res) {
+    try {
+      const data = await service.decideResourceRequest(
+        req.userId,
+        req.query.projectId,
+        req.params.requestId,
+        req.body || {}
+      );
+      res.json({ success: true, data, message: "Resource request reviewed" });
+    } catch (error) {
+      handle(res, error, "Failed to review resource request");
+    }
+  },
+
+  async getAttendance(req, res) {
+    try {
+      const data = await service.getAttendance(req.userId, req.query.projectId, req.query);
+      res.json({ success: true, data });
+    } catch (error) {
+      handle(res, error, "Failed to load attendance");
+    }
+  },
 };

@@ -24,6 +24,7 @@ const mapRequest = (request) => ({
   justification: request.justification,
   reviewNotes: request.reviewNotes,
   rejectionReason: request.rejectionReason,
+  requiredDate: request.requiredDate || null,
   createdAt: request.createdAt,
   items: (request.items || []).map((item) => ({
     id: item.id,
@@ -97,7 +98,7 @@ export const seMaterialWorkflowService = {
     };
   },
 
-  async submitAdditionalRequest(engineerId, activityId, { items, urgency, justification }) {
+  async submitAdditionalRequest(engineerId, activityId, { items, urgency, justification, requiredDate }) {
     const activity = await repo.findAssignedActivity(engineerId, activityId);
     if (!activity) fail(403, "Activity not found or not assigned to you");
 
@@ -108,18 +109,24 @@ export const seMaterialWorkflowService = {
       const quantity = toNumber(item.quantity);
       if (quantity <= 0) fail(400, "Requested quantities must be greater than zero");
 
-      const planItem = await repo.findPlanMaterial(activity.projectId, item.materialId);
-      if (!planItem) fail(400, "Only materials from the project material plan can be requested");
+      let materialId = item.materialId || null;
+      let itemName = item.itemName ? item.itemName.trim() : "";
+      let unit = item.unit ? item.unit.trim() : "";
 
-      const material = await repo.findMaterial(item.materialId);
-      if (!material) fail(404, "Material not found in the catalogue");
+      if (materialId) {
+        const planItem = await repo.findPlanMaterial(activity.projectId, materialId);
+        if (!planItem) fail(400, "Only materials from the project material plan can be requested");
 
-      prepared.push({
-        materialId: material.id,
-        itemName: material.name,
-        quantity,
-        unit: material.unit,
-      });
+        const material = await repo.findMaterial(materialId);
+        if (!material) fail(404, "Material not found in the catalogue");
+        itemName = material.name;
+        unit = material.unit;
+      } else {
+        if (!itemName) fail(400, "Enter a name for the new material");
+        if (!unit) fail(400, "Enter a unit for the new material");
+      }
+
+      prepared.push({ materialId, itemName, quantity, unit });
     }
 
     const requestedMaterials = prepared.map((item) => `${item.quantity} ${item.unit} ${item.itemName}`).join(", ");
@@ -132,6 +139,7 @@ export const seMaterialWorkflowService = {
         urgency: ["LOW", "NORMAL", "HIGH", "EMERGENCY"].includes(urgency) ? urgency : "NORMAL",
         justification: justification ? justification.trim() : null,
         activityId,
+        requiredDate: requiredDate || null,
       },
       items: prepared,
     });
@@ -160,6 +168,12 @@ export const seMaterialWorkflowService = {
       activityTitle: row.activityTitle,
       projectName: row.projectName,
     }));
+  },
+
+  async cancelRequest(engineerId, requestId) {
+    const cancelled = await repo.cancelRequest(requestId, engineerId);
+    if (!cancelled) fail(400, "Request not found or already reviewed");
+    return this.listActivityRequests(engineerId);
   },
 
   async getDeliveries(engineerId, query = {}) {

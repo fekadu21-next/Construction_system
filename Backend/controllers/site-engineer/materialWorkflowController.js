@@ -33,6 +33,15 @@ export const seMaterialWorkflowController = {
     }
   },
 
+  async cancelRequest(req, res) {
+    try {
+      const data = await service.cancelRequest(req.userId, req.params.requestId);
+      res.json({ success: true, data, message: "Material request cancelled" });
+    } catch (error) {
+      handle(res, error, "Failed to cancel material request");
+    }
+  },
+
   async getDeliveries(req, res) {
     try {
       const data = await service.getDeliveries(req.userId, req.query);

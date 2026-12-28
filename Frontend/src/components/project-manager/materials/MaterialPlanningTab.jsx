@@ -16,7 +16,7 @@ function Panel({ isDark, className = "", children }) {
   );
 }
 
-export default function MaterialPlanningTab({ isDark, planning, allocations, requests, onAdd, onRevise, onLink, onArchive }) {
+export default function MaterialPlanningTab({ isDark, planning, requests, onAdd, onRevise, onLink, onArchive }) {
   const navigate = useNavigate();
   const activityRequests = (requests || []).filter((request) => request.activityId);
   const mutedText = isDark ? "text-slate-400" : "text-slate-500";
@@ -173,49 +173,6 @@ export default function MaterialPlanningTab({ isDark, planning, allocations, req
         )}
       </Panel>
 
-      <Panel isDark={isDark}>
-        <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-800">
-          <h2 className="text-sm font-black tracking-tight">Activity allocations</h2>
-          <p className={`text-[11px] font-semibold ${mutedText}`}>
-            Quantities committed to activities, including approved additional requests.
-          </p>
-        </div>
-        {allocations.length === 0 ? (
-          <p className={`p-6 text-xs font-semibold ${mutedText}`}>
-            No materials have been allocated to activities yet. Open an activity to allocate from the plan.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className={`border-b ${isDark ? "border-slate-800" : "border-slate-200"}`}>
-                  <th className={`px-5 py-2.5 ${headClass}`}>Activity</th>
-                  <th className={`px-3 py-2.5 ${headClass}`}>Material</th>
-                  <th className={`px-3 py-2.5 ${headClass} text-right`}>Allocated</th>
-                  <th className={`px-3 py-2.5 ${headClass} text-right`}>Additional</th>
-                  <th className={`px-5 py-2.5 ${headClass} text-right`}>Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {allocations.map((row) => (
-                  <tr key={row.id} className={`border-b last:border-0 ${isDark ? "border-slate-800/70" : "border-slate-100"}`}>
-                    <td className="px-5 py-2.5 text-xs font-bold">{row.activityTitle}</td>
-                    <td className="px-3 py-2.5 text-xs font-semibold">
-                      {row.materialName}
-                      <span className={`ml-1 text-[10px] ${mutedText}`}>{row.materialCode}</span>
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-xs tabular-nums">{qty(row.plannedQuantity, row.unit)}</td>
-                    <td className="px-3 py-2.5 text-right text-xs tabular-nums">
-                      {qty(row.approvedAdditionalQuantity, row.unit)}
-                    </td>
-                    <td className="px-5 py-2.5 text-right text-xs font-bold tabular-nums">{qty(row.totalApproved, row.unit)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
     </div>
   );
 }

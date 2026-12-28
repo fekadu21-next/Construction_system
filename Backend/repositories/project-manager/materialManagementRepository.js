@@ -16,14 +16,14 @@ export const pmMaterialManagementRepository = {
   async findManagedProject(managerId, projectId) {
     return prisma.project.findFirst({
       where: { id: projectId, projectManagerId: managerId, archivedAt: null },
-      select: { id: true, projectName: true, projectCode: true, currency: true },
+      select: { id: true, projectName: true, projectCode: true, currency: true, budget: true },
     });
   },
 
   async findManagedProjects(managerId) {
     return prisma.project.findMany({
       where: { projectManagerId: managerId, archivedAt: null },
-      select: { id: true, projectName: true, projectCode: true, status: true, currency: true },
+      select: { id: true, projectName: true, projectCode: true, status: true, currency: true, budget: true },
       orderBy: { projectName: "asc" },
     });
   },
@@ -80,6 +80,8 @@ export const pmMaterialManagementRepository = {
              r.name,
              r.unit,
              r."plannedQuantity",
+             r."estimatedUnitRate",
+             r."estimatedTotalCost",
              r.notes,
              r.status,
              r.version,
@@ -107,7 +109,8 @@ export const pmMaterialManagementRepository = {
 
   async findPlanItem(planItemId, tx) {
     const rows = await db(tx).$queryRaw`
-      SELECT id, "projectId", "materialId", name, unit, "plannedQuantity", notes, status
+      SELECT id, "projectId", "materialId", name, unit, "plannedQuantity", notes, status,
+             "estimatedUnitRate", "estimatedTotalCost"
       FROM resource_plan_items
       WHERE id = ${planItemId}
       LIMIT 1
@@ -129,8 +132,10 @@ export const pmMaterialManagementRepository = {
     return rows[0] || null;
   },
 
-  async insertPlanItem({ projectId, materialId, name, unit, plannedQuantity, notes, createdById }, tx) {
+  async insertPlanItem({ projectId, materialId, name, unit, plannedQuantity, notes, createdById, estimatedUnitRate, estimatedTotalCost }, tx) {
     const id = randomUUID();
+    const unitRate = estimatedUnitRate === undefined || estimatedUnitRate === null ? 0 : estimatedUnitRate;
+    const totalCost = estimatedTotalCost === undefined || estimatedTotalCost === null ? 0 : estimatedTotalCost;
     await db(tx).$executeRaw`
       INSERT INTO resource_plan_items (
         id, "projectId", category, name, unit, "plannedQuantity",
@@ -138,14 +143,14 @@ export const pmMaterialManagementRepository = {
         "createdById", "createdAt", "updatedAt", "materialId"
       ) VALUES (
         ${id}, ${projectId}, 'MATERIAL', ${name}, ${unit}, ${plannedQuantity},
-        0, 0, ${notes || null}, 'ACTIVE', 1,
+        ${unitRate}, ${totalCost}, ${notes || null}, 'ACTIVE', 1,
         ${createdById || null}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ${materialId}
       )
     `;
     return this.findPlanItem(id, tx);
   },
 
-  async updatePlanItem(id, { plannedQuantity, materialId, name, unit, notes, revisionEntry }, tx) {
+  async updatePlanItem(id, { plannedQuantity, materialId, name, unit, notes, estimatedUnitRate, estimatedTotalCost, revisionEntry }, tx) {
     const revisionJson = revisionEntry ? JSON.stringify([revisionEntry]) : null;
     await db(tx).$executeRaw`
       UPDATE resource_plan_items SET
@@ -154,6 +159,8 @@ export const pmMaterialManagementRepository = {
         name = COALESCE(${name || null}::text, name),
         unit = COALESCE(${unit || null}::text, unit),
         notes = COALESCE(${notes === undefined ? null : notes}::text, notes),
+        "estimatedUnitRate" = COALESCE(${estimatedUnitRate === undefined ? null : estimatedUnitRate}::numeric, "estimatedUnitRate"),
+        "estimatedTotalCost" = COALESCE(${estimatedTotalCost === undefined ? null : estimatedTotalCost}::numeric, "estimatedTotalCost"),
         version = version + ${revisionEntry ? 1 : 0},
         "revisionHistory" = CASE
           WHEN ${revisionJson}::text IS NULL THEN "revisionHistory"
@@ -386,6 +393,44 @@ export const pmMaterialManagementRepository = {
       ORDER BY i."createdAt" ASC
     `;
     return attachItems(requests, items);
+  },
+
+  async findProjectRequests(projectId) {
+    const requests = await prisma.$queryRaw`
+      SELECT r.id,
+             r."requestNumber",
+             r."projectId",
+             r."activityId",
+             r.status,
+             r.urgency,
+             r.justification,
+             r."requiredDate",
+             r."createdAt",
+             u."fullName" AS "requestedByName",
+             act.title AS "activityTitle"
+      FROM material_requests r
+      LEFT JOIN users u ON u.id = r."requestedById"
+      LEFT JOIN activities act ON act.id = r."activityId"
+      WHERE r."projectId" = ${projectId}
+      ORDER BY r."createdAt" DESC
+    `;
+    if (!requests.length) return [];
+    const items = await prisma.$queryRaw`
+      SELECT i.id, i."materialRequestId", i."itemName", i.quantity, i.unit, i."approvedQuantity", i."materialId", i."estimatedUnitCost"
+      FROM material_request_items i
+      JOIN material_requests r ON r.id = i."materialRequestId"
+      WHERE r."projectId" = ${projectId}
+      ORDER BY i."createdAt" ASC
+    `;
+    return attachItems(requests, items);
+  },
+
+  async updateRequestItemMaterial(itemId, materialId, tx) {
+    await db(tx).$executeRaw`
+      UPDATE material_request_items
+      SET "materialId" = ${materialId}::text
+      WHERE id = ${itemId}
+    `;
   },
 
   async updateRequestItemApproved(itemId, approvedQuantity, tx) {

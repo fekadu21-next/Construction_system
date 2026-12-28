@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 
 const db = (tx) => tx || prisma;
@@ -348,5 +349,177 @@ export const pmWorkforceRepository = {
       if (match) maxNum = Math.max(maxNum, parseInt(match[1], 10));
     }
     return `EMP-${String(maxNum + 1).padStart(4, "0")}`;
+  },
+
+  async findPlanItemsExtended(projectId) {
+    return prisma.$queryRaw`
+      SELECT id, "projectId", trade, "plannedWorkers", "estimatedDailyRate", "startDate", "endDate",
+             "milestoneId", "activityId", status, notes, "updatedAt"
+      FROM workforce_plan_items
+      WHERE "projectId" = ${projectId}
+      ORDER BY trade ASC
+    `;
+  },
+
+  async listAssignments(projectId, { activityId, trade, status } = {}) {
+    return prisma.$queryRaw`
+      SELECT a.id, a."projectId", a."activityId", a."employeeId", a.trade, a."startDate", a."endDate",
+             a."dailyRate", a.notes, a."assignedById", a."createdAt", a."updatedAt",
+             e."employeeCode", e."fullName", e.phone, e.status AS "employeeStatus",
+             act.title AS "activityTitle"
+      FROM workforce_assignments a
+      JOIN employees e ON e.id = a."employeeId"
+      LEFT JOIN activities act ON act.id = a."activityId"
+      WHERE a."projectId" = ${projectId}
+      ${activityId ? Prisma.sql`AND a."activityId" = ${activityId}` : Prisma.empty}
+      ${trade ? Prisma.sql`AND LOWER(a.trade) = LOWER(${trade})` : Prisma.empty}
+      ORDER BY e."fullName" ASC
+    `;
+  },
+
+  async findAssignment(assignmentId) {
+    const rows = await prisma.$queryRaw`
+      SELECT a.id, a."projectId", a."activityId", a."employeeId", a.trade, a."startDate", a."endDate",
+             a."dailyRate", a.notes, a."assignedById", a."createdAt", a."updatedAt",
+             e."employeeCode", e."fullName", e.phone, e.status AS "employeeStatus",
+             act.title AS "activityTitle"
+      FROM workforce_assignments a
+      JOIN employees e ON e.id = a."employeeId"
+      LEFT JOIN activities act ON act.id = a."activityId"
+      WHERE a.id = ${assignmentId}
+      LIMIT 1
+    `;
+    return rows[0] || null;
+  },
+
+  async findAssignmentByEmployeeProject(employeeId, projectId) {
+    const rows = await prisma.$queryRaw`
+      SELECT id FROM workforce_assignments
+      WHERE "employeeId" = ${employeeId} AND "projectId" = ${projectId}
+      LIMIT 1
+    `;
+    return rows[0] || null;
+  },
+
+  async insertAssignment({ projectId, activityId, employeeId, trade, startDate, endDate, dailyRate, notes, assignedById }, tx) {
+    const id = randomUUID();
+    await db(tx).$executeRaw`
+      INSERT INTO workforce_assignments (
+        id, "projectId", "activityId", "employeeId", trade, "startDate", "endDate",
+        "dailyRate", notes, "assignedById", "createdAt", "updatedAt"
+      ) VALUES (
+        ${id}, ${projectId}, ${activityId || null}, ${employeeId}, ${trade},
+        ${startDate}::date, ${endDate || null}::date, ${dailyRate || null}, ${notes || null},
+        ${assignedById || null}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+      )
+    `;
+    return this.findAssignment(id);
+  },
+
+  async updateAssignment(assignmentId, { activityId, trade, startDate, endDate, dailyRate, notes }, tx) {
+    await db(tx).$executeRaw`
+      UPDATE workforce_assignments
+      SET "activityId" = ${activityId || null},
+          trade = ${trade},
+          "startDate" = ${startDate}::date,
+          "endDate" = ${endDate || null}::date,
+          "dailyRate" = ${dailyRate || null},
+          notes = ${notes || null},
+          "updatedAt" = CURRENT_TIMESTAMP
+      WHERE id = ${assignmentId}
+    `;
+    return this.findAssignment(assignmentId);
+  },
+
+  async deleteAssignment(assignmentId, tx) {
+    await db(tx).$executeRaw`DELETE FROM workforce_assignments WHERE id = ${assignmentId}`;
+  },
+
+  async listResourceRequests(projectId, { status, type } = {}) {
+    return prisma.$queryRaw`
+      SELECT r.id, r."requestNumber", r."projectId", r."activityId", r."requestedById", r.reason, r.status,
+             r."startDate", r."endDate", r.priority, r."reviewedById", r."reviewedAt", r."reviewNotes",
+             r."createdAt", r."updatedAt",
+             u."fullName" AS "requestedByName",
+             act.title AS "activityTitle",
+             (SELECT COUNT(*) FROM "resource_request_items" ri WHERE ri."resourceRequestId" = r.id) AS itemCount
+      FROM resource_requests r
+      LEFT JOIN users u ON u.id = r."requestedById"
+      LEFT JOIN activities act ON act.id = r."activityId"
+      WHERE r."projectId" = ${projectId}
+        ${type ? Prisma.sql`AND EXISTS (
+          SELECT 1 FROM "resource_request_items" ri
+          WHERE ri."resourceRequestId" = r.id AND UPPER(ri.type) = UPPER(${type})
+        )` : Prisma.empty}
+        ${status ? Prisma.sql`AND r.status = ${status}` : Prisma.empty}
+      ORDER BY r."createdAt" DESC
+    `;
+  },
+
+  async findResourceRequest(requestId, tx) {
+    const rows = await db(tx).$queryRaw`
+      SELECT r.id, r."requestNumber", r."projectId", r."activityId", r."requestedById", r.reason, r.status,
+             r."startDate", r."endDate", r.priority, r."reviewedById", r."reviewedAt", r."reviewNotes",
+             r."createdAt", r."updatedAt",
+             u."fullName" AS "requestedByName",
+             act.title AS "activityTitle",
+             p."projectName", p."projectManagerId"
+      FROM resource_requests r
+      LEFT JOIN users u ON u.id = r."requestedById"
+      LEFT JOIN activities act ON act.id = r."activityId"
+      JOIN projects p ON p.id = r."projectId"
+      WHERE r.id = ${requestId}
+      LIMIT 1
+    `;
+    return rows[0] || null;
+  },
+
+  async listResourceRequestItems(requestId) {
+    return prisma.$queryRaw`
+      SELECT id, "resourceRequestId", type, "resourceId", "resourceName", unit,
+             "requestedQuantity", "approvedQuantity", status, "createdAt", "updatedAt"
+      FROM resource_request_items
+      WHERE "resourceRequestId" = ${requestId}
+      ORDER BY "createdAt" ASC
+    `;
+  },
+
+  async markResourceRequestReviewed({ requestId, status, reviewerId, reviewNotes }, tx) {
+    await db(tx).$executeRaw`
+      UPDATE resource_requests
+      SET status = ${status},
+          "reviewedById" = ${reviewerId},
+          "reviewedAt" = CURRENT_TIMESTAMP,
+          "reviewNotes" = ${reviewNotes || null},
+          "updatedAt" = CURRENT_TIMESTAMP
+      WHERE id = ${requestId}
+    `;
+  },
+
+  async markResourceRequestItemsReviewed(requestId, items, tx) {
+    for (const item of items) {
+      await db(tx).$executeRaw`
+        UPDATE resource_request_items
+        SET "approvedQuantity" = ${item.approvedQuantity || 0},
+            status = ${item.status || 'PENDING'},
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE id = ${item.id} AND "resourceRequestId" = ${requestId}
+      `;
+    }
+  },
+
+  async getAttendance(projectId, { date, employeeId, trade } = {}) {
+    return prisma.$queryRaw`
+      SELECT a.id, a."employeeId", a.date, a.status, a."checkInTime", a."checkOutTime",
+             a."workHours", a."overtimeHours", a.notes, a."recordedById", a."createdAt",
+             e."employeeCode", e."fullName", e.trade, e.phone
+      FROM attendances a
+      JOIN employees e ON e.id = a."employeeId"
+      WHERE e."assignedProjectId" = ${projectId}
+      ${date ? Prisma.sql`AND a.date = ${date}::date` : Prisma.empty}
+      ${employeeId ? Prisma.sql`AND a."employeeId" = ${employeeId}` : Prisma.empty}
+      ${trade ? Prisma.sql`AND LOWER(e.trade) = LOWER(${trade})` : Prisma.empty}
+      ORDER BY a.date DESC, e."fullName" ASC
+    `;
   },
 };

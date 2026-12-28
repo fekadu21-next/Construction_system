@@ -154,6 +154,18 @@ export const seMaterialWorkflowRepository = {
     return rows[0] || null;
   },
 
+  async cancelRequest(requestId, engineerId) {
+    const rows = await prisma.$queryRaw`
+      UPDATE material_requests
+      SET status = 'CANCELLED', "updatedAt" = CURRENT_TIMESTAMP
+      WHERE id = ${requestId}
+        AND "requestedById" = ${engineerId}
+        AND status IN ('PENDING', 'CHANGES_REQUESTED')
+      RETURNING id
+    `;
+    return rows.length > 0;
+  },
+
   async insertActivityRequest({ request, items }) {
     const requestId = randomUUID();
     const requestNumber = `MR-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -163,12 +175,12 @@ export const seMaterialWorkflowRepository = {
         INSERT INTO material_requests (
           id, "requestNumber", "projectId", "requestedById", "requestedMaterials",
           "totalEstimatedCost", urgency, status, justification, "deliveryLocation",
-          "activityId", "createdAt", "updatedAt"
+          "activityId", "requiredDate", "createdAt", "updatedAt"
         ) VALUES (
           ${requestId}, ${requestNumber}, ${request.projectId}, ${request.requestedById},
           ${request.requestedMaterials}, ${null}, ${request.urgency || "NORMAL"}::"RequestUrgency",
           'PENDING'::"MaterialRequestStatus", ${request.justification || null}, ${null},
-          ${request.activityId}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+          ${request.activityId}, ${request.requiredDate || null}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
         )
       `;
 

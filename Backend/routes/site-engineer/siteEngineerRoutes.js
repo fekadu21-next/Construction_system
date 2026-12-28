@@ -88,6 +88,7 @@ router.post("/activities/:activityId/material-request", seMaterialWorkflowContro
 router.post("/activities/:activityId/material-usage", seMaterialWorkflowController.recordUsage);
 
 router.get("/activity-material-requests", seMaterialWorkflowController.listActivityRequests);
+router.patch("/activity-material-requests/:requestId/cancel", seMaterialWorkflowController.cancelRequest);
 
 // 4d. Unified resource requests (material, workforce, equipment)
 router.get("/resource-requests", seResourceRequestController.listAll);

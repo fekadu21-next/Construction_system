@@ -83,10 +83,24 @@ router.delete("/tasks/:taskId", pmTaskController.deleteTask);
 router.get("/workforce", pmWorkforceController.getWorkforce);
 router.get("/workforce/overview", pmWorkforceController.getOverview);
 router.get("/workforce/plan-options", pmWorkforceController.getPlanOptions);
+router.get("/workforce/plan-items", pmWorkforceController.getPlanItems);
 router.post("/workforce/plan", pmWorkforceController.createPlanItem);
 router.patch("/workforce/plan/:planItemId", pmWorkforceController.updatePlanItem);
 router.delete("/workforce/plan/:planItemId", pmWorkforceController.deletePlanItem);
 router.patch("/workforce/registrations/:registrationId/decision", pmWorkforceController.decideRegistration);
+
+// Workforce assignments
+router.get("/workforce/assignments", pmWorkforceController.listAssignments);
+router.post("/workforce/assignments", pmWorkforceController.createAssignment);
+router.patch("/workforce/assignments/:assignmentId", pmWorkforceController.updateAssignment);
+router.delete("/workforce/assignments/:assignmentId", pmWorkforceController.deleteAssignment);
+
+// Workforce resource requests (SE -> PM, HR staffing)
+router.get("/workforce/requests", pmWorkforceController.listResourceRequests);
+router.patch("/workforce/requests/:requestId/decision", pmWorkforceController.decideResourceRequest);
+
+// Workforce attendance (read-only)
+router.get("/workforce/attendance", pmWorkforceController.getAttendance);
 
 // 7. Equipment Management (planning, project fleet, status history)
 router.get("/equipment/overview", pmEquipmentController.getOverview);
@@ -103,6 +117,7 @@ router.get("/ai-insights", pmAiInsightsController.getAiInsights);
 
 // 8. Material Management (planning, activity allocations, stock & history - read only stock)
 router.get("/materials/overview", pmMaterialManagementController.getOverview);
+router.get("/materials/requests", pmMaterialManagementController.getProjectRequests);
 router.get("/materials/catalogue", pmMaterialManagementController.listCatalogue);
 router.get("/materials/plan-options", pmMaterialManagementController.getPlanOptions);
 router.post("/materials/plan", pmMaterialManagementController.createPlanItem);

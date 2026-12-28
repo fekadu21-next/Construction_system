@@ -185,6 +185,14 @@ export const pmWorkforceService = {
     if (!trade) fail(400, "Select or enter a trade");
 
     const plannedWorkers = parseHeadcount(payload.plannedWorkers);
+    const estimatedDailyRate = payload.estimatedDailyRate === undefined || payload.estimatedDailyRate === null
+      ? null
+      : toNumber(payload.estimatedDailyRate);
+    const startDate = payload.startDate || null;
+    const endDate = payload.endDate || null;
+    const milestoneId = payload.milestoneId || null;
+    const activityId = payload.activityId || null;
+    const status = payload.status || "PLANNED";
     const notes = text(payload.notes).slice(0, 500);
 
     const existing = await repo.findPlanItemByTrade(projectId, trade);
@@ -197,7 +205,20 @@ export const pmWorkforceService = {
       notes,
       createdById: managerId,
     });
-    return mapPlan(row, []);
+
+    await prisma.$executeRaw`
+      UPDATE workforce_plan_items
+      SET "estimatedDailyRate" = ${estimatedDailyRate},
+          "startDate" = ${startDate}::date,
+          "endDate" = ${endDate}::date,
+          "milestoneId" = ${milestoneId},
+          "activityId" = ${activityId},
+          status = ${status},
+          "updatedAt" = CURRENT_TIMESTAMP
+      WHERE id = ${row.id}
+    `;
+
+    return this.getPlanItems(managerId, projectId).then((items) => items.find((i) => i.id === row.id));
   },
 
   async updatePlanItem(managerId, planItemId, payload = {}) {
@@ -212,13 +233,34 @@ export const pmWorkforceService = {
 
     const plannedWorkers =
       payload.plannedWorkers === undefined ? Number(row.plannedWorkers) : parseHeadcount(payload.plannedWorkers);
+    const estimatedDailyRate = payload.estimatedDailyRate === undefined || payload.estimatedDailyRate === null
+      ? null
+      : toNumber(payload.estimatedDailyRate);
+    const startDate = payload.startDate === undefined ? row.startDate : payload.startDate || null;
+    const endDate = payload.endDate === undefined ? row.endDate : payload.endDate || null;
+    const milestoneId = payload.milestoneId === undefined ? row.milestoneId : payload.milestoneId || null;
+    const activityId = payload.activityId === undefined ? row.activityId : payload.activityId || null;
+    const status = payload.status === undefined ? (row.status || "PLANNED") : payload.status;
     const notes = payload.notes === undefined ? text(row.notes) : text(payload.notes).slice(0, 500);
 
     const duplicate = await repo.findPlanItemByTrade(row.projectId, trade);
     if (duplicate && duplicate.id !== planItemId) fail(409, `${trade} is already in the workforce plan`);
 
-    const updated = await repo.updatePlanItem(planItemId, { trade, plannedWorkers, notes });
-    return mapPlan(updated, []);
+    await repo.updatePlanItem(planItemId, { trade, plannedWorkers, notes });
+
+    await prisma.$executeRaw`
+      UPDATE workforce_plan_items
+      SET "estimatedDailyRate" = ${estimatedDailyRate},
+          "startDate" = ${startDate}::date,
+          "endDate" = ${endDate}::date,
+          "milestoneId" = ${milestoneId},
+          "activityId" = ${activityId},
+          status = ${status},
+          "updatedAt" = CURRENT_TIMESTAMP
+      WHERE id = ${planItemId}
+    `;
+
+    return this.getPlanItems(managerId, project.id).then((items) => items.find((i) => i.id === planItemId));
   },
 
   async deletePlanItem(managerId, planItemId) {
@@ -350,5 +392,284 @@ export const pmWorkforceService = {
 
     const updated = await repo.findRegistration(registrationId);
     return mapRegistration(updated);
+  },
+
+  async getPlanItems(managerId, projectId) {
+    const project = await repo.findManagedProject(managerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const [planRows, employees] = await Promise.all([
+      repo.findPlanItemsExtended(project.id),
+      prisma.employee.findMany({
+        where: { assignedProjectId: project.id, status: { not: "TERMINATED" } },
+        orderBy: { fullName: "asc" },
+      }),
+    ]);
+
+    return planRows.map((row) => {
+      const plannedWorkers = Number(row.plannedWorkers || 0);
+      const assignedWorkers = employees.filter(
+        (e) => text(e.trade).toLowerCase() === text(row.trade).toLowerCase()
+      ).length;
+      return {
+        id: row.id,
+        trade: row.trade,
+        plannedWorkers,
+        assignedWorkers,
+        gap: plannedWorkers - assignedWorkers,
+        estimatedDailyRate: row.estimatedDailyRate === null || row.estimatedDailyRate === undefined ? null : Number(row.estimatedDailyRate),
+        startDate: row.startDate || null,
+        endDate: row.endDate || null,
+        milestoneId: row.milestoneId || null,
+        activityId: row.activityId || null,
+        status: row.status || "PLANNED",
+        notes: row.notes || "",
+        updatedAt: row.updatedAt,
+      };
+    });
+  },
+
+  async listAssignments(managerId, projectId, filters = {}) {
+    const project = await repo.findManagedProject(managerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const rows = await repo.listAssignments(project.id, filters);
+    return rows.map((row) => ({
+      id: row.id,
+      projectId: row.projectId,
+      activityId: row.activityId || null,
+      activityTitle: row.activityTitle || null,
+      employeeId: row.employeeId,
+      employeeCode: row.employeeCode,
+      fullName: row.fullName,
+      trade: row.trade,
+      phone: row.phone || "",
+      employeeStatus: row.employeeStatus,
+      startDate: row.startDate || null,
+      endDate: row.endDate || null,
+      dailyRate: row.dailyRate === null || row.dailyRate === undefined ? null : Number(row.dailyRate),
+      notes: row.notes || "",
+      assignedById: row.assignedById || null,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }));
+  },
+
+  async createAssignment(managerId, projectId, payload = {}) {
+    const project = await repo.findManagedProject(managerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const { employeeId, activityId, trade, startDate, endDate, dailyRate, notes } = payload;
+    if (!employeeId) fail(400, "Select a worker");
+    if (!trade) fail(400, "Trade is required");
+    if (!startDate) fail(400, "Start date is required");
+
+    const employee = await prisma.employee.findFirst({
+      where: { id: employeeId, assignedProjectId: projectId, status: { not: "TERMINATED" } },
+    });
+    if (!employee) fail(404, "Active worker not found on this project");
+
+    const existing = await repo.findAssignmentByEmployeeProject(employeeId, projectId);
+    if (existing) fail(409, "This worker is already assigned to the project");
+
+    const row = await repo.insertAssignment({
+      projectId,
+      activityId: activityId || null,
+      employeeId,
+      trade,
+      startDate,
+      endDate: endDate || null,
+      dailyRate: dailyRate || null,
+      notes: text(notes).slice(0, 500),
+      assignedById: managerId,
+    });
+
+    return {
+      id: row.id,
+      projectId: row.projectId,
+      activityId: row.activityId || null,
+      activityTitle: row.activityTitle || null,
+      employeeId: row.employeeId,
+      employeeCode: row.employeeCode,
+      fullName: row.fullName,
+      trade: row.trade,
+      phone: row.phone || "",
+      employeeStatus: row.employeeStatus,
+      startDate: row.startDate || null,
+      endDate: row.endDate || null,
+      dailyRate: row.dailyRate === null || row.dailyRate === undefined ? null : Number(row.dailyRate),
+      notes: row.notes || "",
+      assignedById: row.assignedById || null,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
+
+    await notificationService.createNotification({
+      recipientUserId: managerId,
+      recipientRole: "PROJECT_MANAGER",
+      title: "Worker assigned",
+      message: `${employee.fullName} (${employee.employeeCode}) assigned to ${trade} on ${project.projectName}.`,
+      type: "SUCCESS",
+      category: "WORKFORCE",
+      link: "/project-manager/workforce",
+    });
+
+    return row;
+  },
+
+  async updateAssignment(managerId, assignmentId, payload = {}) {
+    const row = await repo.findAssignment(assignmentId);
+    if (!row) fail(404, "Workforce assignment not found");
+
+    const project = await repo.findManagedProject(managerId, row.projectId);
+    if (!project) fail(403, "Assignment does not belong to your project");
+
+    const updated = await repo.updateAssignment(assignmentId, {
+      activityId: payload.activityId === undefined ? row.activityId : payload.activityId || null,
+      trade: payload.trade === undefined ? row.trade : text(payload.trade),
+      startDate: payload.startDate === undefined ? row.startDate : payload.startDate,
+      endDate: payload.endDate === undefined ? row.endDate : payload.endDate || null,
+      dailyRate: payload.dailyRate === undefined ? row.dailyRate : payload.dailyRate || null,
+      notes: payload.notes === undefined ? row.notes : text(payload.notes).slice(0, 500),
+    });
+
+    return updated;
+  },
+
+  async deleteAssignment(managerId, assignmentId) {
+    const row = await repo.findAssignment(assignmentId);
+    if (!row) fail(404, "Workforce assignment not found");
+
+    const project = await repo.findManagedProject(managerId, row.projectId);
+    if (!project) fail(403, "Assignment does not belong to your project");
+
+    await repo.deleteAssignment(assignmentId);
+    return { id: assignmentId };
+  },
+
+  async listResourceRequests(managerId, projectId, filters = {}) {
+    const project = await repo.findManagedProject(managerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const rows = await repo.listResourceRequests(project.id, filters);
+    const requests = [];
+    for (const row of rows) {
+      const items = await repo.listResourceRequestItems(row.id);
+      requests.push({
+        id: row.id,
+        requestNumber: row.requestNumber,
+        projectId: row.projectId,
+        activityId: row.activityId || null,
+        activityTitle: row.activityTitle || null,
+        requestedById: row.requestedById,
+        requestedByName: row.requestedByName || "Site Engineer",
+        reason: row.reason || "",
+        status: row.status,
+        startDate: row.startDate || null,
+        endDate: row.endDate || null,
+        priority: row.priority || "NORMAL",
+        reviewedById: row.reviewedById || null,
+        reviewedAt: row.reviewedAt || null,
+        reviewNotes: row.reviewNotes || "",
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+        itemCount: Number(row.itemCount || 0),
+        items: items.map((item) => ({
+          id: item.id,
+          type: item.type,
+          resourceId: item.resourceId || null,
+          resourceName: item.resourceName,
+          unit: item.unit,
+          requestedQuantity: Number(item.requestedQuantity || 0),
+          approvedQuantity: item.approvedQuantity === null || item.approvedQuantity === undefined ? null : Number(item.approvedQuantity),
+          status: item.status,
+        })),
+      });
+    }
+    return requests;
+  },
+
+  async decideResourceRequest(managerId, projectId, requestId, { decision, reviewNotes, items } = {}) {
+    const verdict = text(decision).toUpperCase();
+    if (!["APPROVED", "REJECTED", "PARTIALLY_APPROVED"].includes(verdict)) {
+      fail(400, "Decision must be APPROVED, PARTIALLY_APPROVED or REJECTED");
+    }
+
+    const request = await repo.findResourceRequest(requestId);
+    if (!request) fail(404, "Resource request not found");
+    if (request.projectManagerId !== managerId) fail(403, "Request does not belong to your project");
+    if (request.status !== "PENDING") fail(400, `Request is already ${request.status.toLowerCase()}`);
+
+    const note = text(reviewNotes);
+    if (verdict === "REJECTED" && note.length < 3) {
+      fail(400, "Enter a short reason for rejecting the request");
+    }
+
+    const itemList = items && Array.isArray(items) ? items : [];
+
+    await prisma.$transaction(async (tx) => {
+      const locked = await repo.findResourceRequest(requestId, tx);
+      if (!locked) fail(404, "Resource request not found");
+      if (locked.status !== "PENDING") fail(409, "This request has already been reviewed");
+
+      await repo.markResourceRequestReviewed(
+        { requestId, status: verdict, reviewerId: managerId, reviewNotes: note },
+        tx
+      );
+
+      if (itemList.length > 0) {
+        const dbItems = await repo.listResourceRequestItems(requestId);
+        const prepared = itemList.map((item) => {
+          const dbItem = dbItems.find((di) => di.id === item.id);
+          if (!dbItem) return null;
+          return {
+            id: item.id,
+            approvedQuantity: item.approvedQuantity === undefined || item.approvedQuantity === null
+              ? dbItem.approvedQuantity
+              : item.approvedQuantity,
+            status: item.status || dbItem.status,
+          };
+        }).filter(Boolean);
+        await repo.markResourceRequestItemsReviewed(requestId, prepared, tx);
+      }
+    });
+
+    await notificationService.createNotification({
+      recipientUserId: request.requestedById,
+      recipientRole: "SITE_ENGINEER",
+      title: `Resource request ${verdict === "APPROVED" ? "approved" : verdict === "REJECTED" ? "rejected" : "partially approved"}`,
+      message: `Request ${request.requestNumber} for "${request.activityTitle || request.projectName}" was ${verdict.toLowerCase()}.${note ? ` Reason: ${note}` : ""}`,
+      type: verdict === "APPROVED" ? "SUCCESS" : verdict === "REJECTED" ? "WARNING" : "INFO",
+      category: "RESOURCE_REQUESTS",
+      link: "/site-engineer/workforce",
+    });
+
+    return this.listResourceRequests(managerId, projectId).then((requests) =>
+      requests.find((r) => r.id === requestId)
+    );
+  },
+
+  async getAttendance(managerId, projectId, filters = {}) {
+    const project = await repo.findManagedProject(managerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const rows = await repo.getAttendance(project.id, filters);
+    return rows.map((row) => ({
+      id: row.id,
+      employeeId: row.employeeId,
+      employeeCode: row.employeeCode,
+      fullName: row.fullName,
+      trade: row.trade,
+      phone: row.phone || "",
+      date: row.date || null,
+      status: row.status,
+      checkInTime: row.checkInTime || null,
+      checkOutTime: row.checkOutTime || null,
+      workHours: Number(row.workHours || 0),
+      overtimeHours: Number(row.overtimeHours || 0),
+      notes: row.notes || "",
+      recordedById: row.recordedById || null,
+      createdAt: row.createdAt,
+    }));
   },
 };

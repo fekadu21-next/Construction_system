@@ -28,6 +28,7 @@ const mapRequest = (request) => ({
   justification: request.justification,
   reviewNotes: request.reviewNotes,
   rejectionReason: request.rejectionReason,
+  requiredDate: request.requiredDate || null,
   requestedByName: request.requestedByName,
   createdAt: request.createdAt,
   items: (request.items || []).map((item) => ({
@@ -82,6 +83,8 @@ export const pmMaterialManagementService = {
         plannedQuantity: planned,
         allocatedQuantity: allocated,
         approvedAdditionalQuantity: approved,
+        estimatedUnitRate: toNumber(row.estimatedUnitRate),
+        estimatedTotalCost: toNumber(row.estimatedTotalCost),
         unallocatedQuantity: round2(Math.max(0, planned - allocated - approved)),
         linked: Boolean(row.materialId),
         notes: row.notes,
@@ -112,6 +115,8 @@ export const pmMaterialManagementService = {
         activityAllocations: allocations.length,
         pendingRequests: requests.length,
         stockLines: stock.length,
+        projectBudget: project.budget === null || project.budget === undefined ? null : toNumber(project.budget),
+        currency: project.currency || "ETB",
       },
       planning,
       allocations,
@@ -119,6 +124,14 @@ export const pmMaterialManagementService = {
       history,
       requests: requests.map(mapRequest),
     };
+  },
+
+  async listProjectRequests(managerId, projectId) {
+    const project = await repo.findManagedProject(managerId, projectId);
+    if (!project) fail(403, "Project not found or not assigned to you");
+
+    const requests = await repo.findProjectRequests(project.id);
+    return requests.map(mapRequest);
   },
 
   async listCatalogue() {
@@ -147,7 +160,7 @@ export const pmMaterialManagementService = {
       });
   },
 
-  async createPlanItem(managerId, { projectId, materialId, materialName, unit, plannedQuantity, notes }) {
+  async createPlanItem(managerId, { projectId, materialId, materialName, unit, plannedQuantity, notes, estimatedUnitRate, estimatedTotalCost }) {
     const project = await repo.findManagedProject(managerId, projectId);
     if (!project) fail(403, "Project not found or not assigned to you");
 
@@ -182,12 +195,17 @@ export const pmMaterialManagementService = {
       plannedQuantity: quantity,
       notes: notes ? notes.trim() : null,
       createdById: managerId,
+      estimatedUnitRate: estimatedUnitRate === undefined || estimatedUnitRate === null ? 0 : toNumber(estimatedUnitRate),
+      estimatedTotalCost:
+        estimatedTotalCost === undefined || estimatedTotalCost === null
+          ? round2(quantity * toNumber(estimatedUnitRate))
+          : toNumber(estimatedTotalCost),
     });
 
     return { ...item, materialName: material.name, materialCode: material.code };
   },
 
-  async updatePlanItem(managerId, planItemId, { plannedQuantity, materialId, notes, reason }) {
+  async updatePlanItem(managerId, planItemId, { plannedQuantity, materialId, notes, reason, estimatedUnitRate, estimatedTotalCost }) {
     const item = await repo.findPlanItem(planItemId);
     if (!item) fail(404, "Plan line not found");
     if (item.status !== "ACTIVE") fail(400, "Archived plan lines cannot be edited");
@@ -225,7 +243,7 @@ export const pmMaterialManagementService = {
       };
     }
 
-    if (plannedQuantity !== undefined && plannedQuantity !== null && plannedQuantity !== "") {
+if (plannedQuantity !== undefined && plannedQuantity !== null && plannedQuantity !== "") {
       const quantity = toNumber(plannedQuantity);
       if (quantity <= 0) fail(400, "Planned quantity must be greater than zero");
       if (quantity < committed) {
@@ -243,9 +261,23 @@ export const pmMaterialManagementService = {
       }
     }
 
+    if (estimatedUnitRate !== undefined || estimatedTotalCost !== undefined) {
+      const quantity = toNumber(item.plannedQuantity);
+      const unitRate =
+        estimatedUnitRate === undefined || estimatedUnitRate === null
+          ? toNumber(item.estimatedUnitRate)
+          : toNumber(estimatedUnitRate);
+      const totalCost =
+        estimatedTotalCost === undefined || estimatedTotalCost === null
+          ? round2(quantity * unitRate)
+          : toNumber(estimatedTotalCost);
+      fields.estimatedUnitRate = unitRate;
+      fields.estimatedTotalCost = totalCost;
+    }
+
     if (notes !== undefined) fields.notes = notes ? notes.trim() : null;
 
-    if (!revisionEntry && fields.notes === undefined) fail(400, "Nothing to update");
+    if (!revisionEntry && Object.keys(fields).length === 0) fail(400, "Nothing to update");
 
     return repo.updatePlanItem(item.id, { ...fields, revisionEntry });
   },
@@ -457,39 +489,58 @@ export const pmMaterialManagementService = {
     const isPartial = approvals.some((entry) => entry.approvedQuantity < toNumber(entry.item.quantity));
     const finalStatus = isPartial ? "PARTIALLY_APPROVED" : "APPROVED";
 
-    if (request.activityId) {
-      for (const entry of approvals) {
-        if (entry.approvedQuantity <= 0) continue;
-        if (!entry.materialId) {
-          fail(400, `"${entry.item.itemName}" is not linked to the material catalogue, so it cannot be allocated to an activity`);
-        }
-
-        const planItem = await repo.findActivePlanItemByMaterial(request.projectId, entry.materialId);
-        if (!planItem) {
-          fail(400, `"${entry.item.itemName}" has no line in the project material plan. Add it to the plan first.`);
-        }
-
-        const totals = await repo.sumAllocatedForMaterial(request.projectId, entry.materialId);
-        const committed = round2(toNumber(totals.allocated) + toNumber(totals.approved));
-        if (committed + entry.approvedQuantity > toNumber(planItem.plannedQuantity)) {
-          fail(
-            400,
-            `Approving ${entry.approvedQuantity} ${entry.item.unit} of "${entry.item.itemName}" exceeds the planned ${toNumber(planItem.plannedQuantity)} ${planItem.unit}. Revise the project plan first.`
-          );
-        }
-      }
-    }
-
     await prisma.$transaction(async (tx) => {
       for (const entry of approvals) {
+        if (entry.approvedQuantity <= 0) continue;
+
+        let materialId = entry.materialId;
+        if (!materialId) {
+          let material = await repo.findMaterialByNameUnit(entry.item.itemName, entry.item.unit, tx);
+          if (!material) {
+            material = await repo.createMaterial(
+              { name: entry.item.itemName, unit: entry.item.unit, createdById: managerId },
+              tx
+            );
+          }
+          materialId = material.id;
+          await repo.updateRequestItemMaterial(entry.item.id, materialId, tx);
+        }
+
+        let planItem = await repo.findActivePlanItemByMaterial(request.projectId, materialId, tx);
+        if (!planItem) {
+          planItem = await repo.insertPlanItem(
+            {
+              projectId: request.projectId,
+              materialId,
+              name: entry.item.itemName,
+              unit: entry.item.unit,
+              plannedQuantity: entry.approvedQuantity,
+              notes: `Created from approved material request ${request.requestNumber}`,
+              createdById: managerId,
+            },
+            tx
+          );
+        }
+
+        if (request.activityId) {
+          const totals = await repo.sumAllocatedForMaterial(request.projectId, materialId, tx);
+          const committed = round2(toNumber(totals.allocated) + toNumber(totals.approved));
+          if (committed + entry.approvedQuantity > toNumber(planItem.plannedQuantity)) {
+            fail(
+              400,
+              `Approving ${entry.approvedQuantity} ${entry.item.unit} of "${entry.item.itemName}" exceeds the planned ${toNumber(planItem.plannedQuantity)} ${planItem.unit}. Revise the project plan first.`
+            );
+          }
+        }
+
         await repo.updateRequestItemApproved(entry.item.id, entry.approvedQuantity, tx);
 
-        if (request.activityId && entry.approvedQuantity > 0) {
+        if (request.activityId) {
           await repo.upsertAllocation(
             {
               projectId: request.projectId,
               activityId: request.activityId,
-              materialId: entry.materialId,
+              materialId,
               plannedQuantity: 0,
               approvedAdditionalQuantity: entry.approvedQuantity,
               createdById: managerId,

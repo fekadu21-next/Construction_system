@@ -198,7 +198,7 @@ export const pmEquipmentController = {
 
   async getCosts(req, res) {
     try {
-      const data = await service.getCosts(req.userId, req.query.projectId);
+      const data = await service.getCosts(req.userId, req.query);
       res.json({ success: true, data });
     } catch (error) {
       handle(res, error, "Failed to load equipment costs");

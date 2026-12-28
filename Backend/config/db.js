@@ -560,6 +560,48 @@ async function ensureSupervisorTables(client) {
       ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "arrivalDate" TIMESTAMP(3);
       ALTER TABLE "equipment" ADD COLUMN IF NOT EXISTS "initialCondition" TEXT;
 
+      -- Equipment workflow extensions (plan, request receipt, assignment batches, usage costs)
+      ALTER TABLE "equipment_plan_items"
+        ADD COLUMN IF NOT EXISTS "ownership" TEXT NOT NULL DEFAULT 'COMPANY_OWNED',
+        ADD COLUMN IF NOT EXISTS "duration" DECIMAL(10, 2) NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS "durationUnit" TEXT NOT NULL DEFAULT 'DAYS',
+        ADD COLUMN IF NOT EXISTS "estimatedRate" DECIMAL(14, 2) NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS "rateUnit" TEXT NOT NULL DEFAULT 'DAY';
+      ALTER TABLE "equipment_requests"
+        ADD COLUMN IF NOT EXISTS "approvedQuantity" INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS "deliveredQuantity" INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS "receivedQuantity" INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS "deliveryDate" TIMESTAMP(3),
+        ADD COLUMN IF NOT EXISTS "rentalRate" DECIMAL(14, 2),
+        ADD COLUMN IF NOT EXISTS "rentalRateUnit" TEXT DEFAULT 'DAY',
+        ADD COLUMN IF NOT EXISTS "rentalStartDate" TIMESTAMP(3),
+        ADD COLUMN IF NOT EXISTS "rentalEndDate" TIMESTAMP(3),
+        ADD COLUMN IF NOT EXISTS "receiptReport" TEXT,
+        ADD COLUMN IF NOT EXISTS "receiptPhotoUrl" TEXT,
+        ADD COLUMN IF NOT EXISTS "receiptCondition" TEXT,
+        ADD COLUMN IF NOT EXISTS "discrepancyReport" TEXT,
+        ADD COLUMN IF NOT EXISTS "receivedAt" TIMESTAMP(3);
+      ALTER TABLE "equipment_allocations"
+        ADD COLUMN IF NOT EXISTS "batchId" TEXT,
+        ADD COLUMN IF NOT EXISTS "quantity" INTEGER NOT NULL DEFAULT 1,
+        ADD COLUMN IF NOT EXISTS "returnedQuantity" INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS "returnDate" TIMESTAMP(3),
+        ADD COLUMN IF NOT EXISTS "returnReport" TEXT,
+        ADD COLUMN IF NOT EXISTS "returnedById" TEXT,
+        ADD COLUMN IF NOT EXISTS "dispatchRef" TEXT,
+        ADD COLUMN IF NOT EXISTS "gatePassRef" TEXT,
+        ADD COLUMN IF NOT EXISTS "recipientName" TEXT;
+      ALTER TABLE "equipment_usage_logs"
+        ADD COLUMN IF NOT EXISTS "startTime" TEXT,
+        ADD COLUMN IF NOT EXISTS "endTime" TEXT,
+        ADD COLUMN IF NOT EXISTS "quantityUsed" DECIMAL(12, 2),
+        ADD COLUMN IF NOT EXISTS "usageCost" DECIMAL(14, 2) NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS "rateApplied" DECIMAL(14, 2),
+        ADD COLUMN IF NOT EXISTS "rateUnitApplied" TEXT,
+        ADD COLUMN IF NOT EXISTS "dailyActivityId" TEXT;
+      CREATE INDEX IF NOT EXISTS "equipment_allocations_batchId_idx" ON "equipment_allocations"("batchId");
+      CREATE INDEX IF NOT EXISTS "equipment_requests_projectId_status_idx" ON "equipment_requests"("projectId", "status");
+
       CREATE TABLE IF NOT EXISTS "equipment_requests" (
         "id" TEXT PRIMARY KEY,
         "requestNumber" TEXT NOT NULL UNIQUE,

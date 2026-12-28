@@ -51,6 +51,42 @@ export const seEquipmentController = {
     }
   },
 
+  async getEquipmentDetails(req, res) {
+    try {
+      const data = await service.getEquipmentDetails(req.userId, req.params.equipmentId);
+      res.json({ success: true, data });
+    } catch (error) {
+      handle(res, error, "Failed to load equipment details");
+    }
+  },
+
+  async updateEquipmentRequest(req, res) {
+    try {
+      const data = await service.updateEquipmentRequest(req.userId, req.params.requestId, req.body || {});
+      res.json({ success: true, data, message: "Equipment request updated" });
+    } catch (error) {
+      handle(res, error, "Failed to update equipment request");
+    }
+  },
+
+  async receiveEquipmentRequest(req, res) {
+    try {
+      const data = await service.receiveEquipmentRequest(req.userId, req.params.requestId, req.body || {});
+      res.json({ success: true, data, message: "Equipment receipt confirmed" });
+    } catch (error) {
+      handle(res, error, "Failed to confirm equipment receipt");
+    }
+  },
+
+  async returnEquipment(req, res) {
+    try {
+      const data = await service.returnEquipment(req.userId, req.params.allocationId, req.body || {});
+      res.json({ success: true, data, message: "Equipment return recorded" });
+    } catch (error) {
+      handle(res, error, "Failed to record equipment return");
+    }
+  },
+
   async createUsageLog(req, res) {
     try {
       const data = await service.createUsageLog(req.userId, req.body || {});

@@ -11,8 +11,8 @@ import PlanItemModal from "../../components/project-manager/materials/PlanItemMo
 
 const TABS = [
   { key: "planning", label: "Material Plan", icon: ClipboardList },
-  { key: "requests", label: "Material Requests", icon: PackageSearch },
-  { key: "allocate", label: "Allocate Materials", icon: Boxes },
+  { key: "allocate", label: "Allocations", icon: Boxes },
+  { key: "requests", label: "Requests", icon: PackageSearch },
   { key: "stock", label: "Stock & Usage", icon: History },
 ];
 
@@ -358,8 +358,8 @@ export default function ManageMaterialsPage() {
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <KpiCard isDark={isDark} label="Material Plan" value={summary.planLines ?? 0} hint="Planned lines" tone="blue" />
-            <KpiCard isDark={isDark} label="Allocations" value={summary.activityAllocations ?? 0} hint="Activity commitments" tone="emerald" />
+            <KpiCard isDark={isDark} label="Planned Materials" value={summary.planLines ?? 0} hint="Planned lines" tone="blue" />
+            <KpiCard isDark={isDark} label="Allocated Materials" value={summary.activityAllocations ?? 0} hint="Activity commitments" tone="emerald" />
             <KpiCard
               isDark={isDark}
               label="Pending Requests"

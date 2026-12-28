@@ -983,7 +983,8 @@ export const procurementRequestService = {
         },
       ];
       const allocated = allocationCount(history);
-      const nextStatus = allocated >= row.quantity ? "ALLOCATED" : "PARTIALLY_ALLOCATED";
+      const targetQuantity = Number(row.approvedQuantity) > 0 ? Number(row.approvedQuantity) : Number(row.quantity);
+      const nextStatus = allocated >= targetQuantity ? "ALLOCATED" : "PARTIALLY_ALLOCATED";
 
       const updated = await tx.equipmentRequest.update({
         where: { id },
@@ -1138,7 +1139,8 @@ export const procurementRequestService = {
         },
       ];
       const allocated = allocationCount(history);
-      const nextStatus = allocated >= row.quantity ? "ALLOCATED" : "PARTIALLY_ALLOCATED";
+      const targetQuantity = Number(row.approvedQuantity) > 0 ? Number(row.approvedQuantity) : Number(row.quantity);
+      const nextStatus = allocated >= targetQuantity ? "ALLOCATED" : "PARTIALLY_ALLOCATED";
 
       const updated = await tx.equipmentRequest.update({
         where: { id },
@@ -1148,6 +1150,10 @@ export const procurementRequestService = {
           ownershipPreference: row.ownershipPreference === "ANY" ? "RENTED" : row.ownershipPreference,
           startDate: effectiveStart || row.startDate,
           endDate: effectiveEnd || row.endDate,
+          rentalRate: dailyRate,
+          rentalRateUnit: "DAY",
+          rentalStartDate: effectiveStart || row.startDate,
+          rentalEndDate: effectiveEnd || row.endDate,
           approvalHistory: history,
         },
       });

@@ -849,8 +849,8 @@ export default function SEMaterialManagementPage() {
   })();
   const tabs = [
     { key: "allocations", label: "Allocated Materials", icon: Package },
-    { key: "requests", label: "Request Material", icon: ClipboardList },
-    { key: "usage", label: "Material Usage", icon: Truck },
+    { key: "requests", label: "Requests", icon: ClipboardList },
+    { key: "usage", label: "Usage", icon: Truck },
   ];
 
   return (

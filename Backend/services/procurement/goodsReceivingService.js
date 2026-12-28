@@ -708,6 +708,49 @@ export const goodsReceivingService = {
         operatorName,
         purchaseOrderNumber: current.purchaseOrders?.[0]?.orderNumber || null,
       });
+
+      // Track the delivery on the linked equipment request so the Site Engineer
+      // can confirm receipt and the Project Manager sees delivery status.
+      const linkedRequestId = current.requests?.[0]?.id || null;
+      if (linkedRequestId) {
+        const linked = await tx.equipmentRequest.findUnique({ where: { id: linkedRequestId } });
+        if (linked && !["CANCELLED", "REJECTED", "RETURNED", "IN_USE", "CONFIRMED"].includes(linked.status)) {
+          const deliveredQty =
+            Number(linked.approvedQuantity) > 0 ? Number(linked.approvedQuantity) : Number(linked.quantity) || 1;
+          const history = Array.isArray(linked.approvalHistory) ? linked.approvalHistory : [];
+          await tx.equipmentRequest.update({
+            where: { id: linked.id },
+            data: {
+              status: "DELIVERED",
+              allocatedEquipmentId: id,
+              deliveredQuantity: Math.min(deliveredQty, Math.max(deliveredQty, Number(linked.deliveredQuantity) || deliveredQty)),
+              deliveryDate: now,
+              rentalRate:
+                current.ownership === "RENTED"
+                  ? current.rentalRateDailyETB ?? linked.rentalRate ?? null
+                  : linked.rentalRate ?? null,
+              rentalRateUnit: current.hourlyRate && current.ownership === "RENTED" ? "HOUR" : linked.rentalRateUnit || "DAY",
+              rentalStartDate: linked.rentalStartDate || current.rentalStartDate || now,
+              rentalEndDate: linked.rentalEndDate || current.rentalEndDate || null,
+              approvalHistory: [
+                ...history,
+                {
+                  decision: "DELIVERED",
+                  equipmentId: id,
+                  equipmentCode: current.code,
+                  equipmentName: current.name,
+                  ownership: current.ownership,
+                  condition,
+                  edinNumber,
+                  deliveryDate: now.toISOString(),
+                  at: now.toISOString(),
+                  by: officerId,
+                },
+              ],
+            },
+          });
+        }
+      }
       return row;
     });
 

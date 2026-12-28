@@ -12,6 +12,19 @@ const EQUIPMENT_SELECT = `
   e.category,
   e.ownership,
   e."supplierName",
+  e."supplierContact",
+  e."rentalRateDailyETB",
+  e."internalCostPerDayETB",
+  e."rentalStartDate",
+  e."rentalEndDate",
+  e."hourlyRate",
+  e."rentalCostTotal",
+  e."operatingCostTotal",
+  e."assignedActivityId",
+  e."assignedActivityName",
+  e."arrivalDate",
+  e."initialCondition",
+  e."operatingHours",
   e."projectId",
   e."projectName",
   e.status,
@@ -20,7 +33,15 @@ const EQUIPMENT_SELECT = `
   e."nextServiceHours",
   e.condition,
   e.notes,
+  e."createdAt",
   e."updatedAt"
+`;
+
+const PLAN_SELECT = `
+  id, "projectId", name, category, "plannedQuantity", notes,
+  "activityId", "activityName", "estimatedCost", "startDate", "endDate",
+  "actualCost", status, ownership, duration, "durationUnit", "estimatedRate", "rateUnit",
+  "createdById", "createdAt", "updatedAt"
 `;
 
 const EQUIPMENT_FULL_SELECT = `
@@ -79,13 +100,21 @@ export const pmEquipmentRepository = {
   async findManagedProject(managerId, projectId) {
     return prisma.project.findFirst({
       where: { id: projectId, projectManagerId: managerId, archivedAt: null },
-      select: { id: true, projectName: true, projectCode: true, status: true },
+      select: { id: true, projectName: true, projectCode: true, status: true, location: true },
+    });
+  },
+
+  async findProjectActivities(projectId) {
+    return prisma.activity.findMany({
+      where: { projectId, status: { not: "CANCELLED" } },
+      select: { id: true, title: true, status: true, plannedStartDate: true, plannedEndDate: true },
+      orderBy: { title: "asc" },
     });
   },
 
   async findPlanItems(projectId) {
     return prisma.$queryRaw`
-      SELECT id, "projectId", name, category, "plannedQuantity", notes, "updatedAt"
+      SELECT ${Prisma.raw(PLAN_SELECT)}
       FROM equipment_plan_items
       WHERE "projectId" = ${projectId}
       ORDER BY category ASC, name ASC
@@ -94,7 +123,7 @@ export const pmEquipmentRepository = {
 
   async findPlanItem(planItemId, tx) {
     const rows = await db(tx).$queryRaw`
-      SELECT id, "projectId", name, category, "plannedQuantity", notes
+      SELECT ${Prisma.raw(PLAN_SELECT)}
       FROM equipment_plan_items
       WHERE id = ${planItemId}
       LIMIT 1
@@ -104,7 +133,7 @@ export const pmEquipmentRepository = {
 
   async findPlanItemByName(projectId, name, tx) {
     const rows = await db(tx).$queryRaw`
-      SELECT id, "projectId", name, category, "plannedQuantity", notes
+      SELECT ${Prisma.raw(PLAN_SELECT)}
       FROM equipment_plan_items
       WHERE "projectId" = ${projectId}
         AND LOWER(name) = LOWER(${name})
@@ -113,27 +142,85 @@ export const pmEquipmentRepository = {
     return rows[0] || null;
   },
 
-  async insertPlanItem({ projectId, name, category, plannedQuantity, notes, createdById }, tx) {
+  async insertPlanItem(
+    {
+      projectId,
+      name,
+      category,
+      plannedQuantity,
+      notes,
+      ownership,
+      duration,
+      durationUnit,
+      estimatedRate,
+      rateUnit,
+      estimatedCost,
+      activityId,
+      activityName,
+      startDate,
+      endDate,
+      status,
+      createdById,
+    },
+    tx
+  ) {
     const id = randomUUID();
     await db(tx).$executeRaw`
       INSERT INTO equipment_plan_items (
         id, "projectId", name, category, "plannedQuantity", notes,
-        "createdById", "createdAt", "updatedAt"
+        ownership, duration, "durationUnit", "estimatedRate", "rateUnit",
+        "estimatedCost", "activityId", "activityName", "startDate", "endDate",
+        status, "actualCost", "createdById", "createdAt", "updatedAt"
       ) VALUES (
         ${id}, ${projectId}, ${name}, ${category}, ${plannedQuantity},
-        ${notes || null}, ${createdById || null}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+        ${notes || null}, ${ownership || "COMPANY_OWNED"}, ${duration || 0},
+        ${durationUnit || "DAYS"}, ${estimatedRate || 0}, ${rateUnit || "DAY"},
+        ${estimatedCost || 0}, ${activityId || null}, ${activityName || null},
+        ${startDate || null}::date, ${endDate || null}::date, ${status || "ACTIVE"}, 0,
+        ${createdById || null}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
       )
     `;
     return this.findPlanItem(id, tx);
   },
 
-  async updatePlanItem(id, { name, category, plannedQuantity, notes }, tx) {
+  async updatePlanItem(
+    id,
+    {
+      name,
+      category,
+      plannedQuantity,
+      notes,
+      ownership,
+      duration,
+      durationUnit,
+      estimatedRate,
+      rateUnit,
+      estimatedCost,
+      activityId,
+      activityName,
+      startDate,
+      endDate,
+      status,
+    },
+    tx
+  ) {
     await db(tx).$executeRaw`
       UPDATE equipment_plan_items
       SET name = ${name},
           category = ${category},
           "plannedQuantity" = ${plannedQuantity},
           notes = ${notes || null},
+          ownership = ${ownership || "COMPANY_OWNED"},
+          duration = ${duration || 0},
+          "durationUnit" = ${durationUnit || "DAYS"},
+          "estimatedRate" = ${estimatedRate || 0},
+          "rateUnit" = ${rateUnit || "DAY"},
+          "estimatedCost" = ${estimatedCost || 0},
+          "activityId" = ${activityId || null},
+          "activityName" = ${activityName || null},
+          "startDate" = ${startDate || null}::date,
+          "endDate" = ${endDate || null}::date,
+          status = ${status || "ACTIVE"},
           "updatedAt" = CURRENT_TIMESTAMP
       WHERE id = ${id}
     `;
@@ -299,10 +386,14 @@ export const pmEquipmentRepository = {
              a."startDate", a."endDate", a.status, a."allocatedById",
              a."handoverCondition", a."handoverNotes", a."handoverAt",
              a."returnedAt", a."returnCondition", a."finalHourMeter", a."returnNotes",
-             a."createdAt", a."updatedAt",
+             a."batchId", COALESCE(a.quantity, 1) AS quantity, a."returnedQuantity", a."returnDate", a."returnReport",
+             a."returnedById", a."createdAt", a."updatedAt",
+             a."dispatchRef", a."gatePassRef", a."recipientName",
              e.code AS "equipmentCode", e.name AS "equipmentName", e.model AS "equipmentModel",
              e.category, e.ownership, e.status AS "equipmentStatus", e.condition AS "equipmentCondition",
-             e."serialOrPlate", act.title AS "activityTitle"
+             e."serialOrPlate", e."rentalRateDailyETB", e."rentalStartDate", e."rentalEndDate",
+             e."assignedActivityId", e."assignedActivityName",
+             COALESCE(act.title, e."assignedActivityName") AS "activityTitle"
       FROM equipment_allocations a
       JOIN equipment e ON e.id = a."equipmentId"
       LEFT JOIN activities act ON act.id = a."activityId"
@@ -324,48 +415,93 @@ export const pmEquipmentRepository = {
     return rows[0] || null;
   },
 
-  async createAllocation({ equipmentId, projectId, activityId, requestId, startDate, endDate, allocatedById, handoverCondition, handoverNotes }) {
+  async createAllocation({
+    equipmentId,
+    projectId,
+    activityId,
+    activityName,
+    requestId,
+    startDate,
+    endDate,
+    quantity = 1,
+    batchId = null,
+    allocatedById,
+    handoverCondition,
+    handoverNotes,
+  }) {
     const id = randomUUID();
     await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`
         INSERT INTO equipment_allocations (
-          id, "equipmentId", "projectId", "activityId", requestId,
-          startDate, endDate, status, "allocatedById",
-          "handoverCondition", "handoverNotes", "handoverAt", createdAt, updatedAt
+          id, "equipmentId", "projectId", "activityId", "requestId",
+          "startDate", "endDate", status, "allocatedById",
+          "handoverCondition", "handoverNotes", "handoverAt",
+          "batchId", quantity, "returnedQuantity", "createdAt", "updatedAt"
         ) VALUES (
           ${id}, ${equipmentId}, ${projectId}, ${activityId || null}, ${requestId || null},
           ${startDate}, ${endDate}, 'ACTIVE', ${allocatedById || null},
-          ${handoverCondition || null}, ${handoverNotes || null}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+          ${handoverCondition || null}, ${handoverNotes || null}, CURRENT_TIMESTAMP,
+          ${batchId || null}, ${quantity}, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
         )
       `;
       await tx.$executeRaw`
-        UPDATE equipment SET status = 'ASSIGNED', "updatedAt" = CURRENT_TIMESTAMP WHERE id = ${equipmentId}
+        UPDATE equipment
+        SET status = 'ASSIGNED',
+            "assignedActivityId" = ${activityId || null},
+            "assignedActivityName" = ${activityName || null},
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE id = ${equipmentId}
       `;
       await tx.$executeRaw`
         INSERT INTO equipment_status_logs (id, "equipmentId", "projectId", status, condition, "hourMeter", notes, "recordedById", "createdAt")
         VALUES (${randomUUID()}, ${equipmentId}, ${projectId}, 'ASSIGNED', NULL, NULL,
-                ${handoverNotes || `Allocated to activity ${activityId || "unassigned"}`}, ${allocatedById || null}, CURRENT_TIMESTAMP)
+                ${handoverNotes || `Assigned${activityName ? ` to ${activityName}` : activityId ? ` to activity ${activityId}` : ""}`}, ${allocatedById || null}, CURRENT_TIMESTAMP)
       `;
     });
     return (await this.listAllocations(projectId)).find((row) => row.id === id) || null;
   },
 
-  async reassignAllocation(allocationId, { activityId, startDate, endDate }) {
+  async reassignAllocation(allocationId, { activityId, activityName, startDate, endDate, quantity, notes }) {
     const current = await prisma.$queryRaw`
       SELECT * FROM equipment_allocations WHERE id = ${allocationId} LIMIT 1
     `;
     if (!current[0]) return null;
     const conflict = await this.findOverlapConflict(current[0].equipmentId, startDate, endDate, allocationId);
     if (conflict) return { conflict: true };
-    await prisma.$executeRaw`
-      UPDATE equipment_allocations
-      SET "activityId" = ${activityId || null}, startDate = ${startDate}, endDate = ${endDate}, "updatedAt" = CURRENT_TIMESTAMP
-      WHERE id = ${allocationId}
-    `;
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        UPDATE equipment_allocations
+        SET "activityId" = ${activityId || null},
+            "startDate" = ${startDate},
+            "endDate" = ${endDate},
+            quantity = ${quantity ?? current[0].quantity ?? 1},
+            "handoverNotes" = ${notes === undefined ? current[0].handoverNotes : notes || null},
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE id = ${allocationId}
+      `;
+      await tx.$executeRaw`
+        UPDATE equipment
+        SET "assignedActivityId" = ${activityId || null},
+            "assignedActivityName" = ${activityName || null},
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE id = ${current[0].equipmentId}
+      `;
+    });
     return (await this.listAllocations(current[0].projectId)).find((row) => row.id === allocationId) || null;
   },
 
-  async releaseAllocation(allocationId, { returnCondition, finalHourMeter, returnNotes, returnToSupplier = false } = {}) {
+  async releaseAllocation(
+    allocationId,
+    {
+      returnCondition,
+      finalHourMeter,
+      returnReport,
+      returnDate,
+      returnedQuantity,
+      returnedById,
+      returnToSupplier = false,
+    } = {}
+  ) {
     const current = await prisma.$queryRaw`
       SELECT a.*, e.ownership, e."projectId" AS equipmentProjectId
       FROM equipment_allocations a
@@ -374,31 +510,56 @@ export const pmEquipmentRepository = {
     `;
     if (!current[0]) return null;
     const row = current[0];
-    const broken = returnCondition && ["NEEDS_REPAIR", "DAMAGED"].includes(returnCondition);
+    const totalQty = Number(row.quantity || 1);
+    const previouslyReturned = Number(row.returnedQuantity || 0);
+    const remaining = Math.max(0, totalQty - previouslyReturned);
+    const requestedQty = returnedQuantity === undefined || returnedQuantity === null ? remaining : Number(returnedQuantity);
+    const returnQty = Number.isFinite(requestedQty) ? Math.max(0, Math.min(remaining, Math.round(requestedQty))) : remaining;
+    if (returnQty <= 0) return { error: "Enter a return quantity greater than zero" };
+    const newReturned = previouslyReturned + returnQty;
+    const fullyReturned = newReturned >= totalQty;
+    const broken = returnCondition && ["NEEDS_REPAIR", "DAMAGED"].includes(String(returnCondition).toUpperCase());
     const newStatus = returnToSupplier ? "RETURNED" : broken ? "MAINTENANCE" : "AVAILABLE";
-    await prisma.$executeRaw`
-      UPDATE equipment_allocations
-      SET status = 'RETURNED', returnedAt = CURRENT_TIMESTAMP,
-          "returnCondition" = ${returnCondition || null}, "finalHourMeter" = ${finalHourMeter || null},
-          "returnNotes" = ${returnNotes || null}, "updatedAt" = CURRENT_TIMESTAMP
-      WHERE id = ${allocationId}
-    `;
-    await prisma.$executeRaw`
-      UPDATE equipment
-      SET status = ${newStatus},
-          "returnedAt" = CASE WHEN ${returnToSupplier} THEN COALESCE(returnedAt, CURRENT_TIMESTAMP) ELSE returnedAt END,
-          "finalHourMeter" = ${finalHourMeter || null},
-          "offHireCertificateRef" = CASE WHEN ${returnToSupplier} THEN COALESCE("offHireCertificateRef", 'OFFHIRE-' || LEFT(${id}, 8)) ELSE "offHireCertificateRef" END,
-          "returnInspectionNotes" = ${returnNotes || null},
-          "updatedAt" = CURRENT_TIMESTAMP
-      WHERE id = ${row.equipmentId}
-    `;
-    await prisma.$executeRaw`
-      INSERT INTO equipment_status_logs (id, "equipmentId", "projectId", status, condition, "hourMeter", notes, "recordedById", "createdAt")
-      VALUES (${randomUUID()}, ${row.equipmentId}, ${row.projectId}, ${newStatus}, ${returnCondition || null},
-              ${finalHourMeter || null}, ${returnNotes || `Released from allocation`}, NULL, CURRENT_TIMESTAMP)
-    `;
-    return (await this.listAllocations(row.projectId)).find((x) => x.id === allocationId) || null;
+    const effectiveReturnDate = returnDate ? new Date(returnDate) : new Date();
+    const notes = returnReport || null;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        UPDATE equipment_allocations
+        SET status = ${fullyReturned ? "RETURNED" : "ACTIVE"},
+            "returnedQuantity" = ${newReturned},
+            "returnDate" = ${effectiveReturnDate},
+            "returnedAt" = ${fullyReturned ? effectiveReturnDate : row.returnedAt},
+            "returnCondition" = ${returnCondition || null},
+            "finalHourMeter" = ${finalHourMeter === undefined ? row.finalHourMeter : finalHourMeter || null},
+            "returnReport" = ${notes},
+            "returnNotes" = ${notes},
+            "returnedById" = ${returnedById || null},
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE id = ${allocationId}
+      `;
+      if (fullyReturned) {
+        await tx.$executeRaw`
+          UPDATE equipment
+          SET status = ${newStatus},
+              "assignedActivityId" = NULL,
+              "assignedActivityName" = NULL,
+              "returnedAt" = CASE WHEN ${returnToSupplier} THEN COALESCE(returnedAt, CURRENT_TIMESTAMP) ELSE returnedAt END,
+              "finalHourMeter" = ${finalHourMeter || row.finalHourMeter || null},
+              "offHireCertificateRef" = CASE WHEN ${returnToSupplier} THEN COALESCE("offHireCertificateRef", 'OFFHIRE-' || LEFT(${allocationId}, 8)) ELSE "offHireCertificateRef" END,
+              "returnInspectionNotes" = ${notes},
+              "updatedAt" = CURRENT_TIMESTAMP
+          WHERE id = ${row.equipmentId}
+        `;
+      }
+      await tx.$executeRaw`
+        INSERT INTO equipment_status_logs (id, "equipmentId", "projectId", status, condition, "hourMeter", notes, "recordedById", "createdAt")
+        VALUES (${randomUUID()}, ${row.equipmentId}, ${row.projectId}, ${fullyReturned ? newStatus : "ASSIGNED"}, ${returnCondition || null},
+                ${finalHourMeter || null}, ${notes || `Returned ${returnQty} of ${totalQty} unit(s) from assignment`}, ${returnedById || null}, CURRENT_TIMESTAMP)
+      `;
+    });
+    const updated = (await this.listAllocations(row.projectId)).find((x) => x.id === allocationId) || null;
+    return updated ? { ...updated, releasedQuantity: returnQty } : null;
   },
 
   async listUsageLogs(projectId, { equipmentId, activityId, dateFrom, dateTo } = {}) {
@@ -412,7 +573,10 @@ export const pmEquipmentRepository = {
       SELECT u.id, u."equipmentId", u."projectId", u."activityDate", u."operatingHours",
              u."fuelConsumedLiters", u."activityId", u."activityName", u."operatorName",
              u.remarks, u."loggedById", u."createdAt", u.condition,
-             e.code AS "equipmentCode", e.name AS "equipmentName", e.category,
+             u."startTime", u."endTime", u."quantityUsed", u."usageCost",
+             u."rateApplied", u."rateUnitApplied", u."dailyActivityId",
+             e.code AS "equipmentCode", e.name AS "equipmentName", e.category, e.ownership,
+             e."hourlyRate", e."rentalRateDailyETB",
              act.title AS "activityTitle"
       FROM equipment_usage_logs u
       JOIN equipment e ON e.id = u."equipmentId"
@@ -423,6 +587,24 @@ export const pmEquipmentRepository = {
     `;
   },
 
+  async findUsageOverlap(equipmentId, activityDate, startTime, endTime, excludeId = null) {
+    const dateStr = typeof activityDate === "string" ? activityDate.slice(0, 10) : new Date(activityDate).toISOString().slice(0, 10);
+    const rows = await prisma.$queryRaw`
+      SELECT id, "startTime", "endTime", "operatingHours"
+      FROM equipment_usage_logs
+      WHERE "equipmentId" = ${equipmentId}
+        AND "activityDate" = ${dateStr}::date
+        AND (${excludeId}::text IS NULL OR id <> ${excludeId})
+        AND "startTime" IS NOT NULL
+        AND "endTime" IS NOT NULL
+        AND ${startTime || null}::text IS NOT NULL
+        AND ${endTime || null}::text IS NOT NULL
+        AND (${startTime}::time < "endTime"::time AND ${endTime}::time > "startTime"::time)
+      LIMIT 1
+    `;
+    return rows[0] || null;
+  },
+
   async createUsageLog(data) {
     const id = randomUUID();
     await prisma.$transaction(async (tx) => {
@@ -430,19 +612,27 @@ export const pmEquipmentRepository = {
         INSERT INTO equipment_usage_logs (
           id, "equipmentId", "projectId", "activityDate", "operatingHours",
           "fuelConsumedLiters", "activityId", "activityName", "operatorName",
-          remarks, "loggedById", condition, createdAt
+          remarks, "loggedById", condition, "startTime", "endTime", "quantityUsed",
+          "usageCost", "rateApplied", "rateUnitApplied", "dailyActivityId", "createdAt"
         ) VALUES (
-          ${id}, ${data.equipmentId}, ${data.projectId}, ${data.activityDate}, ${data.operatingHours},
+          ${id}, ${data.equipmentId}, ${data.projectId}, ${data.activityDate}::date, ${data.operatingHours},
           ${data.fuelConsumedLiters || null}, ${data.activityId || null}, ${data.activityName || null},
-          ${data.operatorName || null}, ${data.remarks || null}, ${data.loggedById}, ${data.condition || null}, CURRENT_TIMESTAMP
+          ${data.operatorName || null}, ${data.remarks || null}, ${data.loggedById}, ${data.condition || null},
+          ${data.startTime || null}, ${data.endTime || null}, ${data.quantityUsed ?? 1},
+          ${data.usageCost || 0}, ${data.rateApplied ?? null}, ${data.rateUnitApplied || "HOUR"},
+          ${data.dailyActivityId || null}, CURRENT_TIMESTAMP
         )
       `;
-      if (data.hourMeterOut !== null && data.hourMeterOut !== undefined) {
-        await tx.$executeRaw`
-          UPDATE equipment SET "currentHourMeter" = ${data.hourMeterOut}, "operatingHours" = COALESCE("operatingHours",0) + ${data.operatingHours || 0}, "updatedAt" = CURRENT_TIMESTAMP
-          WHERE id = ${data.equipmentId}
-        `;
-      }
+      await tx.$executeRaw`
+        UPDATE equipment
+        SET "currentHourMeter" = COALESCE(${data.hourMeterOut ?? null}, "currentHourMeter"),
+            "operatingHours" = COALESCE("operatingHours",0) + ${data.operatingHours || 0},
+            "operatingCostTotal" = COALESCE("operatingCostTotal",0) + CASE WHEN ownership = 'RENTED' THEN 0 ELSE ${data.usageCost || 0} END,
+            "rentalCostTotal" = CASE WHEN ownership = 'RENTED' THEN COALESCE("rentalCostTotal",0) + ${data.usageCost || 0} ELSE COALESCE("rentalCostTotal",0) END,
+            condition = COALESCE(${data.condition || null}, condition),
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE id = ${data.equipmentId}
+      `;
       await tx.$executeRaw`
         INSERT INTO equipment_status_logs (id, "equipmentId", "projectId", status, condition, "hourMeter", notes, "recordedById", "createdAt")
         VALUES (${randomUUID()}, ${data.equipmentId}, ${data.projectId}, 'IN_USE', ${data.condition || null},
@@ -483,9 +673,9 @@ export const pmEquipmentRepository = {
           id, "maintenanceNumber", "equipmentId", "projectId", "reportDate",
           "issueType", severity, description, "breakdownCause", "actionTaken",
           status, "downtimeHours", "estimatedCost", "actualCost", "repairDate",
-          "repairedBy", "reportedById", notes, createdAt, updatedAt
+          "repairedBy", "reportedById", notes, "createdAt", "updatedAt"
         ) VALUES (
-          ${id}, ${maintenanceNumber}, ${data.equipmentId}, ${data.projectId}, ${data.reportDate || CURRENT_TIMESTAMP},
+          ${id}, ${maintenanceNumber}, ${data.equipmentId}, ${data.projectId}, ${data.reportDate || new Date()},
           ${data.issueType || "BREAKDOWN"}, ${data.severity || "MEDIUM"}, ${data.description},
           ${data.breakdownCause || null}, ${data.actionTaken || null},
           ${data.status || "REPORTED"}, ${data.downtimeHours || 0}, ${data.estimatedCost || null},
@@ -534,18 +724,46 @@ export const pmEquipmentRepository = {
       SELECT p.id, p."projectId", p.name, p.category, p."plannedQuantity",
              p."activityId", p."activityName", p."estimatedCost", p."startDate", p."endDate",
              p."actualCost", p.status, p.notes, p."createdAt", p."updatedAt",
-              COALESCE((
-                SELECT COUNT(*) FROM equipment_allocations ea
-                JOIN equipment e2 ON e2.id = ea."equipmentId"
-                WHERE ea."activityId" = p."activityId"
-                  AND e2.category::text = p.category
-                  AND ea.status = 'ACTIVE'
-              ), 0)::int AS "allocatedQuantity",
+             p.ownership, p.duration, p."durationUnit", p."estimatedRate", p."rateUnit",
+             COALESCE((
+               SELECT SUM(GREATEST(COALESCE(ea.quantity, 1), 1))
+               FROM equipment_allocations ea
+               JOIN equipment e2 ON e2.id = ea."equipmentId"
+               WHERE ea."projectId" = p."projectId"
+                 AND ea.status = 'ACTIVE'
+                 AND (
+                   LOWER(e2.name) = LOWER(p.name)
+                   OR (
+                     p."activityId" IS NOT NULL
+                     AND ea."activityId" = p."activityId"
+                     AND (e2.category::text = p.category OR p.category = 'OTHER')
+                   )
+                 )
+             ), 0)::int AS "allocatedQuantity",
              COALESCE(p."actualCost", 0)::numeric AS "actualCost"
       FROM equipment_plan_items p
-      WHERE p."projectId" = ${projectId} AND p.status = 'ACTIVE'
+      WHERE p."projectId" = ${projectId}
       ORDER BY p."activityId" ASC, p.category ASC, p.name ASC
     `;
+  },
+
+  async countPlanAllocations(projectId, { name, activityId, category }) {
+    const rows = await prisma.$queryRaw`
+      SELECT COUNT(*)::int AS count
+      FROM equipment_allocations ea
+      JOIN equipment e ON e.id = ea."equipmentId"
+      WHERE ea."projectId" = ${projectId}
+        AND ea.status = 'ACTIVE'
+        AND (
+          LOWER(e.name) = LOWER(${name})
+          OR (
+            ${activityId}::text IS NOT NULL
+            AND ea."activityId" = ${activityId}
+            AND (e.category::text = ${category} OR ${category} = 'OTHER')
+          )
+        )
+    `;
+    return Number(rows[0]?.count || 0);
   },
 
   async updatePlanActual(planItemId, actualCost) {
@@ -556,11 +774,99 @@ export const pmEquipmentRepository = {
     return rows > 0;
   },
 
+  async findCostEquipmentRows(projectId) {
+    return prisma.$queryRaw`
+      SELECT
+        e.id, e.code, e.name, e.model, e.category, e.ownership, e.status, e.condition,
+        e."serialOrPlate", e."assignedActivityId", e."assignedActivityName",
+        e."hourlyRate", e."rentalRateDailyETB", e."internalCostPerDayETB",
+        e."rentalStartDate", e."rentalEndDate", e."returnedAt",
+        e."rentalTransportationCost", e."fuelPricePerLiter", e."currentHourMeter",
+        COALESCE(e."operatingHours", 0)::numeric AS "equipmentOperatingHours",
+        COALESCE(ul.total_hours, 0)::numeric AS "loggedHours",
+        COALESCE(ul.total_cost, 0)::numeric AS "usageCost",
+        COALESCE(ul.total_fuel, 0)::numeric AS "fuelLiters",
+        COALESCE(ul.log_count, 0)::int AS "usageCount",
+        COALESCE(alloc.assigned_quantity, 0)::int AS "assignedQuantity",
+        COALESCE(mt.total_cost, 0)::numeric AS "maintenanceCost",
+        COALESCE((
+          SELECT act.title FROM equipment_allocations ea
+          LEFT JOIN activities act ON act.id = ea."activityId"
+          WHERE ea."equipmentId" = e.id AND ea.status = 'ACTIVE'
+          ORDER BY ea."createdAt" DESC LIMIT 1
+        ), e."assignedActivityName") AS "activityTitle"
+      FROM equipment e
+      LEFT JOIN (
+        SELECT "equipmentId",
+               SUM("operatingHours") AS total_hours,
+               SUM("usageCost") AS total_cost,
+               SUM(COALESCE("fuelConsumedLiters", 0)) AS total_fuel,
+               COUNT(*) AS log_count
+        FROM equipment_usage_logs
+        WHERE "projectId" = ${projectId}
+        GROUP BY "equipmentId"
+      ) ul ON ul."equipmentId" = e.id
+      LEFT JOIN (
+        SELECT "equipmentId", SUM(GREATEST(COALESCE(quantity, 1), 1)) AS assigned_quantity
+        FROM equipment_allocations
+        WHERE "projectId" = ${projectId} AND status = 'ACTIVE'
+        GROUP BY "equipmentId"
+      ) alloc ON alloc."equipmentId" = e.id
+      LEFT JOIN (
+        SELECT "equipmentId", SUM(COALESCE("actualCost", 0)) AS total_cost
+        FROM equipment_maintenances
+        WHERE "projectId" = ${projectId}
+        GROUP BY "equipmentId"
+      ) mt ON mt."equipmentId" = e.id
+      WHERE e."projectId" = ${projectId}
+      ORDER BY e.name ASC
+    `;
+  },
+
+  async findProjectReceiptReports(projectId) {
+    return prisma.$queryRaw`
+      SELECT r.id, r."requestNumber", r."equipmentName", r."equipmentType",
+             r."allocatedEquipmentId", r."projectId", r."relatedActivityId",
+             r."relatedActivityName", r."approvedQuantity", r."deliveredQuantity",
+             r."receivedQuantity", r."deliveryDate", r."rentalRate", r."rentalRateUnit",
+             r."rentalStartDate", r."rentalEndDate", r."receiptReport", r."receiptPhotoUrl",
+             r."receiptCondition", r."discrepancyReport", r."receivedAt", r.status,
+             r."createdAt", r."updatedAt",
+             e.code AS "equipmentCode", e.name AS "resolvedEquipmentName",
+             e.ownership AS "equipmentOwnership", e.category AS "equipmentCategory",
+             e."rentalRateDailyETB", e."rentalStartDate" AS "equipmentRentalStart",
+             e."rentalEndDate" AS "equipmentRentalEnd",
+             COALESCE(act.title, r."relatedActivityName") AS "activityTitle"
+      FROM equipment_requests r
+      LEFT JOIN equipment e ON e.id = r."allocatedEquipmentId"
+      LEFT JOIN activities act ON act.id = r."relatedActivityId"
+      WHERE r."projectId" = ${projectId}
+        AND (
+          r."allocatedEquipmentId" IS NOT NULL
+          OR r."receiptReport" IS NOT NULL
+          OR r."receivedAt" IS NOT NULL
+          OR r.status IN ('DELIVERED', 'PARTIALLY_RECEIVED', 'CONFIRMED', 'ALLOCATED', 'PARTIALLY_ALLOCATED')
+        )
+      ORDER BY r."createdAt" DESC
+      LIMIT 200
+    `;
+  },
+
+  async getProjectEquipmentBudget(projectId) {
+    const rows = await prisma.$queryRaw`
+      SELECT
+        COALESCE((SELECT SUM("equipmentBudget") FROM project_budgets WHERE "projectId" = ${projectId}), 0)::numeric AS "equipmentBudget",
+        COALESCE((SELECT budget FROM projects WHERE id = ${projectId}), 0)::numeric AS "projectBudget"
+    `;
+    return rows[0] || { equipmentBudget: 0, projectBudget: 0 };
+  },
+
   async getCostsSummary(projectId) {
     const [agg] = await prisma.$queryRaw`
       SELECT
         (SELECT COALESCE(SUM("estimatedCost"),0) FROM equipment_plan_items WHERE "projectId" = ${projectId} AND status = 'ACTIVE')::numeric AS planned,
         (SELECT COALESCE(SUM("rentalCostTotal"),0) FROM equipment WHERE "projectId" = ${projectId} AND ownership = 'RENTED')::numeric AS rental,
+        (SELECT COALESCE(SUM("operatingCostTotal"),0) FROM equipment WHERE "projectId" = ${projectId})::numeric AS operating,
         (SELECT COALESCE(SUM(ul."fuelConsumedLiters" * COALESCE(e."fuelPricePerLiter",0)),0)
            FROM equipment_usage_logs ul JOIN equipment e ON e.id = ul."equipmentId"
            WHERE ul."projectId" = ${projectId})::numeric AS fuel,
@@ -568,18 +874,25 @@ export const pmEquipmentRepository = {
            WHERE m."projectId" = ${projectId})::numeric AS maintenance,
         (SELECT COALESCE(SUM("rentalTransportationCost"),0) FROM equipment
            WHERE "projectId" = ${projectId} AND ownership = 'RENTED')::numeric AS transportation,
-        (SELECT COUNT(*) FROM equipment_usage_logs WHERE "projectId" = ${projectId})::int AS usageLogs,
-        (SELECT COUNT(*) FROM equipment_maintenances WHERE "projectId" = ${projectId})::int AS maintenanceCount
+        (SELECT COUNT(*) FROM equipment_usage_logs WHERE "projectId" = ${projectId})::int AS "usageLogs",
+        (SELECT COUNT(*) FROM equipment_maintenances WHERE "projectId" = ${projectId})::int AS "maintenanceCount"
     `;
     const planned = Number(agg.planned || 0);
     const rental = Number(agg.rental || 0);
+    const operating = Number(agg.operating || 0);
     const fuel = Number(agg.fuel || 0);
     const maintenance = Number(agg.maintenance || 0);
     const transportation = Number(agg.transportation || 0);
-    const actualTotal = rental + fuel + maintenance + transportation;
+    const actualTotal = rental + operating + fuel + maintenance + transportation;
     return {
       planned: Number(planned.toFixed(2)),
-      actual: { rental: Number(rental.toFixed(2)), fuel: Number(fuel.toFixed(2)), maintenance: Number(maintenance.toFixed(2)), transportation: Number(transportation.toFixed(2)) },
+      actual: {
+        rental: Number(rental.toFixed(2)),
+        operating: Number(operating.toFixed(2)),
+        fuel: Number(fuel.toFixed(2)),
+        maintenance: Number(maintenance.toFixed(2)),
+        transportation: Number(transportation.toFixed(2)),
+      },
       actualTotal: Number(actualTotal.toFixed(2)),
       variance: Number((planned - actualTotal).toFixed(2)),
       usageLogs: agg.usageLogs,
@@ -592,10 +905,12 @@ export const pmEquipmentRepository = {
       SELECT a.id, a.title AS "activityTitle",
         COALESCE((SELECT SUM(p."estimatedCost") FROM equipment_plan_items p
                    WHERE p."activityId" = a.id AND p.status = 'ACTIVE'),0)::numeric AS planned,
+        COALESCE((SELECT SUM(ul."usageCost") FROM equipment_usage_logs ul
+                   WHERE ul."activityId" = a.id),0)::numeric AS "usageCost",
         COALESCE((SELECT SUM(ul."fuelConsumedLiters" * COALESCE(e."fuelPricePerLiter",0))
                    FROM equipment_usage_logs ul JOIN equipment e ON e.id = ul."equipmentId"
                    WHERE ul."activityId" = a.id),0)::numeric AS fuel,
-        (SELECT COUNT(*) FROM equipment_usage_logs ul WHERE ul."activityId" = a.id)::int AS usageLogs
+        (SELECT COUNT(*) FROM equipment_usage_logs ul WHERE ul."activityId" = a.id)::int AS "usageLogs"
       FROM activities a
       WHERE a."projectId" = ${projectId}
       ORDER BY a.title ASC

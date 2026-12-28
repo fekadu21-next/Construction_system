@@ -1,29 +1,26 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  ClipboardList,
+  CheckCircle2,
+  Clock,
+  Eye,
+  FileText,
   History,
   Inbox,
   Plus,
   RefreshCw,
+  RotateCcw,
   Truck,
-  Wrench,
   X,
-  DollarSign,
-  Hammer,
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 
-const STATUS_OPTIONS = [
-  { value: "ON_SITE", label: "On site" },
-  { value: "AVAILABLE", label: "Available" },
-  { value: "STANDBY", label: "Standby" },
-  { value: "MAINTENANCE", label: "Maintenance" },
-  { value: "UNDER_MAINTENANCE", label: "Under maintenance" },
-  { value: "ASSIGNED", label: "Assigned" },
-  { value: "RETURNED", label: "Returned" },
+const TABS = [
+  { key: "assigned", label: "Assigned Equipment", icon: Truck },
+  { key: "requests", label: "Equipment Requests", icon: Inbox },
+  { key: "usage", label: "Equipment Usage", icon: History },
 ];
 
 const CONDITION_OPTIONS = [
@@ -35,782 +32,1589 @@ const CONDITION_OPTIONS = [
   { value: "DAMAGED", label: "Damaged" },
 ];
 
-const TABS = [
-  { key: "assigned", label: "Assigned Equipment", icon: Truck },
-  { key: "requests", label: "Equipment Requests", icon: Inbox },
-  { key: "usage", label: "Usage Logs", icon: History },
+const PRIORITY_OPTIONS = ["LOW", "NORMAL", "HIGH", "EMERGENCY", "CRITICAL"];
+
+const OWNERSHIP_OPTIONS = [
+  { value: "COMPANY_OWNED", label: "Company-owned" },
+  { value: "RENTED", label: "Rented" },
+  { value: "ANY", label: "Any ownership" },
 ];
 
-const categoryLabel = (value) =>
-  String(value || "")
-    .toLowerCase()
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (char) => char.toUpperCase());
+const todayInput = () => new Date().toISOString().slice(0, 10);
 
-const formatDate = (value) => {
+const fmtNum = (value) => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmtCurrency = (value) =>
+  new Intl.NumberFormat(undefined, { style: "currency", currency: "ETB", maximumFractionDigits: 2 }).format(Number(value || 0));
+const fmtDate = (value) => {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 };
-
-const formatDateTime = (value) => {
+const fmtDateTime = (value) => {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
 };
 
-function KpiCard({ isDark, label, value, hint, tone = "slate", prefix = "" }) {
+const categoryLabel = (value) =>
+  String(value || "")
+    .toLowerCase()
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+
+const ownershipLabel = (value) =>
+  ({ COMPANY_OWNED: "Company-owned", RENTED: "Rented", ANY: "Any" }[String(value || "").toUpperCase()] || value || "—");
+
+const workflowTone = (status) => {
+  switch (String(status || "")) {
+    case "Requested":
+      return "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300";
+    case "Approved":
+    case "Confirmed":
+      return "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300";
+    case "Partially Approved":
+    case "Delivered":
+      return "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300";
+    case "Procurement Processing":
+      return "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300";
+    case "In Use":
+      return "bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300";
+    case "Returned":
+      return "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
+    case "Rejected":
+    case "Cancelled":
+      return "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300";
+    default:
+      return "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300";
+  }
+};
+
+const equipmentStatusTone = (status) => {
+  switch (String(status || "").toUpperCase()) {
+    case "AVAILABLE":
+      return "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300";
+    case "ON_SITE":
+    case "ASSIGNED":
+      return "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300";
+    case "STANDBY":
+      return "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300";
+    case "MAINTENANCE":
+    case "UNDER_MAINTENANCE":
+      return "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300";
+    case "RETURNED":
+      return "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300";
+    default:
+      return "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300";
+  }
+};
+
+const inputClass = (isDark) =>
+  `w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+    isDark
+      ? "bg-[#0b172d] border-slate-700 text-slate-100 placeholder:text-slate-500"
+      : "bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
+  }`;
+
+const panelClass = (isDark) =>
+  `rounded-2xl border overflow-hidden ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`;
+
+function KpiCard({ isDark, label, value, hint, tone = "slate" }) {
   const tones = {
     slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
     blue: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
     amber: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
     emerald: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
-    rose: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
   };
   return (
     <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
       <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</p>
       <div className="flex items-end justify-between gap-2 mt-1">
-        <p className="text-2xl font-black tabular-nums leading-none">{prefix}{value}</p>
+        <p className="text-2xl font-black tabular-nums leading-none">{value}</p>
         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${tones[tone]}`}>{hint}</span>
       </div>
     </div>
   );
 }
 
-function StatusBadge({ status }) {
-  const config = {
-    AVAILABLE: { label: "Available", classes: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300" },
-    ON_SITE: { label: "On site", classes: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" },
-    STANDBY: { label: "Standby", classes: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300" },
-    MAINTENANCE: { label: "Maintenance", classes: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" },
-    UNDER_MAINTENANCE: { label: "Under maint.", classes: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" },
-    ASSIGNED: { label: "Assigned", classes: "bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300" },
-    RETURNED: { label: "Returned", classes: "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300" },
-  }[status] || { label: status, classes: "bg-slate-100 text-slate-600" };
-  return <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${config.classes}`}>{config.label}</span>;
-}
-
-function ConditionBadge({ condition }) {
-  const config = {
-    EXCELLENT: { label: "Excellent", classes: "bg-emerald-100 text-emerald-700" },
-    GOOD: { label: "Good", classes: "bg-blue-100 text-blue-700" },
-    FAIR: { label: "Fair", classes: "bg-amber-100 text-amber-700" },
-    POOR: { label: "Poor", classes: "bg-orange-100 text-orange-700" },
-    NEEDS_REPAIR: { label: "Needs repair", classes: "bg-rose-100 text-rose-700" },
-    DAMAGED: { label: "Damaged", classes: "bg-red-100 text-red-700" },
-  }[condition] || { label: condition, classes: "bg-slate-100 text-slate-600" };
-  return <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${config.classes}`}>{config.label}</span>;
-}
-
-function OwnershipBadge({ ownership }) {
-  const config = {
-    COMPANY_OWNED: { label: "Owned", classes: "bg-blue-100 text-blue-700" },
-    RENTED: { label: "Rented", classes: "bg-purple-100 text-purple-700" },
-  }[ownership] || { label: ownership, classes: "bg-slate-100 text-slate-600" };
-  return <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${config.classes}`}>{config.label}</span>;
-}
-
-function InputLabel({ children }) {
-  return <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">{children}</span>;
-}
-
-function FormInput({ value, onChange, className = "" }) {
+function ModalShell({ isDark, title, subtitle, icon: Icon = Truck, onClose, disabled, children, maxWidth = "max-w-2xl" }) {
   return (
-    <input
-      value={value}
-      onChange={onChange}
-      className={`w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${className} bg-white border-slate-300 text-slate-900`}
-    />
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-sm" onClick={disabled ? undefined : onClose} />
+      <div
+        className={`relative w-full ${maxWidth} max-h-[92vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden ${
+          isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-200 text-slate-900"
+        }`}
+      >
+        <header className={`px-5 py-4 border-b flex items-center justify-between gap-3 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="h-9 w-9 shrink-0 rounded-xl bg-blue-600/10 text-blue-600 flex items-center justify-center">
+              <Icon className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-sm font-black tracking-tight truncate">{title}</h2>
+              {subtitle ? <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">{subtitle}</p> : null}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={disabled}
+            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </header>
+        <div className="p-5 overflow-y-auto">{children}</div>
+      </div>
+    </div>
   );
 }
 
-function FormSelect({ value, onChange, options, className = "" }) {
+function Field({ label, children, hint }) {
   return (
-    <select
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className={`w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${className} bg-white border-slate-300 text-slate-900`}
-    >
-      {options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
+    <label className="block">
+      <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</span>
+      {children}
+      {hint ? <span className="block text-[10px] font-semibold text-slate-400 mt-1">{hint}</span> : null}
+    </label>
+  );
+}
+
+function ReadOnly({ label, value }) {
+  return (
+    <div className={`rounded-lg border px-3 py-2 ${"border-slate-200 dark:border-slate-700"}`}>
+      <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</p>
+      <p className="text-sm font-bold mt-0.5 break-words">{value || "—"}</p>
+    </div>
   );
 }
 
 export default function SEEquipmentPage() {
   const { isDark } = useTheme();
-
   const [workspace, setWorkspace] = useState(null);
+  const [requests, setRequests] = useState([]);
+  const [usageLogs, setUsageLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [tab, setTab] = useState("assigned");
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [ownershipFilter, setOwnershipFilter] = useState("ALL");
+  const [notice, setNotice] = useState(null);
+  const [modal, setModal] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [modalError, setModalError] = useState("");
+  const [details, setDetails] = useState(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
 
-  const [requests, setRequests] = useState([]);
-  const [usageLogs, setUsageLogs] = useState([]);
-
-  const [requestModal, setRequestModal] = useState(null);
-  const [savingRequest, setSavingRequest] = useState(false);
-  const [requestError, setRequestError] = useState("");
-
-  const [usageModal, setUsageModal] = useState(null);
-  const [savingUsage, setSavingUsage] = useState(false);
-  const [usageError, setUsageError] = useState("");
-
-  const [toast, setToast] = useState(null);
-
-  const notify = (tone, message) => {
-    setToast({ tone, message });
-    window.setTimeout(() => setToast(null), 3500);
+  const notify = (type, message) => {
+    setNotice({ type, message });
+    window.setTimeout(() => setNotice(null), 4000);
   };
 
-  const loadWorkspace = async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const params = selectedProjectId ? { projectId: selectedProjectId } : {};
-      const response = await siteEngineerService.getEquipmentWorkspace(params);
-      if (response.success) {
-        setWorkspace(response.data);
-        return response.data?.project?.id || "";
+  const loadData = useCallback(
+    async (projectIdParam, { silent = false } = {}) => {
+      if (!silent) setLoading(true);
+      setError("");
+      try {
+        const wsResponse = await siteEngineerService.getEquipmentWorkspace(
+          projectIdParam ? { projectId: projectIdParam } : {}
+        );
+        if (!wsResponse.success) throw new Error(wsResponse.error || "Failed to load equipment");
+        const ws = wsResponse.data || {};
+        setWorkspace(ws);
+        const pid = ws.project?.id || projectIdParam || "";
+        if (pid && pid !== selectedProjectId) setSelectedProjectId(pid);
+
+        const [requestsResponse, usageResponse] = await Promise.all([
+          siteEngineerService.getMyEquipmentRequests(),
+          pid ? siteEngineerService.getEquipmentUsageLogs({ projectId: pid }) : Promise.resolve({ success: true, data: [] }),
+        ]);
+        setRequests(requestsResponse.success ? requestsResponse.data || [] : []);
+        const usageData = usageResponse.success ? usageResponse.data?.data || usageResponse.data : [];
+        setUsageLogs(Array.isArray(usageData) ? usageData : []);
+      } catch (err) {
+        setError(err.message || "Unable to load equipment data");
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-      setError(response.error || "Failed to load equipment.");
-      return "";
-    } catch {
-      setError("Failed to load equipment.");
-      return "";
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
-  const loadUsageLogs = async (pid) => {
-    if (!pid) { setUsageLogs([]); return; }
-    try {
-      const response = await siteEngineerService.getEquipmentUsageLogs({ projectId: pid });
-      if (response.success) setUsageLogs(response.data || []);
-      else setUsageLogs([]);
-    } catch {
-      setUsageLogs([]);
-    }
-  };
-
-  const loadRequests = async () => {
-    try {
-      const response = await siteEngineerService.getMyEquipmentRequests();
-      if (response.success) setRequests(response.data || []);
-      else setRequests([]);
-    } catch {
-      setRequests([]);
-    }
-  };
+    },
+    [selectedProjectId]
+  );
 
   useEffect(() => {
-    let active = true;
-    (async () => {
-      const pid = await loadWorkspace();
-      if (!active) return;
-      loadUsageLogs(pid);
-    })();
-    return () => { active = false; };
-  }, [selectedProjectId, refreshKey]);
+    loadData(selectedProjectId || "", { silent: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      loadRequests();
-    })();
-    return () => { active = false; };
-  }, [refreshKey]);
-
-  const activeProject = workspace?.project || null;
-  const projects = workspace?.projects || [];
-  const equipmentList = workspace?.equipment || [];
-  const summary = workspace?.summary || {};
-
-  const openRequestCreate = () => {
-    setRequestModal({ mode: "create" });
-    setRequestError("");
+  const handleProjectChange = (nextProjectId) => {
+    setSelectedProjectId(nextProjectId);
+    setRefreshing(true);
+    setDetails(null);
+    setTab("assigned");
+    loadData(nextProjectId, { silent: true });
   };
 
-  const saveRequest = async (form) => {
-    if (!activeProject) return;
-    setSavingRequest(true);
-    setRequestError("");
-    try {
-      const payload = {
-        projectId: activeProject.id,
-        equipmentName: form.equipmentName,
-        equipmentType: form.equipmentType,
-        quantity: Number(form.quantity),
-        startDate: form.startDate,
-        endDate: form.endDate,
-        location: form.location || activeProject.projectName,
-        priority: form.priority,
-        ownershipPreference: form.ownershipPreference,
-        justification: form.justification,
-      };
-      const response = await siteEngineerService.createEquipmentRequest(payload);
-      setSavingRequest(false);
-      if (response.success) {
-        setRequestModal(null);
-        notify("success", "Equipment request submitted.");
-        setRefreshKey((key) => key + 1);
-      } else {
-        setRequestError(response.error || "Unable to submit request.");
-      }
-    } catch {
-      setSavingRequest(false);
-      setRequestError("Unexpected error submitting request.");
+  const refresh = () => {
+    setRefreshing(true);
+    loadData(selectedProjectId, { silent: true });
+  };
+
+  const project = workspace?.project || null;
+  const equipment = workspace?.equipment || [];
+  const allocations = workspace?.allocations || [];
+  const activities = workspace?.activities || [];
+  const filteredEquipment = useMemo(
+    () =>
+      equipment.filter((item) => {
+        if (ownershipFilter === "ALL") return true;
+        return ownershipFilter === "RENTED" ? item.ownership === "RENTED" : item.ownership === "COMPANY_OWNED";
+      }),
+    [equipment, ownershipFilter]
+  );
+
+  const projectRequests = requests.filter((r) => !project?.id || r.projectId === project.id);
+  const tabUsageLogs = usageLogs.filter((l) => !project?.id || l.projectId === project.id);
+
+  const summary = useMemo(() => {
+    const assigned = equipment.filter((e) => e.assignedQuantity > 0).length;
+    const available = equipment.reduce((sum, e) => sum + Number(e.availableQuantity || 0), 0);
+    const pending = projectRequests.filter((r) => r.workflowStatus === "Requested").length;
+    const hours = tabUsageLogs.reduce((sum, l) => sum + Number(l.operatingHours || 0), 0);
+    return { assigned, available, pending, hours: Math.round(hours * 100) / 100 };
+  }, [equipment, projectRequests, tabUsageLogs]);
+
+  const closeModal = () => {
+    if (saving) return;
+    setModal(null);
+    setModalError("");
+  };
+
+  const openDetails = async (equip, mode = "details") => {
+    setModal({ type: mode, equipment: equip });
+    setModalError("");
+    setDetails(null);
+    setDetailsLoading(true);
+    const response = await siteEngineerService.getEquipmentDetails(equip.id);
+    setDetailsLoading(false);
+    if (response.success) setDetails(response.data);
+  };
+
+  const openRequestModal = (request = null) => {
+    setModalError("");
+    setModal({
+      type: "request",
+      request,
+      form: {
+        equipmentName: request?.equipmentName || "",
+        ownershipPreference: request?.ownershipPreference || "ANY",
+        relatedActivityId: request?.relatedActivityId || "",
+        quantity: String(request?.quantity ?? 1),
+        startDate: request?.startDate ? String(request.startDate).slice(0, 10) : todayInput(),
+        endDate: request?.endDate
+          ? String(request.endDate).slice(0, 10)
+          : new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+        priority: request?.priority || "NORMAL",
+        justification: request?.justification || "",
+      },
+    });
+  };
+
+  const openReceiveModal = (request) => {
+    const approved = Number(request.approvedQuantity || request.quantity || 1);
+    const delivered = Number(request.deliveredQuantity || approved);
+    const received = Number(request.receivedQuantity || 0);
+    const remaining = Math.max(1, approved - received);
+    setModalError("");
+    setModal({
+      type: "receive",
+      request,
+      form: {
+        actualReceivedQuantity: String(Math.min(remaining, Math.max(1, delivered - received))),
+        condition: request.allocatedEquipment?.condition || "GOOD",
+        receiptDate: todayInput(),
+        receiptReport: "",
+        discrepancyReport: "",
+        receiptPhotoUrl: "",
+      },
+    });
+  };
+
+  const openUsageModal = (presetEquipmentId = "") => {
+    setModalError("");
+    setModal({
+      type: "usage",
+      form: {
+        activityId: "",
+        equipmentId: presetEquipmentId || "",
+        quantityUsed: "1",
+        activityDate: todayInput(),
+        startTime: "08:00",
+        endTime: "10:00",
+        condition: "GOOD",
+        notes: "",
+      },
+    });
+  };
+
+  const openReturnModal = (equip) => {
+    const activeAlloc = allocations.find((a) => a.id === equip.allocationId && a.status === "ACTIVE") || null;
+    if (!activeAlloc) {
+      notify("error", "This equipment has no active assignment to return.");
+      return;
     }
+    const remaining = activeAlloc.remainingQuantity || activeAlloc.quantity || 1;
+    setModalError("");
+    setModal({
+      type: "return",
+      equipment: equip,
+      allocation: activeAlloc,
+      form: {
+        returnedQuantity: String(remaining),
+        returnDate: todayInput(),
+        condition: equip.condition || "GOOD",
+        returnReport: "",
+      },
+    });
   };
 
-  const cancelRequest = async (requestId) => {
-    const response = await siteEngineerService.cancelEquipmentRequest(requestId);
-    if (response.success) {
-      notify("success", "Request cancelled.");
-      setRefreshKey((key) => key + 1);
-    } else {
-      notify("error", response.error || "Failed to cancel request.");
+  const submitRequest = async (event) => {
+    event.preventDefault();
+    const form = modal.form;
+    setModalError("");
+    if (!form.equipmentName.trim()) return setModalError("Enter the equipment needed.");
+    if (!Number.isInteger(Number(form.quantity)) || Number(form.quantity) < 1) {
+      return setModalError("Required quantity must be a whole number of at least 1.");
     }
+    if (!form.startDate || !form.endDate) return setModalError("Required start and end dates are required.");
+    if (new Date(form.endDate) < new Date(form.startDate)) return setModalError("End date cannot be before start date.");
+    if (!form.justification.trim()) return setModalError("Enter the reason for requesting this equipment.");
+
+    setSaving(true);
+    const payload = {
+      projectId: project.id,
+      equipmentName: form.equipmentName.trim(),
+      ownershipPreference: form.ownershipPreference,
+      relatedActivityId: form.relatedActivityId || null,
+      quantity: Number(form.quantity),
+      startDate: form.startDate,
+      endDate: form.endDate,
+      priority: form.priority,
+      justification: form.justification.trim(),
+    };
+    const response = modal.request
+      ? await siteEngineerService.updateEquipmentRequest(modal.request.id, payload)
+      : await siteEngineerService.createEquipmentRequest(payload);
+    setSaving(false);
+    if (!response.success) return setModalError(response.error || "Unable to save equipment request.");
+    setModal(null);
+    notify("success", modal.request ? "Equipment request updated." : "Equipment request submitted for PM approval.");
+    loadData(selectedProjectId, { silent: true });
   };
 
-  const openUsageCreate = () => {
-    setUsageModal({ mode: "create" });
-    setUsageError("");
+  const submitReceive = async (event) => {
+    event.preventDefault();
+    const form = modal.form;
+    const request = modal.request;
+    setModalError("");
+    const qty = Number(form.actualReceivedQuantity);
+    if (!Number.isInteger(qty) || qty < 1) return setModalError("Actual received quantity must be a whole number of at least 1.");
+    if (!form.receiptReport.trim()) return setModalError("Enter a short receipt report.");
+    setSaving(true);
+    const response = await siteEngineerService.receiveEquipmentRequest(request.id, {
+      actualReceivedQuantity: qty,
+      condition: form.condition,
+      receiptDate: form.receiptDate,
+      receiptReport: form.receiptReport.trim(),
+      discrepancyReport: form.discrepancyReport.trim() || null,
+      receiptPhotoUrl: form.receiptPhotoUrl.trim() || null,
+    });
+    setSaving(false);
+    if (!response.success) return setModalError(response.error || "Unable to confirm receipt.");
+    setModal(null);
+    notify("success", "Receipt confirmed. Equipment availability updated.");
+    loadData(selectedProjectId, { silent: true });
   };
 
-  const saveUsage = async (form) => {
-    if (!activeProject) return;
-    setSavingUsage(true);
-    setUsageError("");
-    try {
-      const payload = {
-        projectId: activeProject.id,
-        equipmentId: form.equipmentId,
-        activityDate: form.activityDate,
-        operatingHours: Number(form.operatingHours),
-        fuelConsumedLiters: Number(form.fuelConsumedLiters) || 0,
-        activityId: form.activityId || null,
-        activityName: form.activityName || null,
-        operatorName: form.operatorName || null,
-        remarks: form.remarks || null,
-        condition: form.condition || null,
-        hourMeterOut: form.hourMeterOut || null,
-      };
-      const response = await siteEngineerService.createEquipmentUsageLog(payload);
-      setSavingUsage(false);
-      if (response.success) {
-        setUsageModal(null);
-        notify("success", "Usage logged.");
-        setRefreshKey((key) => key + 1);
-      } else {
-        setUsageError(response.error || "Unable to log usage.");
-      }
-    } catch {
-      setSavingUsage(false);
-      setUsageError("Unexpected error logging usage.");
+  const submitUsage = async (event) => {
+    event.preventDefault();
+    const form = modal.form;
+    setModalError("");
+    if (!form.activityId) return setModalError("Select an activity.");
+    if (!form.equipmentId) return setModalError("Select assigned equipment.");
+    const qty = Number(form.quantityUsed);
+    const equip = equipment.find((e) => e.id === form.equipmentId);
+    if (!Number.isFinite(qty) || qty <= 0) return setModalError("Quantity used must be greater than zero.");
+    if (equip && qty > Number(equip.availableQuantity || 0)) {
+      return setModalError(`Quantity used cannot exceed the available assigned quantity (${equip.availableQuantity || 0}).`);
     }
+    if (!form.startTime || !form.endTime) return setModalError("Start and end time are required.");
+    if (form.endTime <= form.startTime) return setModalError("End time must be after start time.");
+    setSaving(true);
+    const response = await siteEngineerService.createEquipmentUsageLog({
+      projectId: project.id,
+      equipmentId: form.equipmentId,
+      activityId: form.activityId,
+      quantityUsed: qty,
+      activityDate: form.activityDate,
+      startTime: form.startTime,
+      endTime: form.endTime,
+      condition: form.condition,
+      notes: form.notes.trim(),
+    });
+    setSaving(false);
+    if (!response.success) return setModalError(response.error || "Unable to save equipment usage.");
+    setModal(null);
+    notify("success", "Usage recorded, equipment costs updated and saved to My Activity.");
+    loadData(selectedProjectId, { silent: true });
   };
 
-  const tabConfig = TABS.find((t) => t.key === tab) || TABS[0];
-  const TabIcon = tabConfig.icon;
+  const submitReturn = async (event) => {
+    event.preventDefault();
+    const form = modal.form;
+    setModalError("");
+    const qty = Number(form.returnedQuantity);
+    if (!Number.isInteger(qty) || qty < 1) return setModalError("Return quantity must be a whole number of at least 1.");
+    if (qty > Number(modal.allocation.remainingQuantity || modal.allocation.quantity || 1)) {
+      return setModalError("Return quantity cannot exceed the remaining assigned quantity.");
+    }
+    if (!form.returnReport.trim()) return setModalError("Enter a short return report.");
+    setSaving(true);
+    const response = await siteEngineerService.returnEquipment(modal.allocation.id, {
+      returnedQuantity: qty,
+      returnDate: form.returnDate,
+      condition: form.condition,
+      returnReport: form.returnReport.trim(),
+    });
+    setSaving(false);
+    if (!response.success) return setModalError(response.error || "Unable to record equipment return.");
+    setModal(null);
+    notify("success", "Equipment return recorded and assignment released.");
+    loadData(selectedProjectId, { silent: true });
+  };
+
+  const activityName = (id, fallback = "") => activities.find((a) => a.id === id)?.title || fallback || "—";
+  const equipmentLogsFor = (equipmentId) => tabUsageLogs.filter((l) => l.equipmentId === equipmentId);
+
+  if (loading && !workspace) {
+    return (
+      <PageLoadingSkeleton
+        isDark={isDark}
+        kpiLabels={["Assigned equipment", "Available units", "Pending requests", "Usage hours"]}
+        showTabs
+        message="Loading equipment..."
+      />
+    );
+  }
+
+  const usageHoursPreview = (() => {
+    if (modal?.type !== "usage") return "";
+    const { startTime, endTime } = modal.form;
+    if (!startTime || !endTime || endTime <= startTime) return "0.00";
+    const [sh, sm] = startTime.split(":").map(Number);
+    const [eh, em] = endTime.split(":").map(Number);
+    const diff = eh * 60 + em - (sh * 60 + sm);
+    return diff > 0 ? (diff / 60).toFixed(2) : "0.00";
+  })();
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 max-w-7xl mx-auto">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-black tracking-tight">Equipment</h1>
+          <h1 className="text-xl font-black tracking-tight">Manage Equipment</h1>
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-            View assigned equipment, submit requests, and log usage.
+            Track assigned equipment, request equipment and record usage against site activities.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <select
-            value={selectedProjectId}
-            onChange={(event) => setSelectedProjectId(event.target.value)}
-            className="rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 bg-white border-slate-300 text-slate-900"
-          >
-            <option value="">Select project</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.projectName} ({p.projectCode})
-              </option>
-            ))}
-          </select>
+          {(workspace?.projects?.length || 0) > 0 && (
+            <select
+              value={selectedProjectId || project?.id || ""}
+              onChange={(event) => handleProjectChange(event.target.value)}
+              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"
+              }`}
+            >
+              {workspace.projects.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.projectName}
+                </option>
+              ))}
+            </select>
+          )}
           <button
-            onClick={() => setRefreshKey((key) => key + 1)}
-            disabled={refreshing}
-            className={`rounded-lg border px-3 py-2 text-xs font-bold ${refreshing ? "opacity-50" : ""} bg-white border-slate-300 text-slate-900`}
+            type="button"
+            onClick={refresh}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border ${
+              isDark ? "border-slate-700 text-slate-300 hover:bg-slate-800" : "border-slate-200 text-slate-600 hover:bg-slate-50"
+            }`}
           >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} /> Refresh
           </button>
         </div>
       </div>
 
-      {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50/50 p-3 text-xs font-bold text-rose-700 dark:border-rose-800 dark:bg-rose-900/20 dark:text-rose-300">
-          {error}
+      {notice && (
+        <div
+          className={`rounded-xl border px-4 py-2.5 text-xs font-bold flex items-center justify-between gap-3 ${
+            notice.type === "error"
+              ? "border-rose-200 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:border-rose-900 dark:text-rose-300"
+              : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-900 dark:text-emerald-300"
+          }`}
+        >
+          <span>{notice.message}</span>
+          <button type="button" onClick={() => setNotice(null)} className="opacity-70 hover:opacity-100">
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
-      {toast && (
-        <div className={`fixed bottom-4 right-4 z-[100] rounded-lg border px-4 py-3 text-xs font-bold shadow-xl ${
-          toast.tone === "success"
-            ? "bg-emerald-500 text-white border-emerald-600"
-            : "bg-rose-500 text-white border-rose-600"
-        }`}>
-          {toast.message}
+      {error ? (
+        <div className={`${panelClass(isDark)} p-8 text-center`}>
+          <AlertTriangle className="w-6 h-6 mx-auto text-rose-500" />
+          <p className="text-sm font-bold mt-2">Unable to load equipment</p>
+          <p className="text-xs font-semibold text-slate-500 mt-1">{error}</p>
+          <button onClick={refresh} className="mt-3 text-xs font-bold text-blue-600">
+            Try again
+          </button>
         </div>
-      )}
-
-      {!activeProject ? (
-        <div className={`rounded-2xl border border-dashed p-12 text-center ${isDark ? "bg-slate-900 border-slate-700" : "bg-slate-50 border-slate-200"}`}>          <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Select a project to view equipment.</p>
+      ) : !project ? (
+        <div className={`${panelClass(isDark)} p-8 text-center`}>
+          <Truck className="w-6 h-6 mx-auto text-slate-400" />
+          <p className="text-sm font-bold mt-2">No assigned project</p>
+          <p className="text-xs font-semibold text-slate-500 mt-1">You need an active project to manage equipment.</p>
         </div>
       ) : (
         <>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex gap-2">
-              {TABS.map((t) => (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <KpiCard isDark={isDark} label="Assigned Equipment" value={summary.assigned} hint={`${equipment.length} fleet`} tone="blue" />
+            <KpiCard isDark={isDark} label="Available Units" value={summary.available} hint="Ready to use" tone="emerald" />
+            <KpiCard isDark={isDark} label="Pending Requests" value={summary.pending} hint={summary.pending ? "Awaiting PM" : "None"} tone={summary.pending ? "amber" : "slate"} />
+            <KpiCard isDark={isDark} label="Usage Hours" value={fmtNum(summary.hours)} hint="Recorded" tone="slate" />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {TABS.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.key;
+              return (
                 <button
-                  key={t.key}
-                  onClick={() => setTab(t.key)}
-                  className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${
-                    tab === t.key
-                      ? "bg-blue-600 border-blue-600 text-white shadow-sm"
+                  key={item.key}
+                  type="button"
+                  onClick={() => setTab(item.key)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black border transition ${
+                    active
+                      ? "bg-blue-600 text-white border-blue-600 shadow-sm"
                       : isDark
-                      ? "bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800"
-                      : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
+                        ? "bg-[#0d1c33] border-slate-800 text-slate-300 hover:bg-slate-800"
+                        : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
                   }`}
                 >
-                  <TabIcon className="w-4 h-4" />
-                  {t.label}
+                  <Icon className="w-3.5 h-3.5" /> {item.label}
                 </button>
-              ))}
-            </div>
-            <div className="ml-auto">
-              {tab === "requests" && (
-                <button
-                  onClick={openRequestCreate}
-                  className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60"
-                >
-                  <Plus className="w-3 h-3 mr-1" /> Request
-                </button>
-              )}
-              {tab === "usage" && (
-                <button
-                  onClick={openUsageCreate}
-                  className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60"
-                >
-                  <Plus className="w-3 h-3 mr-1" /> Log Usage
-                </button>
-              )}
-            </div>
+              );
+            })}
           </div>
 
           {tab === "assigned" && (
-            <div className="grid gap-3">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <KpiCard isDark={isDark} label="Fleet" value={equipmentList.length} hint={summary.fleetCount} tone="slate" />
-                <KpiCard isDark={isDark} label="On site" value={summary.onSite} hint="units" tone="emerald" />
-                <KpiCard isDark={isDark} label="Assigned" value={equipmentList.filter((e) => e.status === "ASSIGNED").length} hint="units" tone="purple" />
-                <KpiCard isDark={isDark} label="Available" value={equipmentList.filter((e) => e.status === "AVAILABLE").length} hint="units" tone="blue" />
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <label className="text-[10px] font-black uppercase tracking-wide text-slate-400">Ownership type</label>
+                  <select
+                    value={ownershipFilter}
+                    onChange={(event) => setOwnershipFilter(event.target.value)}
+                    className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none ${isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"}`}
+                  >
+                    <option value="ALL">All types</option>
+                    <option value="COMPANY_OWNED">Company-owned</option>
+                    <option value="RENTED">Rented</option>
+                  </select>
+                </div>
+                <span className="text-[11px] font-bold text-slate-500">{filteredEquipment.length} unit(s)</span>
               </div>
-
-              <div className={`rounded-xl border p-4 ${isDark ? "bg-slate-900 border-slate-700" : "bg-white border-slate-200"}`}>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b text-[10px] font-black uppercase tracking-wide text-slate-400">
-                        <th className="text-left pb-2">Code</th>
-                        <th className="text-left pb-2">Name</th>
-                        <th className="text-left pb-2">Category</th>
-                        <th className="text-left pb-2">Ownership</th>
-                        <th className="text-left pb-2">Status</th>
-                        <th className="text-left pb-2">Condition</th>
-                        <th className="text-right pb-2">Hour meter</th>
+              <div className={`${panelClass(isDark)} overflow-x-auto`}>
+                <table className="w-full text-left text-xs">
+                  <thead className={`text-[10px] uppercase tracking-wide ${isDark ? "bg-slate-900/50 text-slate-400" : "bg-slate-50 text-slate-500"}`}>
+                    <tr>
+                      <th className="px-4 py-3 font-black">Equipment</th>
+                      <th className="px-4 py-3 font-black">Ownership Type</th>
+                      <th className="px-4 py-3 font-black">Activity</th>
+                      <th className="px-4 py-3 font-black text-right">Assigned Qty</th>
+                      <th className="px-4 py-3 font-black text-right">Available Qty</th>
+                      <th className="px-4 py-3 font-black">Status</th>
+                      <th className="px-4 py-3 font-black text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y ${isDark ? "divide-slate-800" : "divide-slate-100"}`}>
+                    {filteredEquipment.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-10 text-center text-slate-500 font-semibold">
+                          No equipment assigned to this project yet.
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {equipmentList.map((equip) => (
-                        <tr key={equip.id} className="border-b hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
-                          <td className="py-2 font-semibold">{equip.code}</td>
-                          <td className="py-2">{equip.name}</td>
-                          <td className="py-2">{categoryLabel(equip.category)}</td>
-                          <td className="py-2"><OwnershipBadge ownership={equip.ownership} /></td>
-                          <td className="py-2"><StatusBadge status={equip.status} /></td>
-                          <td className="py-2"><ConditionBadge condition={equip.condition} /></td>
-                          <td className="py-2 text-right">{equip.currentHourMeter !== null ? equip.currentHourMeter.toFixed(0) : "—"}</td>
-                        </tr>
-                      ))}
-                      {equipmentList.length === 0 && (
-                        <tr>
-                          <td colSpan={7} className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                            No equipment assigned to this project yet.
+                    ) : (
+                      filteredEquipment.map((equip) => (
+                        <tr key={equip.id} className={isDark ? "hover:bg-slate-900/40" : "hover:bg-slate-50/70"}>
+                          <td className="px-4 py-3">
+                            <p className="font-black">{equip.name}</p>
+                            <p className="text-[10px] font-semibold text-slate-500">
+                              {equip.code} {equip.model ? `· ${equip.model}` : ""} · {categoryLabel(equip.category)}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 font-semibold">{ownershipLabel(equip.ownership)}</td>
+                          <td className="px-4 py-3 font-semibold">{equip.activityTitle || equip.assignedActivityName || "—"}</td>
+                          <td className="px-4 py-3 text-right font-black tabular-nums">{fmtNum(equip.assignedQuantity)}</td>
+                          <td className="px-4 py-3 text-right font-black tabular-nums text-emerald-600 dark:text-emerald-400">{fmtNum(equip.availableQuantity)}</td>
+                          <td className="px-4 py-3">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${equipmentStatusTone(equip.status)}`}>
+                              {categoryLabel(equip.status)}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex flex-wrap justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openDetails(equip, "details")}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+                              >
+                                <Eye className="w-3 h-3" /> View details
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openDetails(equip, "assignments")}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+                              >
+                                <FileText className="w-3 h-3" /> Assignment history
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openDetails(equip, "usage")}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+                              >
+                                <History className="w-3 h-3" /> Usage history
+                              </button>
+                            </div>
                           </td>
                         </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div className={`rounded-xl border p-4 ${isDark ? "bg-slate-900 border-slate-700" : "bg-white border-slate-200"}`}>
-                <h2 className="text-sm font-black mb-3">Status history</h2>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b text-[10px] font-black uppercase tracking-wide text-slate-400">
-                        <th className="text-left pb-2">Equipment</th>
-                        <th className="text-left pb-2">Status</th>
-                        <th className="text-left pb-2">Condition</th>
-                        <th className="text-left pb-2">Hour meter</th>
-                        <th className="text-left pb-2">Recorded by</th>
-                        <th className="text-left pb-2">Time</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(workspace?.history || []).map((log) => (
-                        <tr key={log.id} className="border-b hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
-                          <td className="py-2 font-semibold">{log.equipmentName || log.equipmentCode}</td>
-                          <td className="py-2"><StatusBadge status={log.status} /></td>
-                          <td className="py-2">{log.condition || "—"}</td>
-                          <td className="py-2 text-right">{log.hourMeter !== null ? log.hourMeter.toFixed(0) : "—"}</td>
-                          <td className="py-2">{log.recordedByName || "—"}</td>
-                          <td className="py-2">{formatDateTime(log.createdAt)}</td>
-                        </tr>
-                      ))}
-                      {(workspace?.history || []).length === 0 && (
-                        <tr>
-                          <td colSpan={6} className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                            No status history yet.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}
 
           {tab === "requests" && (
-            <div className="grid gap-3">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <KpiCard isDark={isDark} label="Total requests" value={requests.length} hint="records" tone="slate" />
-                <KpiCard isDark={isDark} label="Pending" value={requests.filter((r) => r.status === "PENDING_PM").length} hint="awaiting" tone="amber" />
-                <KpiCard isDark={isDark} label="Approved" value={requests.filter((r) => r.status === "PM_APPROVED").length} hint="approved" tone="emerald" />
-                <KpiCard isDark={isDark} label="Rejected" value={requests.filter((r) => r.status === "REJECTED").length} hint="rejected" tone="rose" />
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-[11px] font-semibold text-slate-500">
+                  Submit equipment requests for Project Manager approval and confirm deliveries when they arrive.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openRequestModal(null)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black bg-blue-600 text-white hover:bg-blue-700"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Request Equipment
+                </button>
               </div>
-
-              <div className={`rounded-xl border p-4 ${isDark ? "bg-slate-900 border-slate-700" : "bg-white border-slate-200"}`}>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b text-[10px] font-black uppercase tracking-wide text-slate-400">
-                        <th className="text-left pb-2">Request</th>
-                        <th className="text-left pb-2">Equipment</th>
-                        <th className="text-left pb-2">Qty</th>
-                        <th className="text-left pb-2">Start</th>
-                        <th className="text-left pb-2">End</th>
-                        <th className="text-left pb-2">Status</th>
-                        <th className="text-right pb-2 w-20">Actions</th>
+              <div className={`${panelClass(isDark)} overflow-x-auto`}>
+                <table className="w-full text-left text-xs">
+                  <thead className={`text-[10px] uppercase tracking-wide ${isDark ? "bg-slate-900/50 text-slate-400" : "bg-slate-50 text-slate-500"}`}>
+                    <tr>
+                      <th className="px-4 py-3 font-black">Request ID</th>
+                      <th className="px-4 py-3 font-black">Equipment</th>
+                      <th className="px-4 py-3 font-black">Activity</th>
+                      <th className="px-4 py-3 font-black text-right">Requested</th>
+                      <th className="px-4 py-3 font-black text-right">Approved</th>
+                      <th className="px-4 py-3 font-black text-right">Delivered</th>
+                      <th className="px-4 py-3 font-black">Status</th>
+                      <th className="px-4 py-3 font-black text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y ${isDark ? "divide-slate-800" : "divide-slate-100"}`}>
+                    {projectRequests.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="px-4 py-10 text-center text-slate-500 font-semibold">
+                          No equipment requests yet. Use “Request Equipment” to raise one.
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {requests.map((request) => (
-                        <tr key={request.id} className="border-b hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
-                          <td className="py-2 font-semibold">{request.requestNumber || request.id}</td>
-                          <td className="py-2">{request.equipmentName || "—"}</td>
-                          <td className="py-2 text-right">{request.quantity}</td>
-                          <td className="py-2">{formatDate(request.startDate)}</td>
-                          <td className="py-2">{formatDate(request.endDate)}</td>
-                          <td className="py-2">{request.status}</td>
-                          <td className="py-2 text-right">
-                            {request.status === "PENDING_PM" ? (
-                              <button
-                                onClick={() => cancelRequest(request.id)}
-                                className="p-1 text-rose-600 hover:bg-rose-50 rounded"
-                              >
-                                <AlertTriangle className="w-3 h-3" />
-                              </button>
-                            ) : (
-                              <span className="text-[10px] text-slate-400">{request.status}</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                      {requests.length === 0 && (
-                        <tr>
-                          <td colSpan={7} className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                            No equipment requests yet. Submit a request to get started.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                    ) : (
+                      projectRequests.map((req) => {
+                        const status = req.workflowStatus || "Requested";
+                        const pending = status === "Requested";
+                        const delivered = status === "Delivered";
+                        const hasReport = ["Confirmed", "In Use", "Returned"].includes(status);
+                        return (
+                          <tr key={req.id} className={isDark ? "hover:bg-slate-900/40" : "hover:bg-slate-50/70"}>
+                            <td className="px-4 py-3">
+                              <p className="font-black">{req.requestNumber}</p>
+                              <p className="text-[10px] font-semibold text-slate-500">{fmtDate(req.createdAt)}</p>
+                            </td>
+                            <td className="px-4 py-3">
+                              <p className="font-black">{req.equipmentName}</p>
+                              <p className="text-[10px] font-semibold text-slate-500">{ownershipLabel(req.ownershipPreference)} · {req.priority}</p>
+                            </td>
+                            <td className="px-4 py-3 font-semibold">{req.relatedActivityName || "—"}</td>
+                            <td className="px-4 py-3 text-right font-black tabular-nums">{fmtNum(req.quantity)}</td>
+                            <td className="px-4 py-3 text-right font-black tabular-nums">{req.approvedQuantity ? fmtNum(req.approvedQuantity) : "—"}</td>
+                            <td className="px-4 py-3 text-right font-black tabular-nums">{req.deliveredQuantity ? fmtNum(req.deliveredQuantity) : "—"}</td>
+                            <td className="px-4 py-3">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${workflowTone(status)}`}>{status}</span>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex flex-wrap justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setModalError("");
+                                    setModal({ type: "requestView", request: req });
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+                                >
+                                  <Eye className="w-3 h-3" /> View
+                                </button>
+                                {pending && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => openRequestModal(req)}
+                                      className="px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-900 text-[11px] font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                                    >
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        setSaving(true);
+                                        const response = await siteEngineerService.cancelEquipmentRequest(req.id);
+                                        setSaving(false);
+                                        if (response.success) {
+                                          notify("success", "Equipment request cancelled.");
+                                          loadData(selectedProjectId, { silent: true });
+                                        } else notify("error", response.error || "Unable to cancel request.");
+                                      }}
+                                      className="px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </>
+                                )}
+                                {delivered && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openReceiveModal(req)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-black hover:bg-emerald-700"
+                                  >
+                                    <CheckCircle2 className="w-3 h-3" /> Receive
+                                  </button>
+                                )}
+                                {hasReport && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setModalError("");
+                                      setModal({ type: "receiptReport", request: req });
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-900 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                                  >
+                                    Receipt report
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}
 
           {tab === "usage" && (
-            <div className="grid gap-3">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <KpiCard isDark={isDark} label="Usage logs" value={usageLogs.length} hint="records" tone="slate" />
-                <KpiCard isDark={isDark} label="Total hours" value={usageLogs.reduce((s, l) => s + Number(l.operatingHours || 0), 0).toFixed(1)} hint="hours" tone="blue" />
-                <KpiCard isDark={isDark} label="Fuel used" value={usageLogs.reduce((s, l) => s + Number(l.fuelConsumedLiters || 0), 0).toFixed(0)} hint="liters" tone="amber" />
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-[11px] font-semibold text-slate-500">
+                  Record equipment usage; operating hours and cost are calculated automatically and saved to My Activity.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openUsageModal()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black bg-blue-600 text-white hover:bg-blue-700"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Record Usage
+                </button>
               </div>
-
-              <div className={`rounded-xl border p-4 ${isDark ? "bg-slate-900 border-slate-700" : "bg-white border-slate-200"}`}>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b text-[10px] font-black uppercase tracking-wide text-slate-400">
-                        <th className="text-left pb-2">Equipment</th>
-                        <th className="text-left pb-2">Activity</th>
-                        <th className="text-left pb-2">Date</th>
-                        <th className="text-right pb-2">Hours</th>
-                        <th className="text-right pb-2">Fuel (L)</th>
-                        <th className="text-left pb-2">Condition</th>
-                        <th className="text-left pb-2">Logged</th>
+              <div className={`${panelClass(isDark)} overflow-x-auto`}>
+                <table className="w-full text-left text-xs">
+                  <thead className={`text-[10px] uppercase tracking-wide ${isDark ? "bg-slate-900/50 text-slate-400" : "bg-slate-50 text-slate-500"}`}>
+                    <tr>
+                      <th className="px-4 py-3 font-black">Equipment</th>
+                      <th className="px-4 py-3 font-black">Activity</th>
+                      <th className="px-4 py-3 font-black">Date</th>
+                      <th className="px-4 py-3 font-black text-right">Operating Hours</th>
+                      <th className="px-4 py-3 font-black text-right">Usage Cost</th>
+                      <th className="px-4 py-3 font-black">Condition</th>
+                      <th className="px-4 py-3 font-black text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y ${isDark ? "divide-slate-800" : "divide-slate-100"}`}>
+                    {tabUsageLogs.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-10 text-center text-slate-500 font-semibold">
+                          No equipment usage recorded for this project yet.
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {usageLogs.map((log) => (
-                        <tr key={log.id} className="border-b hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
-                          <td className="py-2 font-semibold">{log.equipmentName || log.equipmentCode}</td>
-                          <td className="py-2">{log.activityName || "—"}</td>
-                          <td className="py-2">{formatDate(log.activityDate)}</td>
-                          <td className="py-2 text-right">{log.operatingHours !== null ? log.operatingHours.toFixed(1) : "—"}</td>
-                          <td className="py-2 text-right">{log.fuelConsumedLiters !== null ? log.fuelConsumedLiters.toFixed(0) : "—"}</td>
-                          <td className="py-2">{log.condition || "—"}</td>
-                          <td className="py-2">{formatDateTime(log.createdAt)}</td>
-                        </tr>
-                      ))}
-                      {usageLogs.length === 0 && (
-                        <tr>
-                          <td colSpan={7} className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                            No usage logs yet. Log equipment usage to get started.
+                    ) : (
+                      tabUsageLogs.map((log) => (
+                        <tr key={log.id} className={isDark ? "hover:bg-slate-900/40" : "hover:bg-slate-50/70"}>
+                          <td className="px-4 py-3">
+                            <p className="font-black">{log.equipmentName}</p>
+                            <p className="text-[10px] font-semibold text-slate-500">{log.equipmentCode}</p>
+                          </td>
+                          <td className="px-4 py-3 font-semibold">{log.activityName || "—"}</td>
+                          <td className="px-4 py-3 font-semibold">{fmtDate(log.activityDate)}</td>
+                          <td className="px-4 py-3 text-right font-black tabular-nums">{fmtNum(log.operatingHours)}</td>
+                          <td className="px-4 py-3 text-right font-black tabular-nums">{fmtCurrency(log.usageCost)}</td>
+                          <td className="px-4 py-3 font-semibold">{categoryLabel(log.condition || "—")}</td>
+                          <td className="px-4 py-3">
+                            <div className="flex flex-wrap justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setModalError("");
+                                  setModal({ type: "usageReport", log });
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+                              >
+                                <Eye className="w-3 h-3" /> View usage report
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setModalError("");
+                                  setModal({ type: "usageHistory", equipmentId: log.equipmentId, equipmentName: log.equipmentName });
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+                              >
+                                <History className="w-3 h-3" /> History
+                              </button>
+                            </div>
                           </td>
                         </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
-            </div>
-          )}
-
-          {requestModal && (
-            <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-              <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-sm" onClick={savingRequest ? undefined : () => setRequestModal(null)} />
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  saveRequest({
-                    equipmentName: event.target.elements.equipmentName.value,
-                    equipmentType: event.target.elements.equipmentType.value,
-                    quantity: event.target.elements.quantity.value,
-                    startDate: event.target.elements.startDate.value,
-                    endDate: event.target.elements.endDate.value,
-                    location: event.target.elements.location.value,
-                    priority: event.target.elements.priority.value,
-                    ownershipPreference: event.target.elements.ownershipPreference.value,
-                    justification: event.target.elements.justification.value,
-                  });
-                }}
-                className={`relative w-full max-w-md rounded-2xl border shadow-2xl p-5 ${isDark ? "bg-slate-900 border-slate-700 text-slate-100" : "bg-white border-slate-200 text-slate-900"}`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-sm font-black">Request equipment</h2>
-                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-                      Submit an equipment request for Project Manager approval.
-                    </p>
-                  </div>
-                  <button type="button" onClick={() => setRequestModal(null)} disabled={savingRequest} className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 gap-3 mt-4">
-                  <div className="col-span-2">
-                    <InputLabel children="Equipment needed" />
-                    <FormInput
-                      value={""}
-                      onChange={(event) => {}}
-                    />
-                  </div>
-                  <div>
-                    <InputLabel children="Type (e.g. Excavator 20T)" />
-                    <FormInput value="" onChange={() => {}} />
-                  </div>
-                  <div>
-                    <InputLabel children="Quantity" />
-                    <FormInput type="number" value="1" onChange={() => {}} />
-                  </div>
-                  <div>
-                    <InputLabel children="Priority" />
-                    <FormSelect value="NORMAL" onChange={() => {}} options={[
-                      { value: "LOW", label: "Low" },
-                      { value: "NORMAL", label: "Normal" },
-                      { value: "HIGH", label: "High" },
-                      { value: "EMERGENCY", label: "Emergency" },
-                      { value: "CRITICAL", label: "Critical" },
-                    ]} />
-                  </div>
-                  <div>
-                    <InputLabel children="Ownership preference" />
-                    <FormSelect value="ANY" onChange={() => {}} options={[
-                      { value: "ANY", label: "Any — fastest available" },
-                      { value: "COMPANY_OWNED", label: "Company-owned preferred" },
-                      { value: "RENTED", label: "Rental preferred" },
-                    ]} />
-                  </div>
-                  <div className="col-span-2">
-                    <InputLabel children="Justification" />
-                    <textarea
-                      rows={3}
-                      className="w-full rounded-lg border px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-blue-500/30 bg-white border-slate-300 text-slate-900"
-                    />
-                  </div>
-                </div>
-                {requestError && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-2">{requestError}</p>}
-                <div className="flex justify-end gap-2 mt-5">
-                  <button
-                    type="button"
-                    onClick={() => setRequestModal(null)}
-                    disabled={savingRequest}
-                    className="px-4 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingRequest}
-                    className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
-                  >
-                    {savingRequest ? "Submitting…" : "Submit request"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
-
-          {usageModal && (
-            <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-              <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-sm" onClick={savingUsage ? undefined : () => setUsageModal(null)} />
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  saveUsage({
-                    equipmentId: event.target.elements.equipmentId.value,
-                    activityDate: event.target.elements.activityDate.value,
-                    operatingHours: event.target.elements.operatingHours.value,
-                    fuelConsumedLiters: event.target.elements.fuelConsumedLiters.value,
-                    activityId: event.target.elements.activityId.value,
-                    activityName: event.target.elements.activityName.value,
-                    operatorName: event.target.elements.operatorName.value,
-                    remarks: event.target.elements.remarks.value,
-                    condition: event.target.elements.condition.value,
-                    hourMeterOut: event.target.elements.hourMeterOut.value,
-                  });
-                }}
-                className={`relative w-full max-w-md rounded-2xl border shadow-2xl p-5 ${isDark ? "bg-slate-900 border-slate-700 text-slate-100" : "bg-white border-slate-200 text-slate-900"}`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-sm font-black">Log equipment usage</h2>
-                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-                      Record operating hours and fuel consumption.
-                    </p>
-                  </div>
-                  <button type="button" onClick={() => setUsageModal(null)} disabled={savingUsage} className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 gap-3 mt-4">
-                  <div>
-                    <InputLabel children="Equipment" />
-                    <select
-                      value=""
-                      onChange={() => {}}
-                      className="w-full rounded-lg border px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-blue-500/30 bg-white border-slate-300 text-slate-900"
-                    >
-                      <option value="">Select equipment</option>
-                      {equipmentList.map((e) => (
-                        <option key={e.id} value={e.id}>
-                          {e.code} — {e.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <InputLabel children="Activity date" />
-                    <input
-                      type="date"
-                      className="w-full rounded-lg border px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-blue-500/30 bg-white border-slate-300 text-slate-900"
-                    />
-                  </div>
-                  <div>
-                    <InputLabel children="Operating hours" />
-                    <FormInput type="number" value="0" onChange={() => {}} />
-                  </div>
-                  <div>
-                    <InputLabel children="Fuel consumed (L)" />
-                    <FormInput type="number" value="0" onChange={() => {}} />
-                  </div>
-                  <div className="col-span-2">
-                    <InputLabel children="Activity name" />
-                    <FormInput value="" onChange={() => {}} />
-                  </div>
-                  <div className="col-span-2">
-                    <InputLabel children="Operator name" />
-                    <FormInput value="" onChange={() => {}} />
-                  </div>
-                  <div className="col-span-2">
-                    <InputLabel children="Condition" />
-                    <FormSelect value="GOOD" onChange={() => {}} options={CONDITION_OPTIONS} />
-                  </div>
-                  <div>
-                    <InputLabel children="Hour meter reading" />
-                    <FormInput type="number" value="" onChange={() => {}} />
-                  </div>
-                  <div className="col-span-2">
-                    <InputLabel children="Remarks" />
-                    <FormInput value="" onChange={() => {}} />
-                  </div>
-                </div>
-                {usageError && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-2">{usageError}</p>}
-                <div className="flex justify-end gap-2 mt-5">
-                  <button
-                    type="button"
-                    onClick={() => setUsageModal(null)}
-                    disabled={savingUsage}
-                    className="px-4 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingUsage}
-                    className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
-                  >
-                    {savingUsage ? "Logging…" : "Log usage"}
-                  </button>
-                </div>
-              </form>
             </div>
           )}
         </>
       )}
+
+      {/* Request create/edit modal */}
+      {modal?.type === "request" && (
+        <ModalShell
+          isDark={isDark}
+          icon={Inbox}
+          title={modal.request ? "Edit Equipment Request" : "Request Equipment"}
+          subtitle={modal.request ? modal.request.requestNumber : "Submit a new equipment request for PM approval"}
+          onClose={closeModal}
+          disabled={saving}
+        >
+          <form onSubmit={submitRequest} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="Equipment">
+                <input
+                  type="text"
+                  value={modal.form.equipmentName}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, equipmentName: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                  placeholder="e.g. Excavator 20T"
+                  autoFocus
+                />
+              </Field>
+              <Field label="Ownership type">
+                <select
+                  value={modal.form.ownershipPreference}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, ownershipPreference: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                >
+                  {OWNERSHIP_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Related activity">
+                <select
+                  value={modal.form.relatedActivityId}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, relatedActivityId: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                >
+                  <option value="">No specific activity</option>
+                  {activities.map((activity) => (
+                    <option key={activity.id} value={activity.id}>{activity.title}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Required quantity">
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={modal.form.quantity}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, quantity: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                />
+              </Field>
+              <Field label="Required start date">
+                <input
+                  type="date"
+                  value={modal.form.startDate}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, startDate: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                />
+              </Field>
+              <Field label="Required end date">
+                <input
+                  type="date"
+                  value={modal.form.endDate}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, endDate: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                />
+              </Field>
+              <Field label="Priority">
+                <select
+                  value={modal.form.priority}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, priority: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                >
+                  {PRIORITY_OPTIONS.map((p) => (
+                    <option key={p} value={p}>{categoryLabel(p)}</option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <Field label="Reason">
+              <textarea
+                rows={3}
+                value={modal.form.justification}
+                onChange={(e) => setModal({ ...modal, form: { ...modal.form, justification: e.target.value } })}
+                className={`${inputClass(isDark)} mt-1`}
+                placeholder="Explain why the site needs this equipment"
+              />
+            </Field>
+            {modalError && <p className="text-xs font-bold text-rose-600 dark:text-rose-400">{modalError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={closeModal} disabled={saving} className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-black bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60">
+                {saving ? "Saving…" : modal.request ? "Save Changes" : "Submit Request"}
+              </button>
+            </div>
+          </form>
+        </ModalShell>
+      )}
+
+      {/* Request view modal */}
+      {modal?.type === "requestView" && (
+        <ModalShell
+          isDark={isDark}
+          icon={FileText}
+          title={`Request ${modal.request.requestNumber}`}
+          subtitle={`${modal.request.equipmentName} · ${modal.request.workflowStatus}`}
+          onClose={closeModal}
+          maxWidth="max-w-3xl"
+        >
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <ReadOnly label="Equipment" value={modal.request.equipmentName} />
+              <ReadOnly label="Ownership type" value={ownershipLabel(modal.request.ownershipPreference)} />
+              <ReadOnly label="Related activity" value={modal.request.relatedActivityName || "—"} />
+              <ReadOnly label="Requested quantity" value={fmtNum(modal.request.quantity)} />
+              <ReadOnly label="Approved quantity" value={fmtNum(modal.request.approvedQuantity)} />
+              <ReadOnly label="Delivered quantity" value={fmtNum(modal.request.deliveredQuantity)} />
+              <ReadOnly label="Received quantity" value={fmtNum(modal.request.receivedQuantity)} />
+              <ReadOnly label="Required start" value={fmtDate(modal.request.startDate)} />
+              <ReadOnly label="Required end" value={fmtDate(modal.request.endDate)} />
+              <ReadOnly label="Priority" value={categoryLabel(modal.request.priority)} />
+              <ReadOnly label="Status" value={modal.request.workflowStatus} />
+              <ReadOnly label="Delivery date" value={fmtDate(modal.request.deliveryDate)} />
+            </div>
+            <ReadOnly label="Reason" value={modal.request.justification || "—"} />
+            {modal.request.reviewNotes && <ReadOnly label="PM decision reason" value={modal.request.reviewNotes} />}
+            {modal.request.approvalHistory?.length > 0 && (
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-wide text-slate-400 mb-2">Approval & workflow history</p>
+                <div className="space-y-2">
+                  {modal.request.approvalHistory.map((entry, index) => (
+                    <div key={index} className={`rounded-lg border px-3 py-2 text-[11px] ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-black">{categoryLabel(entry.decision)}</span>
+                        <span className="text-slate-500 font-semibold">{fmtDateTime(entry.at)}</span>
+                      </div>
+                      {entry.reason || entry.reviewNotes || entry.notes ? (
+                        <p className="mt-1 font-semibold text-slate-500">{entry.reason || entry.reviewNotes || entry.notes}</p>
+                      ) : null}
+                      {entry.approvedQuantity !== undefined && entry.decision !== "REQUESTED" && entry.decision !== "EDITED" ? (
+                        <p className="mt-1 font-semibold text-slate-500">Approved quantity: {fmtNum(entry.approvedQuantity)}</p>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {modal.request.workflowStatus === "Delivered" && (
+              <div className="flex justify-end">
+                <button type="button" onClick={() => openReceiveModal(modal.request)} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-black bg-emerald-600 text-white hover:bg-emerald-700">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Receive Equipment
+                </button>
+              </div>
+            )}
+          </div>
+        </ModalShell>
+      )}
+
+      {/* Receive modal */}
+      {modal?.type === "receive" && (() => {
+        const req = modal.request;
+        const allocated = req.allocatedEquipment || {};
+        const approved = Number(req.approvedQuantity || req.quantity || 1);
+        const delivered = Number(req.deliveredQuantity || approved);
+        const received = Number(req.receivedQuantity || 0);
+        const remaining = Math.max(0, approved - received);
+        const ownership = allocated.ownership || req.ownershipPreference;
+        const isRented = ownership === "RENTED" || req.ownershipPreference === "RENTED";
+        const rentalRate = req.rentalRate ?? allocated.rentalRateDailyETB ?? allocated.hourlyRate ?? null;
+        const rentalUnit = req.rentalRateUnit || (allocated.hourlyRate && !allocated.rentalRateDailyETB ? "HOUR" : "DAY");
+        return (
+          <ModalShell
+            isDark={isDark}
+            icon={CheckCircle2}
+            title="Receive Equipment"
+            subtitle={`${req.requestNumber} · ${req.equipmentName}`}
+            onClose={closeModal}
+            disabled={saving}
+            maxWidth="max-w-3xl"
+          >
+            <form onSubmit={submitReceive} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <ReadOnly label="Equipment" value={allocated.name || req.equipmentName} />
+                <ReadOnly label="Delivered quantity" value={`${fmtNum(delivered)} (${fmtNum(remaining)} remaining to receive)`} />
+                <ReadOnly label="Ownership type" value={ownershipLabel(ownership)} />
+                <ReadOnly label="Delivery date" value={fmtDate(req.deliveryDate)} />
+                {isRented && (
+                  <>
+                    <ReadOnly label="Rental rate" value={rentalRate !== null ? `${fmtCurrency(rentalRate)} / ${String(rentalUnit).toLowerCase()}` : "—"} />
+                    <ReadOnly
+                      label="Rental period"
+                      value={`${fmtDate(req.rentalStartDate || allocated.rentalStartDate)} – ${fmtDate(req.rentalEndDate || allocated.rentalEndDate)}`}
+                    />
+                  </>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Field label="Actual received quantity">
+                  <input
+                    type="number"
+                    min="1"
+                    max={Math.max(1, Math.min(remaining || delivered, delivered - received || delivered))}
+                    step="1"
+                    value={modal.form.actualReceivedQuantity}
+                    onChange={(e) => setModal({ ...modal, form: { ...modal.form, actualReceivedQuantity: e.target.value } })}
+                    className={`${inputClass(isDark)} mt-1`}
+                  />
+                </Field>
+                <Field label="Condition">
+                  <select
+                    value={modal.form.condition}
+                    onChange={(e) => setModal({ ...modal, form: { ...modal.form, condition: e.target.value } })}
+                    className={`${inputClass(isDark)} mt-1`}
+                  >
+                    {CONDITION_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Receipt date">
+                  <input
+                    type="date"
+                    value={modal.form.receiptDate}
+                    onChange={(e) => setModal({ ...modal, form: { ...modal.form, receiptDate: e.target.value } })}
+                    className={`${inputClass(isDark)} mt-1`}
+                  />
+                </Field>
+              </div>
+              <Field label="Receipt report">
+                <textarea
+                  rows={3}
+                  value={modal.form.receiptReport}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, receiptReport: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                  placeholder="Describe the equipment received, its condition and any remarks"
+                />
+              </Field>
+              {Number(modal.form.actualReceivedQuantity || 0) < delivered - received && (
+                <Field label="Discrepancy report">
+                  <textarea
+                    rows={2}
+                    value={modal.form.discrepancyReport}
+                    onChange={(e) => setModal({ ...modal, form: { ...modal.form, discrepancyReport: e.target.value } })}
+                    className={`${inputClass(isDark)} mt-1`}
+                    placeholder="Explain the difference between delivered and received quantity"
+                  />
+                </Field>
+              )}
+              <Field label="Photo (optional URL)">
+                <input
+                  type="url"
+                  value={modal.form.receiptPhotoUrl}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, receiptPhotoUrl: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                  placeholder="https://..."
+                />
+              </Field>
+              {modalError && <p className="text-xs font-bold text-rose-600 dark:text-rose-400">{modalError}</p>}
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={closeModal} disabled={saving} className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700">
+                  Cancel
+                </button>
+                <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-black bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60">
+                  {saving ? "Confirming…" : "Confirm Receipt"}
+                </button>
+              </div>
+            </form>
+          </ModalShell>
+        );
+      })()}
+
+      {/* Receipt report modal */}
+      {modal?.type === "receiptReport" && (
+        <ModalShell
+          isDark={isDark}
+          icon={FileText}
+          title="Receipt Report"
+          subtitle={`${modal.request.requestNumber} · ${modal.request.equipmentName}`}
+          onClose={closeModal}
+        >
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <ReadOnly label="Received quantity" value={`${fmtNum(modal.request.receivedQuantity)} / ${fmtNum(modal.request.approvedQuantity || modal.request.quantity)}`} />
+              <ReadOnly label="Condition" value={categoryLabel(modal.request.receiptCondition || "—")} />
+              <ReadOnly label="Received at" value={fmtDateTime(modal.request.receivedAt)} />
+              <ReadOnly label="Status" value={modal.request.workflowStatus} />
+            </div>
+            <ReadOnly label="Receipt report" value={modal.request.receiptReport || "—"} />
+            {modal.request.discrepancyReport && <ReadOnly label="Discrepancy report" value={modal.request.discrepancyReport} />}
+            {modal.request.receiptPhotoUrl && (
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-wide text-slate-400 mb-1">Photo</p>
+                <a href={modal.request.receiptPhotoUrl} target="_blank" rel="noreferrer" className="text-xs font-bold text-blue-600 break-all underline">
+                  {modal.request.receiptPhotoUrl}
+                </a>
+              </div>
+            )}
+            {modal.request.rentalRate !== null && modal.request.rentalRate !== undefined && (
+              <ReadOnly
+                label="Rental rate & period"
+                value={`${fmtCurrency(modal.request.rentalRate)} / ${String(modal.request.rentalRateUnit || "DAY").toLowerCase()} · ${fmtDate(modal.request.rentalStartDate)} – ${fmtDate(modal.request.rentalEndDate)}`}
+              />
+            )}
+          </div>
+        </ModalShell>
+      )}
+
+      {/* Usage modal */}
+      {modal?.type === "usage" && (
+        <ModalShell
+          isDark={isDark}
+          icon={Clock}
+          title="Record Equipment Usage"
+          subtitle="Usage is saved to the project activity register and updates equipment costs"
+          onClose={closeModal}
+          disabled={saving}
+        >
+          <form onSubmit={submitUsage} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="Activity">
+                <select
+                  value={modal.form.activityId}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, activityId: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                >
+                  <option value="">Select activity</option>
+                  {activities.map((activity) => (
+                    <option key={activity.id} value={activity.id}>{activity.title}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Assigned equipment" hint={
+                modal.form.equipmentId
+                  ? (() => {
+                      const selected = equipment.find((e) => e.id === modal.form.equipmentId);
+                      return selected
+                        ? `${ownershipLabel(selected.ownership)} · ${selected.activityTitle || "No activity"} · Available ${fmtNum(selected.availableQuantity)}`
+                        : "";
+                    })()
+                  : "Select equipment assigned to this project"
+              }>
+                <select
+                  value={modal.form.equipmentId}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, equipmentId: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                >
+                  <option value="">Select equipment</option>
+                  {equipment.map((equip) => (
+                    <option key={equip.id} value={equip.id} disabled={Number(equip.availableQuantity || 0) <= 0}>
+                      {equip.name} ({equip.code}) — {equip.activityTitle || "Unassigned"} — Available {fmtNum(equip.availableQuantity)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Usage date">
+                <input
+                  type="date"
+                  value={modal.form.activityDate}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, activityDate: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                />
+              </Field>
+              <Field label="Quantity used">
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={modal.form.quantityUsed}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, quantityUsed: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                />
+              </Field>
+              <Field label="Start time">
+                <input
+                  type="time"
+                  value={modal.form.startTime}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, startTime: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                />
+              </Field>
+              <Field label="End time">
+                <input
+                  type="time"
+                  value={modal.form.endTime}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, endTime: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                />
+              </Field>
+              <Field label="Operating hours (automatic)">
+                <input
+                  type="text"
+                  readOnly
+                  value={usageHoursPreview}
+                  className={`${inputClass(isDark)} mt-1 opacity-80`}
+                />
+              </Field>
+              <Field label="Equipment condition">
+                <select
+                  value={modal.form.condition}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, condition: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                >
+                  {CONDITION_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <Field label="Notes">
+              <textarea
+                rows={2}
+                value={modal.form.notes}
+                onChange={(e) => setModal({ ...modal, form: { ...modal.form, notes: e.target.value } })}
+                className={`${inputClass(isDark)} mt-1`}
+                placeholder="Optional notes about the usage"
+              />
+            </Field>
+            {modalError && <p className="text-xs font-bold text-rose-600 dark:text-rose-400">{modalError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={closeModal} disabled={saving} className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-black bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60">
+                {saving ? "Saving…" : "Save Usage"}
+              </button>
+            </div>
+          </form>
+        </ModalShell>
+      )}
+
+      {/* Usage report modal */}
+      {modal?.type === "usageReport" && (
+        <ModalShell
+          isDark={isDark}
+          icon={FileText}
+          title="Equipment Usage Report"
+          subtitle={`${modal.log.equipmentName} · ${fmtDate(modal.log.activityDate)}`}
+          onClose={closeModal}
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <ReadOnly label="Equipment" value={`${modal.log.equipmentName} (${modal.log.equipmentCode})`} />
+            <ReadOnly label="Activity" value={modal.log.activityName || "—"} />
+            <ReadOnly label="Date" value={fmtDate(modal.log.activityDate)} />
+            <ReadOnly label="Time window" value={`${modal.log.startTime || "—"} – ${modal.log.endTime || "—"}`} />
+            <ReadOnly label="Operating hours" value={fmtNum(modal.log.operatingHours)} />
+            <ReadOnly label="Quantity used" value={fmtNum(modal.log.quantityUsed)} />
+            <ReadOnly label="Rate applied" value={modal.log.rateApplied !== null ? `${fmtCurrency(modal.log.rateApplied)} / ${String(modal.log.rateUnitApplied || "").toLowerCase()}` : "—"} />
+            <ReadOnly label="Usage cost" value={fmtCurrency(modal.log.usageCost)} />
+            <ReadOnly label="Condition" value={categoryLabel(modal.log.condition || "—")} />
+            <ReadOnly label="Saved to My Activity" value={modal.log.dailyActivityId ? "Yes" : "No"} />
+            <div className="sm:col-span-2">
+              <ReadOnly label="Notes" value={modal.log.remarks || "—"} />
+            </div>
+          </div>
+        </ModalShell>
+      )}
+
+      {/* Usage history modal */}
+      {modal?.type === "usageHistory" && (
+        <ModalShell
+          isDark={isDark}
+          icon={History}
+          title="Usage History"
+          subtitle={modal.equipmentName}
+          onClose={closeModal}
+          maxWidth="max-w-3xl"
+        >
+          <UsageHistoryTable logs={equipmentLogsFor(modal.equipmentId)} isDark={isDark} />
+        </ModalShell>
+      )}
+
+      {/* Equipment details / assignment history / usage history modal */}
+      {["details", "assignments", "usage"].includes(modal?.type) && (
+        <ModalShell
+          isDark={isDark}
+          icon={modal.type === "assignments" ? FileText : modal.type === "usage" ? History : Eye}
+          title={modal.type === "assignments" ? "Assignment History" : modal.type === "usage" ? "Usage History" : "Equipment Details"}
+          subtitle={`${modal.equipment.name} (${modal.equipment.code})`}
+          onClose={closeModal}
+          maxWidth="max-w-4xl"
+        >
+          {detailsLoading || !details ? (
+            <div className="py-10 text-center text-xs font-bold text-slate-500">Loading equipment details…</div>
+          ) : (
+            <div className="space-y-4">
+              {modal.type === "details" && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <ReadOnly label="Equipment name" value={`${details.equipment.name} (${details.equipment.code})`} />
+                    <ReadOnly label="Ownership type" value={ownershipLabel(details.equipment.ownership)} />
+                    <ReadOnly label="Category" value={categoryLabel(details.equipment.category)} />
+                    <ReadOnly label="Activity" value={modal.equipment.activityTitle || details.equipment.assignedActivityName || "—"} />
+                    <ReadOnly label="Assigned quantity" value={fmtNum(modal.equipment.assignedQuantity)} />
+                    <ReadOnly label="Available quantity" value={fmtNum(modal.equipment.availableQuantity)} />
+                    <ReadOnly label="Assignment dates" value={
+                      modal.equipment.allocationStartDate || modal.equipment.allocationEndDate
+                        ? `${fmtDate(modal.equipment.allocationStartDate)} – ${fmtDate(modal.equipment.allocationEndDate)}`
+                        : "—"
+                    } />
+                    <ReadOnly label="Equipment condition" value={categoryLabel(details.equipment.condition)} />
+                    <ReadOnly label="Availability" value={Number(modal.equipment.availableQuantity || 0) > 0 ? "Available for use" : "Not available"} />
+                    <ReadOnly label="Status" value={categoryLabel(details.equipment.status)} />
+                    <ReadOnly label="Current hour meter" value={`${fmtNum(details.equipment.currentHourMeter)} h`} />
+                    <ReadOnly label="Operating hours" value={`${fmtNum(details.equipment.operatingHours)} h`} />
+                    {(details.equipment.ownership === "RENTED" || modal.equipment.ownership === "RENTED") && (
+                      <>
+                        <ReadOnly
+                          label="Rental period"
+                          value={`${fmtDate(details.equipment.rentalStartDate || modal.equipment.rentalStartDate)} – ${fmtDate(details.equipment.rentalEndDate || modal.equipment.rentalEndDate)}`}
+                        />
+                        <ReadOnly
+                          label="Rental rate"
+                          value={
+                            details.equipment.hourlyRate
+                              ? `${fmtCurrency(details.equipment.hourlyRate)} / hour`
+                              : details.equipment.rentalRateDailyETB
+                                ? `${fmtCurrency(details.equipment.rentalRateDailyETB)} / day`
+                                : "—"
+                          }
+                        />
+                      </>
+                    )}
+                  </div>
+                  {details.equipment.notes && <ReadOnly label="Notes" value={details.equipment.notes} />}
+                  {modal.equipment.allocationId && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => openReturnModal(modal.equipment)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black border border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> Record Return
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+              {modal.type === "assignments" && (
+                <AssignmentsTable allocations={details.allocations || []} isDark={isDark} />
+              )}
+              {modal.type === "usage" && (
+                <UsageHistoryTable logs={details.usageLogs || []} isDark={isDark} />
+              )}
+            </div>
+          )}
+        </ModalShell>
+      )}
+
+      {/* Return modal */}
+      {modal?.type === "return" && (
+        <ModalShell
+          isDark={isDark}
+          icon={RotateCcw}
+          title="Record Equipment Return"
+          subtitle={`${modal.equipment.name} · ${modal.allocation.activityTitle || "Assignment"}`}
+          onClose={closeModal}
+          disabled={saving}
+        >
+          <form onSubmit={submitReturn} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="Returned quantity" hint={`Remaining assigned: ${fmtNum(modal.allocation.remainingQuantity)}`}>
+                <input
+                  type="number"
+                  min="1"
+                  max={modal.allocation.remainingQuantity}
+                  step="1"
+                  value={modal.form.returnedQuantity}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, returnedQuantity: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                />
+              </Field>
+              <Field label="Return date">
+                <input
+                  type="date"
+                  value={modal.form.returnDate}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, returnDate: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                />
+              </Field>
+              <Field label="Condition">
+                <select
+                  value={modal.form.condition}
+                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, condition: e.target.value } })}
+                  className={`${inputClass(isDark)} mt-1`}
+                >
+                  {CONDITION_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <Field label="Return report">
+              <textarea
+                rows={3}
+                value={modal.form.returnReport}
+                onChange={(e) => setModal({ ...modal, form: { ...modal.form, returnReport: e.target.value } })}
+                className={`${inputClass(isDark)} mt-1`}
+                placeholder="Describe the condition and reason for return"
+              />
+            </Field>
+            {modalError && <p className="text-xs font-bold text-rose-600 dark:text-rose-400">{modalError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={closeModal} disabled={saving} className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-black bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-60">
+                {saving ? "Saving…" : "Record Return"}
+              </button>
+            </div>
+          </form>
+        </ModalShell>
+      )}
+    </div>
+  );
+}
+
+function AssignmentsTable({ allocations, isDark }) {
+  return (
+    <div className={`rounded-xl border overflow-x-auto ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+      <table className="w-full text-left text-xs">
+        <thead className={`text-[10px] uppercase tracking-wide ${isDark ? "bg-slate-900/50 text-slate-400" : "bg-slate-50 text-slate-500"}`}>
+          <tr>
+            <th className="px-3 py-2 font-black">Activity</th>
+            <th className="px-3 py-2 font-black">Dates</th>
+            <th className="px-3 py-2 font-black text-right">Qty</th>
+            <th className="px-3 py-2 font-black">Status</th>
+            <th className="px-3 py-2 font-black">Handover / Return</th>
+            <th className="px-3 py-2 font-black">Report</th>
+          </tr>
+        </thead>
+        <tbody className={`divide-y ${isDark ? "divide-slate-800" : "divide-slate-100"}`}>
+          {allocations.length === 0 ? (
+            <tr>
+              <td colSpan={6} className="px-3 py-6 text-center text-slate-500 font-semibold">No assignment history.</td>
+            </tr>
+          ) : (
+            allocations.map((a) => (
+              <tr key={a.id}>
+                <td className="px-3 py-2 font-semibold">{a.activityTitle || "—"}</td>
+                <td className="px-3 py-2 font-semibold">{fmtDate(a.startDate)} – {fmtDate(a.endDate)}</td>
+                <td className="px-3 py-2 text-right font-black tabular-nums">{fmtNum(a.quantity)}</td>
+                <td className="px-3 py-2 font-semibold">{categoryLabel(a.status)}</td>
+                <td className="px-3 py-2 font-semibold">
+                  {categoryLabel(a.handoverCondition || "—")}
+                  {a.returnCondition ? ` → ${categoryLabel(a.returnCondition)}` : ""}
+                  {a.returnDate ? ` · ${fmtDate(a.returnDate)}` : ""}
+                </td>
+                <td className="px-3 py-2 font-semibold max-w-[220px]">{a.returnReport || a.handoverNotes || "—"}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function UsageHistoryTable({ logs, isDark }) {
+  return (
+    <div className={`rounded-xl border overflow-x-auto ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+      <table className="w-full text-left text-xs">
+        <thead className={`text-[10px] uppercase tracking-wide ${isDark ? "bg-slate-900/50 text-slate-400" : "bg-slate-50 text-slate-500"}`}>
+          <tr>
+            <th className="px-3 py-2 font-black">Date</th>
+            <th className="px-3 py-2 font-black">Activity</th>
+            <th className="px-3 py-2 font-black">Time</th>
+            <th className="px-3 py-2 font-black text-right">Hours</th>
+            <th className="px-3 py-2 font-black text-right">Qty</th>
+            <th className="px-3 py-2 font-black text-right">Cost</th>
+            <th className="px-3 py-2 font-black">Condition</th>
+          </tr>
+        </thead>
+        <tbody className={`divide-y ${isDark ? "divide-slate-800" : "divide-slate-100"}`}>
+          {logs.length === 0 ? (
+            <tr>
+              <td colSpan={7} className="px-3 py-6 text-center text-slate-500 font-semibold">No usage history.</td>
+            </tr>
+          ) : (
+            logs.map((log) => (
+              <tr key={log.id}>
+                <td className="px-3 py-2 font-semibold">{fmtDate(log.activityDate)}</td>
+                <td className="px-3 py-2 font-semibold">{log.activityName || "—"}</td>
+                <td className="px-3 py-2 font-semibold">{log.startTime && log.endTime ? `${log.startTime}–${log.endTime}` : "—"}</td>
+                <td className="px-3 py-2 text-right font-black tabular-nums">{fmtNum(log.operatingHours)}</td>
+                <td className="px-3 py-2 text-right font-black tabular-nums">{fmtNum(log.quantityUsed)}</td>
+                <td className="px-3 py-2 text-right font-black tabular-nums">{fmtCurrency(log.usageCost)}</td>
+                <td className="px-3 py-2 font-semibold">{categoryLabel(log.condition || "—")}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
     </div>
   );
 }

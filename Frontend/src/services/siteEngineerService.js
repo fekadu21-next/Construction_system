@@ -716,6 +716,7 @@ export const siteEngineerService = {
   async createEquipmentRequest(payload) {
     try {
       const response = await api.post("/api/site-engineer/equipment/requests", payload);
+      invalidateEngineerCaches();
       return {
         success: true,
         data: response.data.data,
@@ -748,6 +749,7 @@ export const siteEngineerService = {
   async cancelEquipmentRequest(requestId) {
     try {
       const response = await api.patch(`/api/site-engineer/equipment/requests/${requestId}/cancel`, {});
+      invalidateEngineerCaches();
       return {
         success: true,
         data: response.data.data,
@@ -761,9 +763,73 @@ export const siteEngineerService = {
     }
   },
 
+  async updateEquipmentRequest(requestId, payload) {
+    try {
+      const response = await api.patch(`/api/site-engineer/equipment/requests/${requestId}`, payload);
+      invalidateEngineerCaches();
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message || "Equipment request updated",
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to update equipment request",
+      };
+    }
+  },
+
+  async receiveEquipmentRequest(requestId, payload) {
+    try {
+      const response = await api.post(`/api/site-engineer/equipment/requests/${requestId}/receive`, payload);
+      invalidateEngineerCaches();
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message || "Equipment receipt confirmed",
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to confirm equipment receipt",
+      };
+    }
+  },
+
+  async getEquipmentDetails(equipmentId) {
+    try {
+      const response = await api.get(`/api/site-engineer/equipment/${equipmentId}/details`);
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load equipment details",
+      };
+    }
+  },
+
+  async returnEquipment(allocationId, payload) {
+    try {
+      const response = await api.patch(`/api/site-engineer/equipment/allocations/${allocationId}/return`, payload);
+      invalidateEngineerCaches();
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message || "Equipment return recorded",
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to record equipment return",
+      };
+    }
+  },
+
   async createEquipmentUsageLog(payload) {
     try {
       const response = await api.post("/api/site-engineer/equipment/usage-logs", payload);
+      invalidateEngineerCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to log equipment usage" };

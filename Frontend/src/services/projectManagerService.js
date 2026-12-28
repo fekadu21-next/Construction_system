@@ -636,6 +636,7 @@ export const projectManagerService = {
   async reviewEquipmentRequest(requestId, payload) {
     try {
       const response = await api.patch(`/api/project-manager/equipment/requests/${requestId}/review`, payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to review equipment request." };

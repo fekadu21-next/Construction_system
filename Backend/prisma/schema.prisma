@@ -178,17 +178,6 @@ model User {
   workerRequests           WorkerRequest[]         @relation("WorkerRequestSiteEngineer")
   workerRequestApprovals   WorkerRequestApproval[] @relation("WorkerRequestApprover")
 
-  uploadedDocuments         ProjectDocument[]     @relation("DocumentUploader")
-  reviewedDocuments         ProjectDocument[]     @relation("DocumentReviewer")
-  createdResourcePlans      ResourcePlanItem[]    @relation("ResourcePlanCreator")
-  equipmentAllocations      EquipmentAllocation[] @relation("EquipmentAllocator")
-  submittedRevisions        ChangeRevision[]      @relation("RevisionSubmitter")
-  reviewedRevisions         ChangeRevision[]      @relation("RevisionReviewer")
-  qualityInspections        QualityInspection[]   @relation("QualityInspector")
-  createdQualityInspections QualityInspection[]   @relation("QualityInspectionCreator")
-  closedProjects            ProjectCloseout[]     @relation("ProjectCloser")
-  labor_payments            labor_payments[]
-
   // Multi-Site Engineer assignments & GM staffing requests
   projectSiteEngineerAssignments ProjectSiteEngineer[] @relation("ProjectSiteEngineerMember")
   submittedSiteEngineerRequests  SiteEngineerRequest[] @relation("PMRequestedSiteEngineers")
@@ -343,6 +332,7 @@ model Notification {
   // Notification Center and Reports; ownership separates rented units from
   // company-owned fleet; checkpoint is the Settings toggle key that gates
   // visibility, SSE popups and email for the receiving user.
+  projectId       String?
   location        String?
   ownership       String?
   checkpoint      String?
@@ -353,6 +343,7 @@ model Notification {
   @@index([recipientRole])
   @@index([isRead])
   @@index([createdAt])
+  @@index([projectId])
   @@index([ownership])
   @@index([checkpoint])
   @@map("notifications")
@@ -1150,12 +1141,6 @@ model ProjectExpense {
   employeeDeductions    Decimal?  @db.Decimal(15, 2)
   employerContributions Decimal?  @db.Decimal(15, 2)
   attendanceSheetDate   DateTime? @db.Date
-  invoiceId           String?
-  paymentMethod       String    @default("BANK_TRANSFER")
-  status         String    @default("PENDING")
-  notes          String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
   invoiceId             String?
   paymentMethod         String    @default("BANK_TRANSFER")
   status                String    @default("PENDING")
@@ -1456,6 +1441,19 @@ model EquipmentRequest {
   reviewedAt           DateTime?
   reviewNotes          String?
   approvalHistory      Json?          @default("[]")
+  approvedQuantity     Int            @default(0)
+  deliveredQuantity    Int            @default(0)
+  receivedQuantity     Int            @default(0)
+  deliveryDate         DateTime?
+  rentalRate           Decimal?       @db.Decimal(14, 2)
+  rentalRateUnit       String?        @default("DAY")
+  rentalStartDate      DateTime?
+  rentalEndDate        DateTime?
+  receiptReport        String?
+  receiptPhotoUrl      String?
+  receiptCondition     String?
+  discrepancyReport    String?
+  receivedAt           DateTime?
   createdAt            DateTime       @default(now())
   updatedAt            DateTime       @updatedAt
 
@@ -1483,6 +1481,14 @@ model EquipmentUsageLog {
   operatorName       String?
   remarks            String?
   loggedById         String
+  condition          String?
+  startTime          String?
+  endTime            String?
+  quantityUsed       Decimal? @db.Decimal(12, 2)
+  usageCost          Decimal  @default(0.00) @db.Decimal(14, 2)
+  rateApplied        Decimal? @db.Decimal(14, 2)
+  rateUnitApplied    String?
+  dailyActivityId    String?
   createdAt          DateTime @default(now())
 
   equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
@@ -1629,10 +1635,19 @@ model EquipmentAllocation {
   handoverCondition String?
   handoverNotes     String?
   handoverAt        DateTime?
+  dispatchRef       String?
+  gatePassRef       String?
+  recipientName     String?
   returnedAt        DateTime?
   returnCondition   String?
   finalHourMeter    Decimal?  @db.Decimal(10, 2)
   returnNotes       String?
+  batchId           String?
+  quantity          Int       @default(1)
+  returnedQuantity  Int       @default(0)
+  returnDate        DateTime?
+  returnReport      String?
+  returnedById      String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -1644,6 +1659,7 @@ model EquipmentAllocation {
   @@index([projectId])
   @@index([status])
   @@index([startDate, endDate])
+  @@index([batchId])
   @@map("equipment_allocations")
 }
 
@@ -1886,6 +1902,8 @@ model WorkerRequestApproval {
   @@index([workerRequestId])
   @@index([projectManagerId])
   @@map("worker_request_approvals")
+}
+
 enum SiteEngineerRequestStatus {
   PENDING
   APPROVED

@@ -122,7 +122,11 @@ router.get("/equipment", seEquipmentController.getWorkspace);
 router.post("/equipment/requests", seEquipmentController.createEquipmentRequest);
 router.get("/equipment/requests", seEquipmentController.listMyEquipmentRequests);
 router.patch("/equipment/requests/:requestId/cancel", seEquipmentController.cancelEquipmentRequest);
+router.patch("/equipment/requests/:requestId", seEquipmentController.updateEquipmentRequest);
+router.post("/equipment/requests/:requestId/receive", seEquipmentController.receiveEquipmentRequest);
+router.patch("/equipment/allocations/:allocationId/return", seEquipmentController.returnEquipment);
 router.patch("/equipment/:equipmentId/status", seEquipmentController.updateStatus);
+router.get("/equipment/:equipmentId/details", seEquipmentController.getEquipmentDetails);
 router.post("/equipment/usage-logs", seEquipmentController.createUsageLog);
 router.get("/equipment/usage-logs", seEquipmentController.listUsageLogs);
 

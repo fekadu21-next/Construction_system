@@ -44,16 +44,14 @@ export default function AccountantEquipmentOtherCostsPage() {
   const { isDark } = useTheme();
 
   const [projects, setProjects] = useState([]);
-  const [equipmentList, setEquipmentList] = useState([]);
-  const [equipmentOrders, setEquipmentOrders] = useState([]);
-  const [records, setRecords] = useState([]);
-  const [summary, setSummary] = useState({
-    totalEquipmentCosts: 0,
-    rentalCosts: 0,
-    maintenanceCosts: 0,
-    otherExpenses: 0,
-    poEquipmentCommitments: 0,
-    activeDailyBurn: 0,
+  const [sites, setSites] = useState([]);
+  const [equipmentCategories, setEquipmentCategories] = useState([]);
+  const [equipmentSummary, setEquipmentSummary] = useState({
+    totalEquipmentCost: 0,
+    rentalEquipmentCost: 0,
+    companyOwnedOperatingCost: 0,
+    pendingEquipmentCost: 0,
+    missingRateCount: 0,
   });
   const [equipmentRecords, setEquipmentRecords] = useState([]);
   const [pendingEquipmentExpenses, setPendingEquipmentExpenses] = useState([]);
@@ -121,10 +119,33 @@ export default function AccountantEquipmentOtherCostsPage() {
         endDate: endDate || undefined,
       });
       if (res.success && res.data) {
-        setRecords(res.data.records || []);
-        setSummary(res.data.summary || {});
-        setEquipmentList(res.data.equipmentList || []);
-        setEquipmentOrders(res.data.equipmentOrders || []);
+        const d = res.data;
+        setProjects(d.projects || []);
+        setSites(d.sites || []);
+        setEquipmentCategories(d.equipmentCategories || []);
+        setEquipmentSummary(
+          d.equipmentSummary || {
+            totalEquipmentCost: 0,
+            rentalEquipmentCost: 0,
+            companyOwnedOperatingCost: 0,
+            pendingEquipmentCost: 0,
+            missingRateCount: 0,
+          }
+        );
+        setEquipmentRecords(d.equipmentRecords || []);
+        setPendingEquipmentExpenses(d.pendingEquipmentExpenses || []);
+        setOtherSummary(
+          d.otherSummary || {
+            totalOtherCosts: 0,
+            fuelExpenses: 0,
+            transportationExpenses: 0,
+            maintenanceExpenses: 0,
+            otherOperationalExpenses: 0,
+            pendingOtherCosts: 0,
+          }
+        );
+        setOtherRecords(d.otherRecords || []);
+        setTotalCombined(Number(d.totalCombined || 0));
       } else {
         setError(res.error || "Failed to load equipment and other costs");
       }
@@ -225,44 +246,6 @@ export default function AccountantEquipmentOtherCostsPage() {
           </button>
         </div>
       )}
-
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Equipment Costs</span>
-            <Wrench className="h-4 w-4 text-blue-500" />
-          </div>
-          <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1.5 font-mono truncate">{fmtETB(summary.totalEquipmentCosts)}</p>
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-            PO Committed: {fmtETB(summary.poEquipmentCommitments || 0)}
-          </p>
-        </div>
-        <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Equipment Rental</span>
-            <Truck className="h-4 w-4 text-indigo-500" />
-          </div>
-          <p className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 font-mono truncate">{fmtETB(summary.rentalCosts)}</p>
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-            Active Fleet Burn: {fmtETB(summary.activeDailyBurn || 0)} / day
-          </p>
-        </div>
-        <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Maintenance Costs</span>
-            <Fuel className="h-4 w-4 text-amber-500" />
-          </div>
-          <p className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1.5 font-mono truncate">{fmtETB(summary.maintenanceCosts)}</p>
-        </div>
-        <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Other Expenses</span>
-            <CreditCard className="h-4 w-4 text-emerald-500" />
-          </div>
-          <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1.5 font-mono truncate">{fmtETB(summary.otherExpenses)}</p>
-        </div>
-      </div>
 
       {/* Top Combined Banner & Global Project / Date Filters */}
       <div

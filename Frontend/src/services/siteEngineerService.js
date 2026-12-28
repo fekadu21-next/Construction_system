@@ -272,8 +272,20 @@ export const siteEngineerService = {
     }
   },
 
+  async getProgressReportPreview(params = {}) {
+    try {
+      const response = await api.get("/api/site-engineer/progress-reports/preview", { params });
+      return { success: true, data: response.data.data };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to generate the report summary.",
+      };
+    }
+  },
+
   /**
-   * Submit progress report
+   * Create/save a weekly or monthly progress report.
    * POST /api/site-engineer/progress-reports
    */
   async submitProgressReport(payload) {
@@ -287,7 +299,55 @@ export const siteEngineerService = {
     } catch (error) {
       return {
         success: false,
+        error: error.response?.data?.message || "Failed to save progress report",
+      };
+    }
+  },
+
+  async updateProgressReport(reportId, payload) {
+    try {
+      const response = await api.patch(`/api/site-engineer/progress-reports/${reportId}`, payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to update progress report",
+      };
+    }
+  },
+
+  async submitExistingProgressReport(reportId, payload = {}) {
+    try {
+      const response = await api.post(`/api/site-engineer/progress-reports/${reportId}/submit`, payload);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
         error: error.response?.data?.message || "Failed to submit progress report",
+      };
+    }
+  },
+
+  async deleteProgressReport(reportId) {
+    try {
+      const response = await api.delete(`/api/site-engineer/progress-reports/${reportId}`);
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to delete draft report",
       };
     }
   },
@@ -690,11 +750,37 @@ export const siteEngineerService = {
     return this._patch(`/api/site-engineer/activities/${activityId}/accept`, {}, "Assignment accepted.");
   },
 
-  async requestActivityClarification(activityId, message) {
+  async requestActivityClarification(activityId, payload) {
+    const body = typeof payload === "string" ? { topic: "Other", question: payload } : payload;
+    try {
+      const response = await api.post(`/api/site-engineer/activities/${activityId}/clarifications`, body);
+      invalidateEngineerCaches();
+      return {
+        success: true,
+        data: response.data.data,
+        message: response.data.message || "Clarification request sent.",
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to send clarification request.",
+      };
+    }
+  },
+
+  async resolveActivityClarification(activityId, clarificationId) {
     return this._patch(
-      `/api/site-engineer/activities/${activityId}/clarification`,
-      { message },
-      "Clarification request sent."
+      `/api/site-engineer/activities/${activityId}/clarifications/${clarificationId}/resolve`,
+      {},
+      "Clarification marked as resolved."
+    );
+  },
+
+  async reopenActivityClarification(activityId, clarificationId, note = "") {
+    return this._patch(
+      `/api/site-engineer/activities/${activityId}/clarifications/${clarificationId}/reopen`,
+      { note },
+      "Clarification reopened."
     );
   },
 
@@ -747,6 +833,16 @@ export const siteEngineerService = {
       return { success: true, data: response.data.data, message: response.data.message };
     } catch (error) {
       return { success: false, error: error.response?.data?.message || "Failed to update work log." };
+    }
+  },
+
+  async submitWorkLog(logId, payload = {}) {
+    try {
+      const response = await api.post(`/api/site-engineer/work-logs/${logId}/submit`, payload);
+      invalidateEngineerCaches();
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || "Failed to submit work log." };
     }
   },
 

@@ -1,10 +1,16 @@
 import prisma from "../../config/prisma.js";
 import { seScheduleRepository } from "../../repositories/site-engineer/index.js";
 import { seProjectRepository } from "../../repositories/site-engineer/projectRepository.js";
+import {
+  clarificationRepository,
+  CLARIFICATION_TOPICS,
+} from "../../repositories/clarificationRepository.js";
 import { notificationService } from "../notificationService.js";
+import { reportHistoryRepository } from "../../repositories/reportHistoryRepository.js";
+import { normalizeWorkLogStatusFilter, serializeReviewHistoryRow } from "../reportWorkflow.js";
 import {
   httpError,
-  computeActivityProgress,
+  computeActivityProgressFromLogs,
   deriveMilestoneState,
   periodBounds,
   groupPeriodKey,
@@ -24,7 +30,42 @@ function serializeWorkLog(log) {
     ...log,
     workDate: formatDateOnly(log.workDate),
     quantityCompleted: log.quantityCompleted != null ? Number(log.quantityCompleted) : null,
+    nextDayPlan: log.nextDayPlan || null,
+    reviewHistory: Array.isArray(log.reviewHistory) ? log.reviewHistory : [],
   };
+}
+
+function legacyWorkLogHistory(log) {
+  if (!log.reviewedAt) return [];
+  const action = log.status === "RETURNED" ? "RETURNED" : log.status === "APPROVED" ? "APPROVED" : "SUBMITTED";
+  return [
+    {
+      id: `legacy-${log.id}`,
+      action,
+      notes: log.reviewNotes || null,
+      actor: log.reviewedBy ? { id: log.reviewedBy.id, fullName: log.reviewedBy.fullName } : null,
+      actorName: log.reviewedBy?.fullName || "Project Manager",
+      createdAt: log.reviewedAt,
+    },
+  ];
+}
+
+async function attachWorkLogHistory(logs) {
+  const ids = logs.map((log) => log.id);
+  const rows = await reportHistoryRepository.findByReports("DAILY", ids);
+  const byLog = new Map();
+  for (const row of rows) {
+    const list = byLog.get(row.reportId) || [];
+    list.push(serializeReviewHistoryRow(row));
+    byLog.set(row.reportId, list);
+  }
+  return logs.map((log) => {
+    const history = byLog.get(log.id) || [];
+    return serializeWorkLog({
+      ...log,
+      reviewHistory: history.length ? history : legacyWorkLogHistory(log),
+    });
+  });
 }
 
 function serializeActivity(activity, engineerId, today = todayDateOnly()) {
@@ -164,18 +205,49 @@ function getMyAssignableActivity(activity, engineerId) {
 /**
  * Validate work-log quantity/percent values against the activity definition.
  */
-async function normalizeLogQuantity(activity, body) {
-  const approved = await repo.aggregateApproved(activity.id);
-  const approvedQty = Number(approved._sum?.quantityCompleted || 0);
-  const approvedPercent = Number(approved._sum?.reportedPercent || 0);
+async function normalizeLogQuantity(activity, body, { allowEmpty = false } = {}) {
+  const hasPercent =
+    body.reportedPercent !== undefined &&
+    body.reportedPercent !== null &&
+    body.reportedPercent !== "";
+  if (hasPercent) {
+    const percent = Number(body.reportedPercent);
+    if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+      throw httpError(400, "Progress percentage must be between 0 and 100.");
+    }
+    let quantityCompleted = null;
+    let quantityUnit = null;
+    if (
+      body.quantityCompleted !== undefined &&
+      body.quantityCompleted !== null &&
+      body.quantityCompleted !== ""
+    ) {
+      const quantity = Number(body.quantityCompleted);
+      if (Number.isFinite(quantity) && quantity >= 0) {
+        quantityCompleted = quantity;
+        quantityUnit = (body.quantityUnit || activity.quantityUnit || "").trim() || null;
+      }
+    }
+    return {
+      quantityCompleted,
+      quantityUnit,
+      reportedPercent: Math.round(percent),
+    };
+  }
+
+  if (allowEmpty) {
+    return { quantityCompleted: null, quantityUnit: null, reportedPercent: null };
+  }
 
   if (activity.isMeasurable) {
+    const approved = await repo.aggregateApproved(activity.id);
+    const approvedQty = Number(approved._sum?.quantityCompleted || 0);
     const quantity = Number(body.quantityCompleted);
     if (!Number.isFinite(quantity) || quantity <= 0) {
       throw httpError(400, "Quantity completed must be greater than zero.");
     }
     const planned = Number(activity.plannedQuantity || 0);
-    let total = approvedQty + quantity;
+    const total = approvedQty + quantity;
     if (planned > 0 && total > planned) {
       if (total - planned > planned * 0.1) {
         throw httpError(
@@ -183,7 +255,6 @@ async function normalizeLogQuantity(activity, body) {
           `Reported quantity exceeds the planned total (${planned} ${activity.quantityUnit || ""}).`
         );
       }
-      total = planned;
     }
     return {
       quantityCompleted: quantity,
@@ -192,18 +263,7 @@ async function normalizeLogQuantity(activity, body) {
     };
   }
 
-  const percent = Number(body.reportedPercent);
-  if (!Number.isFinite(percent) || percent <= 0 || percent > 100) {
-    throw httpError(400, "Reported progress percentage must be between 1 and 100.");
-  }
-  if (approvedPercent + percent > 100) {
-    throw httpError(409, "Reported percentage exceeds the remaining activity progress.");
-  }
-  return {
-    quantityCompleted: null,
-    quantityUnit: null,
-    reportedPercent: Math.round(percent),
-  };
+  throw httpError(400, "Overall activity progress must be between 0 and 100.");
 }
 
 export const seScheduleService = {
@@ -213,9 +273,10 @@ export const seScheduleService = {
       repo.findMyLogs(engineerId, {}),
       seProjectRepository.findAssignedProjectOptions(engineerId),
     ]);
+    const serializedLogs = await attachWorkLogHistory(logs);
     return {
       activities: activities.map(serializeDiaryActivity),
-      logs: logs.map(serializeWorkLog),
+      logs: serializedLogs,
       projects,
     };
   },
@@ -238,9 +299,15 @@ export const seScheduleService = {
   },
 
   async getActivityById(engineerId, activityId) {
-    const activity = await repo.findActivityContext(activityId, engineerId);
+    const [activity, clarifications] = await Promise.all([
+      repo.findActivityContext(activityId, engineerId),
+      clarificationRepository.listForActivity(activityId),
+    ]);
     if (!activity) throw httpError(404, "Activity not found or not assigned to you.");
-    return serializeActivity(activity, engineerId);
+    return {
+      ...serializeActivity(activity, engineerId),
+      clarifications,
+    };
   },
 
   async acceptActivity(engineerId, activityId) {
@@ -277,34 +344,100 @@ export const seScheduleService = {
     return this.getActivityById(engineerId, activityId);
   },
 
-  async requestClarification(engineerId, activityId, message) {
-    if (!message || !String(message).trim()) {
-      throw httpError(400, "A clarification message is required.");
+  async requestClarification(engineerId, activityId, payload) {
+    const raw = typeof payload === "string" ? { question: payload, topic: "Other" } : payload || {};
+    const question = String(raw.question || raw.message || "").trim();
+    const topic = CLARIFICATION_TOPICS.includes(raw.topic) ? raw.topic : "Other";
+    const attachmentUrl = raw.attachmentUrl ? String(raw.attachmentUrl).trim().slice(0, 500) : null;
+
+    if (!question) {
+      throw httpError(400, "A clarification question is required.");
     }
     const activity = await repo.findActivityContext(activityId, engineerId);
     if (!activity) throw httpError(404, "Activity not found or not assigned to you.");
     const assignee = getMyAssignableActivity(activity, engineerId);
-    if (!["PENDING_ACCEPTANCE", "DRAFT"].includes(activity.status)) {
-      throw httpError(409, "Clarification can only be requested before the activity starts.");
+    if (["COMPLETED", "CANCELLED"].includes(activity.status)) {
+      throw httpError(409, "Clarification cannot be requested on completed or cancelled activities.");
     }
 
-    await repo.updateAssignee(assignee.id, {
-      acceptanceStatus: "CLARIFICATION_REQUESTED",
-      clarificationRequest: String(message).trim(),
-      clarificationRequestedAt: new Date(),
+    await clarificationRepository.create({
+      activityId,
+      projectId: activity.projectId,
+      engineerId,
+      engineerName: assignee.siteEngineer?.fullName || "Site Engineer",
+      topic,
+      question,
+      attachmentUrl,
     });
     await repo.createEvent({
       activityId,
       actorId: engineerId,
       eventType: "CLARIFICATION_REQUESTED",
-      message: "Site Engineer requested clarification.",
+      message: `Clarification requested (${topic}): ${question}`,
     });
     await notifyManager(activity.project, {
-      title: "Clarification requested",
-      message: `${activity.title}: ${String(message).trim()}`,
+      title: `Clarification requested (${topic})`,
+      message: `${activity.title}: ${question}`,
       type: "WARNING",
       category: "SCHEDULE",
-      link: `/project-manager/activities?activityId=${activityId}`,
+      link: `/project-manager/activities?activityId=${activityId}&tab=clarifications`,
+    });
+
+    return this.getActivityById(engineerId, activityId);
+  },
+
+  async resolveClarification(engineerId, activityId, clarificationId) {
+    const activity = await repo.findActivityContext(activityId, engineerId);
+    if (!activity) throw httpError(404, "Activity not found or not assigned to you.");
+    const assignee = getMyAssignableActivity(activity, engineerId);
+
+    const clarification = await clarificationRepository.findById(clarificationId, activityId);
+    if (!clarification) throw httpError(404, "Clarification request not found for this activity.");
+    if (clarification.status === "RESOLVED") {
+      return this.getActivityById(engineerId, activityId);
+    }
+
+    await clarificationRepository.resolve({
+      clarificationId,
+      engineerId,
+      engineerName: assignee.siteEngineer?.fullName || "Site Engineer",
+    });
+    await repo.createEvent({
+      activityId,
+      actorId: engineerId,
+      eventType: "CLARIFICATION_RESOLVED",
+      message: `Clarification (${clarification.topic}) marked as resolved.`,
+    });
+
+    return this.getActivityById(engineerId, activityId);
+  },
+
+  async reopenClarification(engineerId, activityId, clarificationId, note) {
+    const activity = await repo.findActivityContext(activityId, engineerId);
+    if (!activity) throw httpError(404, "Activity not found or not assigned to you.");
+    const assignee = getMyAssignableActivity(activity, engineerId);
+
+    const clarification = await clarificationRepository.findById(clarificationId, activityId);
+    if (!clarification) throw httpError(404, "Clarification request not found for this activity.");
+
+    await clarificationRepository.reopen({
+      clarificationId,
+      engineerId,
+      engineerName: assignee.siteEngineer?.fullName || "Site Engineer",
+      note: note ? String(note).trim() : null,
+    });
+    await repo.createEvent({
+      activityId,
+      actorId: engineerId,
+      eventType: "CLARIFICATION_REOPENED",
+      message: `Clarification (${clarification.topic}) reopened.${note ? ` ${String(note).trim()}` : ""}`,
+    });
+    await notifyManager(activity.project, {
+      title: `Clarification reopened (${clarification.topic})`,
+      message: `${activity.title}: ${note ? String(note).trim() : clarification.question}`,
+      type: "WARNING",
+      category: "SCHEDULE",
+      link: `/project-manager/activities?activityId=${activityId}&tab=clarifications`,
     });
 
     return this.getActivityById(engineerId, activityId);
@@ -400,16 +533,17 @@ export const seScheduleService = {
       throw httpError(409, "Only in-progress activities can be submitted for review.");
     }
 
-    const pending = await repo.countPendingLogs(activityId);
+    const [pending, approvedLogs] = await Promise.all([
+      repo.countPendingLogs(activityId),
+      repo.findApprovedLogs(activityId),
+    ]);
     if (pending > 0) {
       throw httpError(409, "Wait for all submitted work logs to be reviewed before submitting.");
     }
-    const approved = await repo.aggregateApproved(activityId);
-    const progress = computeActivityProgress({
+    const progress = computeActivityProgressFromLogs({
       isMeasurable: activity.isMeasurable,
       plannedQuantity: activity.plannedQuantity,
-      approvedQuantity: approved._sum?.quantityCompleted,
-      approvedPercent: approved._sum?.reportedPercent,
+      approvedLogs,
     });
     if (progress < 100) {
       throw httpError(409, `Verified progress is ${progress}%. Reach 100% before submitting.`);
@@ -445,14 +579,16 @@ export const seScheduleService = {
   },
 
   async createWorkLog(engineerId, activityId, body) {
-    if (!body.description || !String(body.description).trim()) {
-      throw httpError(400, "Work description is required.");
-    }
+    const saveAsDraft =
+      body.saveAsDraft === true || String(body.status || "").toUpperCase() === "DRAFT";
     if (!body.workDate) throw httpError(400, "Work date is required.");
     const workDate = toDateOnly(body.workDate);
     if (!workDate) throw httpError(400, "Work date is invalid.");
     if (workDate.getTime() > todayDateOnly().getTime()) {
       throw httpError(400, "Work logs cannot be dated in the future.");
+    }
+    if (!saveAsDraft && (!body.description || !String(body.description).trim())) {
+      throw httpError(400, "Work description is required.");
     }
 
     // Independent reads: the activity/assignee/dependencies and the duplicate
@@ -476,13 +612,17 @@ export const seScheduleService = {
       throw httpError(409, "Complete all prerequisite activities before recording work.");
     }
     if (duplicate) {
-      throw httpError(409, "You already recorded work for this activity on that date. Edit the existing log.");
+      throw httpError(
+        409,
+        "You already recorded work for this activity on that date. Edit the existing log."
+      );
     }
 
-    const quantity = await normalizeLogQuantity(activity, body);
+    const quantity = await normalizeLogQuantity(activity, body, { allowEmpty: saveAsDraft });
     const photoUrls = Array.isArray(body.photoUrls)
       ? body.photoUrls.map((url) => String(url).trim()).filter(Boolean)
       : [];
+    const status = saveAsDraft ? "DRAFT" : "PENDING_REVIEW";
 
     let created;
     await prisma.$transaction(async (tx) => {
@@ -492,55 +632,70 @@ export const seScheduleService = {
           projectId: activity.projectId,
           siteEngineerId: engineerId,
           workDate,
-          description: String(body.description).trim(),
+          description: body.description ? String(body.description).trim() : "",
           ...quantity,
           workersCount: Math.max(0, parseInt(body.workersCount, 10) || 0),
           equipmentUsed: body.equipmentUsed || null,
-          problemsDelays: body.problemsDelays || null,
+          problemsDelays: body.problemsDelays ? String(body.problemsDelays).trim() || null : null,
+          nextDayPlan: body.nextDayPlan ? String(body.nextDayPlan).trim() || null : null,
           photoUrls,
-          status: "PENDING_REVIEW",
-          submittedAt: new Date(),
+          status,
+          submittedAt: saveAsDraft ? null : new Date(),
         },
         tx
       );
 
-      const statusData = {};
-      if (activity.status === "ACCEPTED" || activity.status === "BLOCKED") {
-        statusData.status = "IN_PROGRESS";
-        statusData.blockerReason = null;
+      if (!saveAsDraft) {
+        const statusData = {};
+        if (activity.status === "ACCEPTED" || activity.status === "BLOCKED") {
+          statusData.status = "IN_PROGRESS";
+          statusData.blockerReason = null;
+        }
+        if (Object.keys(statusData).length) {
+          await repo.updateActivityRecord(activityId, statusData, tx);
+          await recomputeMilestone(tx, activity.milestoneId);
+        }
+        await repo.createEvent(
+          {
+            activityId,
+            actorId: engineerId,
+            eventType: "WORK_LOG_SUBMITTED",
+            message: `Daily work log submitted for ${formatDateOnly(workDate)}.`,
+            metadata: { logId: created.id },
+          },
+          tx
+        );
+        await reportHistoryRepository.create(
+          {
+            reportType: "DAILY",
+            reportId: created.id,
+            action: "SUBMITTED",
+            actorId: engineerId,
+          },
+          tx
+        );
       }
-      if (Object.keys(statusData).length) {
-        await repo.updateActivityRecord(activityId, statusData, tx);
-        await recomputeMilestone(tx, activity.milestoneId);
-      }
-      await repo.createEvent(
-        {
-          activityId,
-          actorId: engineerId,
-          eventType: "WORK_LOG_SUBMITTED",
-          message: `Daily work log submitted for ${formatDateOnly(workDate)}.`,
-          metadata: { logId: created.id },
-        },
-        tx
-      );
     });
 
-    await notifyManager(activity.project, {
-      title: "Work log submitted",
-      message: `${activity.project.projectName} · ${activity.title}: new daily log awaiting review.`,
-      type: "INFO",
-      category: "SCHEDULE",
-      link: `/project-manager/site-reports?status=PENDING_REVIEW&logId=${created.id}`,
-    });
+    if (!saveAsDraft) {
+      await notifyManager(activity.project, {
+        title: "Work log submitted",
+        message: `${activity.project.projectName} · ${activity.title}: new daily log awaiting review.`,
+        type: "INFO",
+        category: "SCHEDULE",
+        link: `/project-manager/site-reports?status=PENDING_REVIEW&logId=${created.id}`,
+      });
+    }
 
-    return { log: serializeWorkLog(created) };
+    const [serialized] = await attachWorkLogHistory([created]);
+    return { log: serialized };
   },
 
   async updateWorkLog(engineerId, logId, body) {
     const log = await repo.findWorkLogForUpdate(logId, engineerId, prisma);
     if (!log) throw httpError(404, "Work log not found.");
-    if (!["PENDING_REVIEW", "RETURNED"].includes(log.status)) {
-      throw httpError(409, "Approved work logs cannot be edited.");
+    if (!["DRAFT", "RETURNED"].includes(log.status)) {
+      throw httpError(409, "Only draft or returned work logs can be edited.");
     }
 
     const activity = await repo.findActivityById(log.activityId, engineerId);
@@ -553,10 +708,136 @@ export const seScheduleService = {
     }
     if (workDate.getTime() !== toDateOnly(log.workDate).getTime()) {
       const duplicate = await repo.findByDate(log.activityId, engineerId, workDate);
-      if (duplicate) {
+      if (duplicate && duplicate.id !== logId) {
         throw httpError(409, "A work log already exists for that date.");
       }
     }
+
+    const saveAsDraft =
+      log.status === "DRAFT" &&
+      (body.saveAsDraft === true || String(body.status || "").toUpperCase() === "DRAFT");
+
+    const nextDescription =
+      body.description !== undefined ? String(body.description).trim() : String(log.description || "").trim();
+    if (!saveAsDraft && !nextDescription) {
+      throw httpError(400, "Work description is required.");
+    }
+
+    const quantity = await normalizeLogQuantity(
+      activity,
+      {
+        quantityCompleted:
+          body.quantityCompleted !== undefined
+            ? body.quantityCompleted
+            : log.quantityCompleted != null
+            ? Number(log.quantityCompleted)
+            : undefined,
+        quantityUnit: body.quantityUnit !== undefined ? body.quantityUnit : log.quantityUnit,
+        reportedPercent:
+          body.reportedPercent !== undefined
+            ? body.reportedPercent
+            : log.reportedPercent != null
+            ? Number(log.reportedPercent)
+            : undefined,
+      },
+      { allowEmpty: saveAsDraft }
+    );
+
+    const nextStatus = saveAsDraft ? "DRAFT" : "PENDING_REVIEW";
+    const isResubmission = log.status === "RETURNED";
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await repo.updateWorkLogRecord(
+        logId,
+        {
+          workDate,
+          description: nextDescription,
+          ...quantity,
+          workersCount:
+            body.workersCount !== undefined
+              ? Math.max(0, parseInt(body.workersCount, 10) || 0)
+              : undefined,
+          equipmentUsed: body.equipmentUsed !== undefined ? body.equipmentUsed || null : undefined,
+          problemsDelays:
+            body.problemsDelays !== undefined ? body.problemsDelays || null : undefined,
+          nextDayPlan: body.nextDayPlan !== undefined ? body.nextDayPlan || null : undefined,
+          photoUrls: Array.isArray(body.photoUrls)
+            ? body.photoUrls.map((url) => String(url).trim()).filter(Boolean)
+            : undefined,
+          status: nextStatus,
+          ...(saveAsDraft
+            ? {}
+            : {
+                reviewNotes: null,
+                reviewedById: null,
+                reviewedAt: null,
+                submittedAt: new Date(),
+              }),
+        },
+        tx
+      );
+
+      if (!saveAsDraft) {
+        const latest = await repo.findActivityCore(log.activityId, tx);
+        if (latest?.status === "ACCEPTED" || latest?.status === "BLOCKED") {
+          await repo.updateActivityRecord(
+            log.activityId,
+            { status: "IN_PROGRESS", blockerReason: null },
+            tx
+          );
+          await recomputeMilestone(tx, activity.milestoneId);
+        }
+        await repo.createEvent(
+          {
+            activityId: log.activityId,
+            actorId: engineerId,
+            eventType: isResubmission ? "WORK_LOG_RESUBMITTED" : "WORK_LOG_SUBMITTED",
+            message: isResubmission
+              ? `Daily work log for ${formatDateOnly(workDate)} updated and resubmitted.`
+              : `Daily work log submitted for ${formatDateOnly(workDate)}.`,
+            metadata: { logId },
+          },
+          tx
+        );
+        await reportHistoryRepository.create(
+          {
+            reportType: "DAILY",
+            reportId: logId,
+            action: isResubmission ? "RESUBMITTED" : "SUBMITTED",
+            actorId: engineerId,
+          },
+          tx
+        );
+      }
+      return row;
+    });
+
+    if (!saveAsDraft) {
+      await notifyManager(activity.project, {
+        title: isResubmission ? "Work log resubmitted" : "Work log submitted",
+        message: `${activity.project.projectName} · ${activity.title}: daily log for ${formatDateOnly(workDate)} is awaiting review.`,
+        type: "INFO",
+        category: "SCHEDULE",
+        link: `/project-manager/site-reports?status=PENDING_REVIEW&logId=${logId}`,
+      });
+    }
+
+    const [serialized] = await attachWorkLogHistory([updated]);
+    return serialized;
+  },
+
+  async submitWorkLog(engineerId, logId, body = {}) {
+    const log = await repo.findWorkLogForUpdate(logId, engineerId, prisma);
+    if (!log) throw httpError(404, "Work log not found.");
+    if (!["DRAFT", "RETURNED"].includes(log.status)) {
+      throw httpError(409, "Only draft or returned work logs can be submitted.");
+    }
+    const activity = await repo.findActivityById(log.activityId, engineerId);
+    if (!activity) throw httpError(404, "Activity not found or not assigned to you.");
+
+    const nextDescription =
+      body.description !== undefined ? String(body.description).trim() : String(log.description || "").trim();
+    if (!nextDescription) throw httpError(400, "Work description is required.");
 
     const quantity = await normalizeLogQuantity(activity, {
       quantityCompleted:
@@ -574,80 +855,81 @@ export const seScheduleService = {
           : undefined,
     });
 
-    if (body.description !== undefined && !String(body.description).trim()) {
-      throw httpError(400, "Work description cannot be empty.");
-    }
+    const isResubmission = log.status === "RETURNED";
+    const workDate = toDateOnly(log.workDate);
 
-    const updated = await repo.updateWorkLogRecord(logId, {
-      workDate,
-      description:
-        body.description !== undefined ? String(body.description).trim() : undefined,
-      ...quantity,
-      workersCount:
-        body.workersCount !== undefined ? Math.max(0, parseInt(body.workersCount, 10) || 0) : undefined,
-      equipmentUsed: body.equipmentUsed !== undefined ? body.equipmentUsed || null : undefined,
-      problemsDelays: body.problemsDelays !== undefined ? body.problemsDelays || null : undefined,
-      photoUrls: Array.isArray(body.photoUrls)
-        ? body.photoUrls.map((url) => String(url).trim()).filter(Boolean)
-        : undefined,
-      status: "PENDING_REVIEW",
-      reviewNotes: null,
-      reviewedById: null,
-      reviewedAt: null,
-      submittedAt: new Date(),
-    });
-
-    await repo.createEvent({
-      activityId: log.activityId,
-      actorId: engineerId,
-      eventType: "WORK_LOG_RESUBMITTED",
-      message: `Daily work log for ${formatDateOnly(workDate)} updated and resubmitted.`,
-      metadata: { logId },
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await repo.updateWorkLogRecord(
+        logId,
+        {
+          ...quantity,
+          status: "PENDING_REVIEW",
+          reviewNotes: null,
+          reviewedById: null,
+          reviewedAt: null,
+          submittedAt: new Date(),
+        },
+        tx
+      );
+      const current = await repo.findActivityCore(log.activityId, tx);
+      if (current?.status === "ACCEPTED" || current?.status === "BLOCKED") {
+        await repo.updateActivityRecord(
+          log.activityId,
+          { status: "IN_PROGRESS", blockerReason: null },
+          tx
+        );
+        await recomputeMilestone(tx, activity.milestoneId);
+      }
+      await repo.createEvent(
+        {
+          activityId: log.activityId,
+          actorId: engineerId,
+          eventType: isResubmission ? "WORK_LOG_RESUBMITTED" : "WORK_LOG_SUBMITTED",
+          message: isResubmission
+            ? `Daily work log for ${formatDateOnly(workDate)} resubmitted.`
+            : `Daily work log submitted for ${formatDateOnly(workDate)}.`,
+          metadata: { logId },
+        },
+        tx
+      );
+      await reportHistoryRepository.create(
+        {
+          reportType: "DAILY",
+          reportId: logId,
+          action: isResubmission ? "RESUBMITTED" : "SUBMITTED",
+          actorId: engineerId,
+        },
+        tx
+      );
+      return row;
     });
 
     await notifyManager(activity.project, {
-      title: "Work log resubmitted",
+      title: isResubmission ? "Work log resubmitted" : "Work log submitted",
       message: `${activity.project.projectName} · ${activity.title}: daily log for ${formatDateOnly(workDate)} is awaiting review.`,
       type: "INFO",
       category: "SCHEDULE",
       link: `/project-manager/site-reports?status=PENDING_REVIEW&logId=${logId}`,
     });
 
-    return serializeWorkLog(updated);
+    const [serialized] = await attachWorkLogHistory([updated]);
+    return serialized;
   },
 
   async deleteWorkLog(engineerId, logId) {
     const log = await repo.findWorkLogForUpdate(logId, engineerId, prisma);
     if (!log) throw httpError(404, "Work log not found.");
-    if (!["PENDING_REVIEW", "RETURNED"].includes(log.status)) {
-      throw httpError(409, "Only pending or returned work logs can be deleted.");
+    if (log.status !== "DRAFT") {
+      throw httpError(409, "Only draft work logs can be deleted.");
     }
 
     const activity = await repo.findActivityNotificationContext(log.activityId, engineerId);
     if (!activity) throw httpError(404, "Activity not found or not assigned to you.");
 
     await prisma.$transaction(async (tx) => {
+      await reportHistoryRepository.deleteByReport("DAILY", logId, tx);
       await repo.deleteWorkLogRecord(logId, tx);
-      await repo.createEvent(
-        {
-          activityId: log.activityId,
-          actorId: engineerId,
-          eventType: "WORK_LOG_DELETED",
-          message: `Daily work log for ${formatDateOnly(log.workDate)} deleted.`,
-        },
-        tx
-      );
     });
-
-    if (activity?.project) {
-      await notifyManager(activity.project, {
-        title: "Work log withdrawn",
-        message: `${activity.project.projectName} · ${activity.title}: the daily log for ${formatDateOnly(log.workDate)} was withdrawn.`,
-        type: "INFO",
-        category: "SCHEDULE",
-        link: `/project-manager/site-reports?logId=${logId}`,
-      });
-    }
 
     return { id: logId };
   },
@@ -656,11 +938,11 @@ export const seScheduleService = {
     const logs = await repo.findMyLogs(engineerId, {
       projectId: query.projectId,
       activityId: query.activityId,
-      status: query.status,
+      status: normalizeWorkLogStatusFilter(query.status),
       from: query.from ? toDateOnly(query.from) : undefined,
       to: query.to ? toDateOnly(query.to) : undefined,
     });
-    return logs.map(serializeWorkLog);
+    return attachWorkLogHistory(logs);
   },
 
   async getReports(engineerId, query) {

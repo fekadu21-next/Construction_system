@@ -142,13 +142,10 @@ export default function ActivityFormModal({
     setLeadAssigneeId("");
   };
 
-  const handleSubmit = async ({ saveAsDraft = false, publish = false } = {}) => {
+    const handleSubmit = async ({ saveAsDraft = false, publish = false } = {}) => {
     if (!form.projectId) return setError("Select a project.");
     if (!form.milestoneId) return setError("Every activity must belong to a milestone.");
     if (!form.title.trim()) return setError("Activity title is required.");
-    const qty = Number(form.plannedQuantity);
-    if (!Number.isFinite(qty) || qty <= 0) return setError("Planned quantity must be greater than zero.");
-    if (!form.quantityUnit.trim()) return setError("Quantity unit is required.");
     if (form.plannedStartDate && form.plannedEndDate && form.plannedStartDate > form.plannedEndDate) {
       return setError("Planned start cannot be after the planned end date.");
     }
@@ -163,14 +160,11 @@ export default function ActivityFormModal({
 
     setSaving(true);
     setError("");
-    const payload = {
+    const basePayload = {
       title: form.title.trim(),
       description: form.description.trim() || null,
       milestoneId: form.milestoneId,
       priority: form.priority,
-      isMeasurable: true,
-      plannedQuantity: Number(form.plannedQuantity) || null,
-      quantityUnit: form.quantityUnit.trim() || null,
       plannedStartDate: form.plannedStartDate || null,
       plannedEndDate: form.plannedEndDate || null,
       completionCriteria: form.completionCriteria.trim() || null,
@@ -179,7 +173,7 @@ export default function ActivityFormModal({
     let response;
     if (isEdit) {
       response = await projectManagerService.updateScheduleActivity(initial.id, {
-        ...payload,
+        ...basePayload,
         assigneeIds,
         leadAssigneeId: leadAssigneeId || null,
         ...(dependenciesLocked ? {} : { dependencyIds }),
@@ -187,7 +181,8 @@ export default function ActivityFormModal({
       });
     } else {
       response = await projectManagerService.createScheduleActivity({
-        ...payload,
+        ...basePayload,
+        isMeasurable: false,
         projectId: form.projectId,
         assigneeIds,
         leadAssigneeId: leadAssigneeId || null,

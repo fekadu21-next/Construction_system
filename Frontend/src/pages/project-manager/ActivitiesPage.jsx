@@ -155,7 +155,12 @@ export default function ActivitiesPage() {
 
   const handleSaved = (savedActivity) => {
     if (savedActivity?.id) {
-      setActivities((prev) => prev.map((activity) => (activity.id === savedActivity.id ? { ...activity, ...savedActivity } : activity)));
+      setActivities((prev) => {
+        const exists = prev.some((activity) => activity.id === savedActivity.id);
+        return exists
+          ? prev.map((activity) => (activity.id === savedActivity.id ? { ...activity, ...savedActivity } : activity))
+          : [savedActivity, ...prev];
+      });
       if (openActivityId === savedActivity.id) setDrawerTab("overview");
     }
   };

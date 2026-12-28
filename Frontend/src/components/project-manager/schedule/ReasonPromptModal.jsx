@@ -10,6 +10,7 @@ export default function ReasonPromptModal({
   required = true,
   tone = "blue",
   submitting = false,
+  submitError = "",
   onCancel,
   onSubmit,
 }) {
@@ -68,7 +69,9 @@ export default function ReasonPromptModal({
         className={fieldClass(isDark)}
         autoFocus
       />
-      {error && <p className="text-xs font-semibold text-rose-500 mt-2">{error}</p>}
+      {(error || submitError) && (
+        <p className="text-xs font-semibold text-rose-500 mt-2">{error || submitError}</p>
+      )}
     </Modal>
   );
 }

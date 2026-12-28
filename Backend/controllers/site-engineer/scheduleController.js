@@ -45,9 +45,36 @@ export const seScheduleController = {
       const data = await seScheduleService.requestClarification(
         req.userId,
         req.params.activityId,
-        req.body.message
+        req.body
       );
       res.json({ success: true, message: "Clarification request sent.", data });
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+
+  async resolveClarification(req, res) {
+    try {
+      const data = await seScheduleService.resolveClarification(
+        req.userId,
+        req.params.activityId,
+        req.params.clarificationId
+      );
+      res.json({ success: true, message: "Clarification marked as resolved.", data });
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+
+  async reopenClarification(req, res) {
+    try {
+      const data = await seScheduleService.reopenClarification(
+        req.userId,
+        req.params.activityId,
+        req.params.clarificationId,
+        req.body?.note
+      );
+      res.json({ success: true, message: "Clarification reopened.", data });
     } catch (error) {
       handleError(res, error);
     }
@@ -91,7 +118,12 @@ export const seScheduleController = {
         req.params.activityId,
         req.body
       );
-      res.status(201).json({ success: true, message: "Work log submitted for review.", data });
+      const isDraft = data?.log?.status === "DRAFT";
+      res.status(201).json({
+        success: true,
+        message: isDraft ? "Draft work log saved." : "Work log submitted for review.",
+        data,
+      });
     } catch (error) {
       handleError(res, error);
     }
@@ -109,7 +141,21 @@ export const seScheduleController = {
   async updateWorkLog(req, res) {
     try {
       const data = await seScheduleService.updateWorkLog(req.userId, req.params.logId, req.body);
-      res.json({ success: true, message: "Work log updated and resubmitted.", data });
+      const isDraft = data?.status === "DRAFT";
+      res.json({
+        success: true,
+        message: isDraft ? "Draft work log saved." : "Work log updated and submitted.",
+        data,
+      });
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+
+  async submitWorkLog(req, res) {
+    try {
+      const data = await seScheduleService.submitWorkLog(req.userId, req.params.logId, req.body);
+      res.json({ success: true, message: "Work log submitted to Project Manager.", data });
     } catch (error) {
       handleError(res, error);
     }

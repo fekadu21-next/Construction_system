@@ -240,6 +240,18 @@ export const pmActivityRepository = {
     });
   },
 
+  async findActivityByTitleInProject(projectId, title, excludeActivityId = null, tx) {
+    return (tx || prisma).activity.findFirst({
+      where: {
+        projectId,
+        status: { not: "CANCELLED" },
+        title: { equals: String(title || "").trim(), mode: "insensitive" },
+        ...(excludeActivityId ? { id: { not: excludeActivityId } } : {}),
+      },
+      select: { id: true, title: true },
+    });
+  },
+
   async findUsersByIds(userIds) {
     if (!userIds.length) return [];
     return prisma.user.findMany({
@@ -295,6 +307,68 @@ export const pmActivityRepository = {
     if (![...engineers.values()].some((engineer) => engineer.isLead) && engineers.size > 0) {
       engineers.values().next().value.isLead = true;
     }
+
+    return [...engineers.values()].sort(
+      (a, b) => Number(b.isLead) - Number(a.isLead) || a.fullName.localeCompare(b.fullName)
+    );
+  },
+
+  async findManagerSiteEngineers(managerId) {
+    const projectWhere = managerProjectWhere(managerId);
+    const [projects, logEngineers, reportEngineers] = await Promise.all([
+      prisma.project.findMany({
+        where: projectWhere,
+        select: {
+          siteEngineer: {
+            select: { id: true, fullName: true, email: true, phone: true },
+          },
+          projectSiteEngineers: {
+            select: {
+              isLead: true,
+              specialty: true,
+              siteEngineer: {
+                select: { id: true, fullName: true, email: true, phone: true },
+              },
+            },
+          },
+        },
+      }),
+      prisma.activityWorkLog.findMany({
+        where: { activity: { project: projectWhere } },
+        distinct: ["siteEngineerId"],
+        select: { siteEngineer: { select: { id: true, fullName: true, email: true, phone: true } } },
+      }),
+      prisma.progressReport.findMany({
+        where: { project: projectWhere },
+        distinct: ["siteEngineerId"],
+        select: { siteEngineer: { select: { id: true, fullName: true, email: true, phone: true } } },
+      }),
+    ]);
+
+    const engineers = new Map();
+    const add = (user) => {
+      if (!user?.id || engineers.has(user.id)) return;
+      engineers.set(user.id, {
+        id: user.id,
+        fullName: user.fullName || "Site Engineer",
+        email: user.email || "",
+        phone: user.phone || "",
+        isLead: false,
+      });
+    };
+
+    for (const project of projects) {
+      for (const assignment of project.projectSiteEngineers) {
+        add(assignment.siteEngineer);
+        if (assignment.siteEngineer?.id && assignment.isLead) {
+          const row = engineers.get(assignment.siteEngineer.id);
+          if (row) row.isLead = true;
+        }
+      }
+      add(project.siteEngineer);
+    }
+    for (const row of logEngineers) add(row.siteEngineer);
+    for (const row of reportEngineers) add(row.siteEngineer);
 
     return [...engineers.values()].sort(
       (a, b) => Number(b.isLead) - Number(a.isLead) || a.fullName.localeCompare(b.fullName)
@@ -420,13 +494,14 @@ export const pmActivityRepository = {
   },
 
   async findWorkLogs(managerId, { projectId, activityId, engineerId, status, search, from, to } = {}) {
+    if (status === "DRAFT") return [];
     return prisma.activityWorkLog.findMany({
       where: {
         activity: { project: managerProjectWhere(managerId) },
+        status: status && status !== "ALL" ? status : { not: "DRAFT" },
         ...(projectId ? { projectId } : {}),
         ...(activityId ? { activityId } : {}),
         ...(engineerId ? { siteEngineerId: engineerId } : {}),
-        ...(status && status !== "ALL" ? { status } : {}),
         ...(search
           ? {
               OR: [
@@ -485,6 +560,27 @@ export const pmActivityRepository = {
           },
         },
         project: projectMini,
+      },
+    });
+  },
+
+  async findApprovedLogs(activityId, tx) {
+    return this.db(tx).activityWorkLog.findMany({
+      where: { activityId, status: "APPROVED" },
+      orderBy: [{ workDate: "desc" }, { createdAt: "desc" }],
+      select: {
+        id: true,
+        workDate: true,
+        createdAt: true,
+        reportedPercent: true,
+        quantityCompleted: true,
+        quantityUnit: true,
+        description: true,
+        problemsDelays: true,
+        nextDayPlan: true,
+        photoUrls: true,
+        activityId: true,
+        activity: { select: { id: true, title: true, quantityUnit: true } },
       },
     });
   },

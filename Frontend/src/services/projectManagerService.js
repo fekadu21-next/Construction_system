@@ -794,10 +794,11 @@ export const projectManagerService = {
 
   async respondActivityClarification(activityId, payload) {
     try {
-      const response = await api.patch(
-        `/api/project-manager/activities/${activityId}/clarification`,
-        payload
-      );
+      const url = payload?.clarificationId
+        ? `/api/project-manager/activities/${activityId}/clarifications/${payload.clarificationId}/respond`
+        : `/api/project-manager/activities/${activityId}/clarification`;
+      const response = await api.patch(url, payload);
+      invalidatePmCaches();
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to send clarification." };
@@ -815,6 +816,31 @@ export const projectManagerService = {
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to review work log." };
+    }
+  },
+
+  async reviewProgressReport(reportId, payload) {
+    try {
+      const response = await api.patch(`/api/project-manager/progress-reports/${reportId}/review`, payload);
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to review progress report." };
+    }
+  },
+
+  async getProgressReports(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/progress-reports", { params });
+      return {
+        success: true,
+        data: response.data.data,
+      };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Failed to load progress reports.",
+      };
     }
   },
 

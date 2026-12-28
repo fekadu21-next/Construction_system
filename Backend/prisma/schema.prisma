@@ -71,8 +71,12 @@ enum MilestoneStatus {
 }
 
 enum ReportReviewStatus {
+  DRAFT
+  SUBMITTED
   PENDING_REVIEW
   REVIEWED
+  APPROVED
+  RETURNED
   FLAGGED
 }
 
@@ -185,9 +189,12 @@ model User {
   assignedActivityRecords  ActivityAssignee[] @relation("ActivityAssigneeAssigner")
   workLogs                 ActivityWorkLog[]  @relation("WorkLogEngineer")
   reviewedWorkLogs         ActivityWorkLog[]  @relation("WorkLogReviewer")
-  activityEvents           ActivityEvent[]    @relation("ActivityEventActor")
-  periodReportNotes        PeriodReportNote[] @relation("PeriodNoteEngineer")
+  activityEvents           ActivityEvent[]         @relation("ActivityEventActor")
+  activityClarifications   ActivityClarification[] @relation("ClarificationEngineer")
+  respondedClarifications  ActivityClarification[] @relation("ClarificationResponder")
+  periodReportNotes        PeriodReportNote[]      @relation("PeriodNoteEngineer")
   createdPeriodReportNotes PeriodReportNote[] @relation("PeriodNoteCreator")
+  reportReviewHistory      ReportReviewHistory[] @relation("ReportReviewHistoryActor")
 
   @@index([roleId])
   @@index([isActive])
@@ -392,6 +399,7 @@ model Project {
   siteEngineerRequests  SiteEngineerRequest[]
   activities            Activity[]
   activityWorkLogs      ActivityWorkLog[]
+  activityClarifications ActivityClarification[]
   periodReportNotes     PeriodReportNote[]
 
   @@index([projectManagerId])
@@ -461,11 +469,13 @@ model ProgressReport {
   laborCount           Int?
   equipmentActive      String?
   photosAttached       Int                @default(0)
+  attachmentUrls       String[]           @default([])
   summaryData          Json?
   recommendations      String?
   majorAccomplishments String?
   budgetObservations   String?
   reviewStatus         ReportReviewStatus @default(PENDING_REVIEW)
+  submittedAt          DateTime?
   reviewedById         String?
   reviewedAt           DateTime?
   reviewerNotes        String?
@@ -479,6 +489,7 @@ model ProgressReport {
   @@index([projectId])
   @@index([siteEngineerId])
   @@index([reviewStatus])
+  @@index([siteEngineerId, projectId, reportType, periodStart])
   @@map("progress_reports")
 }
 
@@ -1853,8 +1864,9 @@ model Activity {
   assignees    ActivityAssignee[]
   dependencies ActivityDependency[] @relation("ActivityDependencyOwner")
   dependents   ActivityDependency[] @relation("ActivityDependencyDependsOn")
-  workLogs     ActivityWorkLog[]
-  events       ActivityEvent[]
+  workLogs       ActivityWorkLog[]
+  events         ActivityEvent[]
+  clarifications ActivityClarification[]
 
   @@index([projectId])
   @@index([milestoneId])
@@ -1917,12 +1929,13 @@ model ActivityWorkLog {
   workersCount      Int           @default(0)
   equipmentUsed     String?
   problemsDelays    String?
+  nextDayPlan       String?
   photoUrls         String[]
   status            WorkLogStatus @default(PENDING_REVIEW)
   reviewNotes       String?
   reviewedById      String?
   reviewedAt        DateTime?
-  submittedAt       DateTime      @default(now())
+  submittedAt       DateTime?
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
@@ -1953,6 +1966,52 @@ model ActivityEvent {
 
   @@index([activityId])
   @@map("activity_events")
+}
+
+model ActivityClarification {
+  id            String    @id @default(uuid())
+  activityId    String
+  projectId     String
+  engineerId    String
+  topic         String
+  question      String
+  attachmentUrl String?
+  status        String    @default("OPEN")
+  response      String?
+  respondedById String?
+  respondedAt   DateTime?
+  resolvedAt    DateTime?
+  reopenedAt    DateTime?
+  history       Json?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  activity    Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  engineer    User     @relation("ClarificationEngineer", fields: [engineerId], references: [id], onDelete: Cascade)
+  respondedBy User?    @relation("ClarificationResponder", fields: [respondedById], references: [id])
+
+  @@index([activityId])
+  @@index([projectId])
+  @@index([engineerId])
+  @@index([status])
+  @@map("activity_clarifications")
+}
+
+model ReportReviewHistory {
+  id         String   @id @default(uuid())
+  reportType String
+  reportId   String
+  action     String
+  notes      String?
+  actorId    String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation("ReportReviewHistoryActor", fields: [actorId], references: [id])
+
+  @@index([reportType, reportId])
+  @@index([actorId])
+  @@map("report_review_history")
 }
 
 model PeriodReportNote {
@@ -2001,6 +2060,7 @@ enum AssigneeAcceptanceStatus {
 }
 
 enum WorkLogStatus {
+  DRAFT
   PENDING_REVIEW
   APPROVED
   RETURNED

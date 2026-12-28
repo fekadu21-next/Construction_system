@@ -66,6 +66,10 @@ router.patch(
   validateClarificationResponse,
   pmActivityController.respondClarification
 );
+router.patch(
+  "/activities/:activityId/clarifications/:clarificationId/respond",
+  pmActivityController.respondClarification
+);
 router.patch("/work-logs/:logId/review", validateWorkLogReview, pmActivityController.reviewWorkLog);
 
 // 5. Tasks & Assignments (legacy, retained for older clients)
@@ -115,9 +119,13 @@ router.get("/resource-requests/pending", pmResourceRequestController.getPending)
 router.get("/activities/:activityId/resource-requests", pmResourceRequestController.getActivityRequests);
 router.patch("/resource-requests/:requestId/decision", pmResourceRequestController.decide);
 
-// 9. Site Engineer Progress Reports
+// 9. Site Engineer Weekly / Monthly Reports
 router.get("/progress-reports", pmProgressReportController.getProgressReports);
-router.patch("/progress-reports/:reportId/review", validateProgressReportReview, pmProgressReportController.reviewProgressReport);
+router.patch(
+  "/progress-reports/:reportId/review",
+  validateProgressReportReview,
+  pmProgressReportController.reviewProgressReport
+);
 
 // 10. Budget & Expenditure Ledger
 router.get("/budget", pmBudgetController.getBudget);

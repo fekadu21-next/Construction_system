@@ -426,6 +426,7 @@ export const seScheduleRepository = {
       select: {
         id: true,
         activityId: true,
+        projectId: true,
         siteEngineerId: true,
         workDate: true,
         description: true,
@@ -435,9 +436,35 @@ export const seScheduleRepository = {
         workersCount: true,
         equipmentUsed: true,
         problemsDelays: true,
+        nextDayPlan: true,
         photoUrls: true,
         status: true,
+        reviewNotes: true,
+        reviewedAt: true,
+        submittedAt: true,
         activity: { select: { id: true, title: true, milestoneId: true, status: true } },
+        project: { select: { id: true, projectName: true, projectManagerId: true } },
+      },
+    });
+  },
+
+  async findApprovedLogs(activityId, tx) {
+    return this.db(tx).activityWorkLog.findMany({
+      where: { activityId, status: "APPROVED" },
+      orderBy: [{ workDate: "desc" }, { createdAt: "desc" }],
+      select: {
+        id: true,
+        workDate: true,
+        createdAt: true,
+        reportedPercent: true,
+        quantityCompleted: true,
+        quantityUnit: true,
+        description: true,
+        problemsDelays: true,
+        nextDayPlan: true,
+        photoUrls: true,
+        activityId: true,
+        activity: { select: { id: true, title: true, quantityUnit: true } },
       },
     });
   },
@@ -541,6 +568,7 @@ export const seScheduleRepository = {
             milestone: { select: { id: true, milestoneName: true } },
           },
         },
+        reviewedBy: { select: { id: true, fullName: true } },
       },
     });
   },

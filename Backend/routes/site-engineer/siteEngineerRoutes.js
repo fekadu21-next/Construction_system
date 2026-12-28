@@ -23,6 +23,7 @@ import {
   validateCreateWorkLog,
   validateUpdateWorkLog,
   validatePeriodNote,
+  validateUpdateProgressReport,
 } from "../../validations/site-engineer/index.js";
 
 const router = express.Router();
@@ -54,6 +55,19 @@ router.patch(
   "/activities/:activityId/clarification",
   validateClarificationRequest,
   seScheduleController.requestClarification
+);
+router.post(
+  "/activities/:activityId/clarifications",
+  validateClarificationRequest,
+  seScheduleController.requestClarification
+);
+router.patch(
+  "/activities/:activityId/clarifications/:clarificationId/resolve",
+  seScheduleController.resolveClarification
+);
+router.patch(
+  "/activities/:activityId/clarifications/:clarificationId/reopen",
+  seScheduleController.reopenClarification
 );
 router.patch("/activities/:activityId/start", seScheduleController.startActivity);
 router.patch(
@@ -88,6 +102,7 @@ router.post("/material-deliveries/:deliveryId/confirm", seMaterialWorkflowContro
 // 5. Daily work logs & reports
 router.get("/work-logs", seScheduleController.getMyWorkLogs);
 router.patch("/work-logs/:logId", validateUpdateWorkLog, seScheduleController.updateWorkLog);
+router.post("/work-logs/:logId/submit", seScheduleController.submitWorkLog);
 router.delete("/work-logs/:logId", seScheduleController.deleteWorkLog);
 router.get("/work-reports", seScheduleController.getReports);
 router.post("/period-notes", validatePeriodNote, seScheduleController.savePeriodNote);
@@ -104,10 +119,22 @@ router.get("/equipment/requests", seEquipmentController.listMyEquipmentRequests)
 router.patch("/equipment/requests/:requestId/cancel", seEquipmentController.cancelEquipmentRequest);
 router.patch("/equipment/:equipmentId/status", seEquipmentController.updateStatus);
 
-// 7. Progress Reports (legacy)
+// 7. Weekly / Monthly progress reports
 router.get("/progress-reports", seProgressReportController.getProgressReports);
-router.post("/progress-reports", validateCreateProgressReport, seProgressReportController.submitProgressReport);
+router.get("/progress-reports/preview", seProgressReportController.previewProgressReport);
+router.post(
+  "/progress-reports",
+  validateCreateProgressReport,
+  seProgressReportController.submitProgressReport
+);
 router.get("/progress-reports/:reportId", seProgressReportController.getProgressReportById);
+router.patch(
+  "/progress-reports/:reportId",
+  validateUpdateProgressReport,
+  seProgressReportController.updateProgressReport
+);
+router.post("/progress-reports/:reportId/submit", seProgressReportController.submitExistingProgressReport);
+router.delete("/progress-reports/:reportId", seProgressReportController.deleteProgressReport);
 
 // 8. Notifications
 router.get("/notifications", seNotificationController.getNotifications);

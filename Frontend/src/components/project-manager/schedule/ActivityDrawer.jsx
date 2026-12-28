@@ -1,89 +1,50 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  AlertTriangle,
-  Ban,
-  CalendarDays,
   ChevronRight,
-  ClipboardCheck,
   ClipboardList,
-  FileText,
-  GitBranch,
-  History,
-  Link2,
   MessageSquare,
-  Package,
-  Pencil,
-  RefreshCw,
+  Paperclip,
   Send,
-  ShieldCheck,
-  ThumbsUp,
-  Trash2,
-  Undo2,
-  Wrench,
+  Users,
   X,
 } from "lucide-react";
 import { projectManagerService } from "../../../services/projectManagerService.js";
 import {
   ACTIVITY_STATUS_STYLES,
   Badge,
-  EmptyState,
-  LOG_STATUS_STYLES,
   PRIORITY_STYLES,
   ProgressBar,
   formatDate,
   label,
 } from "../../schedule/scheduleUi.jsx";
-import WorkReportsPanel from "./WorkReportsPanel.jsx";
-import ReasonPromptModal from "./ReasonPromptModal.jsx";
-import ActivityMaterialsPanel from "./ActivityMaterialsPanel.jsx";
 
-const TABS = [
-  { key: "overview", label: "Overview", icon: FileText },
-  { key: "materials", label: "Resources", icon: Package },
-  { key: "logs", label: "Work logs", icon: ClipboardList },
-  { key: "reports", label: "Reports", icon: CalendarDays },
-  { key: "history", label: "History", icon: History },
-];
-
-const ACCEPTANCE_STYLES = {
-  PENDING: "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800",
-  ACCEPTED: "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800",
+const CLARIFICATION_STATUS_STYLES = {
+  OPEN: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
+  ANSWERED: "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900",
+  RESOLVED: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
 };
-
-function InfoRow({ label: caption, children, icon: Icon }) {
-  return (
-    <div className="flex items-start gap-2">
-      {Icon && <Icon className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />}
-      <div className="min-w-0">
-        <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{caption}</p>
-        <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">{children ?? "—"}</div>
-      </div>
-    </div>
-  );
-}
 
 export default function ActivityDrawer({
   isDark,
   activityId,
   initialActivity = null,
-  initialTab = "overview",
   onClose,
-  onEdit,
-  onDelete,
   onChanged,
   notify,
 }) {
   const [activity, setActivity] = useState(initialActivity);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState(initialTab);
-  const [prompt, setPrompt] = useState(null);
+  const [replyDrafts, setReplyDrafts] = useState({});
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async (force = false) => {
-    const response = await projectManagerService.getScheduleActivity(activityId, { force });
-    if (response.success) setActivity(response.data);
-    setLoading(false);
-  }, [activityId]);
+  const load = useCallback(
+    async (force = false) => {
+      const response = await projectManagerService.getScheduleActivity(activityId, { force });
+      if (response.success) setActivity(response.data);
+      setLoading(false);
+    },
+    [activityId]
+  );
 
   useEffect(() => {
     let active = true;
@@ -98,105 +59,50 @@ export default function ActivityDrawer({
     };
   }, [activityId]);
 
-  const submitPrompt = async (text) => {
-    if (!prompt) return;
+  const handleReplyClarification = async (clarification) => {
+    const text = String(replyDrafts[clarification.id] || "").trim();
+    if (!text) {
+      notify?.("error", "Enter a reply before sending.");
+      return;
+    }
     setBusy(true);
-    const response = await prompt.action(text);
+    const res = await projectManagerService.respondActivityClarification(activity.id, {
+      clarificationId: clarification.id,
+      response: text,
+    });
     setBusy(false);
-    if (response?.success) {
-      setPrompt(null);
-      notify?.("success", prompt.successMessage || "Done.");
-      await load();
+    if (res.success) {
+      setReplyDrafts((prev) => ({ ...prev, [clarification.id]: "" }));
+      notify?.("success", "Clarification reply sent.");
+      if (res.data) setActivity(res.data);
+      else await load(true);
       onChanged?.();
     } else {
-      notify?.("error", response?.error || "Action failed.");
+      notify?.("error", res.error || "Unable to send reply.");
     }
   };
 
-  const reviewLog = async (log, decision, notes) => {
-    setBusy(true);
-    const response = await projectManagerService.reviewScheduleWorkLog(log.id, {
-      decision,
-      reviewNotes: notes || null,
-    });
-    setBusy(false);
-    if (response.success) {
-      notify?.("success", decision === "APPROVED" ? "Work log approved." : "Work log returned.");
-      await load();
-      onChanged?.();
-    } else {
-      notify?.("error", response.error || "Unable to review the work log.");
-    }
-    return response;
-  };
-
-  const handleCancel = () => {
-    setPrompt({
-      title: "Cancel activity",
-      description: "The team will be notified and all further logging will stop. This cannot be undone.",
-      placeholder: "Reason for cancelling this activity",
-      confirmLabel: "Cancel activity",
-      tone: "rose",
-      action: (reason) => projectManagerService.cancelScheduleActivity(activity.id, reason),
-      successMessage: "Activity cancelled.",
-    });
-  };
-
-  const handleVerify = () => {
-    setPrompt({
-      title: "Verify completion",
-      description: "All pending logs must be reviewed and approved progress must reach 100%.",
-      placeholder: "Optional verification notes",
-      confirmLabel: "Verify as complete",
-      tone: "emerald",
-      required: false,
-      action: (notes) =>
-        projectManagerService.verifyActivityCompletion(activity.id, { reviewNotes: notes || null }),
-      successMessage: "Activity verified as complete.",
-    });
-  };
-
-  const handleClarification = (assignee) => {
-    setPrompt({
-      title: "Respond to clarification",
-      description: `${assignee.siteEngineer?.fullName || "Site Engineer"}: ${
-        assignee.clarificationRequest || "Question"
-      }`,
-      placeholder: "Your response to the Site Engineer",
-      confirmLabel: "Send response",
-      action: (response) =>
-        projectManagerService.respondActivityClarification(activity.id, {
-          siteEngineerId: assignee.siteEngineerId,
-          response,
-        }),
-      successMessage: "Clarification response sent.",
-    });
-  };
-
-  const pendingLogs = (activity?.workLogs || []).filter((log) => log.status === "PENDING_REVIEW");
-  const canEdit = activity && !["COMPLETED", "CANCELLED"].includes(activity.status);
-  const canVerify = activity?.status === "SUBMITTED_FOR_REVIEW";
-  const canCancel = activity && !["COMPLETED", "CANCELLED"].includes(activity.status);
-  const clarificationRequests = (activity?.assignees || []).filter(
-    (assignee) => assignee.clarificationRequest && !assignee.clarificationResponse
-  );
+  const clarifications = activity?.clarifications || [];
+  const openClarifications = clarifications.filter((c) => c.status === "OPEN");
 
   return (
     <div className="fixed inset-0 z-[55] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-xs" onClick={onClose} />
       <div
-        className={`relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden animate-in zoom-in-95 fade-in duration-150 ${
-          isDark ? "bg-[#0b172d] border-slate-700/80 text-slate-100" : "bg-slate-50 border-slate-200 text-slate-900"
+        className={`relative w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden animate-in zoom-in-95 fade-in duration-150 ${
+          isDark
+            ? "bg-[#0b172d] border-slate-700/80 text-slate-100"
+            : "bg-slate-50 border-slate-200 text-slate-900"
         }`}
       >
         {loading && !activity ? (
-          <div className="flex-1 flex items-center justify-center">
+          <div className="flex-1 flex items-center justify-center py-20">
             <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
           </div>
         ) : !activity ? (
-          <div className="flex-1 flex flex-col items-center justify-center gap-3">
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 py-20">
             <p className="text-sm font-bold text-slate-500">Activity not found.</p>
-            <button onClick={() => load()} className="text-xs font-bold text-blue-600">
+            <button onClick={() => load(true)} className="text-xs font-bold text-blue-600">
               Retry
             </button>
           </div>
@@ -213,17 +119,22 @@ export default function ActivityDrawer({
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.15em] text-blue-600 dark:text-cyan-400 mb-1.5">
-                    <ClipboardList className="w-3.5 h-3.5" /> Activity details
+                    <ClipboardList className="w-3.5 h-3.5" /> View Activity
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
-                    <Badge className={ACTIVITY_STATUS_STYLES[activity.status] || ""}>{label(activity.status)}</Badge>
-                    <Badge className={PRIORITY_STYLES[activity.priority] || ""}>{label(activity.priority)} priority</Badge>
-                    {activity.isOverdue && <Badge className="bg-rose-600 text-white border-rose-600">Overdue</Badge>}
-                    {pendingLogs.length > 0 && (
-                      <Badge className="bg-amber-500 text-white border-amber-500">{pendingLogs.length} to review</Badge>
+                    <Badge className={ACTIVITY_STATUS_STYLES[activity.status] || ""}>
+                      {label(activity.status)}
+                    </Badge>
+                    <Badge className={PRIORITY_STYLES[activity.priority] || ""}>
+                      {label(activity.priority)} priority
+                    </Badge>
+                    {activity.isOverdue && (
+                      <Badge className="bg-rose-600 text-white border-rose-600">Overdue</Badge>
                     )}
                   </div>
-                  <h2 className="text-lg sm:text-xl font-black tracking-tight leading-snug">{activity.title}</h2>
+                  <h2 className="text-lg sm:text-xl font-black tracking-tight leading-snug">
+                    {activity.title}
+                  </h2>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-1">
                     {activity.project?.projectCode && (
                       <span className="px-1.5 py-0.5 rounded-md bg-blue-100/90 dark:bg-blue-500/15 text-blue-700 dark:text-cyan-300 font-mono text-[10px]">
@@ -232,7 +143,9 @@ export default function ActivityDrawer({
                     )}
                     <span className="truncate">{activity.project?.projectName}</span>
                     <ChevronRight className="w-3 h-3 text-slate-400 shrink-0" />
-                    <span className="truncate">{activity.milestone?.milestoneName}</span>
+                    <span className="truncate">
+                      {activity.milestone?.milestoneName || "No milestone"}
+                    </span>
                   </p>
                 </div>
                 <button
@@ -243,394 +156,248 @@ export default function ActivityDrawer({
                   <X className="w-4 h-4" />
                 </button>
               </div>
-
-              <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                {canEdit && (
-                  <button
-                    onClick={() => onEdit?.(activity)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                  >
-                    <Pencil className="w-3.5 h-3.5" /> Edit
-                  </button>
-                )}
-                {canVerify && (
-                  <button
-                    onClick={handleVerify}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 text-white hover:bg-emerald-700"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5" /> Verify completion
-                  </button>
-                )}
-                {pendingLogs.length > 0 && (
-                  <button
-                    onClick={() => setTab("logs")}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-amber-500 text-white hover:bg-amber-600"
-                  >
-                    <ClipboardCheck className="w-3.5 h-3.5" /> Review {pendingLogs.length} logs
-                  </button>
-                )}
-                {clarificationRequests.length > 0 && (
-                  <button
-                    onClick={() => setTab("team")}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 text-white hover:bg-indigo-700"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" /> {clarificationRequests.length} clarification
-                  </button>
-                )}
-                {canCancel && (
-                  <button
-                    onClick={handleCancel}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                  >
-                    <Ban className="w-3.5 h-3.5" /> Cancel
-                  </button>
-                )}
-                {activity.status !== "COMPLETED" && activity.status !== "CANCELLED" && (
-                  <button
-                    onClick={() => onDelete?.(activity)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> Delete
-                  </button>
-                )}
-                <button
-                  onClick={() => {
-                    setLoading(true);
-                    load(true);
-                  }}
-                  className="ml-auto inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  title="Refresh"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-                </button>
-              </div>
             </header>
 
-            {/* Compact 4-stat summary strip */}
-            <div
-              className={`px-5 sm:px-6 py-3 border-b shrink-0 grid grid-cols-2 sm:grid-cols-4 gap-2.5 ${
-                isDark ? "border-slate-800 bg-slate-900/40" : "border-slate-200 bg-white/70"
-              }`}
-            >
-              <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
-                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Schedule</p>
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
-                  {formatDate(activity.plannedStartDate)} → {formatDate(activity.plannedEndDate)}
-                </p>
-              </div>
-              <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
-                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Approved progress</p>
-                <div className="flex items-center gap-2 mt-1">
-                  <ProgressBar value={activity.progressPercent} tone={activity.isOverdue ? "rose" : "blue"} className="flex-1" />
-                  <span className="text-xs font-black tabular-nums text-slate-800 dark:text-slate-100">
-                    {activity.progressPercent ?? 0}%
-                  </span>
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              <div
+                className={`px-5 sm:px-6 py-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5 rounded-xl border ${
+                  isDark
+                    ? "border-slate-800 bg-slate-900/40"
+                    : "border-slate-200 bg-white/70"
+                }`}
+              >
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Planned Dates
+                  </p>
+                  <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">
+                    {formatDate(activity.plannedStartDate)} → {formatDate(activity.plannedEndDate)}
+                  </p>
                 </div>
-              </div>
-              <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
-                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Assigned team</p>
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
-                  {(activity.assignees || []).length} engineer{(activity.assignees || []).length === 1 ? "" : "s"}
-                  {activity.leadAssignee?.fullName ? ` · ${activity.leadAssignee.fullName.split(" ")[0]}` : ""}
-                </p>
-              </div>
-              <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
-                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Work logs</p>
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">
-                  {Array.isArray(activity.workLogs) ? `${activity.workLogs.length} logged` : "Syncing…"}
-                  {pendingLogs.length > 0 ? ` · ${pendingLogs.length} pending` : ""}
-                </p>
-              </div>
-            </div>
-
-            <nav className={`px-5 sm:px-6 py-2.5 border-b shrink-0 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
-              <div className={`flex items-center gap-1 overflow-x-auto p-1 rounded-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isDark ? "bg-slate-900/70" : "bg-slate-100/80"}`}>
-                {TABS.map((item) => {
-                  const Icon = item.icon;
-                  const active = tab === item.key;
-                  return (
-                    <button
-                      key={item.key}
-                      onClick={() => setTab(item.key)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all ${
-                        active
-                          ? isDark
-                            ? "bg-slate-800 text-cyan-300 shadow-sm"
-                            : "bg-white text-blue-700 shadow-sm"
-                          : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                      }`}
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                      {item.label}
-                      {item.key === "logs" && pendingLogs.length > 0 && (
-                        <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[9px] font-black">
-                          {pendingLogs.length}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </nav>
-
-            <div className="flex-1 overflow-y-auto p-5">
-              {tab === "overview" && (
-                <div className="space-y-4">
-                  <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
-                    <h3 className="text-xs font-black uppercase tracking-wide text-slate-400 mb-2">Scope & requirements</h3>
-                    <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
-                      {activity.description || "No additional description."}
-                    </p>
-                    {activity.completionCriteria && (
-                      <>
-                        <h4 className="text-[10px] font-black uppercase tracking-wide text-slate-400 mt-3 mb-1">
-                          Completion criteria
-                        </h4>
-                        <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
-                          {activity.completionCriteria}
-                        </p>
-                      </>
-                    )}
-                  </div>
-
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    <div className={`rounded-2xl border p-4 space-y-3 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
-                      <InfoRow caption="Schedule" icon={CalendarDays}>
-                        {formatDate(activity.plannedStartDate)} → {formatDate(activity.plannedEndDate)}
-                      </InfoRow>
-                      <InfoRow caption="Measurement">
-                        {activity.isMeasurable
-                          ? `${activity.plannedQuantity ?? "—"} ${activity.quantityUnit || ""}`
-                          : "Reported percentage"}
-                      </InfoRow>
-                      <InfoRow caption="Dependencies" icon={GitBranch}>
-                        {activity.dependencies.length === 0 ? (
-                          "No dependencies"
-                        ) : (
-                          <span className={activity.dependenciesReady ? "text-emerald-600" : "text-amber-600"}>
-                            {activity.dependenciesReady ? "All dependencies complete" : "Waiting on dependencies"}
-                          </span>
-                        )}
-                      </InfoRow>
-                      <InfoRow caption="Created by">
-                        {activity.createdBy?.fullName || "—"} · {formatDate(activity.createdAt)}
-                      </InfoRow>
-                      {activity.verifiedBy && (
-                        <InfoRow caption="Verified by" icon={ShieldCheck}>
-                          {activity.verifiedBy.fullName} · {formatDate(activity.verifiedAt)}
-                        </InfoRow>
-                      )}
-                    </div>
-
-                    <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
-                      <h3 className="text-xs font-black uppercase tracking-wide text-slate-400 mb-2">Site requirements</h3>
-                      <div className="space-y-2.5">
-                        <InfoRow caption="Materials" icon={Package}>
-                          {activity.requiredMaterials || "—"}
-                        </InfoRow>
-                        <InfoRow caption="Equipment" icon={Wrench}>
-                          {activity.requiredEquipment || "—"}
-                        </InfoRow>
-                      </div>
-                    </div>
-                  </div>
-
-                  {activity.dependencies.length > 0 && (
-                    <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
-                      <h3 className="text-xs font-black uppercase tracking-wide text-slate-400 mb-2">Blocked by</h3>
-                      <div className="space-y-1.5">
-                        {activity.dependencies.map((dependency) => (
-                          <div
-                            key={dependency.id}
-                            className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5"
-                          >
-                            <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                            <span className="text-xs font-semibold flex-1 truncate">
-                              {dependency.dependsOnActivity?.title || "Activity"}
-                            </span>
-                            <Badge className={ACTIVITY_STATUS_STYLES[dependency.dependsOnActivity?.status] || ""}>
-                              {label(dependency.dependsOnActivity?.status)}
-                            </Badge>
-                            <span className="text-[10px] font-semibold text-slate-400">
-                              due {formatDate(dependency.dependsOnActivity?.plannedEndDate)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {activity.dependents?.length > 0 && (
-                    <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
-                      <h3 className="text-xs font-black uppercase tracking-wide text-slate-400 mb-2">Unlocks</h3>
-                      <div className="flex flex-wrap gap-1.5">
-                        {activity.dependents.map((dependent) => (
-                          <span
-                            key={dependent.id}
-                            className={`px-2 py-1 rounded-lg text-[11px] font-semibold border ${
-                              isDark ? "border-slate-700 text-slate-300" : "border-slate-200 text-slate-600"
-                            }`}
-                          >
-                            {dependent.activity?.title}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {tab === "materials" && (
-                <ActivityMaterialsPanel
-                  isDark={isDark}
-                  activityId={activity.id}
-                  notify={notify}
-                  onChanged={onChanged}
-                />
-              )}
-
-              {tab === "logs" && (
-                <div className="space-y-3">
-                  {pendingLogs.length > 0 && (
-                    <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                      {pendingLogs.length} log{pendingLogs.length > 1 ? "s" : ""} awaiting review. Only approved logs count toward progress.
-                    </div>
-                  )}
-                  {activity.workLogs.length === 0 ? (
-                    <EmptyState
-                      isDark={isDark}
-                      icon={ClipboardList}
-                      title="No daily work logs yet"
-                      description="Site Engineers record daily logs from their activities page."
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Progress
+                  </p>
+                  <div className="flex items-center gap-2 mt-1">
+                    <ProgressBar
+                      value={activity.progressPercent}
+                      tone={activity.isOverdue ? "rose" : "blue"}
+                      className="flex-1"
                     />
-                  ) : (
-                    activity.workLogs.map((log) => (
-                      <div
-                        key={log.id}
-                        className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}
+                    <span className="text-xs font-black tabular-nums text-slate-800 dark:text-slate-100">
+                      {activity.progressPercent ?? 0}%
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Milestone
+                  </p>
+                  <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
+                    {activity.milestone?.milestoneName || "—"}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Assigned Engineer
+                  </p>
+                  <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
+                    {activity.leadAssignee?.fullName ||
+                      activity.assignees?.[0]?.siteEngineer?.fullName ||
+                      "Unassigned"}
+                    {(activity.assignees || []).length > 1
+                      ? ` (+${activity.assignees.length - 1})`
+                      : ""}
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className={`rounded-2xl border p-4 ${
+                  isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"
+                }`}
+              >
+                <h3 className="text-xs font-black uppercase tracking-wide text-slate-400 mb-2">
+                  Description
+                </h3>
+                <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
+                  {activity.description || "No description provided."}
+                </p>
+                <h4 className="text-[10px] font-black uppercase tracking-wide text-slate-400 mt-4 mb-1">
+                  Completion criteria
+                </h4>
+                <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
+                  {activity.completionCriteria || "No completion criteria specified."}
+                </p>
+              </div>
+
+              <div
+                className={`rounded-2xl border p-4 ${
+                  isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"
+                }`}
+              >
+                <h3 className="text-xs font-black uppercase tracking-wide text-slate-400 flex items-center gap-1.5 mb-2.5">
+                  <Users className="w-3.5 h-3.5 text-blue-500" /> Assigned Site Engineers
+                </h3>
+                {(activity.assignees || []).length === 0 ? (
+                  <p className="text-xs text-slate-500">No site engineer assigned.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {activity.assignees.map((assignee) => (
+                      <li
+                        key={assignee.id}
+                        className="flex items-center justify-between gap-2 text-xs"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-black text-slate-800 dark:text-slate-100">
-                              {formatDate(log.workDate)}
+                        <span className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                          {assignee.siteEngineer?.fullName || "Site Engineer"}
+                          {assignee.isLead && (
+                            <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-[9px] font-black uppercase">
+                              Lead
                             </span>
-                            <Badge className={LOG_STATUS_STYLES[log.status] || ""}>{label(log.status)}</Badge>
-                          </div>
-                          <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                            {log.quantityCompleted != null
-                              ? `${Number(log.quantityCompleted)} ${log.quantityUnit || activity.quantityUnit || ""}`
-                              : `${log.reportedPercent ?? 0}%`}
-                          </span>
-                        </div>
-                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1">
-                          {log.siteEngineer?.fullName || "Site Engineer"}
-                          {log.workersCount ? ` · ${log.workersCount} workers` : ""}
-                          {log.equipmentUsed ? ` · ${log.equipmentUsed}` : ""}
-                        </p>
-                        <p className="text-xs text-slate-700 dark:text-slate-200 mt-1.5 whitespace-pre-wrap">{log.description}</p>
-                        {log.problemsDelays && (
-                          <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1.5 flex items-start gap-1">
-                            <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {log.problemsDelays}
-                          </p>
-                        )}
-                        {Array.isArray(log.photoUrls) && log.photoUrls.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 mt-2">
-                            {log.photoUrls.map((url, index) => (
-                              <a
-                                key={`${log.id}-photo-${index}`}
-                                href={url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-blue-600 dark:text-blue-300 hover:underline"
+                          )}
+                        </span>
+                        <span className="text-[10px] font-semibold text-slate-400">
+                          {label(assignee.acceptanceStatus)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div
+                className={`rounded-2xl border p-4 ${
+                  isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                  <h3 className="text-xs font-black uppercase tracking-wide text-slate-400 flex items-center gap-1.5">
+                    <MessageSquare className="w-3.5 h-3.5 text-blue-500" /> Clarification Requests
+                  </h3>
+                  {openClarifications.length > 0 && (
+                    <Badge className="bg-indigo-600 text-white border-indigo-600">
+                      {openClarifications.length} open
+                    </Badge>
+                  )}
+                </div>
+
+                {clarifications.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    No clarification requests from Site Engineers yet.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {clarifications.map((item) => {
+                      const canReply = item.status !== "RESOLVED";
+                      return (
+                        <div
+                          key={item.id}
+                          className={`rounded-xl border p-3 space-y-2 ${
+                            isDark
+                              ? "border-slate-800 bg-slate-900/50"
+                              : "border-slate-200 bg-slate-50/70"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                  CLARIFICATION_STATUS_STYLES[item.status] || ""
+                                }`}
                               >
-                                Photo {index + 1}
-                              </a>
-                            ))}
+                                {label(item.status)}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-200">
+                                {item.topic}
+                              </span>
+                              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                                {item.engineerName || "Site Engineer"}
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-semibold text-slate-400">
+                              {item.createdAt ? new Date(item.createdAt).toLocaleString() : ""}
+                            </span>
                           </div>
-                        )}
-                        {log.reviewNotes && (
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
-                            <span className="font-bold">Review note:</span> {log.reviewNotes}
-                          </p>
-                        )}
-                        {log.status === "PENDING_REVIEW" && (
-                          <div className="flex items-center gap-1.5 mt-2.5">
-                            <button
-                              onClick={() => reviewLog(log, "APPROVED")}
-                              disabled={busy}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60"
-                            >
-                              <ThumbsUp className="w-3.5 h-3.5" /> Approve
-                            </button>
-                            <button
-                              onClick={() =>
-                                setPrompt({
-                                  title: "Return work log",
-                                  description: "Explain what the Site Engineer must correct, then resubmit.",
-                                  placeholder: "Reason for returning this log",
-                                  confirmLabel: "Return log",
-                                  tone: "rose",
-                                  action: (notes) => reviewLog(log, "RETURNED", notes),
-                                  successMessage: "Work log returned for correction.",
-                                })
-                              }
-                              disabled={busy}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-60"
-                            >
-                              <Undo2 className="w-3.5 h-3.5" /> Return
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
 
-              {tab === "reports" && (
-                <WorkReportsPanel isDark={isDark} projectId={activity.projectId} />
-              )}
-
-              {tab === "history" && (
-                <div className="space-y-3">
-                  {activity.events?.length ? (
-                    <ol className="relative border-l border-slate-200 dark:border-slate-700 ml-2 space-y-4">
-                      {activity.events.map((event) => (
-                        <li key={event.id} className="ml-4">
-                          <span className="absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full bg-blue-500 ring-4 ring-white dark:ring-[#0b172d]" />
-                          <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{event.message}</p>
-                          <p className="text-[10px] text-slate-500 mt-0.5">
-                            {event.actor?.fullName ? `${event.actor.fullName} · ` : ""}
-                            {formatDate(event.createdAt)}
-                            {event.eventType ? ` · ${label(event.eventType)}` : ""}
+                          <p className="text-xs text-slate-800 dark:text-slate-100 whitespace-pre-wrap">
+                            {item.question}
                           </p>
-                        </li>
-                      ))}
-                    </ol>
-                  ) : (
-                    <EmptyState isDark={isDark} icon={History} title="No activity history yet" />
-                  )}
-                </div>
-              )}
+
+                          {item.attachmentUrl && (
+                            <a
+                              href={item.attachmentUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-cyan-400 hover:underline"
+                            >
+                              <Paperclip className="w-3 h-3" /> {item.attachmentUrl}
+                            </a>
+                          )}
+
+                          {item.response && (
+                            <div
+                              className={`rounded-lg border p-2.5 text-xs ${
+                                isDark
+                                  ? "bg-slate-900/60 border-slate-800"
+                                  : "bg-blue-50/60 border-blue-200/80"
+                              }`}
+                            >
+                              <p className="text-[10px] font-black uppercase tracking-wide text-blue-600 dark:text-cyan-400">
+                                PM Reply
+                                {item.respondedByName ? ` · ${item.respondedByName}` : ""}
+                                {item.respondedAt
+                                  ? ` · ${new Date(item.respondedAt).toLocaleString()}`
+                                  : ""}
+                              </p>
+                              <p className="mt-1 text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
+                                {item.response}
+                              </p>
+                            </div>
+                          )}
+
+                          {canReply && (
+                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                              <input
+                                type="text"
+                                value={replyDrafts[item.id] || ""}
+                                onChange={(event) =>
+                                  setReplyDrafts((prev) => ({
+                                    ...prev,
+                                    [item.id]: event.target.value,
+                                  }))
+                                }
+                                placeholder={
+                                  item.response
+                                    ? "Send an updated reply..."
+                                    : "Write your reply to the Site Engineer..."
+                                }
+                                disabled={busy}
+                                className={`flex-1 min-w-[200px] rounded-xl border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                                  isDark
+                                    ? "bg-[#091426] border-slate-700 text-slate-100"
+                                    : "bg-white border-slate-300 text-slate-900"
+                                }`}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleReplyClarification(item)}
+                                disabled={busy || !String(replyDrafts[item.id] || "").trim()}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50"
+                              >
+                                <Send className="w-3.5 h-3.5" /> Reply
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           </>
         )}
       </div>
-
-      {prompt && activity && (
-        <ReasonPromptModal
-          isDark={isDark}
-          title={prompt.title}
-          description={prompt.description}
-          placeholder={prompt.placeholder}
-          confirmLabel={prompt.confirmLabel}
-          tone={prompt.tone}
-          required={prompt.required !== false}
-          submitting={busy}
-          onCancel={() => setPrompt(null)}
-          onSubmit={submitPrompt}
-        />
-      )}
     </div>
   );
 }

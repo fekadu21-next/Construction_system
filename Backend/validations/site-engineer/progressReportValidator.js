@@ -1,53 +1,65 @@
+const fail = (res, message) => res.status(400).json({ success: false, message });
+
+const isValidDate = (value) =>
+  value !== undefined &&
+  value !== null &&
+  value !== "" &&
+  !Number.isNaN(new Date(value).getTime());
+
+const isValidPercent = (value) => {
+  if (value === undefined || value === null || value === "") return true;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric >= 0 && numeric <= 100;
+};
+
 export const validateCreateProgressReport = (req, res, next) => {
-  const { projectId, reportTitle, workCompleted, reportedProgress, laborCount, photosAttached } = req.body || {};
+  const body = req.body || {};
+  const reportType = String(body.reportType || body.periodType || "").toUpperCase();
 
-  if (!projectId || typeof projectId !== "string" || !projectId.trim()) {
-    return res.status(400).json({
-      success: false,
-      message: "Project ID is required.",
-    });
+  if (!body.projectId || typeof body.projectId !== "string" || !body.projectId.trim()) {
+    return fail(res, "Project is required.");
   }
-
-  if (!reportTitle || typeof reportTitle !== "string" || !reportTitle.trim()) {
-    return res.status(400).json({
-      success: false,
-      message: "Report title is required.",
-    });
+  if (!["WEEKLY", "MONTHLY"].includes(reportType)) {
+    return fail(res, "reportType must be WEEKLY or MONTHLY.");
   }
+  const referenceDate = body.periodStart || body.date;
+  if (!referenceDate) return fail(res, "Reporting period date is required.");
+  if (!isValidDate(referenceDate)) return fail(res, "Reporting period date is invalid.");
 
-  if (!workCompleted || typeof workCompleted !== "string" || !workCompleted.trim()) {
-    return res.status(400).json({
-      success: false,
-      message: "Summary of work completed is required.",
-    });
+  if (!isValidPercent(body.reportedProgress)) {
+    return fail(res, "Progress percentage must be between 0 and 100.");
   }
-
-  if (!reportedProgress || typeof reportedProgress !== "string" || !reportedProgress.trim()) {
-    return res.status(400).json({
-      success: false,
-      message: "Reported progress details are required.",
-    });
+  if (body.workCompleted !== undefined && typeof body.workCompleted !== "string") {
+    return fail(res, "workCompleted must be text.");
   }
-
-  if (laborCount !== undefined && laborCount !== null) {
-    const parsedLabor = parseInt(laborCount, 10);
-    if (isNaN(parsedLabor) || parsedLabor < 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Labor count must be a non-negative number.",
-      });
-    }
+  if (body.issuesOrDelays !== undefined && body.issuesOrDelays !== null && typeof body.issuesOrDelays !== "string") {
+    return fail(res, "issuesOrDelays must be text.");
   }
-
-  if (photosAttached !== undefined && photosAttached !== null) {
-    const parsedPhotos = parseInt(photosAttached, 10);
-    if (isNaN(parsedPhotos) || parsedPhotos < 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Photos count must be non-negative.",
-      });
-    }
+  if (body.nextPeriodPlans !== undefined && body.nextPeriodPlans !== null && typeof body.nextPeriodPlans !== "string") {
+    return fail(res, "nextPeriodPlans must be text.");
   }
+  if (body.attachmentUrls !== undefined && !Array.isArray(body.attachmentUrls)) {
+    return fail(res, "attachmentUrls must be an array of links.");
+  }
+  next();
+};
 
+export const validateUpdateProgressReport = (req, res, next) => {
+  const body = req.body || {};
+  if (body.projectId !== undefined && (typeof body.projectId !== "string" || !body.projectId.trim())) {
+    return fail(res, "Project is required.");
+  }
+  if (body.reportType !== undefined && !["WEEKLY", "MONTHLY"].includes(String(body.reportType).toUpperCase())) {
+    return fail(res, "reportType must be WEEKLY or MONTHLY.");
+  }
+  if (body.periodStart !== undefined && body.periodStart !== null && body.periodStart !== "" && !isValidDate(body.periodStart)) {
+    return fail(res, "Reporting period date is invalid.");
+  }
+  if (!isValidPercent(body.reportedProgress)) {
+    return fail(res, "Progress percentage must be between 0 and 100.");
+  }
+  if (body.attachmentUrls !== undefined && !Array.isArray(body.attachmentUrls)) {
+    return fail(res, "attachmentUrls must be an array of links.");
+  }
   next();
 };

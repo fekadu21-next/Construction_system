@@ -159,6 +159,51 @@ export default function AccountantProcurementCostsPage() {
     }
   };
 
+  const openDetailsDrawer = async (item) => {
+    const normalized = {
+      ...item,
+      materialId: item.materialId || item.id,
+      materialName: item.materialName || item.name,
+      materialCode: item.materialCode || item.code,
+      stockBalance: item.stockBalance ?? item.availableQty ?? item.currentStock,
+    };
+    setDetailItem(normalized);
+    setMovementHistory([]);
+    if (!normalized.materialId) return;
+    setLoadingHistory(true);
+    try {
+      const res = await accountantApi.getMaterialMovementHistory(normalized.materialId, {
+        projectId: normalized.projectId || (projectId !== "all" ? projectId : undefined),
+      });
+      if (res.success && Array.isArray(res.data)) {
+        setMovementHistory(res.data);
+      }
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
+  const filteredGmSite = useMemo(() => {
+    const rows = gmInventory.siteInventory || [];
+    if (stockStatusFilter === "ALL") return rows;
+    return rows.filter((r) => r.status === stockStatusFilter);
+  }, [gmInventory.siteInventory, stockStatusFilter]);
+
+  const filteredGmCatalogue = useMemo(() => {
+    const rows = gmInventory.catalogueMaterials || [];
+    if (stockStatusFilter === "ALL") return rows;
+    return rows.filter((r) => r.status === stockStatusFilter);
+  }, [gmInventory.catalogueMaterials, stockStatusFilter]);
+
+  const activeRows = useMemo(() => {
+    if (activeTab === "site") return filteredGmSite;
+    if (activeTab === "catalogue") return filteredGmCatalogue;
+    if (activeTab === "purchases") return purchases;
+    if (activeTab === "consumption") return consumptions;
+    if (activeTab === "pending") return pendingRecords;
+    return allMaterials;
+  }, [activeTab, filteredGmSite, filteredGmCatalogue, allMaterials, purchases, consumptions, pendingRecords]);
+
   const totalPages = Math.max(1, Math.ceil(activeRows.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const paginated = activeRows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);

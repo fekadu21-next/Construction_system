@@ -14,6 +14,7 @@ const STRING_KEYS = [
   "defaultPage",
   "fiscalYear",
   "reorderThresholdBuffer",
+  "rentalExpiryReminderDays",
   "accentColor",
 ];
 

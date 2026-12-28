@@ -22,6 +22,16 @@ pool.on("error", (error) => {
 
 async function ensureSupervisorTables(client) {
   try {
+    const check = await client.query(`
+      SELECT
+        EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'labor_payment_items') AS has_labor_payment_items,
+        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'project_expenses' AND column_name = 'employerContributions') AS has_employer_contrib
+    `);
+    if (check.rows?.[0]?.has_labor_payment_items && check.rows?.[0]?.has_employer_contrib) {
+      console.log("Supervisor and site operations tables verified successfully.");
+      return;
+    }
+
     await client.query(`
       DO $$ BEGIN
         CREATE TYPE "TaskStatus" AS ENUM ('PENDING', 'IN_PROGRESS', 'UNDER_REVIEW', 'COMPLETED', 'BLOCKED', 'CANCELLED');

@@ -94,10 +94,12 @@ export const pmActivityController = {
   }),
 
   respondClarification: handle(async (req, res) => {
+    const body = { ...(req.body || {}) };
+    if (req.params.clarificationId) body.clarificationId = req.params.clarificationId;
     const activity = await pmActivityService.respondClarification(
       req.userId,
       req.params.activityId,
-      req.body
+      body
     );
     res.json({
       success: true,

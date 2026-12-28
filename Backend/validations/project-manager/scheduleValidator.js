@@ -42,16 +42,7 @@ export const validateCreateActivity = (req, res, next) => {
     return fail(res, "Invalid activity priority.");
   }
 
-  const isMeasurable = body.isMeasurable !== false;
-  if (isMeasurable) {
-    const qty = Number(body.plannedQuantity);
-    if (!Number.isFinite(qty) || qty <= 0) {
-      return fail(res, "Planned quantity must be greater than zero for measurable activities.");
-    }
-    if (!body.quantityUnit || !String(body.quantityUnit).trim()) {
-      return fail(res, "Quantity unit is required for measurable activities.");
-    }
-  }
+  const isMeasurable = body.isMeasurable === true;
 
   if (!isValidDate(body.plannedStartDate) || !isValidDate(body.plannedEndDate)) {
     return fail(res, "Activity dates must be valid.");
@@ -68,6 +59,15 @@ export const validateCreateActivity = (req, res, next) => {
   }
   if (body.dependencyIds !== undefined && !Array.isArray(body.dependencyIds)) {
     return fail(res, "dependencyIds must be an array.");
+  }
+  if (body.materialAllocations !== undefined && !Array.isArray(body.materialAllocations)) {
+    return fail(res, "materialAllocations must be an array.");
+  }
+  if (body.equipmentAllocations !== undefined && !Array.isArray(body.equipmentAllocations)) {
+    return fail(res, "equipmentAllocations must be an array.");
+  }
+  if (body.workforceAllocations !== undefined && !Array.isArray(body.workforceAllocations)) {
+    return fail(res, "workforceAllocations must be an array.");
   }
 
   next();
@@ -101,19 +101,23 @@ export const validateCancelActivity = (req, res, next) => {
 };
 
 export const validateWorkLogReview = (req, res, next) => {
-  const { decision, reviewNotes } = req.body || {};
-  if (!["APPROVED", "RETURNED"].includes(String(decision || "").toUpperCase())) {
+  const body = req.body || {};
+  const decision = String(body.decision || "").toUpperCase();
+  if (!["APPROVED", "RETURNED"].includes(decision)) {
     return fail(res, "decision must be APPROVED or RETURNED.");
   }
-  if (String(decision).toUpperCase() === "RETURNED" && (!reviewNotes || !String(reviewNotes).trim())) {
-    return fail(res, "Review notes are required when returning a work log.");
+  const notes = body.reviewNotes ?? body.reason ?? body.correctionReason;
+  if (decision === "RETURNED" && (!notes || !String(notes).trim())) {
+    return fail(res, "A correction reason is required when returning a work log.");
   }
   next();
 };
 
 export const validateClarificationResponse = (req, res, next) => {
-  const { siteEngineerId, response } = req.body || {};
-  if (!siteEngineerId) return fail(res, "siteEngineerId is required.");
+  const { siteEngineerId, clarificationId, response } = req.body || {};
+  if (!siteEngineerId && !clarificationId) {
+    return fail(res, "clarificationId or siteEngineerId is required.");
+  }
   if (!response || !String(response).trim()) return fail(res, "A clarification response is required.");
   next();
 };

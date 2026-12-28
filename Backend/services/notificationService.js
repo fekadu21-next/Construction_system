@@ -2,10 +2,15 @@ import { EventEmitter } from "events";
 import prisma from "../config/prisma.js";
 import { emailService } from "./emailService.js";
 import {
+  deriveCheckpoint,
+  EQUIPMENT_CHECKPOINT_KEYS,
   getMutedCategories,
+  getMutedCheckpoints,
   isCategoryEnabled,
   isEmailEnabled,
   isInAppAlertsEnabled,
+  isNotificationEnabled,
+  MATERIAL_CHECKPOINT_KEYS,
 } from "../utils/notificationPreferences.js";
 
 const notificationEmitter = new EventEmitter();
@@ -79,7 +84,13 @@ export const notificationService = {
     type = "INFO",
     category = "GENERAL",
     link = null,
+    location = null,
+    ownership = null,
+    checkpoint = null,
   }) {
+    const stampedCheckpoint =
+      checkpoint || deriveCheckpoint({ title, message, category, link });
+    const stampedOwnership = ownership ? String(ownership).toUpperCase() : null;
     try {
       let resolvedRecipientUserId = recipientUserId;
       // If targeting ACCOUNTANT role for a specific project without an explicit user, target that project's active Accountant
@@ -101,12 +112,16 @@ export const notificationService = {
         data: {
           recipientRole,
           recipientUserId: resolvedRecipientUserId,
-          projectId,
           title,
           message,
           type,
           category,
           link,
+          projectId: projectId || null,
+          location: location ? String(location).slice(0, 120) : null,
+          ownership:
+            stampedOwnership === "RENTED" || stampedOwnership === "COMPANY_OWNED" ? stampedOwnership : null,
+          checkpoint: stampedCheckpoint || null,
         },
       });
 
@@ -114,7 +129,7 @@ export const notificationService = {
 
       if (recipientUserId) {
         const preferences = await loadUserPreferences(recipientUserId);
-        if (preferences && isEmailEnabled(preferences, category)) {
+        if (preferences && isEmailEnabled(preferences, category, stampedCheckpoint)) {
           try {
             const recipient = await prisma.user.findUnique({
               where: { id: recipientUserId },
@@ -205,6 +220,10 @@ export const notificationService = {
     category = null,
     type = null,
     search = null,
+    projectId = null,
+    location = null,
+    ownership = null,
+    section = null,
   }) {
     const pageNum = Math.max(1, parseInt(page) || 1);
     const limitNum = Math.max(1, Math.min(100, parseInt(limit) || 20));
@@ -213,21 +232,72 @@ export const notificationService = {
 
     const preferences = await loadUserPreferences(userId);
     const mutedCategories = preferences ? getMutedCategories(preferences) : [];
+    const mutedCheckpoints = preferences ? getMutedCheckpoints(preferences) : [];
 
     const baseFilters = [];
     if (mutedCategories.length > 0) {
       baseFilters.push({ category: { notIn: mutedCategories } });
     }
+    if (mutedCheckpoints.length > 0) {
+      // Legacy rows have checkpoint=null; keep them visible (NULL NOT IN
+      // would wrongly exclude them in SQL), mute only stamped checkpoints.
+      baseFilters.push({
+        OR: [{ checkpoint: null }, { checkpoint: { notIn: mutedCheckpoints } }],
+      });
+    }
     if (receiptsAvailable && userId) {
       baseFilters.push({ reads: { none: { userId, dismissedAt: { not: null } } } });
     }
 
-    const scopeClause = await this.buildNotificationWhere({ role, userId });
-    const baseWhere = { AND: [scopeClause, ...baseFilters] };
+    // Scope filters define the KPI/count universe for sectioned inboxes
+    // (section + project + site + ownership). Legacy callers (GM page) pass
+    // category/search without section and keep global counts as before.
+    // The list view additionally applies category/search/type/read filters.
+    const scopeFilters = [...baseFilters];
+    if (section && String(section).toLowerCase() !== "all") {
+      if (String(section).toLowerCase() === "materials") {
+        scopeFilters.push({
+          OR: [
+            { category: { in: ["MATERIAL_REQUESTS", "MATERIALS", "MATERIAL", "INVENTORY", "RESOURCE_REQUESTS"] } },
+            { checkpoint: { in: MATERIAL_CHECKPOINT_KEYS } },
+          ],
+        });
+      } else if (String(section).toLowerCase() === "equipment") {
+        scopeFilters.push({
+          OR: [{ category: "EQUIPMENT" }, { checkpoint: { in: EQUIPMENT_CHECKPOINT_KEYS } }],
+        });
+      }
+    }
+    if (projectId && String(projectId) !== "ALL") {
+      scopeFilters.push({ projectId: String(projectId) });
+    }
+    if (location && String(location) !== "ALL") {
+      scopeFilters.push({ location: { contains: String(location), mode: "insensitive" } });
+    }
+    if (ownership && String(ownership) !== "ALL") {
+      scopeFilters.push({ ownership: String(ownership).toUpperCase() });
+    }
 
-    const listFilters = [...baseFilters];
+    const listFilters = [...scopeFilters];
     if (category && String(category) !== "ALL") {
-      listFilters.push({ category: String(category) });
+      const categories = String(category)
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean);
+      if (categories.length === 1) {
+        listFilters.push({ category: categories[0] });
+      } else if (categories.length > 1) {
+        listFilters.push({ category: { in: categories } });
+      }
+    }
+    if (search && String(search).trim()) {
+      const term = String(search).trim();
+      listFilters.push({
+        OR: [
+          { title: { contains: term, mode: "insensitive" } },
+          { message: { contains: term, mode: "insensitive" } },
+        ],
+      });
     }
     if (type && String(type) !== "ALL") {
       const types = String(type)
@@ -239,15 +309,6 @@ export const notificationService = {
       } else if (types.length > 1) {
         listFilters.push({ type: { in: types } });
       }
-    }
-    if (search && String(search).trim()) {
-      const term = String(search).trim();
-      listFilters.push({
-        OR: [
-          { title: { contains: term, mode: "insensitive" } },
-          { message: { contains: term, mode: "insensitive" } },
-        ],
-      });
     }
     const isReadProvided = isRead !== null && isRead !== undefined && isRead !== "";
     const isReadValue = isRead === "true" || isRead === true;
@@ -265,7 +326,7 @@ export const notificationService = {
 
     const where = { AND: [scopeClause, ...listFilters] };
 
-    const unreadWhereParts = [...baseFilters, { isRead: false }];
+    const unreadWhereParts = [...scopeFilters, { isRead: false }];
     if (receiptsAvailable && userId) {
       unreadWhereParts.push({ reads: { none: { userId } } });
     }
@@ -283,12 +344,12 @@ export const notificationService = {
         prisma.notification.count({ where: unreadWhere }),
         prisma.notification.groupBy({
           by: ["category"],
-          where: baseWhere,
+          where: { AND: [scopeWhere({ role, userId }), ...scopeFilters] },
           _count: { _all: true },
         }),
         prisma.notification.groupBy({
           by: ["type"],
-          where: baseWhere,
+          where: { AND: [scopeWhere({ role, userId }), ...scopeFilters] },
           _count: { _all: true },
         }),
       ])
@@ -453,7 +514,7 @@ export const notificationService = {
         if (!isVisibleTo(notification, { role: userRole, userId })) return;
         if (preferencesLoaded && subscriberPreferences) {
           if (!isInAppAlertsEnabled(subscriberPreferences)) return;
-          if (!isCategoryEnabled(subscriberPreferences, notification.category)) return;
+          if (!isNotificationEnabled(subscriberPreferences, notification)) return;
         }
         res.write(`event: notification\ndata: ${JSON.stringify(notification)}\n\n`);
       };

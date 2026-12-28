@@ -14,7 +14,7 @@ function sendError(res, error, fallbackMessage) {
 export const notificationController = {
   async getNotifications(req, res, next) {
     try {
-      const { limit, page, isRead, category, type, search } = req.query;
+      const { limit, page, isRead, category, type, search, projectId, location, ownership, section } = req.query;
       const data = await notificationService.getNotifications({
         role: req.userRole,
         userId: req.userId,
@@ -24,6 +24,10 @@ export const notificationController = {
         category,
         type,
         search,
+        projectId,
+        location,
+        ownership,
+        section,
       });
 
       res.json({

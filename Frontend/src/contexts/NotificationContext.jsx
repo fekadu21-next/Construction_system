@@ -1,10 +1,12 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { notificationsApi } from "../services/notificationsApi.js";
+import { dedupeFetch } from "../lib/queryCache.js";
 import { useAuth } from "./AuthContext.jsx";
 
 const NotificationContext = createContext(null);
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const SSE_RETRY_DELAYS = [3000, 6000, 12000, 20000, 30000];
 
 // Soft chime using Web Audio API
 function playNotificationChime() {
@@ -32,19 +34,33 @@ function playNotificationChime() {
 
 export const NotificationProvider = ({ children }) => {
   const { user } = useAuth();
+  const userId = user?.id;
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [connected, setConnected] = useState(false);
   const [toast, setToast] = useState(null);
+  const [sseToken, setSseToken] = useState(() => localStorage.getItem("accessToken"));
   const eventSourceRef = useRef(null);
   const toastTimerRef = useRef(null);
 
+  // Keep the SSE stream on the current access token after a reactive or proactive refresh.
+  useEffect(() => {
+    const onTokenRefreshed = (event) => {
+      const next = event.detail?.accessToken;
+      if (next) setSseToken(next);
+    };
+    window.addEventListener("auth:token-refreshed", onTokenRefreshed);
+    return () => window.removeEventListener("auth:token-refreshed", onTokenRefreshed);
+  }, []);
   const fetchNotifications = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
     try {
       setLoading(true);
-      const res = await notificationsApi.getNotifications({ limit: 40 });
+      const res = await dedupeFetch(
+        `GET:/api/notifications?page=1&limit=40:${userId}`,
+        () => notificationsApi.getNotifications({ limit: 40 })
+      );
       if (res?.success && res.data) {
         setNotifications(res.data.notifications || []);
         setUnreadCount(res.data.unreadCount || 0);
@@ -54,11 +70,11 @@ export const NotificationProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [userId]);
 
-  // Handle SSE Real-time connection
+  // Handle SSE Real-time connection with backoff and background-tab pausing.
   useEffect(() => {
-    if (!user) {
+    if (!userId || !sseToken) {
       if (eventSourceRef.current) {
         eventSourceRef.current.close();
         eventSourceRef.current = null;
@@ -71,46 +87,85 @@ export const NotificationProvider = ({ children }) => {
 
     fetchNotifications();
 
-    const token = localStorage.getItem("accessToken");
-    if (!token) return;
+    let active = true;
+    let es = null;
+    let retryTimer = null;
+    let retryIndex = 0;
 
-    const streamUrl = `${API_BASE_URL}/api/notifications/stream?token=${encodeURIComponent(token)}`;
-    const es = new EventSource(streamUrl);
-    eventSourceRef.current = es;
+    const connect = () => {
+      if (!active || document.hidden) return;
+      if (es) es.close();
 
-    es.addEventListener("connected", () => {
-      setConnected(true);
-    });
+      const streamUrl = `${API_BASE_URL}/api/notifications/stream?token=${encodeURIComponent(sseToken)}`;
+      es = new EventSource(streamUrl);
+      eventSourceRef.current = es;
 
-    es.addEventListener("notification", (e) => {
-      try {
-        const notif = JSON.parse(e.data);
-        setNotifications((prev) => [notif, ...prev.filter((item) => item.id !== notif.id)]);
-        setUnreadCount((prev) => prev + 1);
+      es.addEventListener("connected", () => {
+        setConnected(true);
+        retryIndex = 0;
+      });
 
-        // Trigger sound and toast
-        playNotificationChime();
-        setToast(notif);
+      es.addEventListener("notification", (e) => {
+        try {
+          const notif = JSON.parse(e.data);
+          setNotifications((prev) => [notif, ...prev.filter((item) => item.id !== notif.id)]);
+          setUnreadCount((prev) => prev + 1);
 
-        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = setTimeout(() => {
-          setToast(null);
-        }, 6000);
-      } catch (err) {
-        console.error("Error parsing incoming SSE notification:", err);
-      }
-    });
+          // Trigger sound and toast
+          playNotificationChime();
+          setToast(notif);
 
-    es.onerror = () => {
-      setConnected(false);
+          if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = setTimeout(() => {
+            setToast(null);
+          }, 6000);
+        } catch (err) {
+          console.error("Error parsing incoming SSE notification:", err);
+        }
+      });
+
+      es.onerror = () => {
+        setConnected(false);
+        if (es) {
+          es.close();
+          es = null;
+        }
+        eventSourceRef.current = null;
+        if (!active || document.hidden) return;
+        const delay = SSE_RETRY_DELAYS[Math.min(retryIndex, SSE_RETRY_DELAYS.length - 1)];
+        retryIndex += 1;
+        retryTimer = setTimeout(connect, delay);
+      };
     };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (retryTimer) clearTimeout(retryTimer);
+        retryTimer = null;
+        if (es) {
+          es.close();
+          es = null;
+        }
+        eventSourceRef.current = null;
+        setConnected(false);
+      } else if (active) {
+        retryIndex = 0;
+        connect();
+      }
+    };
+
+    connect();
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
+      active = false;
+      if (retryTimer) clearTimeout(retryTimer);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      es.close();
+      if (es) es.close();
       eventSourceRef.current = null;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [user, fetchNotifications]);
+  }, [userId, sseToken, fetchNotifications]);
 
   const markAsRead = async (id) => {
     try {

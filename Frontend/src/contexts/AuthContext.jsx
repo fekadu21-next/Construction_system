@@ -2,6 +2,17 @@ import { createContext, useContext, useState, useEffect } from "react";
 import { authService } from "../services/authService.js";
 
 const AuthContext = createContext(null);
+let checkAuthInFlight = null;
+
+function isSameUser(a, b) {
+  return (
+    a?.id === b?.id &&
+    a?.role === b?.role &&
+    a?.fullName === b?.fullName &&
+    a?.email === b?.email &&
+    a?.profilePhotoUrl === b?.profilePhotoUrl
+  );
+}
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
@@ -21,33 +32,51 @@ export const AuthProvider = ({ children }) => {
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    const token = localStorage.getItem("accessToken");
+    const stored = localStorage.getItem("user");
+    // With a cached session we render immediately; the first API request validates
+    // the token (and triggers a single refresh on 401). Calling /api/auth/me on
+    // every mount doubled requests and recreated the user object, causing
+    // NotificationProvider and ProjectProvider to re-run all their fetches.
+    if (token && stored) return;
     checkAuth();
   }, []);
 
   const checkAuth = async () => {
-    try {
-      const token = localStorage.getItem("accessToken");
-      if (!token) {
-        setLoading(false);
-        setUser(null);
-        return;
-      }
+    if (checkAuthInFlight) return checkAuthInFlight;
 
-      const userData = await authService.getCurrentUser();
-      if (userData) {
-        setUser(userData);
-        localStorage.setItem("user", JSON.stringify(userData));
+    checkAuthInFlight = (async () => {
+      try {
+        const token = localStorage.getItem("accessToken");
+        if (!token) {
+          setLoading(false);
+          setUser(null);
+          return;
+        }
+
+        const userData = await authService.getCurrentUser();
+        if (userData) {
+          setUser((prev) => {
+            if (isSameUser(prev, userData)) return prev;
+            localStorage.setItem("user", JSON.stringify(userData));
+            return userData;
+          });
+        }
+      } catch (err) {
+        // Only clear session if explicitly unauthenticated (401)
+        if (err.response?.status === 401 || err.message?.includes("User not found") || err.message?.includes("inactive")) {
+          localStorage.removeItem("accessToken");
+          localStorage.removeItem("user");
+          setUser(null);
+        }
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      // Only clear session if explicitly unauthenticated (401)
-      if (err.response?.status === 401 || err.message?.includes("User not found") || err.message?.includes("inactive")) {
-        localStorage.removeItem("accessToken");
-        localStorage.removeItem("user");
-        setUser(null);
-      }
-    } finally {
-      setLoading(false);
-    }
+    })().finally(() => {
+      checkAuthInFlight = null;
+    });
+
+    return checkAuthInFlight;
   };
 
   const login = async (email, password) => {

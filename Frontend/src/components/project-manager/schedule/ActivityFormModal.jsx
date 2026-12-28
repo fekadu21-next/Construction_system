@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, GitBranch, Link2, Lock, PackagePlus, Plus, Trash2, UserRound } from "lucide-react";
+import {
+  Check,
+  GitBranch,
+  Link2,
+  Lock,
+  UserRound,
+} from "lucide-react";
 import { projectManagerService } from "../../../services/projectManagerService.js";
 import {
   ACTIVITY_STATUS_STYLES,
@@ -39,20 +45,10 @@ export default function ActivityFormModal({
     title: initial?.title || "",
     description: initial?.description || "",
     priority: initial?.priority || "MEDIUM",
-    isMeasurable: initial ? initial.isMeasurable !== false : true,
-    plannedQuantity: initial?.plannedQuantity != null ? String(initial.plannedQuantity) : "",
-    quantityUnit: initial?.quantityUnit || "",
     plannedStartDate: toInputDate(initial?.plannedStartDate),
     plannedEndDate: toInputDate(initial?.plannedEndDate),
     completionCriteria: initial?.completionCriteria || "",
-    requiredEquipment: initial?.requiredEquipment || "",
-    requiredWorkforce: initial?.requiredWorkforce || "",
   });
-  const [materialOptionsState, setMaterialOptionsState] = useState({ projectId: "", options: [] });
-  const [materialRows, setMaterialRows] = useState([]);
-  const [materialPick, setMaterialPick] = useState("");
-  const [materialQuantity, setMaterialQuantity] = useState("");
-  const [materialError, setMaterialError] = useState("");
   const [assigneeIds, setAssigneeIds] = useState(initialAssigneeIds);
   const [leadAssigneeId, setLeadAssigneeId] = useState(initialLeadId);
   const [dependencyIds, setDependencyIds] = useState(
@@ -86,31 +82,6 @@ export default function ActivityFormModal({
 
   const projectEngineers = engineerState.projectId === form.projectId ? engineerState.engineers : [];
   const engineersLoading = Boolean(form.projectId) && engineerState.projectId !== form.projectId;
-
-  useEffect(() => {
-    let active = true;
-    if (isEdit || !form.projectId) {
-      return () => {
-        active = false;
-      };
-    }
-    const requestedProjectId = form.projectId;
-    projectManagerService.getMaterialPlanOptions(requestedProjectId).then((response) => {
-      if (!active) return;
-      setMaterialOptionsState({
-        projectId: requestedProjectId,
-        options: response.success ? response.data || [] : [],
-      });
-    });
-    return () => {
-      active = false;
-    };
-  }, [form.projectId, isEdit]);
-
-  const materialOptions = materialOptionsState.projectId === form.projectId ? materialOptionsState.options : [];
-  const availableMaterialOptions = materialOptions.filter((option) => Number(option.availableToAllocate) > 0);
-  const materialOptionsLoading =
-    !isEdit && Boolean(form.projectId) && materialOptionsState.projectId !== form.projectId;
 
   const dependenciesLocked = isEdit && LOCKED_STATUSES.includes(initial.status);
 
@@ -164,63 +135,17 @@ export default function ActivityFormModal({
     );
   };
 
-  const addMaterialRow = () => {
-    setMaterialError("");
-    const option = availableMaterialOptions.find((item) => item.materialId === materialPick);
-    if (!option) return setMaterialError("Select a material from the project plan.");
-
-    const quantity = Number(materialQuantity);
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      return setMaterialError("Enter a quantity greater than zero.");
-    }
-
-    const alreadyAdded = materialRows.reduce(
-      (sum, row) => (row.materialId === option.materialId ? sum + row.quantity : sum),
-      0
-    );
-    if (alreadyAdded + quantity > Number(option.availableToAllocate)) {
-      return setMaterialError(
-        `Only ${option.availableToAllocate} ${option.unit} of ${option.materialName} remain unallocated in the project plan.`
-      );
-    }
-
-    setMaterialRows((prev) => [
-      ...prev,
-      {
-        materialId: option.materialId,
-        materialName: option.materialName,
-        unit: option.unit,
-        quantity,
-      },
-    ]);
-    setMaterialPick("");
-    setMaterialQuantity("");
-  };
-
-  const removeMaterialRow = (materialId) => {
-    setMaterialRows((prev) => prev.filter((row) => row.materialId !== materialId));
-  };
-
   const handleProjectChange = (projectId) => {
     setForm((prev) => ({ ...prev, projectId, milestoneId: "" }));
     setDependencyIds([]);
     setAssigneeIds([]);
     setLeadAssigneeId("");
-    setMaterialRows([]);
-    setMaterialPick("");
-    setMaterialQuantity("");
-    setMaterialError("");
   };
 
-  const handleSubmit = async ({ saveAsDraft = false, publish = false } = {}) => {
+    const handleSubmit = async ({ saveAsDraft = false, publish = false } = {}) => {
     if (!form.projectId) return setError("Select a project.");
     if (!form.milestoneId) return setError("Every activity must belong to a milestone.");
     if (!form.title.trim()) return setError("Activity title is required.");
-    if (form.isMeasurable) {
-      const qty = Number(form.plannedQuantity);
-      if (!Number.isFinite(qty) || qty <= 0) return setError("Planned quantity must be greater than zero.");
-      if (!form.quantityUnit.trim()) return setError("Quantity unit is required for measurable activities.");
-    }
     if (form.plannedStartDate && form.plannedEndDate && form.plannedStartDate > form.plannedEndDate) {
       return setError("Planned start cannot be after the planned end date.");
     }
@@ -235,25 +160,20 @@ export default function ActivityFormModal({
 
     setSaving(true);
     setError("");
-    const payload = {
+    const basePayload = {
       title: form.title.trim(),
       description: form.description.trim() || null,
       milestoneId: form.milestoneId,
       priority: form.priority,
-      isMeasurable: form.isMeasurable,
-      plannedQuantity: form.isMeasurable ? Number(form.plannedQuantity) : null,
-      quantityUnit: form.isMeasurable ? form.quantityUnit.trim() : null,
       plannedStartDate: form.plannedStartDate || null,
       plannedEndDate: form.plannedEndDate || null,
       completionCriteria: form.completionCriteria.trim() || null,
-      requiredEquipment: form.requiredEquipment.trim() || null,
-      requiredWorkforce: form.requiredWorkforce.trim() || null,
     };
 
     let response;
     if (isEdit) {
       response = await projectManagerService.updateScheduleActivity(initial.id, {
-        ...payload,
+        ...basePayload,
         assigneeIds,
         leadAssigneeId: leadAssigneeId || null,
         ...(dependenciesLocked ? {} : { dependencyIds }),
@@ -261,15 +181,12 @@ export default function ActivityFormModal({
       });
     } else {
       response = await projectManagerService.createScheduleActivity({
-        ...payload,
+        ...basePayload,
+        isMeasurable: false,
         projectId: form.projectId,
         assigneeIds,
         leadAssigneeId: leadAssigneeId || null,
         dependencyIds,
-        materialAllocations: materialRows.map((row) => ({
-          materialId: row.materialId,
-          quantity: row.quantity,
-        })),
         saveAsDraft,
       });
     }
@@ -442,45 +359,7 @@ export default function ActivityFormModal({
               className={fieldClass(isDark)}
             />
           </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Mode</label>
-            <button
-              type="button"
-              onClick={() => setField("isMeasurable", !form.isMeasurable)}
-              className={`w-full px-3 py-2 rounded-xl border text-xs font-bold text-left ${
-                form.isMeasurable
-                  ? "bg-blue-50 border-blue-200 text-blue-700 dark:bg-blue-950/40 dark:border-blue-900 dark:text-blue-300"
-                  : "bg-slate-50 border-slate-200 text-slate-600 dark:bg-slate-800/60 dark:border-slate-700 dark:text-slate-300"
-              }`}
-            >
-              {form.isMeasurable ? "Measured quantity" : "Non-measurable"}
-            </button>
-          </div>
-          {form.isMeasurable && (
-            <>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Planned qty *</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={form.plannedQuantity}
-                  onChange={(event) => setField("plannedQuantity", event.target.value)}
-                  placeholder="e.g. 120"
-                  className={fieldClass(isDark)}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Unit *</label>
-                <input
-                  value={form.quantityUnit}
-                  onChange={(event) => setField("quantityUnit", event.target.value)}
-                  placeholder="m³, m², pcs"
-                  className={fieldClass(isDark)}
-                />
-              </div>
-            </>
-          )}
+
         </section>
 
         <section>
@@ -492,123 +371,6 @@ export default function ActivityFormModal({
             placeholder="What the Site Engineer must demonstrate before completion can be verified"
             className={fieldClass(isDark)}
           />
-        </section>
-
-        <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
-          <div className="flex items-center gap-2 mb-2">
-            <PackagePlus className="w-4 h-4 text-emerald-600" />
-            <h4 className="text-xs font-bold text-slate-700 dark:text-slate-200">Materials from the project plan</h4>
-            {!isEdit && <span className="text-[10px] font-semibold text-slate-400">{materialRows.length} added</span>}
-          </div>
-
-          {isEdit ? (
-            <p className="text-xs text-slate-500">
-              Materials are managed from this activity&apos;s Materials tab. Planned quantities cannot be changed here.
-            </p>
-          ) : (
-            <>
-              <div className="grid sm:grid-cols-[1fr_120px_auto] gap-2">
-                <select
-                  value={materialPick}
-                  onChange={(event) => setMaterialPick(event.target.value)}
-                  disabled={materialOptionsLoading || availableMaterialOptions.length === 0}
-                  className={fieldClass(isDark)}
-                >
-                  <option value="">
-                    {materialOptionsLoading
-                      ? "Loading plan materials…"
-                      : availableMaterialOptions.length === 0
-                      ? "No planned materials available"
-                      : "Select planned material"}
-                  </option>
-                  {availableMaterialOptions.map((option) => (
-                    <option key={option.materialId} value={option.materialId}>
-                      {option.materialName} · {option.availableToAllocate} {option.unit} available
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={materialQuantity}
-                  onChange={(event) => setMaterialQuantity(event.target.value)}
-                  placeholder="Quantity"
-                  disabled={!materialPick}
-                  className={fieldClass(isDark)}
-                />
-                <button
-                  type="button"
-                  onClick={addMaterialRow}
-                  disabled={!materialPick || !materialQuantity}
-                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Add material
-                </button>
-              </div>
-
-              {!form.projectId ? (
-                <p className="text-[11px] text-slate-500 mt-2">Select a project to load its material plan.</p>
-              ) : materialOptionsLoading ? (
-                <p className="text-[11px] text-slate-500 mt-2">Loading the project material plan…</p>
-              ) : availableMaterialOptions.length === 0 ? (
-                <p className="text-[11px] text-slate-500 mt-2">
-                  This project has no unallocated planned materials. Add them in Manage Materials first.
-                </p>
-              ) : null}
-
-              {materialError && (
-                <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-2">{materialError}</p>
-              )}
-
-              {materialRows.length > 0 && (
-                <div className="mt-2.5 space-y-1.5">
-                  {materialRows.map((row) => (
-                    <div
-                      key={row.materialId}
-                      className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5"
-                    >
-                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 flex-1 min-w-0 truncate">
-                        {row.materialName}
-                      </span>
-                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
-                        {row.quantity} {row.unit}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => removeMaterialRow(row.materialId)}
-                        className="p-1 rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                        aria-label={`Remove ${row.materialName}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </section>
-
-        <section className="grid sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Required equipment</label>
-            <textarea
-              rows={2}
-              value={form.requiredEquipment}
-              onChange={(event) => setField("requiredEquipment", event.target.value)}
-              className={fieldClass(isDark)}
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Required workforce</label>
-            <textarea
-              rows={2}
-              value={form.requiredWorkforce}
-              onChange={(event) => setField("requiredWorkforce", event.target.value)}
-              className={fieldClass(isDark)}
-            />
-          </div>
         </section>
 
         <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">

@@ -1,4 +1,5 @@
 import { authService } from "../services/authService.js";
+import { clearAuthCache } from "../middlewares/authMiddleware.js";
 
 export const authController = {
   async login(req, res, next) {
@@ -106,6 +107,7 @@ export const authController = {
       if (refreshToken) {
         await authService.logout(refreshToken);
       }
+      if (req.userId) clearAuthCache(req.userId);
 
       res.clearCookie("refreshToken", { path: "/" });
 

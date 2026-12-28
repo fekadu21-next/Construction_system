@@ -1,4 +1,4 @@
-import { RefreshCw, Search, X } from "lucide-react";
+import { RefreshCw, Search, X, LayoutGrid, List } from "lucide-react";
 
 export default function ProjectsToolbar({
   search,
@@ -10,6 +10,8 @@ export default function ProjectsToolbar({
   onRefresh,
   loading,
   isDark,
+  view,
+  onViewToggle,
 }) {
   const hasFilters = Boolean(search) || activeStatus !== "ALL";
 
@@ -65,6 +67,48 @@ export default function ProjectsToolbar({
           >
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
           </button>
+          <div
+            className={`flex items-center gap-1 rounded-xl border p-0.5 transition-colors ${
+              isDark
+                ? "border-slate-700 bg-slate-900/50"
+                : "border-slate-200 bg-slate-50"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => onViewToggle("list")}
+              aria-pressed={view === "list"}
+              title="List view"
+              className={`p-2 rounded-lg text-slate-500 transition-colors ${
+                view === "list"
+                  ? isDark
+                    ? "bg-blue-600 text-white"
+                    : "bg-blue-100 text-blue-700"
+                  : isDark
+                    ? "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                    : "text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              }`}
+            >
+              <List className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onViewToggle("grid")}
+              aria-pressed={view === "grid"}
+              title="Grid view"
+              className={`p-2 rounded-lg text-slate-500 transition-colors ${
+                view === "grid"
+                  ? isDark
+                    ? "bg-blue-600 text-white"
+                    : "bg-blue-100 text-blue-700"
+                  : isDark
+                    ? "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                    : "text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -3684,7 +3684,7 @@ export const accountantService = {
     });
     const projectIds = projects.map((p) => p.id);
 
-    const [invoices, deliveries, materialExpenses, materialRequests, suppliers] = await Promise.all([
+    const [invoices, deliveries, materialExpenses, materialRequests, materialOrders, stockIssuances, suppliers] = await Promise.all([
       prisma.supplierInvoice.findMany({
         where: { projectId: { in: projectIds } },
         include: { project: { select: { id: true, projectName: true, projectCode: true } } },
@@ -3694,7 +3694,7 @@ export const accountantService = {
         where: { projectId: { in: projectIds } },
         include: {
           project: { select: { id: true, projectName: true, projectCode: true } },
-          material: { select: { id: true, name: true, unit: true } },
+          material: { select: { id: true, name: true, unit: true, unitPrice: true } },
         },
         orderBy: { createdAt: "desc" },
       }),
@@ -3715,11 +3715,38 @@ export const accountantService = {
         },
         orderBy: { createdAt: "desc" },
       }),
+      prisma.purchaseOrder.findMany({
+        where: {
+          projectId: { in: projectIds },
+          kind: "MATERIAL_PO",
+          status: { not: "CANCELLED" },
+        },
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true } },
+          supplier: { select: { id: true, name: true } },
+          lines: true,
+          materialRequest: { select: { id: true, requestNumber: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.stockMovement.findMany({
+        where: {
+          projectId: { in: projectIds },
+          movementType: "ISSUANCE",
+        },
+        include: {
+          project: { select: { id: true, projectName: true, projectCode: true } },
+          material: { select: { id: true, name: true, unit: true, unitPrice: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
       prisma.$queryRawUnsafe('SELECT id, name FROM suppliers').catch(() => []),
     ]);
 
     const supplierNameById = new Map();
     (suppliers || []).forEach((s) => supplierNameById.set(s.id, s.name));
+    const poById = new Map();
+    (materialOrders || []).forEach((po) => poById.set(po.id, po));
 
     const records = [];
 
@@ -3744,15 +3771,63 @@ export const accountantService = {
       });
     });
 
+    (materialOrders || []).forEach((po) => {
+      const poLines = (po.lines || []).map((l) => ({
+        id: l.id,
+        itemName: l.itemName,
+        quantity: Number(l.quantity || 0),
+        unit: l.unit || "PCS",
+        unitRateETB: Number(l.unitRateETB || 0),
+        lineTotalETB: Number(l.lineTotalETB || 0),
+      }));
+      const totalQty = poLines.reduce((s, l) => s + l.quantity, 0) || 1;
+      const subtotal = Number(po.subtotalETB || 0);
+      const itemSummary =
+        poLines.length === 1
+          ? poLines[0].itemName
+          : poLines.map((l) => `${l.itemName} (${l.quantity} ${l.unit})`).join(", ") || "Material PO";
+      records.push({
+        id: `po-${po.id}`,
+        sourceType: "PURCHASE_ORDER",
+        reference: po.orderNumber,
+        projectId: po.projectId,
+        projectName: po.project?.projectName || "Project",
+        projectCode: po.project?.projectCode || "",
+        supplier: po.supplierName || po.supplier?.name || "Supplier TBD",
+        item: itemSummary,
+        quantity: totalQty,
+        unit: poLines.length === 1 ? poLines[0].unit : "Items",
+        unitPrice: poLines.length === 1 ? poLines[0].unitRateETB : Math.round((subtotal / totalQty) * 100) / 100,
+        subtotalETB: subtotal,
+        vatAmountETB: Number(po.vatAmountETB || 0),
+        totalAmount: Number(po.totalETB || 0),
+        linkedRequest: po.materialRequest?.requestNumber || null,
+        poLines,
+        purchaseDate: po.issuedAt || po.createdAt,
+        paymentStatus: po.status,
+      });
+    });
+
     deliveries.forEach((del) => {
       const qty = Number(del.receivedQuantity || del.orderedQuantity || 0);
+      const matNameLower = (del.materialName || del.material?.name || "").toLowerCase();
       let unitP = 0;
-      if (del.materialRequestId) {
+      if (del.purchaseOrderId) {
+        const linkedPo = poById.get(del.purchaseOrderId);
+        const poLine = linkedPo?.lines?.find(
+          (l) => (l.itemName || "").toLowerCase() === matNameLower
+        ) || linkedPo?.lines?.[0];
+        if (poLine?.unitRateETB) unitP = Number(poLine.unitRateETB);
+      }
+      if (!unitP && del.material?.unitPrice) {
+        unitP = Number(del.material.unitPrice);
+      }
+      if (!unitP && del.materialRequestId) {
         const reqMatch = materialRequests.find((r) => r.id === del.materialRequestId);
         const itemMatch = reqMatch?.items?.find(
           (it) =>
             it.materialId === del.materialId ||
-            (it.itemName || "").toLowerCase() === (del.materialName || del.material?.name || "").toLowerCase()
+            (it.itemName || "").toLowerCase() === matNameLower
         );
         if (itemMatch?.estimatedUnitCost) unitP = Number(itemMatch.estimatedUnitCost);
       }
@@ -3771,6 +3846,28 @@ export const accountantService = {
         totalAmount: Math.round(qty * unitP * 100) / 100,
         purchaseDate: del.actualDeliveryDate || del.expectedDeliveryDate || del.createdAt,
         paymentStatus: del.deliveryStatus === "DELIVERED" ? "APPROVED" : "PENDING",
+      });
+    });
+
+    (stockIssuances || []).forEach((mov) => {
+      const qty = Number(mov.quantity || 0);
+      const unitP = Number(mov.unitPrice || 0) > 0 ? Number(mov.unitPrice) : Number(mov.material?.unitPrice || 0);
+      const totalAmt = Number(mov.totalCost || 0) > 0 ? Number(mov.totalCost) : Math.round(qty * unitP * 100) / 100;
+      records.push({
+        id: `siv-${mov.id}`,
+        sourceType: "STOCK_ISSUANCE",
+        reference: mov.sivNumber || mov.reference || mov.id.slice(0, 8),
+        projectId: mov.projectId,
+        projectName: mov.project?.projectName || "Project",
+        projectCode: mov.project?.projectCode || "",
+        supplier: "Warehouse Stock (SIV)",
+        item: mov.material?.name || "Material",
+        quantity: qty,
+        unit: mov.material?.unit || "Unit",
+        unitPrice: unitP,
+        totalAmount: totalAmt,
+        purchaseDate: mov.createdAt,
+        paymentStatus: "APPROVED",
       });
     });
 
@@ -3849,7 +3946,18 @@ export const accountantService = {
     const pendingProcurementCosts = invoices
       .filter((i) => ["PENDING", "PENDING_APPROVAL"].includes((i.status || "").toUpperCase()))
       .reduce((s, i) => s + Number(i.balanceDue ?? i.totalAmount ?? 0), 0);
-    const approvedProcurementCosts = totalMaterialPurchases;
+    const approvedProcurementCosts = materialExpenses
+      .filter((e) => ["APPROVED", "POSTED"].includes(e.approvalStatus))
+      .reduce((s, e) => s + Number(e.amount || 0), 0);
+    const poCommittedCosts = (materialOrders || [])
+      .filter((po) => ["ISSUED", "PARTIALLY_DELIVERED", "DELIVERED", "CLOSED"].includes(po.status))
+      .reduce((s, po) => s + Number(po.totalETB || 0), 0);
+    const stockIssuedCosts = (stockIssuances || []).reduce((s, mov) => {
+      const qty = Number(mov.quantity || 0);
+      const unitP = Number(mov.unitPrice || 0) > 0 ? Number(mov.unitPrice) : Number(mov.material?.unitPrice || 0);
+      const totalAmt = Number(mov.totalCost || 0) > 0 ? Number(mov.totalCost) : qty * unitP;
+      return s + totalAmt;
+    }, 0);
 
     return {
       summary: {
@@ -3857,6 +3965,8 @@ export const accountantService = {
         totalMaterialPurchases: Math.round(totalMaterialPurchases * 100) / 100,
         pendingProcurementCosts: Math.round(pendingProcurementCosts * 100) / 100,
         approvedProcurementCosts: Math.round(approvedProcurementCosts * 100) / 100,
+        poCommittedCosts: Math.round(poCommittedCosts * 100) / 100,
+        stockIssuedCosts: Math.round(stockIssuedCosts * 100) / 100,
       },
       records: filtered,
       projects,
@@ -3967,23 +4077,9 @@ export const accountantService = {
       usageDateWhere.lte = end;
     }
 
-    const [gmEqOverview, equipHourlyRates, usageLogs, equipExpenses, otherExpenses] = await Promise.all([
-      dashboardService.getEquipmentOverview(),
-      prisma.equipment.findMany({
-        where: { projectId: { in: projectIds } },
-        select: { id: true, hourlyRate: true },
-      }),
-      prisma.equipmentUsageLog.findMany({
-        where: {
-          projectId: { in: projectIds },
-          ...(startDate || endDate ? { activityDate: usageDateWhere } : {}),
-        },
-        include: {
-          project: { select: { id: true, projectName: true, location: true } },
-          loggedBy: { select: { fullName: true } },
-        },
-        orderBy: { activityDate: "desc" },
-      }),
+    const equipScopeWhere = scope.scopedProjectIds !== null ? { projectId: { in: scope.scopedProjectIds } } : {};
+
+    const [expenses, equipmentList, equipmentOrders] = await Promise.all([
       prisma.projectExpense.findMany({
         where: {
           projectId: { in: projectIds },
@@ -3997,18 +4093,40 @@ export const accountantService = {
         },
         orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
       }),
-      prisma.projectExpense.findMany({
+      prisma.equipment.findMany({
+        where: equipScopeWhere,
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          category: true,
+          projectId: true,
+          project: { select: { id: true, projectName: true, projectCode: true } },
+          rentalRateDailyETB: true,
+          internalCostPerDayETB: true,
+          rentalStartDate: true,
+          rentalEndDate: true,
+          rentalCostTotal: true,
+          operatingCostTotal: true,
+          ownership: true,
+          status: true,
+          supplierName: true,
+        },
+        orderBy: { name: "asc" },
+      }),
+      prisma.purchaseOrder.findMany({
         where: {
-          projectId: { in: projectIds },
-          category: { in: otherExpenseCategories },
-          approvalStatus: { notIn: ["REJECTED", "CANCELLED"] },
-          ...(startDate || endDate ? { expenseDate: expenseDateWhere } : {}),
+          ...equipScopeWhere,
+          kind: { in: ["EQUIPMENT_RENTAL", "EQUIPMENT_COMPANY"] },
+          status: { not: "CANCELLED" },
         },
         include: {
-          project: { select: { id: true, projectName: true, projectCode: true, location: true } },
-          recordedBy: { select: { id: true, fullName: true } },
+          project: { select: { id: true, projectName: true, projectCode: true } },
+          supplier: { select: { id: true, name: true } },
+          equipment: { select: { id: true, code: true, name: true, ownership: true, rentalRateDailyETB: true, internalCostPerDayETB: true } },
+          lines: true,
         },
-        orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
+        orderBy: { createdAt: "desc" },
       }),
     ]);
 
@@ -4024,78 +4142,59 @@ export const accountantService = {
       logsByEqId.get(l.equipmentId).push(l);
     });
 
-    const linkedEquipExpenseIds = new Set();
-    let rentalEquipmentCost = 0;
-    let companyOwnedOperatingCost = 0;
-    let missingRateCount = 0;
+    const poEquipmentCommitments = (equipmentOrders || [])
+      .filter((po) => ["ISSUED", "PARTIALLY_DELIVERED", "DELIVERED", "CLOSED"].includes(po.status))
+      .reduce((s, po) => s + Number(po.totalETB || 0), 0);
 
-    let equipmentRecords = scopedGmEquipment.map((eq) => {
-      const eqLogs = logsByEqId.get(eq.id) || [];
-      const usageHours = eqLogs.reduce((s, l) => s + Number(l.operatingHours || 0), 0);
-      const usageDays = Math.round((usageHours / 8) * 100) / 100;
-      const hourlyRate = hourlyRateMap.get(eq.id) || 0;
-      const dailyRate = Number(eq.dailyRateETB || 0);
+    const activeDailyBurn = (equipmentList || [])
+      .filter((eq) => ["DEPLOYED", "IN_USE"].includes(eq.status))
+      .reduce((s, eq) => s + Number(eq.ownership === "RENTED" ? eq.rentalRateDailyETB || 0 : eq.internalCostPerDayETB || 0), 0);
 
-      let pricingMethod = "UNPRICED";
-      let applicableRate = null;
-      let rateUnit = "day";
-      let usageCost = 0;
-      let priceMissing = false;
+    const totalEquipmentCosts = rentalCosts + maintenanceCosts;
 
-      if (hourlyRate > 0) {
-        pricingMethod = "HOURLY";
-        applicableRate = hourlyRate;
-        rateUnit = "hr";
-        usageCost = Math.round(usageHours * hourlyRate * 100) / 100;
-      } else if (dailyRate > 0) {
-        pricingMethod = eq.ownership === "RENTED" ? "DAILY_RENTAL" : "INTERNAL_DAILY";
-        applicableRate = dailyRate;
-        rateUnit = "day";
-        if (usageHours > 0) {
-          usageCost = Math.round((usageHours / 8) * dailyRate * 100) / 100;
-        } else if (eq.ownership === "RENTED" && Number(eq.rentalCostTotal || 0) > 0) {
-          usageCost = Number(eq.rentalCostTotal || 0);
-        }
-      } else if (usageHours > 0) {
-        priceMissing = true;
-        missingRateCount += 1;
-      }
-
-      // Match direct ProjectExpense records linked to this equipment without double-counting
-      const matchedExpenses = equipExpenses.filter(
-        (ex) =>
-          ex.sourceId === eq.id ||
-          (eq.code && (ex.referenceNumber === eq.code || (ex.description || "").includes(eq.code)))
-      );
-      matchedExpenses.forEach((ex) => linkedEquipExpenseIds.add(ex.id));
-
-      const verifiedDirect = matchedExpenses
-        .filter((ex) => ["APPROVED", "POSTED"].includes(ex.approvalStatus) && ex.sourceType !== "EQUIPMENT_USAGE")
-        .reduce((s, ex) => s + Number(ex.amount || 0), 0);
-
-      const pendingDirect = matchedExpenses
-        .filter((ex) => !["APPROVED", "POSTED"].includes(ex.approvalStatus))
-        .reduce((s, ex) => s + Number(ex.amount || 0), 0);
-
-      const totalCost = Math.round((usageCost + verifiedDirect) * 100) / 100;
-      if (eq.ownership === "RENTED") rentalEquipmentCost += totalCost;
-      else companyOwnedOperatingCost += totalCost;
-
-      const financialStatus =
-        pendingDirect > 0 && totalCost === 0
-          ? "PENDING"
-          : priceMissing
-            ? "RATE_MISSING"
-            : totalCost > 0
-              ? "RECOGNIZED"
-              : "NO_USAGE";
-
-      const costPeriod =
-        startDate || endDate
-          ? `${startDate || "Start"} – ${endDate || "Now"}`
-          : eq.rentalStartDate && eq.rentalEndDate
-            ? `${new Date(eq.rentalStartDate).toLocaleDateString()} – ${new Date(eq.rentalEndDate).toLocaleDateString()}`
-            : "Active Period";
+    return {
+      summary: {
+        totalEquipmentCosts: Math.round(totalEquipmentCosts * 100) / 100,
+        rentalCosts: Math.round(rentalCosts * 100) / 100,
+        maintenanceCosts: Math.round(maintenanceCosts * 100) / 100,
+        otherExpenses: Math.round(otherExpenses * 100) / 100,
+        poEquipmentCommitments: Math.round(poEquipmentCommitments * 100) / 100,
+        activeDailyBurn: Math.round(activeDailyBurn * 100) / 100,
+      },
+      records: expenses,
+      equipmentList,
+      equipmentOrders: (equipmentOrders || []).map((po) => ({
+        id: po.id,
+        orderNumber: po.orderNumber,
+        kind: po.kind,
+        status: po.status,
+        projectId: po.projectId,
+        projectName: po.project?.projectName || "Project",
+        supplierName: po.supplierName || po.supplier?.name || (po.kind === "EQUIPMENT_COMPANY" ? "Company Fleet" : "Supplier TBD"),
+        subtotalETB: Number(po.subtotalETB || 0),
+        vatAmountETB: Number(po.vatAmountETB || 0),
+        totalETB: Number(po.totalETB || 0),
+        periodStartDate: po.periodStartDate,
+        periodEndDate: po.periodEndDate,
+        equipment: po.equipment
+          ? {
+              code: po.equipment.code,
+              name: po.equipment.name,
+              ownership: po.equipment.ownership,
+              dailyRate: Number(po.equipment.ownership === "RENTED" ? po.equipment.rentalRateDailyETB || 0 : po.equipment.internalCostPerDayETB || 0),
+            }
+          : null,
+        lines: (po.lines || []).map((l) => ({
+          id: l.id,
+          itemName: l.itemName,
+          description: l.description,
+          quantity: Number(l.quantity || 0),
+          unitRateETB: Number(l.unitRateETB || 0),
+          lineTotalETB: Number(l.lineTotalETB || 0),
+        })),
+      })),
+    };
+  },
 
       return {
         id: eq.id,

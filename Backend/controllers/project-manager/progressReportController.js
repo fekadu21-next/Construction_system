@@ -7,19 +7,22 @@ export const pmProgressReportController = {
   async getProgressReports(req, res) {
     try {
       const managerId = req.userId;
-      const { projectId, reviewStatus, page, limit } = req.query;
+      const { projectId, engineerId, reviewStatus, status, reportType, activityId, from, to, page, limit } =
+        req.query;
 
       const reports = await pmProgressReportService.getReports(managerId, {
         projectId,
-        reviewStatus,
+        engineerId,
+        reviewStatus: reviewStatus || status,
+        reportType,
+        activityId,
+        from,
+        to,
         page,
         limit,
       });
 
-      res.json({
-        success: true,
-        data: reports,
-      });
+      res.json({ success: true, data: reports });
     } catch (error) {
       console.error("PM getProgressReports error:", error);
       res.status(error.statusCode || 500).json({
@@ -36,13 +39,17 @@ export const pmProgressReportController = {
     try {
       const managerId = req.userId;
       const { reportId } = req.params;
-      const { reviewerNotes } = req.body || {};
+      const payload = req.body || {};
+      const decision = String(payload.decision || payload.status || payload.reviewStatus || "").toUpperCase();
 
-      const reviewed = await pmProgressReportService.reviewReport(reportId, managerId, reviewerNotes);
+      const reviewed = await pmProgressReportService.reviewReport(reportId, managerId, payload);
 
       res.json({
         success: true,
-        message: "Progress report reviewed and acknowledged",
+        message:
+          decision === "APPROVED" || decision === "REVIEWED"
+            ? "Report approved."
+            : "Report returned to Site Engineer.",
         data: reviewed,
       });
     } catch (error) {

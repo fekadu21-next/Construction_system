@@ -8,5 +8,4 @@ export { seMaterialRequestRepository } from "./materialRequestRepository.js";
 export { seMaterialWorkflowRepository } from "./materialWorkflowRepository.js";
 export { seNotificationRepository } from "./notificationRepository.js";
 export { seDashboardRepository } from "./dashboardRepository.js";
-export { seWorkforceRepository } from "./workforceRepository.js";
 export { seEquipmentRepository } from "./equipmentRepository.js";

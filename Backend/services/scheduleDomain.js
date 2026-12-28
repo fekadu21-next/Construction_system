@@ -57,6 +57,41 @@ export function computeActivityProgress({ isMeasurable, plannedQuantity, approve
 }
 
 /**
+ * Approved logs report the overall activity progress. Use the most recent
+ * approved log's percentage (never a sum of cumulative percentages). For
+ * legacy quantity-based activities with no percentage logs, fall back to
+ * approved quantity / planned quantity.
+ */
+export function computeActivityProgressFromLogs({
+  isMeasurable,
+  plannedQuantity,
+  approvedLogs = [],
+}) {
+  const sorted = [...approvedLogs].sort((a, b) => {
+    const ad = new Date(a.workDate || 0).getTime();
+    const bd = new Date(b.workDate || 0).getTime();
+    if (ad !== bd) return bd - ad;
+    return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+  });
+
+  const latestWithPercent = sorted.find(
+    (log) => log.reportedPercent !== null && log.reportedPercent !== undefined
+  );
+  if (latestWithPercent) {
+    return Math.max(0, Math.min(100, Math.round(Number(latestWithPercent.reportedPercent) || 0)));
+  }
+
+  if (isMeasurable) {
+    const planned = Number(plannedQuantity || 0);
+    const done = sorted.reduce((sum, log) => sum + Number(log.quantityCompleted || 0), 0);
+    return Math.max(0, Math.min(100, planned > 0 ? Math.round((done / planned) * 100) : 0));
+  }
+
+  const legacyPercent = sorted.reduce((sum, log) => sum + Number(log.reportedPercent || 0), 0);
+  return Math.max(0, Math.min(100, Math.round(legacyPercent)));
+}
+
+/**
  * Derive milestone progress and status from its activities.
  * Returns null when the milestone has no activities (manual milestone).
  */

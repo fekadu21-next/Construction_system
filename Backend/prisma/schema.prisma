@@ -71,8 +71,12 @@ enum MilestoneStatus {
 }
 
 enum ReportReviewStatus {
+  DRAFT
+  SUBMITTED
   PENDING_REVIEW
   REVIEWED
+  APPROVED
+  RETURNED
   FLAGGED
 }
 
@@ -92,16 +96,16 @@ model Role {
 }
 
 model User {
-  id                         String               @id @default(uuid())
+  id                         String    @id @default(uuid())
   fullName                   String
-  email                      String               @unique
+  email                      String    @unique
   passwordHash               String
   roleId                     String
-  isActive                   Boolean              @default(true)
+  isActive                   Boolean   @default(true)
   emailVerifiedAt            DateTime?
   emailVerificationToken     String?
   emailVerificationExpiresAt DateTime?
-    mustChangePassword         Boolean              @default(false)
+  mustChangePassword         Boolean   @default(false)
   employeeId                 String?
   jobPosition                String?
   department                 String?
@@ -110,56 +114,55 @@ model User {
   phone                      String?
   preferences                Json?
   createdById                String?
-  createdAt                  DateTime             @default(now())
-  updatedAt                  DateTime             @updatedAt
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
 
-  role                       Role                 @relation(fields: [roleId], references: [id])
-  refreshSessions            RefreshSession[]
-  passwordResetTokens        PasswordResetToken[]
-  createdBy                  User?                @relation("UserCreator", fields: [createdById], references: [id])
-  createdUsers               User[]               @relation("UserCreator")
-  auditLogs                  AuditLog[]
-  notificationReads          NotificationRead[]
+  role                Role                 @relation(fields: [roleId], references: [id])
+  refreshSessions     RefreshSession[]
+  passwordResetTokens PasswordResetToken[]
+  createdBy           User?                @relation("UserCreator", fields: [createdById], references: [id])
+  createdUsers        User[]               @relation("UserCreator")
+  auditLogs           AuditLog[]
 
   // Projects relations
-  managedProjects            Project[]            @relation("ProjectManager")
-  supervisedProjects         Project[]            @relation("ProjectSupervisor")
-    siteEngineerProjects       Project[]            @relation("ProjectSiteEngineer")
-  createdProjects            Project[]            @relation("ProjectCreator")
-  staffAssignments           ProjectStaffAssignment[] @relation("StaffUser")
-  assignedStaff              ProjectStaffAssignment[] @relation("StaffAssignedBy")
-  unassignedStaff            ProjectStaffAssignment[] @relation("StaffUnassignedBy")
-  requestedStaff             StaffRequest[]       @relation("StaffRequester")
-  reviewedStaffRequests      StaffRequest[]       @relation("StaffReviewer")
+  managedProjects       Project[]                @relation("ProjectManager")
+  supervisedProjects    Project[]                @relation("ProjectSupervisor")
+  siteEngineerProjects  Project[]                @relation("ProjectSiteEngineer")
+  createdProjects       Project[]                @relation("ProjectCreator")
+  staffAssignments      ProjectStaffAssignment[] @relation("StaffUser")
+  assignedStaff         ProjectStaffAssignment[] @relation("StaffAssignedBy")
+  unassignedStaff       ProjectStaffAssignment[] @relation("StaffUnassignedBy")
+  requestedStaff        StaffRequest[]           @relation("StaffRequester")
+  reviewedStaffRequests StaffRequest[]           @relation("StaffReviewer")
 
   // Site Operations & Engineering
-  assignedMilestones         Milestone[]          @relation("EngineerMilestones")
-  reportedMilestones         Milestone[]          @relation("ReportedMilestones")
-  verifiedMilestones         Milestone[]          @relation("VerifiedMilestones")
-  submittedReports           ProgressReport[]     @relation("EngineerReports")
-  reviewedReports            ProgressReport[]     @relation("PMReviewedReports")
-  requestedMaterials         MaterialRequest[]    @relation("RequestedMaterials")
-  reviewedMaterials          MaterialRequest[]    @relation("ReviewedMaterials")
-  assignedTasks              Task[]               @relation("AssignedTasks")
-  reviewedTasks              Task[]               @relation("TaskReviewsReviewed")
-  submittedTaskUpdates       TaskProgressUpdate[] @relation("TaskUpdatesSubmitted")
-  siteActivities             DailySiteActivity[]  @relation("EngineerActivities")
-  reviewedDailyActivities    DailySiteActivity[]  @relation("DailyActivityReviewer")
-  recordedAttendances        Attendance[]         @relation("RecordedAttendances")
-  reportedIncidents          SiteIncident[]       @relation("IncidentReporter")
-  resolvedIncidents          SiteIncident[]       @relation("IncidentResolver")
-  recordedExpenses           ProjectExpense[]     @relation("RecordedExpenses")
+  assignedMilestones          Milestone[]               @relation("EngineerMilestones")
+  reportedMilestones          Milestone[]               @relation("ReportedMilestones")
+  verifiedMilestones          Milestone[]               @relation("VerifiedMilestones")
+  submittedReports            ProgressReport[]          @relation("EngineerReports")
+  reviewedReports             ProgressReport[]          @relation("PMReviewedReports")
+  requestedMaterials          MaterialRequest[]         @relation("RequestedMaterials")
+  reviewedMaterials           MaterialRequest[]         @relation("ReviewedMaterials")
+  assignedTasks               Task[]                    @relation("AssignedTasks")
+  reviewedTasks               Task[]                    @relation("TaskReviewsReviewed")
+  submittedTaskUpdates        TaskProgressUpdate[]      @relation("TaskUpdatesSubmitted")
+  siteActivities              DailySiteActivity[]       @relation("EngineerActivities")
+  reviewedDailyActivities     DailySiteActivity[]       @relation("DailyActivityReviewer")
+  recordedAttendances         Attendance[]              @relation("RecordedAttendances")
+  reportedIncidents           SiteIncident[]            @relation("IncidentReporter")
+  resolvedIncidents           SiteIncident[]            @relation("IncidentResolver")
+  recordedExpenses            ProjectExpense[]          @relation("RecordedExpenses")
   submittedAdjustmentRequests BudgetAdjustmentRequest[] @relation("SubmittedAdjustmentRequests")
-  generatedReports           GeneratedReport[]    @relation("GeneratedReports")
-  equipmentRequestsMade      EquipmentRequest[]   @relation("EquipmentRequestedBy")
-  equipmentRequestsReviewed  EquipmentRequest[]   @relation("EquipmentReviewedBy")
-  equipmentUsageLogs         EquipmentUsageLog[]  @relation("EquipmentUsageLoggedBy")
-  equipmentMaintenances      EquipmentMaintenance[] @relation("EquipmentMaintenanceReportedBy")
+  generatedReports            GeneratedReport[]         @relation("GeneratedReports")
+  equipmentRequestsMade       EquipmentRequest[]        @relation("EquipmentRequestedBy")
+  equipmentRequestsReviewed   EquipmentRequest[]        @relation("EquipmentReviewedBy")
+  equipmentUsageLogs          EquipmentUsageLog[]       @relation("EquipmentUsageLoggedBy")
+  equipmentMaintenances       EquipmentMaintenance[]    @relation("EquipmentMaintenanceReportedBy")
   // Procurement relations
-  createdMaterials      Material[]      @relation("MaterialCreator")
-  createdSuppliers      Supplier[]      @relation("SupplierCreator")
-  createdStockMovements StockMovement[] @relation("StockMovementCreator")
-  createdEquipment      Equipment[]     @relation("EquipmentCreator")
+  createdMaterials            Material[]                @relation("MaterialCreator")
+  createdSuppliers            Supplier[]                @relation("SupplierCreator")
+  createdStockMovements       StockMovement[]           @relation("StockMovementCreator")
+  createdEquipment            Equipment[]               @relation("EquipmentCreator")
 
   // Planning, Revisions, Quality, Closeout
   uploadedDocuments        ProjectDocument[]   @relation("DocumentUploader")
@@ -175,6 +178,36 @@ model User {
   workerRequests           WorkerRequest[]         @relation("WorkerRequestSiteEngineer")
   workerRequestApprovals   WorkerRequestApproval[] @relation("WorkerRequestApprover")
 
+  uploadedDocuments         ProjectDocument[]     @relation("DocumentUploader")
+  reviewedDocuments         ProjectDocument[]     @relation("DocumentReviewer")
+  createdResourcePlans      ResourcePlanItem[]    @relation("ResourcePlanCreator")
+  equipmentAllocations      EquipmentAllocation[] @relation("EquipmentAllocator")
+  submittedRevisions        ChangeRevision[]      @relation("RevisionSubmitter")
+  reviewedRevisions         ChangeRevision[]      @relation("RevisionReviewer")
+  qualityInspections        QualityInspection[]   @relation("QualityInspector")
+  createdQualityInspections QualityInspection[]   @relation("QualityInspectionCreator")
+  closedProjects            ProjectCloseout[]     @relation("ProjectCloser")
+  labor_payments            labor_payments[]
+
+  // Multi-Site Engineer assignments & GM staffing requests
+  projectSiteEngineerAssignments ProjectSiteEngineer[] @relation("ProjectSiteEngineerMember")
+  submittedSiteEngineerRequests  SiteEngineerRequest[] @relation("PMRequestedSiteEngineers")
+  reviewedSiteEngineerRequests   SiteEngineerRequest[] @relation("GMReviewedSiteEngineers")
+
+  // Schedule workflow relations
+  leadActivities           Activity[]         @relation("ActivityLeadAssignee")
+  createdActivities        Activity[]         @relation("ActivityCreator")
+  verifiedActivities       Activity[]         @relation("ActivityVerifier")
+  activityAssignments      ActivityAssignee[] @relation("ActivityAssigneeEngineer")
+  assignedActivityRecords  ActivityAssignee[] @relation("ActivityAssigneeAssigner")
+  workLogs                 ActivityWorkLog[]  @relation("WorkLogEngineer")
+  reviewedWorkLogs         ActivityWorkLog[]  @relation("WorkLogReviewer")
+  activityEvents           ActivityEvent[]         @relation("ActivityEventActor")
+  activityClarifications   ActivityClarification[] @relation("ClarificationEngineer")
+  respondedClarifications  ActivityClarification[] @relation("ClarificationResponder")
+  periodReportNotes        PeriodReportNote[]      @relation("PeriodNoteEngineer")
+  createdPeriodReportNotes PeriodReportNote[] @relation("PeriodNoteCreator")
+  reportReviewHistory      ReportReviewHistory[] @relation("ReportReviewHistoryActor")
 
   @@index([roleId])
   @@index([isActive])
@@ -189,7 +222,7 @@ model RefreshSession {
   tokenHash           String    @unique
   expiresAt           DateTime
   revokedAt           DateTime?
-  replacedBySessionId String?         @unique
+  replacedBySessionId String?   @unique
   userAgent           String?
   ipAddress           String?
   createdAt           DateTime  @default(now())
@@ -228,7 +261,7 @@ model AuditLog {
   details     Json?
   createdAt   DateTime @default(now())
 
-  actor       User?    @relation(fields: [actorUserId], references: [id])
+  actor User? @relation(fields: [actorUserId], references: [id])
 
   @@index([actorUserId])
   @@index([entityType])
@@ -236,7 +269,6 @@ model AuditLog {
   @@index([createdAt])
   @@map("audit_logs")
 }
-
 
 model Supplier {
   id            String   @id @default(uuid())
@@ -267,15 +299,24 @@ model Supplier {
 }
 
 model StockMovement {
-  id           String       @id @default(uuid())
-  materialId   String
-  projectId    String?
-  movementType MovementType
-  quantity     Decimal      @db.Decimal(10, 2)
-  reference    String?
-  notes        String?
-  createdById  String?
-  createdAt    DateTime     @default(now())
+  id                    String       @id @default(uuid())
+  materialId            String
+  projectId             String?
+  movementType          MovementType
+  quantity              Decimal      @db.Decimal(10, 2)
+  unitPrice             Decimal?     @db.Decimal(15, 2)
+  totalCost             Decimal?     @db.Decimal(15, 2)
+  reference             String?
+  notes                 String?
+  sivNumber             String?
+  materialRequestId     String?
+  materialRequestItemId String?
+  recipientName         String?
+  binLocation           String?
+  gatePassRef           String?
+  costCode              String?
+  createdById           String?
+  createdAt             DateTime     @default(now())
 
   material  Material @relation(fields: [materialId], references: [id])
   project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
@@ -292,41 +333,29 @@ model Notification {
   id              String   @id @default(uuid())
   recipientRole   String?
   recipientUserId String?
-  projectId       String?
   title           String
   message         String
   type            String   @default("INFO")
   category        String   @default("GENERAL")
   link            String?
+  // Procurement routing tags (set at creation; null = company-wide/legacy):
+  // projectId/location drive the project + site filters on the Procurement
+  // Notification Center and Reports; ownership separates rented units from
+  // company-owned fleet; checkpoint is the Settings toggle key that gates
+  // visibility, SSE popups and email for the receiving user.
+  location        String?
+  ownership       String?
+  checkpoint      String?
   isRead          Boolean  @default(false)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
-  reads           NotificationRead[]
 
   @@index([recipientRole])
-  @@index([recipientUserId])
-  @@index([projectId])
   @@index([isRead])
   @@index([createdAt])
+  @@index([ownership])
+  @@index([checkpoint])
   @@map("notifications")
-}
-
-model NotificationRead {
-  id             String    @id @default(uuid())
-  notificationId String
-  userId         String
-  readAt         DateTime  @default(now())
-  dismissedAt    DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-
-  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([notificationId, userId])
-  @@index([userId])
-  @@index([notificationId])
-  @@map("notification_reads")
 }
 
 // ----------------------------------------------------
@@ -340,6 +369,9 @@ model Project {
   description      String?
   scopeSummary     String?
   clientName       String?
+  projectType      String?
+  region           String?
+  city             String?
   location         String
   startDate        DateTime
   endDate          DateTime?
@@ -358,36 +390,36 @@ model Project {
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
-  projectManager   User?         @relation("ProjectManager", fields: [projectManagerId], references: [id])
-  supervisor       User?         @relation("ProjectSupervisor", fields: [supervisorId], references: [id])
-  siteEngineer     User?         @relation("ProjectSiteEngineer", fields: [siteEngineerId], references: [id])
-  createdBy        User          @relation("ProjectCreator", fields: [createdById], references: [id])
+  projectManager User? @relation("ProjectManager", fields: [projectManagerId], references: [id])
+  supervisor     User? @relation("ProjectSupervisor", fields: [supervisorId], references: [id])
+  siteEngineer   User? @relation("ProjectSiteEngineer", fields: [siteEngineerId], references: [id])
+  createdBy      User  @relation("ProjectCreator", fields: [createdById], references: [id])
 
-  employees        Employee[]
-  attendances      Attendance[]
-  assignments      ProjectAssignment[]
-  incidents        SiteIncident[]
-  budgets          ProjectBudget[]
-  expenses         ProjectExpense[]
-  supplierInvoices SupplierInvoice[]
-  payments         Payment[]
-  aiPredictions    AiPrediction[]
-  tasks            Task[]
-  materialRequests MaterialRequest[]
-  dailyActivities  DailySiteActivity[]
-  milestones       Milestone[]
-  progressReports  ProgressReport[]
-  materialDeliveries MaterialDelivery[]
-  materialConsumptions MaterialConsumption[]
-  stockAdjustments MaterialStockAdjustment[]
-  adjustmentRequests BudgetAdjustmentRequest[]
-    budgetRevisions    BudgetRevision[]
-  generatedReports   GeneratedReport[]
-  staffAssignments   ProjectStaffAssignment[]
-  staffRequests      StaffRequest[]
-  equipments         Equipment[]
-  equipmentRequests  EquipmentRequest[]
-  equipmentUsageLogs EquipmentUsageLog[]
+  employees             Employee[]
+  attendances           Attendance[]
+  assignments           ProjectAssignment[]
+  incidents             SiteIncident[]
+  budgets               ProjectBudget[]
+  expenses              ProjectExpense[]
+  supplierInvoices      SupplierInvoice[]
+  payments              Payment[]
+  aiPredictions         AiPrediction[]
+  tasks                 Task[]
+  materialRequests      MaterialRequest[]
+  dailyActivities       DailySiteActivity[]
+  milestones            Milestone[]
+  progressReports       ProgressReport[]
+  materialDeliveries    MaterialDelivery[]
+  materialConsumptions  MaterialConsumption[]
+  stockAdjustments      MaterialStockAdjustment[]
+  adjustmentRequests    BudgetAdjustmentRequest[]
+  budgetRevisions       BudgetRevision[]
+  generatedReports      GeneratedReport[]
+  staffAssignments      ProjectStaffAssignment[]
+  staffRequests         StaffRequest[]
+  equipments            Equipment[]
+  equipmentRequests     EquipmentRequest[]
+  equipmentUsageLogs    EquipmentUsageLog[]
   equipmentMaintenances EquipmentMaintenance[]
   equipmentAllocations  EquipmentAllocation[]
   documents             ProjectDocument[]
@@ -399,6 +431,12 @@ model Project {
   labor_payment_items   labor_payment_items[]
   labor_payments        labor_payments[]
   workerRequests        WorkerRequest[]
+  projectSiteEngineers  ProjectSiteEngineer[]
+  siteEngineerRequests  SiteEngineerRequest[]
+  activities            Activity[]
+  activityWorkLogs      ActivityWorkLog[]
+  activityClarifications ActivityClarification[]
+  periodReportNotes     PeriodReportNote[]
 
   @@index([projectManagerId])
   @@index([supervisorId])
@@ -415,6 +453,7 @@ model Milestone {
   milestoneName        String
   description          String?
   startDate            DateTime?
+  plannedStartDate     DateTime?       @db.Date
   dueDate              DateTime
   weight               Decimal?        @default(0.00) @db.Decimal(5, 2)
   notes                String?
@@ -437,11 +476,12 @@ model Milestone {
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
 
-  project          Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  assignedEngineer User?   @relation("EngineerMilestones", fields: [assignedEngineerId], references: [id])
-  reportedBy       User?   @relation("ReportedMilestones", fields: [reportedById], references: [id])
-  verifiedBy       User?   @relation("VerifiedMilestones", fields: [verifiedById], references: [id])
+  project          Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignedEngineer User?      @relation("EngineerMilestones", fields: [assignedEngineerId], references: [id])
+  reportedBy       User?      @relation("ReportedMilestones", fields: [reportedById], references: [id])
+  verifiedBy       User?      @relation("VerifiedMilestones", fields: [verifiedById], references: [id])
   tasks            Task[]
+  activities       Activity[]
 
   @@index([projectId])
   @@index([dueDate])
@@ -465,16 +505,18 @@ model ProgressReport {
   laborCount           Int?
   equipmentActive      String?
   photosAttached       Int                @default(0)
+  attachmentUrls       String[]           @default([])
   summaryData          Json?
   recommendations      String?
   majorAccomplishments String?
   budgetObservations   String?
   reviewStatus         ReportReviewStatus @default(PENDING_REVIEW)
-  reviewedById      String?
-  reviewedAt        DateTime?
-  reviewerNotes     String?
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  submittedAt          DateTime?
+  reviewedById         String?
+  reviewedAt           DateTime?
+  reviewerNotes        String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
 
   project      Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   siteEngineer User    @relation("EngineerReports", fields: [siteEngineerId], references: [id])
@@ -483,6 +525,7 @@ model ProgressReport {
   @@index([projectId])
   @@index([siteEngineerId])
   @@index([reviewStatus])
+  @@index([siteEngineerId, projectId, reportType, periodStart])
   @@map("progress_reports")
 }
 
@@ -491,31 +534,31 @@ model ProgressReport {
 // ----------------------------------------------------
 
 model Employee {
-  id                    String              @id @default(uuid())
-  employeeCode          String              @unique
+  id                    String                @id @default(uuid())
+  employeeCode          String                @unique
   fullName              String
   phone                 String
   email                 String?
   address               String?
   trade                 String
-  employmentType        String              @default("DAILY_LABORER")
-  dailyRate             Decimal?            @db.Decimal(15, 2)
-  monthlySalary         Decimal?            @db.Decimal(15, 2)
-  currency              String              @default("ETB")
-  status                String              @default("ACTIVE")
+  employmentType        String                @default("DAILY_LABORER")
+  dailyRate             Decimal?              @db.Decimal(15, 2)
+  monthlySalary         Decimal?              @db.Decimal(15, 2)
+  currency              String                @default("ETB")
+  status                String                @default("ACTIVE")
   nationalId            String?
   emergencyContactName  String?
   emergencyContactPhone String?
-  hireDate              DateTime?           @db.Date
+  hireDate              DateTime?             @db.Date
   workTeam              String?
   assignedProjectId     String?
-  assignedProject       Project?            @relation(fields: [assignedProjectId], references: [id], onDelete: SetNull)
+  assignedProject       Project?              @relation(fields: [assignedProjectId], references: [id], onDelete: SetNull)
   attendanceLogs        Attendance[]
   leaveRequests         LeaveRequest[]
   projectAssignments    ProjectAssignment[]
   labor_payment_items   labor_payment_items[]
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
 
   @@index([trade])
   @@index([status])
@@ -585,17 +628,17 @@ model Attendance {
 }
 
 model LeaveRequest {
-  id           String    @id @default(uuid())
+  id           String   @id @default(uuid())
   employeeId   String
   leaveType    String
   startDate    DateTime
   endDate      DateTime
   reason       String?
-  status       String    @default("PENDING")
+  status       String   @default("PENDING")
   reviewerNote String?
   reviewedById String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
@@ -609,51 +652,51 @@ model LeaveRequest {
 // ----------------------------------------------------
 
 model Task {
-  id              String        @id @default(uuid())
-  projectId       String
-  milestoneId     String?
-  assignedToId    String?
-  taskName        String
-  description     String?
-  priority        TaskPriority  @default(MEDIUM)
-  status          TaskStatus    @default(PENDING)
-  progressPercent Int           @default(0)
-  startDate       DateTime?
-  dueDate         DateTime?
-  completedAt     DateTime?
-  completionNotes String?
-  issues          String?
-  createdById     String?
-  parentTaskId    String?
-  wbsCode         String?
-  sortOrder       Int           @default(0)
-  actualStartDate DateTime?
-  actualEndDate   DateTime?
-  instructions    String?
-  estimatedDuration Int?
-  plannedQuantity   Decimal?      @db.Decimal(12, 2)
-  unit              String?
+  id                   String       @id @default(uuid())
+  projectId            String
+  milestoneId          String?
+  assignedToId         String?
+  taskName             String
+  description          String?
+  priority             TaskPriority @default(MEDIUM)
+  status               TaskStatus   @default(PENDING)
+  progressPercent      Int          @default(0)
+  startDate            DateTime?
+  dueDate              DateTime?
+  completedAt          DateTime?
+  completionNotes      String?
+  issues               String?
+  createdById          String?
+  parentTaskId         String?
+  wbsCode              String?
+  sortOrder            Int          @default(0)
+  actualStartDate      DateTime?
+  actualEndDate        DateTime?
+  instructions         String?
+  estimatedDuration    Int?
+  plannedQuantity      Decimal?     @db.Decimal(12, 2)
+  unit                 String?
   submittedForReviewAt DateTime?
-  reviewedById    String?
-  reviewedAt      DateTime?
-  reviewDecision  String?
-  reviewNotes     String?
-  attachments     Json?         @default("[]")
-  reassignmentHistory Json?     @default("[]")
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  reviewedById         String?
+  reviewedAt           DateTime?
+  reviewDecision       String?
+  reviewNotes          String?
+  attachments          Json?        @default("[]")
+  reassignmentHistory  Json?        @default("[]")
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
 
-  project         Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  milestone       Milestone?            @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
-  assignedTo      User?                 @relation("AssignedTasks", fields: [assignedToId], references: [id])
-  reviewedBy      User?                 @relation("TaskReviewsReviewed", fields: [reviewedById], references: [id])
-  parentTask      Task?                 @relation("TaskHierarchy", fields: [parentTaskId], references: [id], onDelete: Cascade)
-  subTasks        Task[]                @relation("TaskHierarchy")
-  dependencies    TaskDependency[]      @relation("SuccessorTasks")
-  dependentOn     TaskDependency[]      @relation("PredecessorTasks")
-  progressUpdates TaskProgressUpdate[]
-  activities               DailySiteActivity[]  @relation("TaskActivities")
-  scheduleDailyActivities  DailySiteActivity[]  @relation("ScheduleDailyActivities")
+  project                 Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestone               Milestone?           @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  assignedTo              User?                @relation("AssignedTasks", fields: [assignedToId], references: [id])
+  reviewedBy              User?                @relation("TaskReviewsReviewed", fields: [reviewedById], references: [id])
+  parentTask              Task?                @relation("TaskHierarchy", fields: [parentTaskId], references: [id], onDelete: Cascade)
+  subTasks                Task[]               @relation("TaskHierarchy")
+  dependencies            TaskDependency[]     @relation("SuccessorTasks")
+  dependentOn             TaskDependency[]     @relation("PredecessorTasks")
+  progressUpdates         TaskProgressUpdate[]
+  activities              DailySiteActivity[]  @relation("TaskActivities")
+  scheduleDailyActivities DailySiteActivity[]  @relation("ScheduleDailyActivities")
 
   @@index([projectId])
   @@index([milestoneId])
@@ -739,11 +782,11 @@ model DailySiteActivity {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  project             Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  siteEngineer        User?     @relation("EngineerActivities", fields: [siteEngineerId], references: [id])
-  task                Task?     @relation("TaskActivities", fields: [taskId], references: [id], onDelete: SetNull)
-  scheduleActivity    Task?     @relation("ScheduleDailyActivities", fields: [scheduleActivityId], references: [id], onDelete: SetNull)
-  reviewedBy          User?     @relation("DailyActivityReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  project          Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  siteEngineer     User?   @relation("EngineerActivities", fields: [siteEngineerId], references: [id])
+  task             Task?   @relation("TaskActivities", fields: [taskId], references: [id], onDelete: SetNull)
+  scheduleActivity Task?   @relation("ScheduleDailyActivities", fields: [scheduleActivityId], references: [id], onDelete: SetNull)
+  reviewedBy       User?   @relation("DailyActivityReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
 
   @@index([projectId])
   @@index([siteEngineerId])
@@ -755,15 +798,15 @@ model DailySiteActivity {
 }
 
 model SiteIncident {
-  id              String    @id @default(uuid())
-  projectId       String
-  incidentDate    DateTime  @db.Date
-  title           String
-  description     String
-  severity        String    @default("MEDIUM")
-  status          String    @default("OPEN")
-  reportedById    String
-  resolvedById    String?
+  id               String    @id @default(uuid())
+  projectId        String
+  incidentDate     DateTime  @db.Date
+  title            String
+  description      String
+  severity         String    @default("MEDIUM")
+  status           String    @default("OPEN")
+  reportedById     String
+  resolvedById     String?
   correctiveAction String?
   incidentType     String?   @default("SAFETY")
   category         String    @default("OTHER")
@@ -774,10 +817,10 @@ model SiteIncident {
   location         String?
   resolution       String?
   photos           Json?
-  resolvedAt      DateTime?
-  attachments     String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  resolvedAt       DateTime?
+  attachments      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   reportedBy User    @relation("IncidentReporter", fields: [reportedById], references: [id])
@@ -806,18 +849,19 @@ model MaterialCategory {
 }
 
 model Material {
-  id           String            @id @default(uuid())
-  code         String            @unique
+  id           String   @id @default(uuid())
+  code         String   @unique
   name         String
   unit         String
-  reorderLevel Decimal           @default(0.00) @db.Decimal(10, 2)
-  currentStock Decimal           @default(0.00) @db.Decimal(10, 2)
+  unitPrice    Decimal  @default(0.00) @db.Decimal(15, 2)
+  reorderLevel Decimal  @default(0.00) @db.Decimal(10, 2)
+  currentStock Decimal  @default(0.00) @db.Decimal(10, 2)
   description  String?
-  isActive     Boolean           @default(true)
+  isActive     Boolean  @default(true)
   categoryId   String?
   createdById  String?
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   category         MaterialCategory?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   createdBy        User?                     @relation("MaterialCreator", fields: [createdById], references: [id])
@@ -832,33 +876,33 @@ model Material {
 }
 
 model MaterialRequest {
-  id                 String                @id @default(uuid())
-  requestNumber      String                @unique
-  projectId          String
-  requestedById      String
-  requestedMaterials String
-  totalEstimatedCost Decimal?              @db.Decimal(15, 2)
-  urgency            RequestUrgency        @default(NORMAL)
-  status             MaterialRequestStatus @default(PENDING)
-  justification      String?
-  deliveryLocation   String?
-  requiredDate       DateTime?
-  activityId         String?
-  milestoneId        String?
-  category           String?
-  rejectionReason    String?
-  attachments        Json?                 @default("[]")
-  approvalHistory    Json?                 @default("[]")
-  reviewedById       String?
-  reviewedAt         DateTime?
-  reviewNotes        String?
-  procurementStatus  String?               @default("NOT_ORDERED")
-  purchaseOrderRef   String?
-  supplierName       String?
-  orderedQuantity    Decimal?              @db.Decimal(10, 2)
+  id                   String                @id @default(uuid())
+  requestNumber        String                @unique
+  projectId            String
+  requestedById        String
+  requestedMaterials   String
+  totalEstimatedCost   Decimal?              @db.Decimal(15, 2)
+  urgency              RequestUrgency        @default(NORMAL)
+  status               MaterialRequestStatus @default(PENDING)
+  justification        String?
+  deliveryLocation     String?
+  requiredDate         DateTime?
+  activityId           String?
+  milestoneId          String?
+  category             String?
+  rejectionReason      String?
+  attachments          Json?                 @default("[]")
+  approvalHistory      Json?                 @default("[]")
+  reviewedById         String?
+  reviewedAt           DateTime?
+  reviewNotes          String?
+  procurementStatus    String?               @default("NOT_ORDERED")
+  purchaseOrderRef     String?
+  supplierName         String?
+  orderedQuantity      Decimal?              @db.Decimal(10, 2)
   expectedDeliveryDate DateTime?
-  createdAt          DateTime              @default(now())
-  updatedAt          DateTime              @updatedAt
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
 
   project     Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
   requestedBy User                  @relation("RequestedMaterials", fields: [requestedById], references: [id])
@@ -872,18 +916,18 @@ model MaterialRequest {
 }
 
 model MaterialRequestItem {
-  id                String          @id @default(uuid())
+  id                String   @id @default(uuid())
   materialRequestId String
   itemName          String
-  quantity          Decimal         @default(1.00) @db.Decimal(12, 2)
-  approvedQuantity  Decimal?        @db.Decimal(10, 2)
-  unit              String          @default("PCS")
+  quantity          Decimal  @default(1.00) @db.Decimal(12, 2)
+  approvedQuantity  Decimal? @db.Decimal(10, 2)
+  unit              String   @default("PCS")
   category          String?
   materialId        String?
-  estimatedUnitCost Decimal?        @db.Decimal(15, 2)
-  createdAt         DateTime        @default(now())
+  estimatedUnitCost Decimal? @db.Decimal(15, 2)
+  createdAt         DateTime @default(now())
 
-  materialRequest   MaterialRequest @relation(fields: [materialRequestId], references: [id], onDelete: Cascade)
+  materialRequest MaterialRequest @relation(fields: [materialRequestId], references: [id], onDelete: Cascade)
 
   @@index([materialRequestId])
   @@map("material_request_items")
@@ -936,26 +980,26 @@ model MaterialDelivery {
 }
 
 model MaterialConsumption {
-  id              String   @id @default(uuid())
-  materialId      String
-  projectId       String
-  materialName    String
-  quantity        Decimal  @default(0.00) @db.Decimal(10, 2)
+  id               String   @id @default(uuid())
+  materialId       String
+  projectId        String
+  materialName     String
+  quantity         Decimal  @default(0.00) @db.Decimal(10, 2)
   returnedQuantity Decimal? @default(0.00) @db.Decimal(10, 2)
-  wastedQuantity  Decimal? @default(0.00) @db.Decimal(10, 2)
-  unit            String
-  attachments     Json?    @default("[]")
-  consumptionDate DateTime @default(now())
-  recordedById    String?
-  recordedByName  String?
-  activityId      String?
-  taskId          String?
-  taskName        String?
-  purpose         String?
-  isConfirmed     Boolean  @default(true)
-  notes           String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  wastedQuantity   Decimal? @default(0.00) @db.Decimal(10, 2)
+  unit             String
+  attachments      Json?    @default("[]")
+  consumptionDate  DateTime @default(now())
+  recordedById     String?
+  recordedByName   String?
+  activityId       String?
+  taskId           String?
+  taskName         String?
+  purpose          String?
+  isConfirmed      Boolean  @default(true)
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
   project  Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -991,30 +1035,30 @@ model MaterialStockAdjustment {
 // ----------------------------------------------------
 
 model ProjectBudget {
-  id                 String    @id @default(uuid())
-  projectId          String
-  category           String?
-  allocatedAmount    Decimal   @db.Decimal(15, 2)
-  revisedAmount      Decimal?  @db.Decimal(15, 2)
-  revisionReason     String?
-  fiscalPeriod       String?   @default("2026")
-  status             String?   @default("APPROVED")
-  approvedById       String?
-  createdById        String?
-  spentAmount        Decimal   @default(0.00) @db.Decimal(15, 2)
-  contingencyReserve Decimal   @default(0.00) @db.Decimal(15, 2)
-  materialsBudget    Decimal   @default(0.00) @db.Decimal(15, 2)
-  laborBudget        Decimal   @default(0.00) @db.Decimal(15, 2)
-  equipmentBudget    Decimal   @default(0.00) @db.Decimal(15, 2)
-  transportationBudget Decimal @default(0.00) @db.Decimal(15, 2)
-  subcontractorBudget Decimal  @default(0.00) @db.Decimal(15, 2)
-  overheadBudget     Decimal   @default(0.00) @db.Decimal(15, 2)
-  otherBudget        Decimal   @default(0.00) @db.Decimal(15, 2)
-  fiscalYear         Int
-  version            Int       @default(1)
-  isBaseline         Boolean   @default(true)
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  id                   String   @id @default(uuid())
+  projectId            String
+  category             String?
+  allocatedAmount      Decimal  @db.Decimal(15, 2)
+  revisedAmount        Decimal? @db.Decimal(15, 2)
+  revisionReason       String?
+  fiscalPeriod         String?  @default("2026")
+  status               String?  @default("APPROVED")
+  approvedById         String?
+  createdById          String?
+  spentAmount          Decimal  @default(0.00) @db.Decimal(15, 2)
+  contingencyReserve   Decimal  @default(0.00) @db.Decimal(15, 2)
+  materialsBudget      Decimal  @default(0.00) @db.Decimal(15, 2)
+  laborBudget          Decimal  @default(0.00) @db.Decimal(15, 2)
+  equipmentBudget      Decimal  @default(0.00) @db.Decimal(15, 2)
+  transportationBudget Decimal  @default(0.00) @db.Decimal(15, 2)
+  subcontractorBudget  Decimal  @default(0.00) @db.Decimal(15, 2)
+  overheadBudget       Decimal  @default(0.00) @db.Decimal(15, 2)
+  otherBudget          Decimal  @default(0.00) @db.Decimal(15, 2)
+  fiscalYear           Int
+  version              Int      @default(1)
+  isBaseline           Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
@@ -1078,26 +1122,26 @@ model BudgetRevision {
 }
 
 model ProjectExpense {
-  id             String    @id @default(uuid())
-  projectId      String
-  recordedById   String?
-  activityId     String?
-  milestoneId    String?
-  category       String
-  description    String
-  amount         Decimal   @db.Decimal(15, 2)
-  expenseDate    DateTime
-  receiptUrl     String?
-  vendor         String?
-  invoiceNumber  String?
-  referenceNumber String?
-  payee          String?
-  currency            String    @default("ETB")
-  supplierId          String?
-  approvalStatus      String    @default("PENDING")
-  approvedById        String?
-  approvedAt          DateTime?
-  paymentStatus       String    @default("UNPAID")
+  id                    String    @id @default(uuid())
+  projectId             String
+  recordedById          String?
+  activityId            String?
+  milestoneId           String?
+  category              String
+  description           String
+  amount                Decimal   @db.Decimal(15, 2)
+  expenseDate           DateTime
+  receiptUrl            String?
+  vendor                String?
+  invoiceNumber         String?
+  referenceNumber       String?
+  payee                 String?
+  currency              String    @default("ETB")
+  supplierId            String?
+  approvalStatus        String    @default("PENDING")
+  approvedById          String?
+  approvedAt            DateTime?
+  paymentStatus         String    @default("UNPAID")
   expenseType           String    @default("DIRECT")
   sourceType            String?   @default("DIRECT")
   sourceId              String?
@@ -1112,9 +1156,15 @@ model ProjectExpense {
   notes          String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
+  invoiceId             String?
+  paymentMethod         String    @default("BANK_TRANSFER")
+  status                String    @default("PENDING")
+  notes                 String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
-  project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  recordedBy   User?     @relation("RecordedExpenses", fields: [recordedById], references: [id])
+  project             Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  recordedBy          User?                 @relation("RecordedExpenses", fields: [recordedById], references: [id])
   labor_payment_items labor_payment_items[]
   labor_payments      labor_payments[]
 
@@ -1126,29 +1176,29 @@ model ProjectExpense {
 }
 
 model SupplierInvoice {
-  id            String    @id @default(uuid())
-  projectId     String
-  supplierId    String?
-  supplierName  String?
+  id              String    @id @default(uuid())
+  projectId       String
+  supplierId      String?
+  supplierName    String?
   purchaseOrderId String?
-  issueDate     DateTime? @db.Date
-  balanceDue    Decimal?  @db.Decimal(15, 2)
-  paymentTerms  String?
-  createdById   String?
-  approvedById  String?
-  invoiceNumber String    @unique
-  invoiceDate   DateTime  @db.Date
-  dueDate       DateTime  @db.Date
-  subtotal      Decimal   @db.Decimal(15, 2)
-  taxAmount     Decimal   @default(0.00) @db.Decimal(15, 2)
-  totalAmount   Decimal   @db.Decimal(15, 2)
-  paidAmount    Decimal   @default(0.00) @db.Decimal(15, 2)
-  currency      String    @default("ETB")
-  status        String    @default("PENDING")
-  attachmentUrl String?
-  notes         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  issueDate       DateTime? @db.Date
+  balanceDue      Decimal?  @db.Decimal(15, 2)
+  paymentTerms    String?
+  createdById     String?
+  approvedById    String?
+  invoiceNumber   String    @unique
+  invoiceDate     DateTime  @db.Date
+  dueDate         DateTime  @db.Date
+  subtotal        Decimal   @db.Decimal(15, 2)
+  taxAmount       Decimal   @default(0.00) @db.Decimal(15, 2)
+  totalAmount     Decimal   @db.Decimal(15, 2)
+  paidAmount      Decimal   @default(0.00) @db.Decimal(15, 2)
+  currency        String    @default("ETB")
+  status          String    @default("PENDING")
+  attachmentUrl   String?
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   payments Payment[]
@@ -1160,20 +1210,20 @@ model SupplierInvoice {
 }
 
 model Payment {
-  id            String          @id @default(uuid())
-  paymentNumber String?         @unique
-  expenseId     String?
-  supplierId    String?
-  recordedById  String?
-  invoiceId     String?
-  projectId     String?
-  amount        Decimal         @db.Decimal(15, 2)
-  paymentDate   DateTime        @db.Date
-  paymentMethod String          @default("BANK_TRANSFER")
+  id              String   @id @default(uuid())
+  paymentNumber   String?  @unique
+  expenseId       String?
+  supplierId      String?
+  recordedById    String?
+  invoiceId       String?
+  projectId       String?
+  amount          Decimal  @db.Decimal(15, 2)
+  paymentDate     DateTime @db.Date
+  paymentMethod   String   @default("BANK_TRANSFER")
   referenceNumber String?
-  recipientName String
-  notes         String?
-  createdAt     DateTime        @default(now())
+  recipientName   String
+  notes           String?
+  createdAt       DateTime @default(now())
 
   invoice SupplierInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   project Project?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
@@ -1264,18 +1314,18 @@ model ProjectStaffAssignment {
 }
 
 model StaffRequest {
-  id                String    @id @default(uuid())
+  id                String   @id @default(uuid())
   projectId         String
   requestedById     String
-  roleRequested     String    @default("SITE_ENGINEER")
-  numberOfEngineers Int       @default(1)
+  roleRequested     String   @default("SITE_ENGINEER")
+  numberOfEngineers Int      @default(1)
   reason            String
-  urgency           String    @default("MEDIUM")
-  status            String    @default("PENDING")
+  urgency           String   @default("MEDIUM")
+  status            String   @default("PENDING")
   reviewedById      String?
   reviewNotes       String?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   requestedBy User    @relation("StaffRequester", fields: [requestedById], references: [id], onDelete: Cascade)
@@ -1325,53 +1375,53 @@ enum EquipmentStatus {
 }
 
 model Equipment {
-  id                    String                 @id @default(uuid())
-  code                  String                 @unique
+  id                    String             @id @default(uuid())
+  code                  String             @unique
   name                  String
   model                 String?
   category              EquipmentCategory
-  ownership             EquipmentOwnership     @default(COMPANY_OWNED)
+  ownership             EquipmentOwnership @default(COMPANY_OWNED)
   supplierId            String?
   supplierName          String?
   supplierContact       String?
-  supplier              Supplier?              @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  rentalRateDailyETB    Decimal?               @db.Decimal(12, 2)
-  internalCostPerDayETB Decimal?               @db.Decimal(12, 2)
+  supplier              Supplier?          @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  rentalRateDailyETB    Decimal?           @db.Decimal(12, 2)
+  internalCostPerDayETB Decimal?           @db.Decimal(12, 2)
   rentalStartDate       DateTime?
   rentalEndDate         DateTime?
   agreementRef          String?
   projectId             String?
   projectName           String?
-  status                EquipmentStatus        @default(AVAILABLE)
+  status                EquipmentStatus    @default(AVAILABLE)
   serialOrPlate         String?
-  currentHourMeter      Decimal?               @db.Decimal(10, 2)
-  nextServiceHours      Decimal?               @db.Decimal(10, 2)
-  fuelRateType          FuelRateType           @default(DRY_RATE)
-  condition             EquipmentCondition     @default(GOOD)
+  currentHourMeter      Decimal?           @db.Decimal(10, 2)
+  nextServiceHours      Decimal?           @db.Decimal(10, 2)
+  fuelRateType          FuelRateType       @default(DRY_RATE)
+  condition             EquipmentCondition @default(GOOD)
   notes                 String?
   returnedAt            DateTime?
-  finalHourMeter        Decimal?               @db.Decimal(10, 2)
+  finalHourMeter        Decimal?           @db.Decimal(10, 2)
   offHireCertificateRef String?
   returnInspectionNotes String?
   createdById           String?
-  createdBy             User?                  @relation("EquipmentCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy             User?              @relation("EquipmentCreator", fields: [createdById], references: [id], onDelete: SetNull)
   assignedActivityId    String?
   assignedActivityName  String?
   operatorName          String?
-  operatingHours        Decimal?               @default(0.00) @db.Decimal(10, 2)
-  hourlyRate            Decimal?               @db.Decimal(10, 2)
-  rentalCostTotal       Decimal?               @default(0.00) @db.Decimal(15, 2)
-  operatingCostTotal    Decimal?               @default(0.00) @db.Decimal(15, 2)
+  operatingHours        Decimal?           @default(0.00) @db.Decimal(10, 2)
+  hourlyRate            Decimal?           @db.Decimal(10, 2)
+  rentalCostTotal       Decimal?           @default(0.00) @db.Decimal(15, 2)
+  operatingCostTotal    Decimal?           @default(0.00) @db.Decimal(15, 2)
   arrivalDate           DateTime?
   initialCondition      String?
-  createdAt             DateTime               @default(now())
-  updatedAt             DateTime               @updatedAt
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
 
-  project               Project?               @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  requests              EquipmentRequest[]
-  usageLogs             EquipmentUsageLog[]
-  maintenanceReports    EquipmentMaintenance[]
-  allocations           EquipmentAllocation[]
+  project            Project?               @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  requests           EquipmentRequest[]
+  usageLogs          EquipmentUsageLog[]
+  maintenanceReports EquipmentMaintenance[]
+  allocations        EquipmentAllocation[]
 
   @@index([projectId])
   @@index([status])
@@ -1383,36 +1433,36 @@ model Equipment {
 }
 
 model EquipmentRequest {
-  id                   String            @id @default(uuid())
-  requestNumber        String            @unique
+  id                   String         @id @default(uuid())
+  requestNumber        String         @unique
   projectId            String
   requestedById        String
   equipmentType        String
   equipmentName        String
-  quantity             Int               @default(1)
+  quantity             Int            @default(1)
   startDate            DateTime
   endDate              DateTime
   location             String?
-  priority             RequestUrgency    @default(NORMAL)
-  ownershipPreference  String            @default("ANY")
+  priority             RequestUrgency @default(NORMAL)
+  ownershipPreference  String         @default("ANY")
   justification        String?
   relatedActivityId    String?
   relatedActivityName  String?
   milestoneId          String?
-  status               String            @default("PENDING")
+  status               String         @default("PENDING")
   approvalDecision     String?
   allocatedEquipmentId String?
   reviewedById         String?
   reviewedAt           DateTime?
   reviewNotes          String?
-  approvalHistory      Json?             @default("[]")
-  createdAt            DateTime          @default(now())
-  updatedAt            DateTime          @updatedAt
+  approvalHistory      Json?          @default("[]")
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
 
-  project              Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  requestedBy          User              @relation("EquipmentRequestedBy", fields: [requestedById], references: [id])
-  reviewedBy           User?             @relation("EquipmentReviewedBy", fields: [reviewedById], references: [id])
-  allocatedEquipment   Equipment?        @relation(fields: [allocatedEquipmentId], references: [id], onDelete: SetNull)
+  project            Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requestedBy        User       @relation("EquipmentRequestedBy", fields: [requestedById], references: [id])
+  reviewedBy         User?      @relation("EquipmentReviewedBy", fields: [reviewedById], references: [id])
+  allocatedEquipment Equipment? @relation(fields: [allocatedEquipmentId], references: [id], onDelete: SetNull)
 
   @@index([projectId])
   @@index([requestedById])
@@ -1422,22 +1472,22 @@ model EquipmentRequest {
 }
 
 model EquipmentUsageLog {
-  id                 String    @id @default(uuid())
+  id                 String   @id @default(uuid())
   equipmentId        String
   projectId          String
-  activityDate       DateTime  @db.Date
-  operatingHours     Decimal   @default(0.00) @db.Decimal(10, 2)
-  fuelConsumedLiters Decimal?  @db.Decimal(10, 2)
+  activityDate       DateTime @db.Date
+  operatingHours     Decimal  @default(0.00) @db.Decimal(10, 2)
+  fuelConsumedLiters Decimal? @db.Decimal(10, 2)
   activityId         String?
   activityName       String?
   operatorName       String?
   remarks            String?
   loggedById         String
-  createdAt          DateTime  @default(now())
+  createdAt          DateTime @default(now())
 
-  equipment          Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
-  project            Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  loggedBy           User      @relation("EquipmentUsageLoggedBy", fields: [loggedById], references: [id])
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  loggedBy  User      @relation("EquipmentUsageLoggedBy", fields: [loggedById], references: [id])
 
   @@index([equipmentId])
   @@index([projectId])
@@ -1467,9 +1517,9 @@ model EquipmentMaintenance {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  equipment         Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
-  project           Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  reportedBy        User      @relation("EquipmentMaintenanceReportedBy", fields: [reportedById], references: [id])
+  equipment  Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  reportedBy User      @relation("EquipmentMaintenanceReportedBy", fields: [reportedById], references: [id])
 
   @@index([equipmentId])
   @@index([projectId])
@@ -1477,7 +1527,6 @@ model EquipmentMaintenance {
   @@index([severity])
   @@map("equipment_maintenances")
 }
-
 
 enum MovementType {
   RECEIPT
@@ -1491,7 +1540,6 @@ enum FuelRateType {
   N_A
 }
 
-
 // ----------------------------------------------------
 // PHASE 1: PROJECT DOCUMENTS & RESOURCE PLANNING
 // ----------------------------------------------------
@@ -1501,14 +1549,14 @@ model ProjectDocument {
   projectId    String
   title        String
   category     String    @default("SUPPORTING") // BOQ, DRAWING, SPECIFICATION, SUPPORTING, HANDOVER_AS_BUILT, HANDOVER_REPORT, HANDOVER_PHOTO, HANDOVER_CERTIFICATE, OTHER
-  phase        String    @default("PLANNING")   // PLANNING, EXECUTION, CLOSEOUT
+  phase        String    @default("PLANNING") // PLANNING, EXECUTION, CLOSEOUT
   fileUrl      String
   fileType     String?
   fileSize     String?
   version      String    @default("1.0")
   description  String?
   uploadedById String?
-  reviewStatus String    @default("APPROVED")   // PENDING, APPROVED, REVISION_REQUESTED
+  reviewStatus String    @default("APPROVED") // PENDING, APPROVED, REVISION_REQUESTED
   reviewedById String?
   reviewedAt   DateTime?
   reviewNotes  String?
@@ -1527,30 +1575,31 @@ model ProjectDocument {
 }
 
 model ResourcePlanItem {
-  id                String    @id @default(uuid())
-  projectId         String
-  category          String    // LABOR, MATERIAL, EQUIPMENT, OTHER
-  subCategory       String?   // e.g. TRANSPORTATION, UTILITIES, PERMITS, SAFETY, ACCOMMODATION
-  name              String    // Trade, material name, equipment type, or expense item
-  specification     String?
-  unit              String
-  plannedQuantity   Decimal   @db.Decimal(12, 2)
-  expectedDuration  Decimal?  @db.Decimal(10, 2)
-  durationUnit      String?   @default("DAYS")
-  ownershipType     String?   // OWNED, RENTED, LEASED, SUBCONTRACTOR
-  estimatedUnitRate Decimal   @db.Decimal(15, 2)
-  estimatedTotalCost Decimal  @db.Decimal(15, 2)
-  requiredDate      DateTime?
-  activityId        String?
-  milestoneId       String?
-  notes             String?
-  status            String    @default("ACTIVE") // ACTIVE, ARCHIVED
-  version           Int       @default(1)
-  revisionHistory   Json?     @default("[]")
-  createdById       String?
-  archivedAt        DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  id                 String    @id @default(uuid())
+  projectId          String
+  category           String // LABOR, MATERIAL, EQUIPMENT, OTHER
+  subCategory        String? // e.g. TRANSPORTATION, UTILITIES, PERMITS, SAFETY, ACCOMMODATION
+  name               String // Trade, material name, equipment type, or expense item
+  specification      String?
+  unit               String
+  plannedQuantity    Decimal   @db.Decimal(12, 2)
+  expectedDuration   Decimal?  @db.Decimal(10, 2)
+  durationUnit       String?   @default("DAYS")
+  ownershipType      String? // OWNED, RENTED, LEASED, SUBCONTRACTOR
+  estimatedUnitRate  Decimal   @db.Decimal(15, 2)
+  estimatedTotalCost Decimal   @db.Decimal(15, 2)
+  requiredDate       DateTime?
+  activityId         String?
+  milestoneId        String?
+  notes              String?
+  status             String    @default("ACTIVE") // ACTIVE, ARCHIVED
+  version            Int       @default(1)
+  revisionHistory    Json?     @default("[]")
+  materialId         String?
+  createdById        String?
+  archivedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   createdBy User?   @relation("ResourcePlanCreator", fields: [createdById], references: [id], onDelete: SetNull)
@@ -1559,6 +1608,7 @@ model ResourcePlanItem {
   @@index([category])
   @@index([status])
   @@index([activityId])
+  @@index([materialId])
   @@map("resource_plan_items")
 }
 
@@ -1605,7 +1655,7 @@ model ChangeRevision {
   id             String    @id @default(uuid())
   projectId      String
   revisionNumber String    @unique
-  revisionType   String    // SCOPE, BUDGET, RESOURCE, SCHEDULE, MATERIAL_SPEC, ADDITIONAL_WORK
+  revisionType   String // SCOPE, BUDGET, RESOURCE, SCHEDULE, MATERIAL_SPEC, ADDITIONAL_WORK
   entityType     String?
   entityId       String?
   title          String
@@ -1836,4 +1886,304 @@ model WorkerRequestApproval {
   @@index([workerRequestId])
   @@index([projectManagerId])
   @@map("worker_request_approvals")
+enum SiteEngineerRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model ProjectSiteEngineer {
+  id             String   @id @default(uuid())
+  projectId      String
+  siteEngineerId String
+  isLead         Boolean  @default(false)
+  specialty      String?
+  assignedById   String?
+  assignedAt     DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  project      Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  siteEngineer User    @relation("ProjectSiteEngineerMember", fields: [siteEngineerId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, siteEngineerId])
+  @@index([projectId])
+  @@index([siteEngineerId])
+  @@index([isLead])
+  @@map("project_site_engineers")
+}
+
+model SiteEngineerRequest {
+  id                  String                    @id @default(uuid())
+  requestNumber       String                    @unique
+  projectId           String
+  requestedById       String
+  numberOfEngineers   Int
+  requiredSkills      String
+  reason              String
+  status              SiteEngineerRequestStatus @default(PENDING)
+  reviewedById        String?
+  reviewedAt          DateTime?
+  reviewNotes         String?
+  assignedEngineerIds Json?
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+
+  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requestedBy User    @relation("PMRequestedSiteEngineers", fields: [requestedById], references: [id])
+  reviewedBy  User?   @relation("GMReviewedSiteEngineers", fields: [reviewedById], references: [id])
+
+  @@index([projectId])
+  @@index([requestedById])
+  @@index([status])
+  @@map("site_engineer_requests")
+}
+
+// ============================================================
+// Project Schedule Workflow: Activity -> Daily Work Log -> Review
+// ============================================================
+
+model Activity {
+  id                   String           @id @default(uuid())
+  projectId            String
+  milestoneId          String
+  title                String
+  description          String?
+  priority             ActivityPriority @default(MEDIUM)
+  status               ActivityStatus   @default(PENDING_ACCEPTANCE)
+  plannedStartDate     DateTime?        @db.Date
+  plannedEndDate       DateTime?        @db.Date
+  plannedQuantity      Decimal?         @db.Decimal(12, 3)
+  quantityUnit         String?
+  isMeasurable         Boolean          @default(true)
+  completionCriteria   String?
+  requiredMaterials    String?
+  requiredEquipment    String?
+  requiredWorkforce    String?
+  progressPercent      Int              @default(0)
+  leadAssigneeId       String?
+  createdById          String?
+  submittedForReviewAt DateTime?
+  completedAt          DateTime?
+  verifiedById         String?
+  verifiedAt           DateTime?
+  reviewNotes          String?
+  blockerReason        String?
+  cancelledReason      String?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  project      Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestone    Milestone            @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+  leadAssignee User?                @relation("ActivityLeadAssignee", fields: [leadAssigneeId], references: [id])
+  createdBy    User?                @relation("ActivityCreator", fields: [createdById], references: [id])
+  verifiedBy   User?                @relation("ActivityVerifier", fields: [verifiedById], references: [id])
+  assignees    ActivityAssignee[]
+  dependencies ActivityDependency[] @relation("ActivityDependencyOwner")
+  dependents   ActivityDependency[] @relation("ActivityDependencyDependsOn")
+  workLogs       ActivityWorkLog[]
+  events         ActivityEvent[]
+  clarifications ActivityClarification[]
+
+  @@index([projectId])
+  @@index([milestoneId])
+  @@index([status])
+  @@index([leadAssigneeId])
+  @@map("activities")
+}
+
+model ActivityAssignee {
+  id                       String                   @id @default(uuid())
+  activityId               String
+  siteEngineerId           String
+  isLead                   Boolean                  @default(false)
+  acceptanceStatus         AssigneeAcceptanceStatus @default(PENDING)
+  acceptedAt               DateTime?
+  isActive                 Boolean                  @default(true)
+  removedAt                DateTime?
+  assignedById             String?
+  clarificationRequest     String?
+  clarificationResponse    String?
+  clarificationRequestedAt DateTime?
+  clarificationRespondedAt DateTime?
+  createdAt                DateTime                 @default(now())
+  updatedAt                DateTime                 @updatedAt
+
+  activity     Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  siteEngineer User     @relation("ActivityAssigneeEngineer", fields: [siteEngineerId], references: [id], onDelete: Cascade)
+  assignedBy   User?    @relation("ActivityAssigneeAssigner", fields: [assignedById], references: [id])
+
+  @@unique([activityId, siteEngineerId])
+  @@index([siteEngineerId])
+  @@index([acceptanceStatus])
+  @@map("activity_assignees")
+}
+
+model ActivityDependency {
+  id                  String   @id @default(uuid())
+  activityId          String
+  dependsOnActivityId String
+  createdAt           DateTime @default(now())
+
+  activity          Activity @relation("ActivityDependencyOwner", fields: [activityId], references: [id], onDelete: Cascade)
+  dependsOnActivity Activity @relation("ActivityDependencyDependsOn", fields: [dependsOnActivityId], references: [id], onDelete: Cascade)
+
+  @@unique([activityId, dependsOnActivityId])
+  @@index([dependsOnActivityId])
+  @@map("activity_dependencies")
+}
+
+model ActivityWorkLog {
+  id                String        @id @default(uuid())
+  activityId        String
+  projectId         String
+  siteEngineerId    String
+  workDate          DateTime      @db.Date
+  description       String
+  quantityCompleted Decimal?      @db.Decimal(12, 3)
+  quantityUnit      String?
+  reportedPercent   Int?
+  workersCount      Int           @default(0)
+  equipmentUsed     String?
+  problemsDelays    String?
+  nextDayPlan       String?
+  photoUrls         String[]
+  status            WorkLogStatus @default(PENDING_REVIEW)
+  reviewNotes       String?
+  reviewedById      String?
+  reviewedAt        DateTime?
+  submittedAt       DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  activity     Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  siteEngineer User     @relation("WorkLogEngineer", fields: [siteEngineerId], references: [id], onDelete: Cascade)
+  reviewedBy   User?    @relation("WorkLogReviewer", fields: [reviewedById], references: [id])
+
+  @@unique([activityId, siteEngineerId, workDate])
+  @@index([projectId])
+  @@index([siteEngineerId])
+  @@index([status])
+  @@index([workDate])
+  @@map("activity_work_logs")
+}
+
+model ActivityEvent {
+  id         String   @id @default(uuid())
+  activityId String
+  actorId    String?
+  eventType  String
+  message    String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  actor    User?    @relation("ActivityEventActor", fields: [actorId], references: [id])
+
+  @@index([activityId])
+  @@map("activity_events")
+}
+
+model ActivityClarification {
+  id            String    @id @default(uuid())
+  activityId    String
+  projectId     String
+  engineerId    String
+  topic         String
+  question      String
+  attachmentUrl String?
+  status        String    @default("OPEN")
+  response      String?
+  respondedById String?
+  respondedAt   DateTime?
+  resolvedAt    DateTime?
+  reopenedAt    DateTime?
+  history       Json?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  activity    Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  engineer    User     @relation("ClarificationEngineer", fields: [engineerId], references: [id], onDelete: Cascade)
+  respondedBy User?    @relation("ClarificationResponder", fields: [respondedById], references: [id])
+
+  @@index([activityId])
+  @@index([projectId])
+  @@index([engineerId])
+  @@index([status])
+  @@map("activity_clarifications")
+}
+
+model ReportReviewHistory {
+  id         String   @id @default(uuid())
+  reportType String
+  reportId   String
+  action     String
+  notes      String?
+  actorId    String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation("ReportReviewHistoryActor", fields: [actorId], references: [id])
+
+  @@index([reportType, reportId])
+  @@index([actorId])
+  @@map("report_review_history")
+}
+
+model PeriodReportNote {
+  id             String     @id @default(uuid())
+  projectId      String
+  siteEngineerId String
+  periodType     PeriodType
+  periodStart    DateTime   @db.Date
+  periodEnd      DateTime   @db.Date
+  notes          String
+  createdById    String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  project      Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  siteEngineer User    @relation("PeriodNoteEngineer", fields: [siteEngineerId], references: [id], onDelete: Cascade)
+  createdBy    User?   @relation("PeriodNoteCreator", fields: [createdById], references: [id])
+
+  @@unique([projectId, siteEngineerId, periodType, periodStart])
+  @@index([projectId])
+  @@map("period_report_notes")
+}
+
+enum ActivityStatus {
+  DRAFT
+  PENDING_ACCEPTANCE
+  ACCEPTED
+  IN_PROGRESS
+  SUBMITTED_FOR_REVIEW
+  COMPLETED
+  BLOCKED
+  CANCELLED
+}
+
+enum ActivityPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum AssigneeAcceptanceStatus {
+  PENDING
+  ACCEPTED
+  CLARIFICATION_REQUESTED
+}
+
+enum WorkLogStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  RETURNED
+}
+
+enum PeriodType {
+  WEEKLY
+  MONTHLY
 }

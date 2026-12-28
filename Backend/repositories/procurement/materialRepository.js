@@ -86,13 +86,15 @@ export const materialRepository = {
   async create(data) {
     const openingQty = Number(data.openingQuantity ?? data.openingStock ?? data.currentStock ?? 0);
     const initialBalance = isNaN(openingQty) || openingQty < 0 ? 0 : openingQty;
+    const unitPriceVal = Number(data.unitPrice ?? 0);
+    const safeUnitPrice = isNaN(unitPriceVal) || unitPriceVal < 0 ? 0 : unitPriceVal;
 
     return await prisma.$transaction(async (tx) => {
       const material = await tx.material.create({
         data: {
           code: data.code,
           name: data.name,
-          categoryId: data.categoryId,
+          categoryId: data.categoryId || null,
           unit: data.unit,
           reorderLevel: data.reorderLevel,
           currentStock: initialBalance,
@@ -110,9 +112,16 @@ export const materialRepository = {
         },
       });
 
+      await tx.$executeRawUnsafe(
+        'UPDATE public.materials SET "unitPrice" = $1 WHERE id = $2',
+        safeUnitPrice,
+        material.id
+      );
+      material.unitPrice = safeUnitPrice;
+
       // Record controlled opening stock transaction if initial balance > 0
       if (initialBalance > 0) {
-        await tx.stockMovement.create({
+        const movement = await tx.stockMovement.create({
           data: {
             materialId: material.id,
             movementType: "RECEIPT",
@@ -122,6 +131,13 @@ export const materialRepository = {
             createdById: data.createdById,
           },
         });
+        const totalCost = Math.round(initialBalance * safeUnitPrice * 100) / 100;
+        await tx.$executeRawUnsafe(
+          'UPDATE public.stock_movements SET "unitPrice" = $1, "totalCost" = $2 WHERE id = $3',
+          safeUnitPrice,
+          totalCost,
+          movement.id
+        );
       }
 
       return material;
@@ -131,13 +147,13 @@ export const materialRepository = {
   async update(id, data) {
     const updateData = {};
     if (data.name !== undefined) updateData.name = data.name;
-    if (data.categoryId !== undefined) updateData.categoryId = data.categoryId;
+    if (data.categoryId !== undefined && data.categoryId !== "") updateData.categoryId = data.categoryId;
     if (data.unit !== undefined) updateData.unit = data.unit;
     if (data.reorderLevel !== undefined) updateData.reorderLevel = data.reorderLevel;
     if (data.description !== undefined) updateData.description = data.description;
     if (data.isActive !== undefined) updateData.isActive = data.isActive;
 
-    return await prisma.material.update({
+    const updated = await prisma.material.update({
       where: { id },
       data: updateData,
       include: {
@@ -149,6 +165,19 @@ export const materialRepository = {
         },
       },
     });
+
+    if (data.unitPrice !== undefined) {
+      const parsedPrice = Number(data.unitPrice);
+      const safeUnitPrice = isNaN(parsedPrice) || parsedPrice < 0 ? 0 : parsedPrice;
+      await prisma.$executeRawUnsafe(
+        'UPDATE public.materials SET "unitPrice" = $1 WHERE id = $2',
+        safeUnitPrice,
+        id
+      );
+      updated.unitPrice = safeUnitPrice;
+    }
+
+    return updated;
   },
 
   async delete(id) {

@@ -24,6 +24,15 @@ export const pmResourceRequestController = {
     }
   },
 
+  async listAll(req, res) {
+    try {
+      const data = await service.listAll(req.userId, req.query || {});
+      res.json({ success: true, data });
+    } catch (error) {
+      handle(res, error, "Failed to load resource requests");
+    }
+  },
+
   async decide(req, res) {
     try {
       const data = await service.decide(req.userId, req.params.requestId, req.body || {});

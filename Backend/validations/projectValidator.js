@@ -5,6 +5,8 @@ export const validateCreateProject = (req, res, next) => {
     projectName,
     projectCode,
     location,
+    region,
+    city,
     startDate,
     endDate,
     budget,
@@ -29,11 +31,17 @@ export const validateCreateProject = (req, res, next) => {
     });
   }
 
-  if (!location || typeof location !== "string" || !location.trim()) {
+  const hasRegionCity =
+    typeof region === "string" &&
+    region.trim() &&
+    typeof city === "string" &&
+    city.trim();
+
+  if ((!location || typeof location !== "string" || !location.trim()) && !hasRegionCity) {
     return res.status(400).json({
       success: false,
-      message: "Location is required",
-      field: "location",
+      message: "Region and city are required",
+      field: "region",
     });
   }
 
@@ -118,6 +126,8 @@ export const validateUpdateProject = (req, res, next) => {
     projectName,
     projectCode,
     location,
+    region,
+    city,
     startDate,
     endDate,
     budget,
@@ -146,6 +156,22 @@ export const validateUpdateProject = (req, res, next) => {
       success: false,
       message: "Location cannot be empty",
       field: "location",
+    });
+  }
+
+  if (region !== undefined && (typeof region !== "string" || !region.trim())) {
+    return res.status(400).json({
+      success: false,
+      message: "Region cannot be empty",
+      field: "region",
+    });
+  }
+
+  if (city !== undefined && (typeof city !== "string" || !city.trim())) {
+    return res.status(400).json({
+      success: false,
+      message: "City cannot be empty",
+      field: "city",
     });
   }
 

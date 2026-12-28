@@ -66,6 +66,10 @@ router.patch(
   validateClarificationResponse,
   pmActivityController.respondClarification
 );
+router.patch(
+  "/activities/:activityId/clarifications/:clarificationId/respond",
+  pmActivityController.respondClarification
+);
 router.patch("/work-logs/:logId/review", validateWorkLogReview, pmActivityController.reviewWorkLog);
 
 // 5. Tasks & Assignments (legacy, retained for older clients)
@@ -78,6 +82,7 @@ router.delete("/tasks/:taskId", pmTaskController.deleteTask);
 // 6. Workforce Management (planning, registrations, approved workers)
 router.get("/workforce", pmWorkforceController.getWorkforce);
 router.get("/workforce/overview", pmWorkforceController.getOverview);
+router.get("/workforce/plan-options", pmWorkforceController.getPlanOptions);
 router.post("/workforce/plan", pmWorkforceController.createPlanItem);
 router.patch("/workforce/plan/:planItemId", pmWorkforceController.updatePlanItem);
 router.delete("/workforce/plan/:planItemId", pmWorkforceController.deletePlanItem);
@@ -85,9 +90,12 @@ router.patch("/workforce/registrations/:registrationId/decision", pmWorkforceCon
 
 // 7. Equipment Management (planning, project fleet, status history)
 router.get("/equipment/overview", pmEquipmentController.getOverview);
+router.get("/equipment/plan-options", pmEquipmentController.getPlanOptions);
 router.post("/equipment/plan", pmEquipmentController.createPlanItem);
 router.patch("/equipment/plan/:planItemId", pmEquipmentController.updatePlanItem);
 router.delete("/equipment/plan/:planItemId", pmEquipmentController.deletePlanItem);
+router.get("/equipment/requests", pmEquipmentController.listEquipmentRequests);
+router.patch("/equipment/requests/:requestId/review", pmEquipmentController.reviewEquipmentRequest);
 router.get("/equipment/:equipmentId", pmEquipmentController.getEquipmentDetail);
 
 // 8. AI Insights
@@ -106,13 +114,18 @@ router.delete("/materials/allocations/:allocationId", pmMaterialManagementContro
 router.patch("/materials/requests/:requestId/decision", pmMaterialManagementController.decideRequest);
 
 // Unified resource requests (material, workforce, equipment)
+router.get("/resource-requests", pmResourceRequestController.listAll);
 router.get("/resource-requests/pending", pmResourceRequestController.getPending);
 router.get("/activities/:activityId/resource-requests", pmResourceRequestController.getActivityRequests);
 router.patch("/resource-requests/:requestId/decision", pmResourceRequestController.decide);
 
-// 9. Site Engineer Progress Reports
+// 9. Site Engineer Weekly / Monthly Reports
 router.get("/progress-reports", pmProgressReportController.getProgressReports);
-router.patch("/progress-reports/:reportId/review", validateProgressReportReview, pmProgressReportController.reviewProgressReport);
+router.patch(
+  "/progress-reports/:reportId/review",
+  validateProgressReportReview,
+  pmProgressReportController.reviewProgressReport
+);
 
 // 10. Budget & Expenditure Ledger
 router.get("/budget", pmBudgetController.getBudget);

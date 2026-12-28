@@ -8,5 +8,4 @@ export { seMaterialRequestService } from "./materialRequestService.js";
 export { seMaterialWorkflowService } from "./materialWorkflowService.js";
 export { seNotificationService } from "./notificationService.js";
 export { seDashboardService } from "./dashboardService.js";
-export { seWorkforceService } from "./workforceService.js";
 export { seEquipmentService } from "./equipmentService.js";

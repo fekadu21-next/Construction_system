@@ -23,4 +23,31 @@ export const seEquipmentController = {
       handle(res, error, "Failed to update equipment status");
     }
   },
+
+  async createEquipmentRequest(req, res) {
+    try {
+      const data = await service.createEquipmentRequest(req.userId, req.body || {});
+      res.status(201).json({ success: true, data, message: "Equipment request submitted for Project Manager approval" });
+    } catch (error) {
+      handle(res, error, "Failed to submit equipment request");
+    }
+  },
+
+  async listMyEquipmentRequests(req, res) {
+    try {
+      const data = await service.listMyEquipmentRequests(req.userId);
+      res.json({ success: true, data });
+    } catch (error) {
+      handle(res, error, "Failed to load equipment requests");
+    }
+  },
+
+  async cancelEquipmentRequest(req, res) {
+    try {
+      const data = await service.cancelEquipmentRequest(req.userId, req.params.requestId);
+      res.json({ success: true, data, message: "Equipment request cancelled" });
+    } catch (error) {
+      handle(res, error, "Failed to cancel equipment request");
+    }
+  },
 };

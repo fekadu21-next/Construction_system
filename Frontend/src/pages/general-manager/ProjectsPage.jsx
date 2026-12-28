@@ -29,6 +29,194 @@ import { usersApi } from "../../services/general-manager/usersApi.js";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 
+const AI_PROJECT_TYPES = [
+  { value: "Residential buildings", label: "Residential Buildings", hint: "Apartments, villas, housing complexes" },
+  { value: "Commercial buildings", label: "Commercial Buildings", hint: "Offices, malls, hotels, mixed-use towers" },
+  { value: "Public and government buildings", label: "Public & Government Buildings", hint: "Ministries, municipal halls, courts" },
+  { value: "Schools", label: "Schools & Academic", hint: "Primary/secondary schools, universities, libraries" },
+  { value: "Hospitals and health centres", label: "Hospitals & Health Centres", hint: "Hospitals, clinics, health centres" },
+  { value: "Road construction", label: "Road Construction", hint: "Highways, asphalt roads, bridges, terminals" },
+  { value: "Water supply and sanitation", label: "Water Supply & Sanitation", hint: "Pipelines, reservoirs, dams, drainage" },
+];
+
+const ETHIOPIA_REGIONS_CITIES = {
+  "Addis Ababa": ["Addis Ababa"],
+  "Dire Dawa": ["Dire Dawa"],
+  "Oromia": [
+    "Adama", "Bishoftu", "Jimma", "Shashamane", "Nekemte", "Ambo",
+    "Sebeta", "Robe", "Asella", "Chiro", "Metu", "Mojo",
+    "Ziway (Batu)", "Woliso", "Burayu", "Sululta", "Gimbi", "Dembi Dolo",
+  ],
+  "Amhara": [
+    "Bahir Dar", "Gondar", "Dessie", "Debre Berhan", "Kombolcha",
+    "Debre Markos", "Woldia", "Debre Tabor", "Kemise", "Injibara",
+    "Finote Selam", "Lalibela", "Sekota",
+  ],
+  "Tigray": [
+    "Mekelle", "Adigrat", "Axum", "Shire (Inda Selassie)", "Adwa",
+    "Alamata", "Humera", "Maychew", "Wukro",
+  ],
+  "Sidama": ["Hawassa", "Yirgalem", "Aleta Wondo", "Daye", "Bona"],
+  "Somali": ["Jigjiga", "Gode", "Kebri Dehar", "Degehabur", "Warder", "Shinile", "Moyale"],
+  "Afar": ["Semera", "Logiya", "Asaita", "Awash", "Dubti", "Abala"],
+  "Benishangul-Gumuz": ["Asosa", "Gilgel Beles", "Metekel", "Kamashi"],
+  "Gambella": ["Gambella", "Itang", "Abobo", "Pugnido"],
+  "Harari": ["Harar"],
+  "Central Ethiopia": ["Hosaena", "Wolkite", "Worabe", "Durame", "Halaba Kulito", "Butajira"],
+  "South Ethiopia": ["Wolaita Sodo", "Arba Minch", "Dilla", "Jinka", "Sawla", "Karat (Konso)"],
+  "South West Ethiopia Peoples' Region": ["Bonga", "Mizan Teferi", "Tepi", "Tercha", "Maji"],
+};
+
+const ETHIOPIA_REGIONS = Object.keys(ETHIOPIA_REGIONS_CITIES);
+
+function ModernSelect({
+  value,
+  options = [],
+  onChange,
+  placeholder = "Select option",
+  searchPlaceholder = "Search...",
+  icon: Icon,
+  isDark,
+  searchable = true,
+  allowCustom = false,
+  customActionLabel = "Write custom city...",
+  onCustomSelect,
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+        setQuery("");
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  const selected = options.find((opt) => opt.value === value);
+  const filtered = query.trim()
+    ? options.filter((opt) =>
+        `${opt.label} ${opt.hint || ""}`.toLowerCase().includes(query.trim().toLowerCase())
+      )
+    : options;
+
+  const exactMatch = options.some((opt) => opt.label.toLowerCase() === query.trim().toLowerCase());
+
+  return (
+    <div className="relative" ref={containerRef}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-left text-sm transition-all cursor-pointer ${
+          open
+            ? "ring-2 ring-blue-500/40 border-blue-500"
+            : isDark
+            ? "border-slate-700 hover:border-slate-600"
+            : "border-slate-200 hover:border-slate-300"
+        } ${isDark ? "bg-[#0d1c33] text-white" : "bg-white text-slate-900"}`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          {Icon && <Icon className="w-4 h-4 text-blue-500 dark:text-cyan-400 shrink-0" />}
+          <span className={`truncate font-semibold ${!selected ? "text-slate-400 font-normal" : ""}`}>
+            {selected ? selected.label : placeholder}
+          </span>
+        </div>
+        <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${open ? "rotate-180 text-blue-500" : ""}`} />
+      </button>
+
+      {open && (
+        <div
+          className={`absolute left-0 right-0 mt-1.5 z-50 rounded-2xl border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${
+            isDark ? "bg-[#0b182e]/95 border-slate-700 text-slate-100 backdrop-blur-xl" : "bg-white/95 border-slate-200 text-slate-900 backdrop-blur-xl"
+          }`}
+        >
+          {searchable && (
+            <div className={`p-2 border-b ${isDark ? "border-slate-800" : "border-slate-100"}`}>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  autoFocus
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={searchPlaceholder}
+                  className={`w-full pl-8 pr-3 py-1.5 rounded-lg text-xs outline-none ${
+                    isDark ? "bg-[#081224] text-white placeholder-slate-500" : "bg-slate-50 text-slate-900 placeholder-slate-400"
+                  }`}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
+            {filtered.length === 0 ? (
+              <div className="px-3 py-3 text-center text-xs text-slate-400">
+                No matches found
+              </div>
+            ) : (
+              filtered.map((opt) => {
+                const isActive = opt.value === value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      onChange(opt.value);
+                      setOpen(false);
+                      setQuery("");
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left text-xs transition-colors cursor-pointer ${
+                      isActive
+                        ? "bg-blue-600 text-white"
+                        : isDark
+                        ? "hover:bg-slate-800/80 text-slate-200"
+                        : "hover:bg-blue-50 text-slate-800"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold truncate">{opt.label}</div>
+                      {opt.hint && (
+                        <div className={`text-[10px] truncate ${isActive ? "text-blue-100" : "text-slate-400"}`}>
+                          {opt.hint}
+                        </div>
+                      )}
+                    </div>
+                    {isActive && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {allowCustom && (
+            <div className={`p-1.5 border-t ${isDark ? "border-slate-800 bg-[#081224]/70" : "border-slate-100 bg-slate-50/80"}`}>
+              <button
+                type="button"
+                onClick={() => {
+                  const typed = !exactMatch && query.trim() ? query.trim() : "";
+                  onCustomSelect?.(typed);
+                  setOpen(false);
+                  setQuery("");
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-blue-600 dark:text-cyan-400 hover:bg-blue-500/10 transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {!exactMatch && query.trim() ? `Use "${query.trim()}" as custom city` : customActionLabel}
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ProjectFilterPopover({ label, value, options, onChange, icon: Icon, isDark }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -125,6 +313,8 @@ function ProjectFilterPopover({ label, value, options, onChange, icon: Icon, isD
   );
 }
 
+let _cachedProjectsState = null;
+
 export default function ProjectsPage({ defaultOpenCreate = false }) {
   const { t } = useLanguage();
   const { isDark } = useTheme();
@@ -132,22 +322,24 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
   const location = useLocation();
 
   // Data states
-  const [projects, setProjects] = useState([]);
-  const [projectManagers, setProjectManagers] = useState([]);
-  const [siteEngineers, setSiteEngineers] = useState([]);
-  const [metrics, setMetrics] = useState({
-    totalProjects: 0,
-    inProgress: 0,
-    completed: 0,
-    unassigned: 0,
-    planned: 0,
-    onHold: 0,
-    cancelled: 0,
-  });
+  const [projects, setProjects] = useState(_cachedProjectsState?.projects || []);
+  const [projectManagers, setProjectManagers] = useState(_cachedProjectsState?.projectManagers || []);
+  const [siteEngineers, setSiteEngineers] = useState(_cachedProjectsState?.siteEngineers || []);
+  const [metrics, setMetrics] = useState(
+    _cachedProjectsState?.metrics || {
+      totalProjects: 0,
+      inProgress: 0,
+      completed: 0,
+      unassigned: 0,
+      planned: 0,
+      onHold: 0,
+      cancelled: 0,
+    }
+  );
 
   // UI & loading states
   const [viewMode, setViewMode] = useState("cards");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!_cachedProjectsState);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState(location.state?.message || "");
@@ -181,6 +373,10 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
   const [formData, setFormData] = useState({
     projectName: "",
     projectCode: "",
+    projectType: "Commercial buildings",
+    region: "Addis Ababa",
+    city: "Addis Ababa",
+    customCity: "",
     description: "",
     location: "",
     startDate: "",
@@ -199,7 +395,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
   // Team Assignment Modal state
   const [assignManagerId, setAssignManagerId] = useState("");
   const [assignSupervisorId, setAssignSupervisorId] = useState("");
-  const [supervisors, setSupervisors] = useState([]);
+  const [supervisors, setSupervisors] = useState(_cachedProjectsState?.supervisors || []);
   const [assignEngineerIds, setAssignEngineerIds] = useState([]);
   const [assignmentNotes, setAssignmentNotes] = useState("");
   const [modalEngineerSearch, setModalEngineerSearch] = useState("");
@@ -258,7 +454,9 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
   };
 
   useEffect(() => {
-    fetchStaff();
+    if (!_cachedProjectsState?.projectManagers?.length) {
+      fetchStaff();
+    }
   }, []);
 
   useEffect(() => {
@@ -272,15 +470,18 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
         usersApi.getSiteEngineers(),
         usersApi.getSupervisors(),
       ]);
-      if (pmRes.success) {
-        setProjectManagers(pmRes.data || []);
-      }
-      if (seRes.success) {
-        setSiteEngineers(seRes.data || []);
-      }
-      if (supRes.success) {
-        setSupervisors(supRes.data || []);
-      }
+      const nextPM = pmRes.success ? pmRes.data || [] : projectManagers;
+      const nextSE = seRes.success ? seRes.data || [] : siteEngineers;
+      const nextSup = supRes.success ? supRes.data || [] : supervisors;
+      if (pmRes.success) setProjectManagers(nextPM);
+      if (seRes.success) setSiteEngineers(nextSE);
+      if (supRes.success) setSupervisors(nextSup);
+      _cachedProjectsState = {
+        ...(_cachedProjectsState || {}),
+        projectManagers: nextPM,
+        siteEngineers: nextSE,
+        supervisors: nextSup,
+      };
     } catch {
       console.warn("Could not load employee staff list");
     }
@@ -288,7 +489,7 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
 
   const fetchProjects = async () => {
     try {
-      setLoading(true);
+      if (!_cachedProjectsState?.projects?.length) setLoading(true);
       setError("");
 
       const params = {
@@ -306,16 +507,25 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
       const result = await projectsApi.getProjects(params);
 
       if (result.success && result.data) {
-        setProjects(result.data.projects || []);
-        setTotal(result.data.total || 0);
-        if (result.data.metrics) {
-          setMetrics(result.data.metrics);
-        }
-      } else {
+        const nextProjects = result.data.projects || [];
+        const nextTotal = result.data.total || 0;
+        const nextMetrics = result.data.metrics || metrics;
+        setProjects(nextProjects);
+        setTotal(nextTotal);
+        if (result.data.metrics) setMetrics(nextMetrics);
+        _cachedProjectsState = {
+          ...(_cachedProjectsState || {}),
+          projects: nextProjects,
+          total: nextTotal,
+          metrics: nextMetrics,
+        };
+      } else if (!_cachedProjectsState?.projects?.length) {
         setError(result.error || "Unable to fetch projects");
       }
     } catch (err) {
-      setError("Failed to communicate with project service.");
+      if (!_cachedProjectsState?.projects?.length) {
+        setError("Failed to communicate with project service.");
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -353,7 +563,11 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
     setFormData({
       projectName: "",
       projectCode: generatedCode,
-      location: "",
+      projectType: "Commercial buildings",
+      region: "Addis Ababa",
+      city: "Addis Ababa",
+      customCity: "",
+      location: "Addis Ababa, Addis Ababa",
       description: "",
       startDate: new Date().toISOString().split("T")[0],
       endDate: "",
@@ -376,10 +590,18 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
 
     // Extract active site engineers if available
     const activeEngineers = (project.siteEngineers || []).map((se) => se.id);
+    const regionVal = project.region && ETHIOPIA_REGIONS_CITIES[project.region] ? project.region : "Addis Ababa";
+    const regionCities = ETHIOPIA_REGIONS_CITIES[regionVal] || [];
+    const cityVal = project.city || "";
+    const isListedCity = regionCities.includes(cityVal);
 
     setFormData({
       projectName: project.projectName || "",
       projectCode: project.projectCode || "",
+      projectType: project.projectType || "Commercial buildings",
+      region: regionVal,
+      city: cityVal ? (isListedCity ? cityVal : "__CUSTOM__") : regionCities[0] || "__CUSTOM__",
+      customCity: cityVal && !isListedCity ? cityVal : "",
       location: project.location || "",
       description: project.description || "",
       startDate: project.startDate ? project.startDate.split("T")[0] : "",
@@ -520,13 +742,17 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
     const errs = {};
     if (!formData.projectName.trim()) errs.projectName = "Project name is required.";
     if (!formData.projectCode.trim()) errs.projectCode = "Project code is required.";
-    if (!formData.location.trim()) errs.location = "Site location is required.";
+    if (!formData.projectType) errs.projectType = "Project type is required for AI cost prediction.";
+    if (!formData.region) errs.region = "Region is required.";
+    const resolvedCity = formData.city === "__CUSTOM__" ? formData.customCity.trim() : formData.city;
+    if (!resolvedCity) errs.city = "City / town is required.";
     if (!formData.startDate) errs.startDate = "Planned start date is required.";
+    if (!formData.endDate) errs.endDate = "Planned end date is required for AI duration modeling.";
     if (formData.endDate && formData.startDate && new Date(formData.endDate) < new Date(formData.startDate)) {
       errs.endDate = "End date must be on or after the start date.";
     }
-    if (!formData.budget || isNaN(parseFloat(formData.budget)) || parseFloat(formData.budget) < 0) {
-      errs.budget = "Please enter a valid non-negative budget amount.";
+    if (!formData.budget || isNaN(parseFloat(formData.budget)) || parseFloat(formData.budget) <= 0) {
+      errs.budget = "Please enter a valid positive approved budget amount.";
     }
     setFormErrors(errs);
     return Object.keys(errs).length === 0;
@@ -541,8 +767,12 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
     setError("");
 
     try {
+      const resolvedCity = (formData.city === "__CUSTOM__" ? formData.customCity : formData.city).trim();
+      const composedLocation = formData.location.trim() || `${resolvedCity}, ${formData.region}`;
       const payload = {
         ...formData,
+        city: resolvedCity,
+        location: composedLocation,
         budget: parseFloat(formData.budget),
         projectManagerId: formData.projectManagerId || null,
         supervisorId: formData.supervisorId || null,
@@ -1359,143 +1589,255 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
           CREATE & EDIT PROJECT MODAL
       ========================================================= */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
+          onClick={() => { setShowCreateModal(false); setEditingProject(null); }}
+        >
           <div
-            className={`w-full max-w-3xl rounded-2xl border shadow-2xl p-6 sm:p-8 my-8 max-h-[90vh] overflow-y-auto ${
-              isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-200 text-slate-900"
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-3xl rounded-3xl border shadow-2xl p-6 sm:p-7 my-8 max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-200 ${
+              isDark ? "bg-[#0d1c33] border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-900"
             }`}
           >
-            <div className="flex items-start justify-between border-b pb-4 border-slate-200 dark:border-slate-800">
+            <div className="flex items-center justify-between border-b pb-4 border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-3">
-                <span className="text-2xl">🏗️</span>
+                <div className="h-10 w-10 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-blue-500/20">
+                  <Building2 className="w-5 h-5" />
+                </div>
                 <div>
-                  <h2 className="text-xl font-bold">
+                  <h2 className="text-lg font-black tracking-tight">
                     {editingProject ? t("editProjectTitle") : t("createProjectTitle")}
                   </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Configure project attributes and designate team members.
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Project details, Ethiopian location &amp; AI cost model parameters
                   </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => { setShowCreateModal(false); setEditingProject(null); }}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xl font-bold p-1"
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
-                ✕
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveProject} className="mt-6 space-y-6">
-              {/* Section 1: Basic Information */}
-              <div>
-                <h3 className="text-sm font-bold text-blue-600 dark:text-cyan-400 uppercase tracking-wider mb-3">
-                  01. Project Details
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <form onSubmit={handleSaveProject} className="mt-5 space-y-5">
+              {/* Section 1: Identity, Type & Ethiopian Location */}
+              <div className={`rounded-2xl border p-4 space-y-4 ${isDark ? "bg-[#091526]/70 border-slate-800" : "bg-slate-50/70 border-slate-200/80"}`}>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-extrabold text-blue-600 dark:text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5" /> 01. Project Details &amp; Location
+                  </h3>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">
+                    <Zap className="w-3 h-3" /> AI Prediction Ready
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   <div className="md:col-span-2">
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      {t("projectNameLabel")} <span className="text-red-500">*</span>
+                    <label className="block text-xs font-bold mb-1">
+                      {t("projectNameLabel")} <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="text"
                       placeholder="e.g. Commercial Plaza Tower Phase 1"
                       value={formData.projectName}
                       onChange={(e) => setFormData({ ...formData, projectName: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
+                      className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
+                        isDark ? "bg-[#0d1c33] border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                      }`}
                     />
-                    {formErrors.projectName && <p className="text-xs text-red-500 mt-1">{formErrors.projectName}</p>}
+                    {formErrors.projectName && <p className="text-xs text-rose-500 mt-1 font-semibold">{formErrors.projectName}</p>}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      {t("projectCodeLabel")} <span className="text-red-500">*</span>
+                    <label className="block text-xs font-bold mb-1">
+                      {t("projectCodeLabel")} <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="text"
                       value={formData.projectCode}
                       onChange={(e) => setFormData({ ...formData, projectCode: e.target.value.toUpperCase() })}
-                      className="w-full px-3.5 py-2.5 rounded-xl border font-mono text-sm uppercase dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
+                      className={`w-full px-3.5 py-2.5 rounded-xl border font-mono text-sm uppercase outline-none focus:ring-2 focus:ring-blue-500 ${
+                        isDark ? "bg-[#0d1c33] border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                      }`}
                     />
-                    {formErrors.projectCode && <p className="text-xs text-red-500 mt-1">{formErrors.projectCode}</p>}
+                    {formErrors.projectCode && <p className="text-xs text-rose-500 mt-1 font-semibold">{formErrors.projectCode}</p>}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      {t("locationLabel")} <span className="text-red-500">*</span>
+                    <label className="block text-xs font-bold mb-1">
+                      Project Type (AI Model) <span className="text-rose-500">*</span>
                     </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Addis Ababa, Bole"
-                      value={formData.location}
-                      onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
+                    <ModernSelect
+                      value={formData.projectType}
+                      options={AI_PROJECT_TYPES}
+                      onChange={(val) => setFormData({ ...formData, projectType: val })}
+                      placeholder="Select project type..."
+                      searchPlaceholder="Search 7 AI project types..."
+                      icon={FolderKanban}
+                      isDark={isDark}
                     />
-                    {formErrors.location && <p className="text-xs text-red-500 mt-1">{formErrors.location}</p>}
+                    {formErrors.projectType && <p className="text-xs text-rose-500 mt-1 font-semibold">{formErrors.projectType}</p>}
                   </div>
 
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      {t("descriptionLabel")}
+                  <div>
+                    <label className="block text-xs font-bold mb-1">
+                      Region (Ethiopia) <span className="text-rose-500">*</span>
                     </label>
-                    <textarea
-                      rows={2}
-                      placeholder="Project scope and construction details..."
-                      value={formData.description}
-                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
+                    <ModernSelect
+                      value={formData.region}
+                      options={ETHIOPIA_REGIONS.map((reg) => ({
+                        value: reg,
+                        label: reg,
+                        hint: `${(ETHIOPIA_REGIONS_CITIES[reg] || []).length} listed cities`,
+                      }))}
+                      onChange={(nextRegion) => {
+                        const cities = ETHIOPIA_REGIONS_CITIES[nextRegion] || [];
+                        const nextCity = cities[0] || "__CUSTOM__";
+                        setFormData({
+                          ...formData,
+                          region: nextRegion,
+                          city: nextCity,
+                          customCity: "",
+                          location: nextCity !== "__CUSTOM__" ? `${nextCity}, ${nextRegion}` : "",
+                        });
+                      }}
+                      placeholder="Select Ethiopian region..."
+                      searchPlaceholder="Search region..."
+                      icon={MapPin}
+                      isDark={isDark}
                     />
+                    {formErrors.region && <p className="text-xs text-rose-500 mt-1 font-semibold">{formErrors.region}</p>}
                   </div>
+
+                  <div>
+                    <label className="block text-xs font-bold mb-1">
+                      City / Zone Town <span className="text-rose-500">*</span>
+                    </label>
+                    <ModernSelect
+                      value={formData.city}
+                      options={[
+                        ...(ETHIOPIA_REGIONS_CITIES[formData.region] || []).map((c) => ({
+                          value: c,
+                          label: c,
+                          hint: formData.region,
+                        })),
+                        ...(formData.city === "__CUSTOM__"
+                          ? [{ value: "__CUSTOM__", label: formData.customCity.trim() ? `Custom: ${formData.customCity.trim()}` : "Custom city (type below)", hint: formData.region }]
+                          : []),
+                      ]}
+                      onChange={(val) => {
+                        setFormData({
+                          ...formData,
+                          city: val,
+                          customCity: val === "__CUSTOM__" ? formData.customCity : "",
+                          location: val !== "__CUSTOM__" ? `${val}, ${formData.region}` : formData.location,
+                        });
+                      }}
+                      allowCustom
+                      customActionLabel="Not listed? Write custom city..."
+                      onCustomSelect={(typed) => {
+                        setFormData({
+                          ...formData,
+                          city: "__CUSTOM__",
+                          customCity: typed,
+                          location: typed ? `${typed}, ${formData.region}` : "",
+                        });
+                      }}
+                      placeholder="Select or write city..."
+                      searchPlaceholder={`Search cities in ${formData.region}...`}
+                      icon={Building2}
+                      isDark={isDark}
+                    />
+                    {formErrors.city && <p className="text-xs text-rose-500 mt-1 font-semibold">{formErrors.city}</p>}
+                  </div>
+
+                  {formData.city === "__CUSTOM__" && (
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-bold mb-1">
+                        Custom City / Town Name <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        placeholder={`Enter city or town in ${formData.region}...`}
+                        value={formData.customCity}
+                        onChange={(e) => setFormData({
+                          ...formData,
+                          customCity: e.target.value,
+                          location: e.target.value.trim() ? `${e.target.value.trim()}, ${formData.region}` : "",
+                        })}
+                        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none focus:ring-2 focus:ring-blue-500 ${
+                          isDark ? "bg-[#0d1c33] border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                        }`}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 
               {/* Section 2: Schedule & Status */}
-              <div className="border-t pt-5 border-slate-200 dark:border-slate-800">
-                <h3 className="text-sm font-bold text-blue-600 dark:text-cyan-400 uppercase tracking-wider mb-3">
-                  02. Timeline & Status
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className={`rounded-2xl border p-4 space-y-3.5 ${isDark ? "bg-[#091526]/70 border-slate-800" : "bg-slate-50/70 border-slate-200/80"}`}>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-extrabold text-blue-600 dark:text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5" /> 02. Timeline &amp; Status
+                  </h3>
+                  {formData.startDate && formData.endDate && new Date(formData.endDate) >= new Date(formData.startDate) && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-blue-500/10 text-blue-600 dark:text-cyan-400">
+                      {Math.max(1, Math.round((new Date(formData.endDate) - new Date(formData.startDate)) / 86400000))} days planned
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      {t("startDateLabel")} <span className="text-red-500">*</span>
+                    <label className="block text-xs font-bold mb-1">
+                      {t("startDateLabel")} <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="date"
                       value={formData.startDate}
                       onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
-                      className="w-full px-3.5 py-2 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
+                      className={`w-full px-3.5 py-2 rounded-xl border text-sm outline-none focus:ring-2 focus:ring-blue-500 ${
+                        isDark ? "bg-[#0d1c33] border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                      }`}
                     />
-                    {formErrors.startDate && <p className="text-xs text-red-500 mt-1">{formErrors.startDate}</p>}
+                    {formErrors.startDate && <p className="text-xs text-rose-500 mt-1 font-semibold">{formErrors.startDate}</p>}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      {t("endDateLabel")}
+                    <label className="block text-xs font-bold mb-1">
+                      {t("endDateLabel")} <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="date"
                       value={formData.endDate}
                       min={formData.startDate}
                       onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
-                      className="w-full px-3.5 py-2 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
+                      className={`w-full px-3.5 py-2 rounded-xl border text-sm outline-none focus:ring-2 focus:ring-blue-500 ${
+                        isDark ? "bg-[#0d1c33] border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                      }`}
                     />
-                    {formErrors.endDate && <p className="text-xs text-red-500 mt-1">{formErrors.endDate}</p>}
+                    {formErrors.endDate && <p className="text-xs text-rose-500 mt-1 font-semibold">{formErrors.endDate}</p>}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    <label className="block text-xs font-bold mb-1">
                       {t("initialStatusLabel")}
                     </label>
-                    <select
+                    <ModernSelect
                       value={formData.status}
-                      onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                      className="w-full px-3.5 py-2 rounded-xl border text-sm font-bold dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
-                    >
-                      <option value="PLANNED">{t("status_PLANNED")}</option>
-                      <option value="IN_PROGRESS">{t("status_IN_PROGRESS")}</option>
-                      <option value="ON_HOLD">{t("status_ON_HOLD")}</option>
-                      <option value="COMPLETED">{t("status_COMPLETED")}</option>
-                      <option value="CANCELLED">{t("status_CANCELLED")}</option>
-                    </select>
+                      searchable={false}
+                      options={[
+                        { value: "PLANNED", label: t("status_PLANNED") },
+                        { value: "IN_PROGRESS", label: t("status_IN_PROGRESS") },
+                        { value: "ON_HOLD", label: t("status_ON_HOLD") },
+                        { value: "COMPLETED", label: t("status_COMPLETED") },
+                        { value: "CANCELLED", label: t("status_CANCELLED") },
+                      ]}
+                      onChange={(val) => setFormData({ ...formData, status: val })}
+                      isDark={isDark}
+                    />
                   </div>
                 </div>
               </div>
@@ -1531,16 +1873,19 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                       {t("currencyLabel")}
                     </label>
-                    <select
+                    <ModernSelect
                       value={formData.currency}
-                      onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
-                      className="w-full px-3.5 py-2 rounded-xl border text-sm font-bold dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
-                    >
-                      <option value="ETB">ETB (Birr)</option>
-                      <option value="USD">USD ($)</option>
-                      <option value="EUR">EUR (€)</option>
-                      <option value="GBP">GBP (£)</option>
-                    </select>
+                      searchable={false}
+                      options={[
+                        { value: "ETB", label: "ETB (Birr)" },
+                        { value: "USD", label: "USD ($)" },
+                        { value: "EUR", label: "EUR (€)" },
+                        { value: "GBP", label: "GBP (£)" },
+                      ]}
+                      onChange={(val) => setFormData({ ...formData, currency: val })}
+                      icon={Wallet}
+                      isDark={isDark}
+                    />
                   </div>
                 </div>
               </div>
@@ -1554,18 +1899,22 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Designated Project Manager (Single)
                   </label>
-                  <select
+                  <ModernSelect
                     value={formData.projectManagerId}
-                    onChange={(e) => setFormData({ ...formData, projectManagerId: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
-                  >
-                    <option value="">{t("unassignedOption")}</option>
-                    {projectManagers.map((pm) => (
-                      <option key={pm.id} value={pm.id}>
-                        👔 {pm.fullName} ({pm.employeeId || "EMP"} - {pm.email})
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: "", label: t("unassignedOption") },
+                      ...projectManagers.map((pm) => ({
+                        value: pm.id,
+                        label: pm.fullName,
+                        hint: `${pm.employeeId || "EMP"} · ${pm.email}`,
+                      })),
+                    ]}
+                    onChange={(val) => setFormData({ ...formData, projectManagerId: val })}
+                    placeholder={t("unassignedOption")}
+                    searchPlaceholder="Search project manager..."
+                    icon={UserCheck}
+                    isDark={isDark}
+                  />
                   <p className="text-[11px] text-slate-400 mt-1">
                     Each project requires a designated primary Project Manager for milestone tracking and budget compliance.
                   </p>
@@ -1575,18 +1924,22 @@ export default function ProjectsPage({ defaultOpenCreate = false }) {
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Site Supervisor
                   </label>
-                  <select
+                  <ModernSelect
                     value={formData.supervisorId}
-                    onChange={(e) => setFormData({ ...formData, supervisorId: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border text-sm dark:bg-slate-900 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/30 outline-none"
-                  >
-                    <option value="">{t("unassignedOption")}</option>
-                    {supervisors.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        🦺 {s.fullName} ({s.email})
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: "", label: t("unassignedOption") },
+                      ...supervisors.map((s) => ({
+                        value: s.id,
+                        label: s.fullName,
+                        hint: s.email,
+                      })),
+                    ]}
+                    onChange={(val) => setFormData({ ...formData, supervisorId: val })}
+                    placeholder={t("unassignedOption")}
+                    searchPlaceholder="Search site supervisor..."
+                    icon={Users}
+                    isDark={isDark}
+                  />
                   <p className="text-[11px] text-slate-400 mt-1">Responsible for field workforce attendance, task logs, and daily materials.</p>
                 </div>
               </div>

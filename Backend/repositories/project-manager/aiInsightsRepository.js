@@ -43,6 +43,78 @@ export const pmAiInsightsRepository = {
     const targetProjectIds = projectId ? [projectId] : allowedProjectIds;
     const now = new Date();
 
+    // Fetch operational data for all target projects in one parallel batch
+    // instead of sequential per-project queries.
+    const [allTasks, allActivities, allReports, allExpenses, pendingReqGroups] = await Promise.all([
+      prisma.task.findMany({
+        where: { projectId: { in: targetProjectIds } },
+        select: {
+          id: true,
+          projectId: true,
+          taskName: true,
+          status: true,
+          priority: true,
+          progressPercent: true,
+          dueDate: true,
+          issues: true,
+        },
+      }),
+      prisma.dailySiteActivity.findMany({
+        where: { projectId: { in: targetProjectIds } },
+        orderBy: { activityDate: "desc" },
+        select: {
+          id: true,
+          projectId: true,
+          activityDate: true,
+          workCompleted: true,
+          issues: true,
+          materialsUsed: true,
+        },
+      }),
+      prisma.progressReport.findMany({
+        where: { projectId: { in: targetProjectIds } },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          projectId: true,
+          reportTitle: true,
+          reportedProgress: true,
+          issuesOrDelays: true,
+          reviewStatus: true,
+        },
+      }),
+      prisma.projectExpense.findMany({
+        where: { projectId: { in: targetProjectIds } },
+        select: { id: true, projectId: true, amount: true, category: true },
+      }),
+      prisma.materialRequest.groupBy({
+        by: ["projectId"],
+        where: { projectId: { in: targetProjectIds }, status: "PENDING" },
+        _count: { id: true },
+      }),
+    ]);
+
+    const groupByProject = (rows, limit) => {
+      const map = new Map();
+      for (const row of rows) {
+        let list = map.get(row.projectId);
+        if (!list) {
+          list = [];
+          map.set(row.projectId, list);
+        }
+        if (!limit || list.length < limit) list.push(row);
+      }
+      return map;
+    };
+
+    const tasksByProj = groupByProject(allTasks);
+    const activitiesByProj = groupByProject(allActivities, 10);
+    const reportsByProj = groupByProject(allReports, 5);
+    const expensesByProj = groupByProject(allExpenses);
+    const pendingReqsByProj = new Map(
+      pendingReqGroups.map((g) => [g.projectId, g._count?.id || 0])
+    );
+
     const insights = [];
     let highRiskCount = 0;
     let moderateRiskCount = 0;
@@ -51,52 +123,11 @@ export const pmAiInsightsRepository = {
     for (const proj of pmProjects) {
       if (!targetProjectIds.includes(proj.id)) continue;
 
-      // Fetch project operational data
-      const [tasks, activities, reports, expenses, pendingReqs] = await Promise.all([
-        prisma.task.findMany({
-          where: { projectId: proj.id },
-          select: {
-            id: true,
-            taskName: true,
-            status: true,
-            priority: true,
-            progressPercent: true,
-            dueDate: true,
-            issues: true,
-          },
-        }),
-        prisma.dailySiteActivity.findMany({
-          where: { projectId: proj.id },
-          orderBy: { activityDate: "desc" },
-          take: 10,
-          select: {
-            id: true,
-            activityDate: true,
-            workCompleted: true,
-            issues: true,
-            materialsUsed: true,
-          },
-        }),
-        prisma.progressReport.findMany({
-          where: { projectId: proj.id },
-          orderBy: { createdAt: "desc" },
-          take: 5,
-          select: {
-            id: true,
-            reportTitle: true,
-            reportedProgress: true,
-            issuesOrDelays: true,
-            reviewStatus: true,
-          },
-        }),
-        prisma.projectExpense.findMany({
-          where: { projectId: proj.id },
-          select: { id: true, amount: true, expenseCategory: true },
-        }),
-        prisma.materialRequest.count({
-          where: { projectId: proj.id, status: "PENDING" },
-        }),
-      ]);
+      const tasks = tasksByProj.get(proj.id) || [];
+      const activities = activitiesByProj.get(proj.id) || [];
+      const reports = reportsByProj.get(proj.id) || [];
+      const expenses = expensesByProj.get(proj.id) || [];
+      const pendingReqs = pendingReqsByProj.get(proj.id) || 0;
 
       const totalTasks = tasks.length;
       const completedTasks = tasks.filter((t) => t.status === "COMPLETED").length;

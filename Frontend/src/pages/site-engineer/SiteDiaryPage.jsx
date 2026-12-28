@@ -7,16 +7,17 @@ import {
   CheckCircle2,
   ClipboardCheck,
   ClipboardList,
-  Clock,
   Eye,
   FileText,
-  HardHat,
-  Layers,
+  Grid2X2,
+  List,
   Loader2,
+  Paperclip,
   Pencil,
   Plus,
   RefreshCw,
   Search,
+  Send,
   Trash2,
   Undo2,
   Users,
@@ -25,27 +26,39 @@ import {
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
 import {
-  ACTIVITY_STATUS_STYLES,
   Badge,
   EmptyState,
   LOG_STATUS_STYLES,
   Modal,
-  PRIORITY_STYLES,
   ProgressBar,
   fieldClass,
   formatDate,
   label,
   surfaceClass,
 } from "../../components/schedule/scheduleUi.jsx";
-import WorkReportsPanel from "../../components/project-manager/schedule/WorkReportsPanel.jsx";
 
 const TABS = [
-  { key: "DAILY", label: "Daily logs", icon: ClipboardList },
-  { key: "WEEKLY", label: "Weekly report", icon: CalendarDays },
-  { key: "MONTHLY", label: "Monthly report", icon: CalendarRange },
+  { key: "DAILY", label: "Daily Log", icon: ClipboardList },
+  { key: "WEEKLY", label: "Weekly Report", icon: CalendarDays },
+  { key: "MONTHLY", label: "Monthly Report", icon: CalendarRange },
 ];
 
-const STATUS_OPTIONS = ["ALL", "PENDING_REVIEW", "APPROVED", "RETURNED"];
+const DAILY_STATUS_OPTIONS = ["ALL", "DRAFT", "PENDING_REVIEW", "APPROVED", "RETURNED"];
+const REPORT_STATUS_OPTIONS = ["ALL", "DRAFT", "SUBMITTED", "APPROVED", "RETURNED"];
+
+const STATUS_LABELS = {
+  DRAFT: "Draft",
+  PENDING_REVIEW: "Submitted",
+  SUBMITTED: "Submitted",
+  APPROVED: "Approved",
+  RETURNED: "Returned",
+};
+
+const reportStatusLabel = (status) => STATUS_LABELS[status] || label(status);
+
+const statusBadgeClass = (status) =>
+  LOG_STATUS_STYLES[status] ||
+  LOG_STATUS_STYLES.DRAFT;
 
 const siteToday = () =>
   new Intl.DateTimeFormat("en-CA", {
@@ -55,6 +68,19 @@ const siteToday = () =>
     day: "2-digit",
   }).format(new Date());
 
+const formatDateTime = (value) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
 function StatChip({ icon: Icon, caption, value, tone = "blue" }) {
   const tones = {
     blue: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900",
@@ -63,6 +89,8 @@ function StatChip({ icon: Icon, caption, value, tone = "blue" }) {
     rose: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900",
     amber:
       "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900",
+    slate:
+      "bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-900/50 dark:text-slate-300 dark:border-slate-800",
   };
   return (
     <div className={`rounded-xl border px-3 py-2.5 ${tones[tone]}`}>
@@ -75,164 +103,169 @@ function StatChip({ icon: Icon, caption, value, tone = "blue" }) {
   );
 }
 
-function WorkLogFormModal({ activities, initialActivityId, log, isDark, onClose, onSaved }) {
-  const editing = Boolean(log);
-  const [activityId, setActivityId] = useState(
-    initialActivityId || log?.activityId || ""
+function ReviewHistoryTimeline({ history = [] }) {
+  if (!history.length) {
+    return <p className="text-xs text-slate-500 dark:text-slate-400">No review history yet.</p>;
+  }
+  const sorted = [...history].sort(
+    (a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
   );
+  return (
+    <ol className="space-y-2.5">
+      {sorted.map((entry) => (
+        <li key={entry.id} className="flex gap-2.5">
+          <span className="mt-1.5 h-2 w-2 rounded-full bg-blue-500 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                {reportStatusLabel(entry.action)}
+              </span>
+              <span className="text-[10px] text-slate-400">
+                {entry.actorName || entry.actor?.fullName || "System"} · {formatDateTime(entry.createdAt)}
+              </span>
+            </div>
+            {entry.notes && (
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 whitespace-pre-wrap">
+                {entry.notes}
+              </p>
+            )}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function FieldLabel({ children }) {
+  return (
+    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+      {children}
+    </label>
+  );
+}
+
+function ErrorBanner({ message }) {
+  if (!message) return null;
+  return (
+    <div className="flex items-start gap-2 text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl p-3">
+      <AlertTriangle className="w-4 h-4 shrink-0" />
+      <span>{message}</span>
+    </div>
+  );
+}
+
+function WorkLogFormModal({
+  activities,
+  projects,
+  initialActivityId,
+  log,
+  isDark,
+  onClose,
+  onSaved,
+}) {
+  const editing = Boolean(log);
+  const isResubmit = editing && log?.status === "RETURNED";
+  const [activityId, setActivityId] = useState(initialActivityId || log?.activityId || "");
   const [form, setForm] = useState({
     workDate: log?.workDate || siteToday(),
     description: log?.description || "",
-    quantityCompleted: log?.quantityCompleted ?? "",
-    reportedPercent: log?.reportedPercent ?? "",
-    workersCount: log?.workersCount ?? 0,
-    equipmentUsed: log?.equipmentUsed || "",
+    reportedPercent:
+      log?.reportedPercent !== null && log?.reportedPercent !== undefined
+        ? String(log.reportedPercent)
+        : "",
     problemsDelays: log?.problemsDelays || "",
+    nextDayPlan: log?.nextDayPlan || "",
     photoUrlsText: (log?.photoUrls || []).join(", "),
   });
-  const [saving, setSaving] = useState(false);
+  const [savingAction, setSavingAction] = useState("");
   const [error, setError] = useState("");
-  const [materials, setMaterials] = useState([]);
-  const [loadedActivityId, setLoadedActivityId] = useState("");
-  const [usageRows, setUsageRows] = useState({});
 
   const activity = useMemo(() => {
+    const found = activities.find((item) => item.id === activityId);
+    if (found) return found;
     if (log) {
-      return (
-        activities.find((item) => item.id === log.activityId) || {
-          id: log.activityId,
-          title: log.activity?.title || "Activity",
-          isMeasurable: log.activity?.isMeasurable,
-          plannedQuantity: null,
-          quantityUnit: log.activity?.quantityUnit,
-        }
-      );
+      return {
+        id: log.activityId,
+        projectId: log.projectId,
+        title: log.activity?.title || "Activity",
+        project: log.project || projects.find((p) => p.id === log.projectId) || null,
+        canLog: true,
+      };
     }
-    return activities.find((item) => item.id === activityId) || null;
-  }, [activities, activityId, log]);
+    return null;
+  }, [activities, activityId, log, projects]);
 
-  const options = useMemo(
-    () =>
-      activities.filter(
-        (item) => item.canLog || item.id === activityId || item.id === initialActivityId
-      ),
-    [activities, activityId, initialActivityId]
-  );
-
-  useEffect(() => {
-    if (editing || !activityId) return undefined;
-    let active = true;
-    siteEngineerService.getActivityMaterials(activityId).then((result) => {
-      if (!active) return;
-      setMaterials(result.success ? result.data?.materials || [] : []);
-      setUsageRows({});
-      setLoadedActivityId(activityId);
-    });
-    return () => {
-      active = false;
-    };
-  }, [activityId, editing]);
-
-  const materialsLoading = Boolean(activityId) && loadedActivityId !== activityId;
-
-  const usableMaterials = useMemo(
-    () => materials.filter((item) => item.remaining > 0),
-    [materials]
-  );
-
-  const updateUsage = (materialId, field, value) =>
-    setUsageRows((prev) => ({
-      ...prev,
-      [materialId]: { used: "", damaged: "", returned: "", ...prev[materialId], [field]: value },
-    }));
+  const options = useMemo(() => {
+    const list = activities.filter(
+      (item) => item.canLog || item.id === activityId || item.id === initialActivityId
+    );
+    if (activity && !list.some((item) => item.id === activity.id)) {
+      list.unshift(activity);
+    }
+    return list;
+  }, [activities, activity, activityId, initialActivityId]);
 
   const update = (field) => (event) =>
     setForm((prev) => ({ ...prev, [field]: event.target.value }));
 
-  const handleActivityChange = (event) => {
-    setActivityId(event.target.value);
-    setForm((prev) => ({ ...prev, quantityCompleted: "", reportedPercent: "" }));
-  };
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
+  const handleSubmit = async (action) => {
     setError("");
-    if (!activity) return setError("Select the activity you worked on.");
-    if (!form.description.trim()) return setError("Describe the work completed.");
-    if (activity.isMeasurable && !(Number(form.quantityCompleted) > 0)) {
-      return setError("Enter the quantity completed.");
+    if (!activity) return setError("Select the assigned activity you worked on.");
+    if (!form.workDate) return setError("Select the work date.");
+    const rawPercent = String(form.reportedPercent ?? "").trim();
+    const progressNumber = rawPercent === "" ? null : Number(rawPercent);
+    if (progressNumber !== null && (!Number.isFinite(progressNumber) || progressNumber < 0 || progressNumber > 100)) {
+      return setError("Overall activity progress must be between 0% and 100%.");
     }
-    if (!activity.isMeasurable && !(Number(form.reportedPercent) > 0)) {
-      return setError("Enter the progress percentage for this log.");
+    if (action === "submit") {
+      if (!form.description.trim()) return setError("Describe the work performed.");
+      if (progressNumber === null) return setError("Enter the overall activity progress (0–100%).");
     }
+
     const payload = {
       workDate: form.workDate,
       description: form.description.trim(),
-      workersCount: Number(form.workersCount) || 0,
-      equipmentUsed: form.equipmentUsed.trim(),
-      problemsDelays: form.problemsDelays.trim(),
+      reportedPercent: progressNumber,
+      problemsDelays: form.problemsDelays.trim() || null,
+      nextDayPlan: form.nextDayPlan.trim() || null,
       photoUrls: form.photoUrlsText
         .split(",")
         .map((url) => url.trim())
         .filter(Boolean),
-      ...(activity.isMeasurable
-        ? { quantityCompleted: Number(form.quantityCompleted) }
-        : { reportedPercent: Number(form.reportedPercent) }),
+      saveAsDraft: action === "draft",
     };
-    const usageLines = [];
-    if (!editing) {
-      for (const material of usableMaterials) {
-        const row = usageRows[material.materialId] || {};
-        const used = Number(row.used) || 0;
-        const damaged = Number(row.damaged) || 0;
-        const returned = Number(row.returned) || 0;
-        if (used < 0 || damaged < 0 || returned < 0) return setError("Material quantities cannot be negative.");
-        if (used + damaged + returned === 0) continue;
-        if (used + damaged > material.remaining) {
-          return setError(
-            `Only ${material.remaining} ${material.unit} of ${material.materialName} is available on this activity.`
-          );
-        }
-        usageLines.push({
-          materialId: material.materialId,
-          quantity: used,
-          wastedQuantity: damaged,
-          returnedQuantity: returned,
-        });
-      }
-    }
 
-    setSaving(true);
+    setSavingAction(action);
     const result = editing
       ? await siteEngineerService.updateWorkLog(log.id, payload)
       : await siteEngineerService.createWorkLog(activityId, payload);
-
-    let usageMessage = "";
-    if (result.success && usageLines.length > 0) {
-      const usageResult = await siteEngineerService.recordActivityMaterialUsage(activityId, {
-        items: usageLines,
-      });
-      if (!usageResult.success) {
-        usageMessage = ` Work log saved, but material usage failed: ${usageResult.error}`;
-      }
-    }
-    setSaving(false);
+    setSavingAction("");
 
     if (result.success) {
-      onSaved(`${result.message || "Work log saved."}${usageMessage}`);
+      onSaved(result.message || (action === "draft" ? "Draft saved." : "Daily log submitted to PM."));
     } else {
-      setError(result.error || "Unable to save the work log.");
+      setError(result.error || "Unable to save the daily log.");
     }
   };
+
+  const showDraftButton = !isResubmit;
 
   return (
     <Modal
       isDark={isDark}
-      title={editing ? "Edit daily work log" : "Record daily work"}
+      title={
+        editing
+          ? isResubmit
+            ? "Resubmit Daily Log"
+            : "Edit Daily Log"
+          : "Create Daily Log"
+      }
       subtitle={
         editing
-          ? activity?.title
-          : "Logs go to your Project Manager for review before counting toward progress."
+          ? `${log?.activity?.title || activity?.title || "Activity"} · ${
+              log?.project?.projectName || activity?.project?.projectName || ""
+            }`
+          : "Report work on your assigned activities. Submit to PM when ready for review."
       }
       onClose={onClose}
       maxWidth="max-w-xl"
@@ -245,52 +278,51 @@ function WorkLogFormModal({ activities, initialActivityId, log, isDark, onClose,
           >
             Cancel
           </button>
+          {showDraftButton && (
+            <button
+              type="button"
+              disabled={Boolean(savingAction) || !activity}
+              onClick={() => handleSubmit("draft")}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60"
+            >
+              {savingAction === "draft" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              Save Draft
+            </button>
+          )}
           <button
-            type="submit"
-            form="work-log-form"
-            disabled={saving || !activity}
+            type="button"
+            disabled={Boolean(savingAction) || !activity}
+            onClick={() => handleSubmit("submit")}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold disabled:opacity-60"
           >
-            {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            {editing ? "Resubmit log" : "Submit for review"}
+            {savingAction === "submit" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {isResubmit ? "Resubmit Report" : "Submit to PM"}
           </button>
         </>
       }
     >
-      <form id="work-log-form" onSubmit={handleSubmit} className="space-y-3.5">
-        {!editing && (
-          <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-              Activity
-            </label>
-            <select
-              value={activityId}
-              onChange={handleActivityChange}
-              className={fieldClass(isDark)}
-            >
-              <option value="">
-                {options.length ? "Select an activity…" : "No activities open for logging"}
-              </option>
-              {options.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.project?.projectCode ? `${item.project.projectCode} · ` : ""}
-                  {item.title}
-                </option>
-              ))}
-            </select>
-            {options.length === 0 && (
-              <p className="text-[11px] text-slate-500 mt-1">
-                Accept an assigned activity before recording work on site.
-              </p>
-            )}
-          </div>
-        )}
-
+      <form
+        className="space-y-3.5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          handleSubmit("submit");
+        }}
+      >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-              Work date
-            </label>
+            <FieldLabel>Project</FieldLabel>
+            <input
+              value={
+                activity?.project
+                  ? `${activity.project.projectCode ? `${activity.project.projectCode} · ` : ""}${activity.project.projectName}`
+                  : "Select an activity to fill project"
+              }
+              readOnly
+              className={`${fieldClass(isDark)} opacity-80 cursor-default`}
+            />
+          </div>
+          <div>
+            <FieldLabel>Date *</FieldLabel>
             <input
               type="date"
               value={form.workDate}
@@ -299,203 +331,165 @@ function WorkLogFormModal({ activities, initialActivityId, log, isDark, onClose,
               className={fieldClass(isDark)}
             />
           </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-              Workers on task
-            </label>
-            <input
-              type="number"
-              min="0"
-              value={form.workersCount}
-              onChange={update("workersCount")}
-              className={fieldClass(isDark)}
-            />
-          </div>
         </div>
 
-        {activity?.isMeasurable ? (
-          <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-              Quantity completed ({activity.quantityUnit || "unit"})
-            </label>
-            <input
-              type="number"
-              step="0.001"
-              min="0"
-              value={form.quantityCompleted}
-              onChange={update("quantityCompleted")}
-              className={fieldClass(isDark)}
-              placeholder={`Planned ${activity.plannedQuantity ?? "—"} ${activity.quantityUnit || ""}`}
-            />
-          </div>
-        ) : (
-          <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-              Progress reported (%)
-            </label>
-            <input
-              type="number"
-              min="1"
-              max="100"
-              value={form.reportedPercent}
-              onChange={update("reportedPercent")}
-              className={fieldClass(isDark)}
-              placeholder="e.g. 25"
-            />
-          </div>
-        )}
+        <div>
+          <FieldLabel>Assigned activity *</FieldLabel>
+          <select
+            value={activityId}
+            onChange={(event) => setActivityId(event.target.value)}
+            disabled={editing}
+            className={`${fieldClass(isDark)} ${editing ? "opacity-70 cursor-not-allowed" : ""}`}
+          >
+            <option value="">
+              {options.length ? "Select an assigned activity…" : "No activities open for logging"}
+            </option>
+            {options.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.project?.projectCode ? `${item.project.projectCode} · ` : ""}
+                {item.title}
+              </option>
+            ))}
+          </select>
+          {options.length === 0 && (
+            <p className="text-[11px] text-slate-500 mt-1">
+              Accept an assigned activity before recording work on site.
+            </p>
+          )}
+        </div>
 
         <div>
-          <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-            Work description
-          </label>
+          <FieldLabel>Work performed *</FieldLabel>
           <textarea
             rows={3}
             value={form.description}
             onChange={update("description")}
             className={fieldClass(isDark)}
-            placeholder="What was completed today, by which team and location?"
+            placeholder="What work was completed today?"
           />
+        </div>
+
+        <div>
+          <FieldLabel>Overall activity progress (%)</FieldLabel>
+          <input
+            type="number"
+            min="0"
+            max="100"
+            step="1"
+            value={form.reportedPercent}
+            onChange={update("reportedPercent")}
+            className={fieldClass(isDark)}
+            placeholder="0 – 100"
+          />
+          <p className="text-[10px] text-slate-500 mt-1">
+            Enter the overall progress of this activity (not an increment to add).
+          </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-              Equipment used
-            </label>
-            <input
-              value={form.equipmentUsed}
-              onChange={update("equipmentUsed")}
-              className={fieldClass(isDark)}
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-              Problems / delays
-            </label>
-            <input
+            <FieldLabel>Challenges (optional)</FieldLabel>
+            <textarea
+              rows={2}
               value={form.problemsDelays}
               onChange={update("problemsDelays")}
               className={fieldClass(isDark)}
+              placeholder="Issues, delays or blockers"
+            />
+          </div>
+          <div>
+            <FieldLabel>Next day&apos;s plan (optional)</FieldLabel>
+            <textarea
+              rows={2}
+              value={form.nextDayPlan}
+              onChange={update("nextDayPlan")}
+              className={fieldClass(isDark)}
+              placeholder="Planned work for the next day"
             />
           </div>
         </div>
 
-        {!editing && activityId && (
-          <div className={`p-3 rounded-xl border ${isDark ? "border-slate-800 bg-slate-900/40" : "border-slate-200 bg-slate-50"}`}>
-            <p className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 mb-1.5">
-              <Layers className="w-3.5 h-3.5" /> Material usage today (optional)
-            </p>
-            {materialsLoading ? (
-              <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                <Loader2 className="w-3 h-3 animate-spin" /> Loading allocated materials...
-              </p>
-            ) : usableMaterials.length === 0 ? (
-              <p className="text-[11px] text-slate-500">
-                No approved material remains for this activity. Request resources from the Resources tab in My Activities.
-              </p>
-            ) : (
-              <div className="space-y-1.5">
-                {usableMaterials.map((material) => {
-                  const row = usageRows[material.materialId] || {};
-                  return (
-                    <div key={material.materialId} className="grid grid-cols-[1fr_repeat(3,68px)] items-center gap-1.5">
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">
-                          {material.materialName}
-                        </p>
-                        <p className="text-[10px] text-slate-500">
-                          {material.remaining} {material.unit} available
-                        </p>
-                      </div>
-                      {[
-                        ["used", "Used"],
-                        ["damaged", "Damaged"],
-                        ["returned", "Returned"],
-                      ].map(([field, title]) => (
-                        <input
-                          key={field}
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={row[field] ?? ""}
-                          onChange={(event) => updateUsage(material.materialId, field, event.target.value)}
-                          placeholder={title}
-                          title={`${title} (${material.unit})`}
-                          className={`${fieldClass(isDark)} !px-2 !py-1 text-xs`}
-                        />
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
         <div>
-          <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-            Photo links (optional, comma separated)
-          </label>
+          <FieldLabel>Photos / attachments (optional)</FieldLabel>
           <input
             value={form.photoUrlsText}
             onChange={update("photoUrlsText")}
             className={fieldClass(isDark)}
-            placeholder="https://…"
+            placeholder="Paste file links separated by commas"
           />
+          <p className="text-[10px] text-slate-500 mt-1">
+            Add one or more links to site photos or documents.
+          </p>
         </div>
 
-        {error && (
-          <div className="flex items-start gap-2 text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl p-3">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            {error}
-          </div>
-        )}
+        <ErrorBanner message={error} />
       </form>
     </Modal>
   );
 }
 
-function LogDetailModal({ log, isDark, onClose, onEdit, onDelete, onOpenActivity }) {
+function LogDetailModal({ log, isDark, busy, onClose, onEdit, onDelete, onSubmit }) {
   if (!log) return null;
-  const editable = ["PENDING_REVIEW", "RETURNED"].includes(log.status);
+  const status = log.status;
+  const isDraft = status === "DRAFT";
+  const isReturned = status === "RETURNED";
+  const editable = isDraft || isReturned;
+  const feedback =
+    log.reviewNotes ||
+    [...(log.reviewHistory || [])].reverse().find((entry) => entry.action === "RETURNED")?.notes ||
+    null;
+
   return (
     <Modal
       isDark={isDark}
-      title={log.activity?.title || "Daily work log"}
-      subtitle={`${log.project?.projectCode ? `${log.project.projectCode} · ` : ""}${
-        log.project?.projectName || "Project"
-      } · ${formatDate(log.workDate)}`}
+      title="View Daily Log"
+      subtitle={`${log.activity?.title || "Activity"} · ${
+        log.project?.projectCode ? `${log.project.projectCode} · ` : ""
+      }${log.project?.projectName || "Project"}`}
       onClose={onClose}
       maxWidth="max-w-2xl"
       footer={
         <>
-          {onOpenActivity && (
+          {isDraft && (
             <button
               type="button"
-              onClick={onOpenActivity}
-              className="mr-auto inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              onClick={onDelete}
+              disabled={Boolean(busy)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-60"
             >
-              <FileText className="w-3.5 h-3.5" /> Activity details
+              <Trash2 className="w-3.5 h-3.5" /> Delete
             </button>
           )}
           {editable && (
-            <>
-              <button
-                type="button"
-                onClick={onDelete}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> Delete
-              </button>
-              <button
-                type="button"
-                onClick={onEdit}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500"
-              >
-                <Pencil className="w-3.5 h-3.5" /> Edit & resubmit
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={onEdit}
+              disabled={Boolean(busy)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60"
+            >
+              <Pencil className="w-3.5 h-3.5" /> {isReturned ? "Edit & Resubmit" : "Edit"}
+            </button>
+          )}
+          {isDraft && (
+            <button
+              type="button"
+              onClick={onSubmit}
+              disabled={Boolean(busy)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60"
+            >
+              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              Submit to PM
+            </button>
+          )}
+          {isReturned && (
+            <button
+              type="button"
+              onClick={onEdit}
+              disabled={Boolean(busy)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60"
+            >
+              <Undo2 className="w-3.5 h-3.5" /> Resubmit Report
+            </button>
           )}
           {!editable && (
             <button
@@ -511,57 +505,57 @@ function LogDetailModal({ log, isDark, onClose, onEdit, onDelete, onOpenActivity
     >
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge className={LOG_STATUS_STYLES[log.status] || ""}>{label(log.status)}</Badge>
+          <Badge className={statusBadgeClass(status)}>{reportStatusLabel(status)}</Badge>
           <Badge className="bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
             {formatDate(log.workDate)}
           </Badge>
           <Badge className="bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900">
             {log.quantityCompleted != null
               ? `${Number(log.quantityCompleted)} ${log.quantityUnit || log.activity?.quantityUnit || ""}`
-              : `${log.reportedPercent ?? 0}%`}
-          </Badge>
-          <Badge className="bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
-            <Users className="w-3 h-3" /> {log.workersCount ?? 0} workers
+              : `${log.reportedPercent ?? 0}% overall progress`}
           </Badge>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-            Work performed
-          </p>
-          <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200 mt-1 whitespace-pre-wrap">
-            {log.description}
-          </p>
-        </div>
-
-        {(log.equipmentUsed || log.problemsDelays) && (
-          <div className="grid sm:grid-cols-2 gap-3">
-            {log.equipmentUsed && (
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                  Equipment used
-                </p>
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 mt-1">
-                  {log.equipmentUsed}
-                </p>
-              </div>
-            )}
-            {log.problemsDelays && (
-              <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 p-3">
-                <p className="text-[10px] font-bold uppercase tracking-wide text-rose-600 dark:text-rose-400">
-                  Problems / delays
-                </p>
-                <p className="text-xs font-semibold text-rose-700 dark:text-rose-300 mt-1">
-                  {log.problemsDelays}
-                </p>
-              </div>
-            )}
+        {isReturned && feedback && (
+          <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-rose-600 dark:text-rose-400">
+              Project Manager feedback
+            </p>
+            <p className="text-xs font-semibold text-rose-700 dark:text-rose-300 mt-1 whitespace-pre-wrap">
+              {feedback}
+            </p>
           </div>
         )}
 
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Work performed</p>
+          <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200 mt-1 whitespace-pre-wrap">
+            {log.description || "—"}
+          </p>
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-3">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Challenges</p>
+            <p className="text-xs text-slate-700 dark:text-slate-200 mt-1 whitespace-pre-wrap">
+              {log.problemsDelays || "None reported"}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+              Next day&apos;s plan
+            </p>
+            <p className="text-xs text-slate-700 dark:text-slate-200 mt-1 whitespace-pre-wrap">
+              {log.nextDayPlan || "Not specified"}
+            </p>
+          </div>
+        </div>
+
         {Array.isArray(log.photoUrls) && log.photoUrls.length > 0 && (
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Photos</p>
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1">
+              <Paperclip className="w-3 h-3" /> Photos / attachments
+            </p>
             <div className="flex flex-wrap gap-1.5 mt-1.5">
               {log.photoUrls.map((url, index) => (
                 <a
@@ -571,34 +565,32 @@ function LogDetailModal({ log, isDark, onClose, onEdit, onDelete, onOpenActivity
                   rel="noreferrer"
                   className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-blue-600 dark:text-blue-300 hover:underline"
                 >
-                  Photo {index + 1}
+                  Attachment {index + 1}
                 </a>
               ))}
             </div>
           </div>
         )}
 
-        {log.reviewNotes && (
-          <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-3">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-              Project Manager note
-            </p>
-            <p className="text-xs font-semibold text-amber-800 dark:text-amber-200 mt-1">
-              {log.reviewNotes}
-            </p>
-          </div>
-        )}
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-2">
+            Review history
+          </p>
+          <ReviewHistoryTimeline history={log.reviewHistory || []} />
+        </div>
+
+        <ErrorBanner message={log.error} />
       </div>
     </Modal>
   );
 }
 
-function DeleteLogModal({ log, isDark, busy, error, onCancel, onConfirm }) {
+function DeleteConfirmModal({ title, message, isDark, busy, error, onCancel, onConfirm }) {
   return (
     <Modal
       isDark={isDark}
-      title="Delete work log"
-      subtitle={`${log.activity?.title || "Activity"} · ${formatDate(log.workDate)}`}
+      title={title}
+      subtitle={message}
       onClose={onCancel}
       maxWidth="max-w-md"
       footer={
@@ -608,73 +600,184 @@ function DeleteLogModal({ log, isDark, busy, error, onCancel, onConfirm }) {
             onClick={onCancel}
             className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
-            Keep log
+            Cancel
           </button>
           <button
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold disabled:opacity-60"
           >
             {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            Delete log
+            Delete Draft
           </button>
         </>
       }
     >
-      <div className="flex items-start gap-3">
-        <div className="h-10 w-10 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-          <Trash2 className="w-5 h-5" />
-        </div>
-        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          This removes the log from your Project Manager&apos;s review queue. Progress already
-          approved from earlier logs is not affected. This cannot be undone.
-        </p>
-      </div>
-      {error && <p className="mt-3 text-xs font-semibold text-rose-600">{error}</p>}
+      <ErrorBanner message={error} />
+      <p className="text-xs text-slate-600 dark:text-slate-300">
+        This action cannot be undone. Only draft items can be deleted.
+      </p>
     </Modal>
   );
 }
 
-function ActivityDetailModal({ activityId, isDark, logs, onClose, onLogWork }) {
-  const [activity, setActivity] = useState(null);
-  const [loading, setLoading] = useState(true);
+function ReportFormModal({
+  projects,
+  reportType,
+  initialReport,
+  isDark,
+  onClose,
+  onSaved,
+}) {
+  const editing = Boolean(initialReport);
+  const isReturned = editing && initialReport?.reviewStatus === "RETURNED";
+  const lockPeriod = isReturned;
+  const typeLabel = reportType === "MONTHLY" ? "Monthly" : "Weekly";
+
+  const [form, setForm] = useState({
+    projectId: initialReport?.projectId || "",
+    periodStart: initialReport?.periodStart || siteToday(),
+    reportedPercent:
+      initialReport?.progressPercent !== undefined && initialReport?.progressPercent !== null
+        ? String(initialReport.progressPercent)
+        : initialReport?.reportedProgress !== undefined && initialReport?.reportedProgress !== null
+        ? String(initialReport.reportedProgress)
+        : "",
+    workCompleted: initialReport?.workCompleted || "",
+    issuesOrDelays: initialReport?.issuesOrDelays || "",
+    nextPeriodPlans: initialReport?.nextPeriodPlans || initialReport?.recommendations || "",
+    attachmentUrlsText: (initialReport?.attachmentUrls || []).join(", "),
+  });
+  const [preview, setPreview] = useState(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+  const [savingAction, setSavingAction] = useState("");
   const [error, setError] = useState("");
+  const initialKey = initialReport
+    ? `${initialReport.projectId || ""}|${
+        initialReport.periodStart ? String(initialReport.periodStart).slice(0, 10) : ""
+      }|${reportType}`
+    : null;
+  const lastAppliedKeyRef = useRef(initialKey);
+
+  const update = (field) => (event) =>
+    setForm((prev) => ({ ...prev, [field]: event.target.value }));
 
   useEffect(() => {
+    if (!form.projectId || !form.periodStart) {
+      setPreview(null);
+      return undefined;
+    }
     let active = true;
-    (async () => {
-      const result = await siteEngineerService.getScheduleActivity(activityId);
-      if (!active) return;
-      if (result.success) {
-        setActivity(result.data);
-        setError("");
-      } else {
-        setError(result.error || "Unable to load the activity.");
-      }
-      setLoading(false);
-    })();
+    setPreviewLoading(true);
+    setPreviewError("");
+    siteEngineerService
+      .getProgressReportPreview({
+        projectId: form.projectId,
+        reportType,
+        periodStart: form.periodStart,
+      })
+      .then((result) => {
+        if (!active) return;
+        if (result.success) {
+          setPreview(result.data);
+          const previewKey = `${form.projectId}|${String(form.periodStart).slice(0, 10)}|${reportType}`;
+          if (lastAppliedKeyRef.current !== previewKey) {
+            lastAppliedKeyRef.current = previewKey;
+            setForm((prev) => ({
+              ...prev,
+              workCompleted: result.data.generatedSummary || "",
+              reportedPercent: String(result.data.progressPercent ?? 0),
+            }));
+          }
+        } else {
+          setPreview(null);
+          setPreviewError(result.error || "Unable to generate the summary.");
+        }
+      })
+      .finally(() => {
+        if (active) setPreviewLoading(false);
+      });
     return () => {
       active = false;
     };
-  }, [activityId]);
+  }, [form.projectId, form.periodStart, reportType]);
 
-  const activityLogs = useMemo(
-    () => logs.filter((log) => log.activityId === activityId),
-    [logs, activityId]
-  );
+  const regenerateSummary = () => {
+    if (!preview) return;
+    setForm((prev) => ({
+      ...prev,
+      workCompleted: preview.generatedSummary || "",
+      reportedPercent: String(preview.progressPercent ?? 0),
+    }));
+  };
+
+  const handleSubmit = async (action) => {
+    setError("");
+    if (!form.projectId) return setError("Select a project.");
+    if (!form.periodStart) return setError("Select the reporting period.");
+    const rawPercent = String(form.reportedPercent ?? "").trim();
+    const progressNumber = rawPercent === "" ? 0 : Number(rawPercent);
+    if (!Number.isFinite(progressNumber) || progressNumber < 0 || progressNumber > 100) {
+      return setError("Progress must be between 0% and 100%.");
+    }
+    if (action === "submit" && !form.workCompleted.trim()) {
+      return setError("Add the summary of work completed before submitting.");
+    }
+    if (
+      action === "submit" &&
+      preview?.existingReportId &&
+      preview.existingReportId !== initialReport?.id
+    ) {
+      return setError(
+        "A report already exists for this project and reporting period. Edit the existing report instead."
+      );
+    }
+
+    const payload = {
+      projectId: form.projectId,
+      reportType,
+      periodStart: form.periodStart,
+      workCompleted: form.workCompleted.trim(),
+      reportedProgress: progressNumber,
+      issuesOrDelays: form.issuesOrDelays.trim() || null,
+      nextPeriodPlans: form.nextPeriodPlans.trim() || null,
+      attachmentUrls: form.attachmentUrlsText
+        .split(",")
+        .map((url) => url.trim())
+        .filter(Boolean),
+      saveAsDraft: action === "draft",
+    };
+
+    setSavingAction(action);
+    const result = editing
+      ? await siteEngineerService.updateProgressReport(initialReport.id, payload)
+      : await siteEngineerService.submitProgressReport(payload);
+    setSavingAction("");
+    if (result.success) {
+      onSaved(
+        result.message ||
+          (action === "draft" ? "Report saved as draft." : "Report submitted to PM.")
+      );
+    } else {
+      setError(result.error || "Unable to save the report.");
+    }
+  };
+
+  const showDraftButton = !isReturned;
 
   return (
     <Modal
       isDark={isDark}
-      title={activity?.title || "Activity details"}
-      subtitle={
-        activity
-          ? `${activity.project?.projectCode ? `${activity.project.projectCode} · ` : ""}${
-              activity.project?.projectName || ""
-            }`
-          : "Loading…"
+      title={
+        editing
+          ? isReturned
+            ? `Resubmit ${typeLabel} Report`
+            : `Edit ${typeLabel} Report`
+          : `Create ${typeLabel} Report`
       }
+      subtitle="Summaries are generated from your approved daily logs for the selected period."
       onClose={onClose}
       maxWidth="max-w-2xl"
       footer={
@@ -684,163 +787,341 @@ function ActivityDetailModal({ activityId, isDark, logs, onClose, onLogWork }) {
             onClick={onClose}
             className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
-            Close
+            Cancel
           </button>
-          {activity?.canLog && (
+          {showDraftButton && (
             <button
               type="button"
-              onClick={() => onLogWork(activity.id)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500"
+              disabled={Boolean(savingAction)}
+              onClick={() => handleSubmit("draft")}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60"
             >
-              <Plus className="w-3.5 h-3.5" /> Log work
+              {savingAction === "draft" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              Save Draft
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={Boolean(savingAction)}
+            onClick={() => handleSubmit("submit")}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold disabled:opacity-60"
+          >
+            {savingAction === "submit" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {isReturned ? "Resubmit Report" : "Submit to PM"}
+          </button>
+        </>
+      }
+    >
+      <form
+        className="space-y-3.5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          handleSubmit("submit");
+        }}
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <FieldLabel>Project *</FieldLabel>
+            <select
+              value={form.projectId}
+              onChange={update("projectId")}
+              disabled={lockPeriod}
+              className={`${fieldClass(isDark)} ${lockPeriod ? "opacity-70 cursor-not-allowed" : ""}`}
+            >
+              <option value="">Select project</option>
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.projectCode ? `${project.projectCode} · ` : ""}
+                  {project.projectName}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <FieldLabel>Reporting period *</FieldLabel>
+            <input
+              type="date"
+              value={form.periodStart}
+              max={siteToday()}
+              disabled={lockPeriod}
+              onChange={update("periodStart")}
+              className={`${fieldClass(isDark)} ${lockPeriod ? "opacity-70 cursor-not-allowed" : ""}`}
+            />
+            {preview && (
+              <p className="text-[10px] text-slate-500 mt-1">
+                Period: {formatDate(preview.periodStart)} → {formatDate(preview.periodEnd)}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {previewLoading && (
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Generating summary from approved daily logs…
+          </div>
+        )}
+        {previewError && <ErrorBanner message={previewError} />}
+
+        {preview && (
+          <div
+            className={`rounded-xl border p-3 ${
+              isDark
+                ? "border-slate-800 bg-slate-900/40"
+                : "border-slate-200 bg-slate-50/80"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                <span className="inline-flex items-center gap-1">
+                  <FileText className="w-3.5 h-3.5 text-blue-500" />
+                  {preview.logCount || 0} approved log{preview.logCount === 1 ? "" : "s"}
+                </span>
+                <span>· {preview.activityCount || 0} activities</span>
+                <span>· Auto progress {preview.progressPercent ?? 0}%</span>
+              </div>
+              <button
+                type="button"
+                onClick={regenerateSummary}
+                disabled={previewLoading}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3 h-3 ${previewLoading ? "animate-spin" : ""}`} />
+                Regenerate summary
+              </button>
+            </div>
+            <div className="mt-2 max-h-36 overflow-y-auto text-[11px] text-slate-600 dark:text-slate-300 whitespace-pre-wrap">
+              {preview.generatedSummary}
+            </div>
+            {preview.existingReportId && preview.existingReportId !== initialReport?.id && (
+              <p className="mt-2 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                A report already exists for this project and period (
+                {reportStatusLabel(preview.existingReportStatus)}).
+              </p>
+            )}
+          </div>
+        )}
+
+        <div>
+          <FieldLabel>Summary of work completed {!isReturned ? "*" : ""}</FieldLabel>
+          <textarea
+            rows={5}
+            value={form.workCompleted}
+            onChange={update("workCompleted")}
+            className={fieldClass(isDark)}
+            placeholder="Auto-generated from approved daily logs. You can refine it."
+          />
+        </div>
+
+        <div>
+          <FieldLabel>Overall progress (%)</FieldLabel>
+          <input
+            type="number"
+            min="0"
+            max="100"
+            value={form.reportedPercent}
+            onChange={update("reportedPercent")}
+            className={fieldClass(isDark)}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <FieldLabel>Challenges</FieldLabel>
+            <textarea
+              rows={3}
+              value={form.issuesOrDelays}
+              onChange={update("issuesOrDelays")}
+              className={fieldClass(isDark)}
+              placeholder="Issues or delays experienced in this period."
+            />
+          </div>
+          <div>
+            <FieldLabel>Next period plans</FieldLabel>
+            <textarea
+              rows={3}
+              value={form.nextPeriodPlans}
+              onChange={update("nextPeriodPlans")}
+              className={fieldClass(isDark)}
+              placeholder="Planned work for the next period."
+            />
+          </div>
+        </div>
+
+        <div>
+          <FieldLabel>Photos / attachments (optional)</FieldLabel>
+          <input
+            value={form.attachmentUrlsText}
+            onChange={update("attachmentUrlsText")}
+            className={fieldClass(isDark)}
+            placeholder="Paste file links separated by commas"
+          />
+        </div>
+
+        <ErrorBanner message={error} />
+      </form>
+    </Modal>
+  );
+}
+
+function ReportDetailModal({ report, isDark, busy, onClose, onEdit, onDelete, onSubmit }) {
+  if (!report) return null;
+  const status = report.reviewStatus;
+  const isDraft = status === "DRAFT";
+  const isReturned = status === "RETURNED";
+  const editable = isDraft || isReturned;
+  const typeLabel = report.reportType === "MONTHLY" ? "Monthly" : "Weekly";
+  const entries = report.entries || report.summaryData?.entries || [];
+  const feedback =
+    report.reviewerNotes ||
+    [...(report.reviewHistory || [])].reverse().find((entry) => entry.action === "RETURNED")?.notes ||
+    null;
+
+  return (
+    <Modal
+      isDark={isDark}
+      title={`View ${typeLabel} Report`}
+      subtitle={`${report.project?.projectCode ? `${report.project.projectCode} · ` : ""}${
+        report.project?.projectName || "Project"
+      } · ${formatDate(report.periodStart)} → ${formatDate(report.periodEnd)}`}
+      onClose={onClose}
+      maxWidth="max-w-2xl"
+      footer={
+        <>
+          {isDraft && (
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={Boolean(busy)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-60"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Delete
+            </button>
+          )}
+          {editable && (
+            <button
+              type="button"
+              onClick={onEdit}
+              disabled={Boolean(busy)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60"
+            >
+              <Pencil className="w-3.5 h-3.5" /> {isReturned ? "Edit & Resubmit" : "Edit"}
+            </button>
+          )}
+          {isDraft && (
+            <button
+              type="button"
+              onClick={onSubmit}
+              disabled={Boolean(busy)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60"
+            >
+              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              Submit to PM
+            </button>
+          )}
+          {isReturned && (
+            <button
+              type="button"
+              onClick={onEdit}
+              disabled={Boolean(busy)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60"
+            >
+              <Undo2 className="w-3.5 h-3.5" /> Resubmit Report
+            </button>
+          )}
+          {!editable && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white dark:bg-slate-700"
+            >
+              Close
             </button>
           )}
         </>
       }
     >
-      {loading ? (
-        <div className="flex items-center justify-center py-10 text-slate-500">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading activity…
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge className={statusBadgeClass(status)}>{reportStatusLabel(status)}</Badge>
+          <Badge className="bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
+            {formatDate(report.periodStart)} → {formatDate(report.periodEnd)}
+          </Badge>
+          <Badge className="bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900">
+            {report.progressPercent ?? 0}% progress
+          </Badge>
+          <Badge className="bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
+            {report.logCount ?? entries.length} approved log{(report.logCount ?? entries.length) === 1 ? "" : "s"}
+          </Badge>
         </div>
-      ) : !activity ? (
-        <p className="text-sm text-rose-600">{error || "Activity not found."}</p>
-      ) : (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge className={ACTIVITY_STATUS_STYLES[activity.status]}>
-              {label(activity.status)}
-            </Badge>
-            <Badge className={PRIORITY_STYLES[activity.priority]}>{activity.priority}</Badge>
-            {!activity.dependenciesReady && (
-              <Badge className="bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
-                <Clock className="w-2.5 h-2.5" /> Waiting
-              </Badge>
-            )}
-          </div>
 
-          <ProgressBar
-            value={activity.progressPercent}
-            tone={activity.progressPercent >= 100 ? "emerald" : "blue"}
-          />
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Start</p>
-              <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">
-                {formatDate(activity.plannedStartDate)}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Due</p>
-              <p
-                className={`text-xs font-bold mt-0.5 ${
-                  activity.isOverdue ? "text-rose-600" : "text-slate-800 dark:text-slate-100"
-                }`}
-              >
-                {formatDate(activity.plannedEndDate)}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Planned</p>
-              <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">
-                {activity.isMeasurable
-                  ? `${activity.plannedQuantity ?? "—"} ${activity.quantityUnit || ""}`
-                  : "Non-measurable"}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                Milestone
-              </p>
-              <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
-                {activity.milestone?.milestoneName || "—"}
-              </p>
-            </div>
-          </div>
-
-          {activity.description && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Scope</p>
-              <p className="text-xs text-slate-700 dark:text-slate-200 mt-1 whitespace-pre-wrap">
-                {activity.description}
-              </p>
-            </div>
-          )}
-
-          <div className="grid sm:grid-cols-2 gap-3 text-xs">
-            <div
-              className={`p-3 rounded-xl border ${
-                isDark ? "border-slate-800 bg-slate-900/50" : "border-slate-200 bg-slate-50"
-              }`}
-            >
-              <p className="font-bold text-slate-700 dark:text-slate-200 mb-1.5 flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5" /> Prerequisites
-              </p>
-              {(activity.dependencies || []).length === 0 ? (
-                <p className="text-slate-500">No prerequisites.</p>
-              ) : (
-                <ul className="space-y-1">
-                  {activity.dependencies.map((dep) => (
-                    <li key={dep.id} className="flex items-center justify-between gap-2">
-                      <span className="truncate text-slate-600 dark:text-slate-300">
-                        {dep.dependsOnActivity?.title}
-                      </span>
-                      <Badge className={ACTIVITY_STATUS_STYLES[dep.dependsOnActivity?.status]}>
-                        {label(dep.dependsOnActivity?.status)}
-                      </Badge>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <div
-              className={`p-3 rounded-xl border ${
-                isDark ? "border-slate-800 bg-slate-900/50" : "border-slate-200 bg-slate-50"
-              }`}
-            >
-              <p className="font-bold text-slate-700 dark:text-slate-200 mb-1.5 flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5" /> Site team
-              </p>
-              <ul className="space-y-1">
-                {(activity.assignees || []).map((assignee) => (
-                  <li key={assignee.id} className="flex items-center justify-between gap-2">
-                    <span className="truncate text-slate-600 dark:text-slate-300">
-                      {assignee.siteEngineer?.fullName}
-                      {assignee.isLead ? " (Lead)" : ""}
-                    </span>
-                    <span className="text-[10px] font-bold text-slate-500">
-                      {assignee.acceptanceStatus === "ACCEPTED" ? "Accepted" : "Pending"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1.5">
-              Your logs on this activity
+        {isReturned && feedback && (
+          <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-rose-600 dark:text-rose-400">
+              Project Manager feedback
             </p>
-            {activityLogs.length === 0 ? (
-              <p className="text-xs text-slate-500">No logs recorded yet.</p>
-            ) : (
-              <div className="space-y-1.5 max-h-44 overflow-y-auto">
-                {activityLogs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 px-2.5 py-1.5"
-                  >
-                    <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                      {formatDate(log.workDate)}
-                    </span>
-                    <Badge className={LOG_STATUS_STYLES[log.status]}>{label(log.status)}</Badge>
-                  </div>
-                ))}
-              </div>
-            )}
+            <p className="text-xs font-semibold text-rose-700 dark:text-rose-300 mt-1 whitespace-pre-wrap">
+              {feedback}
+            </p>
+          </div>
+        )}
+
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Progress</p>
+          <ProgressBar value={report.progressPercent ?? 0} className="mt-2" />
+        </div>
+
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Summary</p>
+          <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200 mt-1 whitespace-pre-wrap">
+            {report.workCompleted || "—"}
+          </p>
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-3">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Challenges</p>
+            <p className="text-xs text-slate-700 dark:text-slate-200 mt-1 whitespace-pre-wrap">
+              {report.issuesOrDelays || "None reported"}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+              Next period plans
+            </p>
+            <p className="text-xs text-slate-700 dark:text-slate-200 mt-1 whitespace-pre-wrap">
+              {report.nextPeriodPlans || "Not specified"}
+            </p>
           </div>
         </div>
-      )}
+
+        {Array.isArray(report.attachmentUrls) && report.attachmentUrls.length > 0 && (
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1">
+              <Paperclip className="w-3 h-3" /> Photos / attachments
+            </p>
+            <div className="flex flex-wrap gap-1.5 mt-1.5">
+              {report.attachmentUrls.map((url, index) => (
+                <a
+                  key={`${report.id}-attachment-${index}`}
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-blue-600 dark:text-blue-300 hover:underline"
+                >
+                  Attachment {index + 1}
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-2">
+            Review history
+          </p>
+          <ReviewHistoryTimeline history={report.reviewHistory || []} />
+        </div>
+      </div>
     </Modal>
   );
 }
@@ -850,29 +1131,37 @@ export default function SiteDiaryPage() {
   const [searchParams] = useSearchParams();
   const initialActivityId = searchParams.get("activityId") || "";
   const initialOpenLog = searchParams.get("log") === "1";
+  const initialTabParam = String(searchParams.get("tab") || "DAILY").toUpperCase();
 
-  const [tab, setTab] = useState("DAILY");
+  const [tab, setTab] = useState(
+    ["DAILY", "WEEKLY", "MONTHLY"].includes(initialTabParam) ? initialTabParam : "DAILY"
+  );
+  const [viewMode, setViewMode] = useState("table");
   const [projects, setProjects] = useState([]);
   const [activities, setActivities] = useState([]);
   const [logs, setLogs] = useState([]);
+  const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [reportsLoading, setReportsLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
 
   const [search, setSearch] = useState("");
-  const [projectFilter, setProjectFilter] = useState("ALL");
+  const [activityFilter, setActivityFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
   const [logModal, setLogModal] = useState(null);
   const [selectedLog, setSelectedLog] = useState(null);
-  const [deleting, setDeleting] = useState(null);
+  const [deletingLog, setDeletingLog] = useState(null);
+  const [reportModal, setReportModal] = useState(null);
+  const [selectedReport, setSelectedReport] = useState(null);
+  const [deletingReport, setDeletingReport] = useState(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
-  const [activityFocus, setActivityFocus] = useState("");
+  const [actionBusyId, setActionBusyId] = useState(null);
   const [toast, setToast] = useState(null);
-
   const toastTimer = useRef(null);
 
   const notify = useCallback((type, message) => {
@@ -882,6 +1171,35 @@ export default function SiteDiaryPage() {
   }, []);
 
   useEffect(() => () => clearTimeout(toastTimer.current), []);
+
+  const loadDiary = useCallback(async ({ force = false } = {}) => {
+    const result = await siteEngineerService.getSiteDiary({ force });
+    if (result.success) {
+      setActivities(result.data?.activities || []);
+      setLogs(result.data?.logs || []);
+      setProjects(result.data?.projects || []);
+      setLoadError("");
+      return result.data;
+    }
+    setLoadError(result.error || "Unable to load your site diary.");
+    return null;
+  }, []);
+
+  const loadReports = useCallback(async () => {
+    if (tab !== "WEEKLY" && tab !== "MONTHLY") return;
+    setReportsLoading(true);
+    const result = await siteEngineerService.getProgressReports({
+      reportType: tab,
+      reviewStatus: "ALL",
+      limit: 100,
+    });
+    if (result.success) {
+      setReports(result.data?.reports || []);
+    } else {
+      notify("error", result.error || "Unable to load reports.");
+    }
+    setReportsLoading(false);
+  }, [tab, notify]);
 
   useEffect(() => {
     let active = true;
@@ -898,8 +1216,6 @@ export default function SiteDiaryPage() {
           const activity = diaryActivities.find((item) => item.id === initialActivityId);
           if (initialOpenLog && activity?.canLog) {
             setLogModal({ mode: "create", activityId: initialActivityId });
-          } else {
-            setActivityFocus(initialActivityId);
           }
         }
       } else {
@@ -912,22 +1228,15 @@ export default function SiteDiaryPage() {
     };
   }, [initialActivityId, initialOpenLog]);
 
-  const reloadDiary = useCallback(async () => {
-    const result = await siteEngineerService.getSiteDiary({ force: true });
-    if (result.success) {
-      setActivities(result.data?.activities || []);
-      setLogs(result.data?.logs || []);
-      setProjects(result.data?.projects || []);
-      return true;
-    }
-    return false;
-  }, []);
+  useEffect(() => {
+    if (tab === "WEEKLY" || tab === "MONTHLY") loadReports();
+  }, [tab, loadReports]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    const ok = await reloadDiary();
-    if (!ok) setLoadError("Unable to refresh your site diary.");
-    else setLoadError("");
+    const data = await loadDiary({ force: true });
+    if (tab !== "DAILY") await loadReports();
+    if (!data && tab === "DAILY") setLoadError("Unable to refresh your site diary.");
     setRefreshing(false);
   };
 
@@ -935,6 +1244,7 @@ export default function SiteDiaryPage() {
     () => logs.filter((log) => log.status === "PENDING_REVIEW").length,
     [logs]
   );
+  const draftCount = useMemo(() => logs.filter((log) => log.status === "DRAFT").length, [logs]);
   const approvedCount = useMemo(
     () => logs.filter((log) => log.status === "APPROVED").length,
     [logs]
@@ -943,67 +1253,375 @@ export default function SiteDiaryPage() {
     () => logs.filter((log) => log.status === "RETURNED").length,
     [logs]
   );
-  const workerDays = useMemo(
-    () => logs.reduce((total, log) => total + Number(log.workersCount || 0), 0),
-    [logs]
-  );
   const loggableActivities = useMemo(
     () => activities.filter((activity) => activity.canLog),
     [activities]
   );
 
+  const activityOptions = useMemo(() => {
+    const map = new Map();
+    for (const activity of activities) {
+      map.set(activity.id, {
+        id: activity.id,
+        title: activity.title,
+        projectName: activity.project?.projectName || "",
+      });
+    }
+    for (const log of logs) {
+      if (log.activity && !map.has(log.activityId)) {
+        map.set(log.activityId, {
+          id: log.activityId,
+          title: log.activity.title,
+          projectName: log.project?.projectName || "",
+        });
+      }
+    }
+    return [...map.values()];
+  }, [activities, logs]);
+
   const filteredLogs = useMemo(() => {
     const term = search.trim().toLowerCase();
     return logs.filter((log) => {
-      if (projectFilter !== "ALL" && log.projectId !== projectFilter) return false;
+      if (activityFilter !== "ALL" && log.activityId !== activityFilter) return false;
       if (statusFilter !== "ALL" && log.status !== statusFilter) return false;
       if (from && log.workDate < from) return false;
       if (to && log.workDate > to) return false;
       if (!term) return true;
-      return [log.activity?.title, log.project?.projectName, log.project?.projectCode, log.description, log.equipmentUsed, log.problemsDelays]
+      return [
+        log.activity?.title,
+        log.project?.projectName,
+        log.project?.projectCode,
+        log.description,
+        log.problemsDelays,
+        log.nextDayPlan,
+      ]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(term));
     });
-  }, [logs, projectFilter, statusFilter, from, to, search]);
+  }, [logs, activityFilter, statusFilter, from, to, search]);
 
+  const filteredReports = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return reports.filter((report) => {
+      if (activityFilter !== "ALL") {
+        const entries = report.entries || report.summaryData?.entries || [];
+        if (!entries.some((entry) => entry.activityId === activityFilter)) return false;
+      }
+      if (statusFilter !== "ALL" && report.reviewStatus !== statusFilter) return false;
+      if (from && report.periodEnd && report.periodEnd < from) return false;
+      if (to && report.periodStart && report.periodStart > to) return false;
+      if (!term) return true;
+      return [
+        report.reportTitle,
+        report.project?.projectName,
+        report.project?.projectCode,
+        report.workCompleted,
+        report.issuesOrDelays,
+        report.nextPeriodPlans,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(term));
+    });
+  }, [reports, activityFilter, statusFilter, from, to, search]);
+
+  const statusOptions = tab === "DAILY" ? DAILY_STATUS_OPTIONS : REPORT_STATUS_OPTIONS;
   const hasFilters =
-    projectFilter !== "ALL" || statusFilter !== "ALL" || search.trim() || from || to;
+    activityFilter !== "ALL" || statusFilter !== "ALL" || search.trim() || from || to;
 
   const resetFilters = () => {
-    setProjectFilter("ALL");
+    setActivityFilter("ALL");
     setStatusFilter("ALL");
     setSearch("");
     setFrom("");
     setTo("");
   };
 
-  const handleSaved = async (message) => {
+  const handleSavedLog = async (message) => {
     setLogModal(null);
     setSelectedLog(null);
-    notify("success", message || "Work log submitted for review.");
-    await reloadDiary();
+    notify("success", message || "Daily log saved.");
+    await loadDiary({ force: true });
   };
 
-  const confirmDelete = async () => {
-    if (!deleting) return;
+  const handleSavedReport = async (message) => {
+    setReportModal(null);
+    setSelectedReport(null);
+    notify("success", message || "Report saved.");
+    await loadReports();
+  };
+
+  const submitLog = async (log) => {
+    setActionBusyId(log.id);
+    const result = await siteEngineerService.submitWorkLog(log.id);
+    setActionBusyId(null);
+    if (result.success) {
+      setSelectedLog(null);
+      notify("success", result.message || "Daily log submitted to PM.");
+      await loadDiary({ force: true });
+    } else {
+      notify("error", result.error || "Unable to submit the daily log.");
+    }
+  };
+
+  const submitReport = async (report) => {
+    setActionBusyId(report.id);
+    const result = await siteEngineerService.submitExistingProgressReport(report.id);
+    setActionBusyId(null);
+    if (result.success) {
+      setSelectedReport(null);
+      notify("success", result.message || "Report submitted to PM.");
+      await loadReports();
+    } else {
+      notify("error", result.error || "Unable to submit the report.");
+    }
+  };
+
+  const confirmDeleteLog = async () => {
+    if (!deletingLog) return;
     setDeleteBusy(true);
     setDeleteError("");
-    const result = await siteEngineerService.deleteWorkLog(deleting.id);
+    const result = await siteEngineerService.deleteWorkLog(deletingLog.id);
     setDeleteBusy(false);
     if (result.success) {
-      setDeleting(null);
+      setDeletingLog(null);
       setSelectedLog(null);
-      notify("success", result.message || "Work log deleted.");
-      await reloadDiary();
+      notify("success", result.message || "Draft entry deleted.");
+      await loadDiary({ force: true });
     } else {
-      setDeleteError(result.error || "Unable to delete the work log.");
+      setDeleteError(result.error || "Unable to delete the draft.");
+    }
+  };
+
+  const confirmDeleteReport = async () => {
+    if (!deletingReport) return;
+    setDeleteBusy(true);
+    setDeleteError("");
+    const result = await siteEngineerService.deleteProgressReport(deletingReport.id);
+    setDeleteBusy(false);
+    if (result.success) {
+      setDeletingReport(null);
+      setSelectedReport(null);
+      notify("success", result.message || "Draft report deleted.");
+      await loadReports();
+    } else {
+      setDeleteError(result.error || "Unable to delete the draft report.");
     }
   };
 
   const openLogForm = (activityId = "") => {
-    setActivityFocus("");
     setSelectedLog(null);
     setLogModal({ mode: "create", activityId });
+  };
+
+  const openReportForm = (mode = "create", report = null) => {
+    setSelectedReport(null);
+    setReportModal({ mode, report });
+  };
+
+  const renderViewToggle = () => (
+    <div
+      className={`inline-flex rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden ${
+        isDark ? "bg-slate-900/60" : "bg-white"
+      }`}
+    >
+      {[
+        ["table", List, "Table view"],
+        ["grid", Grid2X2, "Grid view"],
+      ].map(([mode, Icon, title]) => (
+        <button
+          key={mode}
+          type="button"
+          onClick={() => setViewMode(mode)}
+          title={title}
+          className={`p-2 text-xs font-bold ${
+            viewMode === mode
+              ? "bg-blue-600 text-white"
+              : "text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+          }`}
+        >
+          <Icon className="w-4 h-4" />
+        </button>
+      ))}
+    </div>
+  );
+
+  const renderFilters = (isReport) => (
+    <div className="flex flex-wrap items-center gap-2 p-3 border-b border-slate-200/70 dark:border-slate-800">
+      <div className="relative flex-1 min-w-[180px]">
+        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder={isReport ? "Search reports, projects or summaries…" : "Search logs, activities or challenges…"}
+          className={`${fieldClass(isDark)} !pl-8 !py-1.5 text-xs`}
+        />
+      </div>
+      <select
+        value={activityFilter}
+        onChange={(event) => setActivityFilter(event.target.value)}
+        className={`${fieldClass(isDark)} !w-auto min-w-[170px] !py-1.5 text-xs`}
+      >
+        <option value="ALL">All activities</option>
+        {activityOptions.map((activity) => (
+          <option key={activity.id} value={activity.id}>
+            {activity.projectName ? `${activity.projectName} · ` : ""}
+            {activity.title}
+          </option>
+        ))}
+      </select>
+      <select
+        value={statusFilter}
+        onChange={(event) => setStatusFilter(event.target.value)}
+        className={`${fieldClass(isDark)} !w-auto !py-1.5 text-xs`}
+      >
+        {statusOptions.map((status) => (
+          <option key={status} value={status}>
+            {status === "ALL" ? "All statuses" : reportStatusLabel(status)}
+          </option>
+        ))}
+      </select>
+      <div className="flex items-center gap-1.5">
+        <input
+          type="date"
+          value={from}
+          onChange={(event) => setFrom(event.target.value)}
+          className={`${fieldClass(isDark)} !w-auto !py-1.5 text-xs`}
+          aria-label="From date"
+        />
+        <span className="text-xs text-slate-400">→</span>
+        <input
+          type="date"
+          value={to}
+          onChange={(event) => setTo(event.target.value)}
+          className={`${fieldClass(isDark)} !w-auto !py-1.5 text-xs`}
+          aria-label="To date"
+        />
+      </div>
+      {hasFilters && (
+        <button
+          onClick={resetFilters}
+          className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+        >
+          <X className="w-3.5 h-3.5" /> Clear
+        </button>
+      )}
+      <div className="ml-auto">{renderViewToggle()}</div>
+    </div>
+  );
+
+  const actionButtons = (item, kind) => {
+    const isDaily = kind === "daily";
+    const busy = actionBusyId === item.id;
+    if (isDaily) {
+      const isDraft = item.status === "DRAFT";
+      const isReturned = item.status === "RETURNED";
+      return (
+        <div className="flex items-center justify-end gap-1">
+          {isDraft && (
+            <>
+              <button
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setLogModal({ mode: "edit", log: item });
+                }}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700"
+                title="Edit draft"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+              <button
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setDeleteError("");
+                  setDeletingLog(item);
+                }}
+                className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                title="Delete draft"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+              <button
+                onClick={(event) => {
+                  event.stopPropagation();
+                  submitLog(item);
+                }}
+                disabled={busy}
+                className="p-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 disabled:opacity-60"
+                title="Submit to PM"
+              >
+                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              </button>
+            </>
+          )}
+          {isReturned && (
+            <button
+              onClick={(event) => {
+                event.stopPropagation();
+                setLogModal({ mode: "edit", log: item });
+              }}
+              className="p-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+              title="Edit and resubmit"
+            >
+              <Pencil className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      );
+    }
+    const isDraft = item.reviewStatus === "DRAFT";
+    const isReturned = item.reviewStatus === "RETURNED";
+    return (
+      <div className="flex items-center justify-end gap-1">
+        {isDraft && (
+          <>
+            <button
+              onClick={(event) => {
+                event.stopPropagation();
+                openReportForm("edit", item);
+              }}
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700"
+              title="Edit draft"
+            >
+              <Pencil className="w-4 h-4" />
+            </button>
+            <button
+              onClick={(event) => {
+                event.stopPropagation();
+                setDeleteError("");
+                setDeletingReport(item);
+              }}
+              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+              title="Delete draft"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+            <button
+              onClick={(event) => {
+                event.stopPropagation();
+                submitReport(item);
+              }}
+              disabled={busy}
+              className="p-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 disabled:opacity-60"
+              title="Submit to PM"
+            >
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+            </button>
+          </>
+        )}
+        {isReturned && (
+          <button
+            onClick={(event) => {
+              event.stopPropagation();
+              openReportForm("edit", item);
+            }}
+            className="p-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+            title="Edit and resubmit"
+          >
+            <Pencil className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -1014,8 +1632,8 @@ export default function SiteDiaryPage() {
             Site Diary &amp; Reports
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Record daily work, follow your Project Manager&apos;s review, and read weekly and
-            monthly reports built from approved logs.
+            Record daily work, follow your Project Manager&apos;s review, and create weekly and
+            monthly reports from approved daily logs.
           </p>
         </div>
         <div className="flex items-center gap-2 self-start">
@@ -1026,13 +1644,26 @@ export default function SiteDiaryPage() {
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} /> Refresh
           </button>
-          <button
-            onClick={() => openLogForm(loggableActivities.length === 1 ? loggableActivities[0].id : "")}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-blue-500/20 disabled:opacity-60"
-          >
-            <Plus className="w-4 h-4" /> New work log
-          </button>
+          {tab === "DAILY" ? (
+            <button
+              onClick={() =>
+                openLogForm(loggableActivities.length === 1 ? loggableActivities[0].id : "")
+              }
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-blue-500/20 disabled:opacity-60"
+            >
+              <Plus className="w-4 h-4" /> Create Daily Log
+            </button>
+          ) : (
+            <button
+              onClick={() => openReportForm("create")}
+              disabled={projects.length === 0}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-blue-500/20 disabled:opacity-60"
+            >
+              <Plus className="w-4 h-4" /> Create{" "}
+              {tab === "WEEKLY" ? "Weekly Report" : "Monthly Report"}
+            </button>
+          )}
         </div>
       </div>
 
@@ -1047,7 +1678,11 @@ export default function SiteDiaryPage() {
           return (
             <button
               key={item.key}
-              onClick={() => setTab(item.key)}
+              onClick={() => {
+                setTab(item.key);
+                setActivityFilter("ALL");
+                setStatusFilter("ALL");
+              }}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold ${
                 active
                   ? "bg-blue-600 text-white"
@@ -1083,102 +1718,26 @@ export default function SiteDiaryPage() {
                 <Undo2 className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                 <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
                   {returnedCount} log{returnedCount > 1 ? "s were" : " was"} returned by your Project
-                  Manager. Correct and resubmit to keep verified progress up to date.
+                  Manager. View the feedback, correct and resubmit.
                 </p>
                 <button
                   onClick={() => setStatusFilter("RETURNED")}
                   className="ml-auto text-[11px] font-black text-rose-700 dark:text-rose-300 underline whitespace-nowrap"
                 >
-                  Fix returned
-                </button>
-              </div>
-            )}
-
-            {pendingCount > 0 && statusFilter !== "PENDING_REVIEW" && (
-              <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2.5 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                  {pendingCount} log{pendingCount > 1 ? "s are" : " is"} awaiting Project Manager
-                  review. Only approved work counts toward activity progress.
-                </p>
-                <button
-                  onClick={() => setStatusFilter("PENDING_REVIEW")}
-                  className="ml-auto text-[11px] font-black text-amber-700 dark:text-amber-300 underline whitespace-nowrap"
-                >
-                  Show pending
+                  Show returned
                 </button>
               </div>
             )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <StatChip icon={ClipboardCheck} caption="Pending review" value={pendingCount} tone="amber" />
+              <StatChip icon={FileText} caption="Drafts" value={draftCount} tone="slate" />
+              <StatChip icon={ClipboardCheck} caption="Submitted" value={pendingCount} tone="amber" />
               <StatChip icon={CheckCircle2} caption="Approved" value={approvedCount} tone="emerald" />
               <StatChip icon={Undo2} caption="Returned" value={returnedCount} tone="rose" />
-              <StatChip icon={Users} caption="Worker-days" value={workerDays} />
             </div>
 
             <div className={`${surfaceClass(isDark)} overflow-hidden`}>
-              <div className="flex flex-wrap items-center gap-2 p-3 border-b border-slate-200/70 dark:border-slate-800">
-                <div className="relative flex-1 min-w-[180px]">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Search logs, activities, equipment or problems…"
-                    className={`${fieldClass(isDark)} !pl-8 !py-1.5 text-xs`}
-                  />
-                </div>
-                <select
-                  value={projectFilter}
-                  onChange={(event) => setProjectFilter(event.target.value)}
-                  className={`${fieldClass(isDark)} !w-auto min-w-[160px] !py-1.5 text-xs`}
-                >
-                  <option value="ALL">All projects</option>
-                  {projects.map((project) => (
-                    <option key={project.id} value={project.id}>
-                      {project.projectCode ? `${project.projectCode} · ` : ""}
-                      {project.projectName}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value)}
-                  className={`${fieldClass(isDark)} !w-auto !py-1.5 text-xs`}
-                >
-                  {STATUS_OPTIONS.map((status) => (
-                    <option key={status} value={status}>
-                      {status === "ALL" ? "All statuses" : label(status)}
-                    </option>
-                  ))}
-                </select>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="date"
-                    value={from}
-                    onChange={(event) => setFrom(event.target.value)}
-                    className={`${fieldClass(isDark)} !w-auto !py-1.5 text-xs`}
-                    aria-label="From date"
-                  />
-                  <span className="text-xs text-slate-400">→</span>
-                  <input
-                    type="date"
-                    value={to}
-                    onChange={(event) => setTo(event.target.value)}
-                    className={`${fieldClass(isDark)} !w-auto !py-1.5 text-xs`}
-                    aria-label="To date"
-                  />
-                </div>
-                {hasFilters && (
-                  <button
-                    onClick={resetFilters}
-                    className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                  >
-                    <X className="w-3.5 h-3.5" /> Clear
-                  </button>
-                )}
-              </div>
-
+              {renderFilters(false)}
               <div className="p-3">
                 {filteredLogs.length === 0 ? (
                   <EmptyState
@@ -1187,8 +1746,8 @@ export default function SiteDiaryPage() {
                     title={hasFilters ? "No logs match your filters" : "Your diary is empty"}
                     description={
                       hasFilters
-                        ? "Try clearing the search, status, project, or date filters."
-                        : "Record today's work on an accepted activity to start building your site diary."
+                        ? "Try clearing the activity, status or date filters."
+                        : "Create a daily log on an accepted activity to start your site diary."
                     }
                     action={
                       !hasFilters && loggableActivities.length > 0 ? (
@@ -1196,21 +1755,21 @@ export default function SiteDiaryPage() {
                           onClick={() => openLogForm()}
                           className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold"
                         >
-                          <Plus className="w-4 h-4" /> Record first log
+                          <Plus className="w-4 h-4" /> Create Daily Log
                         </button>
                       ) : null
                     }
                   />
-                ) : (
+                ) : viewMode === "table" ? (
                   <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-                    <table className="w-full text-left min-w-[920px]">
+                    <table className="w-full text-left min-w-[880px]">
                       <thead className={isDark ? "bg-slate-900/60" : "bg-slate-50/80"}>
                         <tr className="text-[9px] uppercase tracking-wide text-slate-400">
-                          <th className="py-2.5 px-3 font-black">Work date</th>
+                          <th className="py-2.5 px-3 font-black">Date</th>
                           <th className="py-2.5 px-3 font-black">Activity / Project</th>
                           <th className="py-2.5 px-3 font-black">Progress</th>
-                          <th className="py-2.5 px-3 font-black">Workforce</th>
                           <th className="py-2.5 px-3 font-black">Status</th>
+                          <th className="py-2.5 px-3 font-black">PM Feedback</th>
                           <th className="py-2.5 px-3 font-black text-right">Actions</th>
                         </tr>
                       </thead>
@@ -1225,22 +1784,11 @@ export default function SiteDiaryPage() {
                               <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
                                 {formatDate(log.workDate)}
                               </p>
-                              {log.problemsDelays && (
-                                <p className="text-[10px] font-bold text-rose-500 flex items-center gap-1 mt-0.5">
-                                  <AlertTriangle className="w-3 h-3" /> Issue reported
-                                </p>
-                              )}
                             </td>
-                            <td className="py-2.5 px-3 max-w-[300px]">
-                              <button
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  setActivityFocus(log.activityId);
-                                }}
-                                className="text-xs font-semibold text-slate-800 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400 truncate text-left"
-                              >
+                            <td className="py-2.5 px-3 max-w-[280px]">
+                              <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
                                 {log.activity?.title}
-                              </button>
+                              </p>
                               <p className="text-[10px] text-slate-400 truncate">
                                 {log.project?.projectCode ? `${log.project.projectCode} · ` : ""}
                                 {log.project?.projectName}
@@ -1258,25 +1806,18 @@ export default function SiteDiaryPage() {
                                   : `${log.reportedPercent ?? 0}%`}
                               </span>
                             </td>
-                            <td className="py-2.5 px-3 whitespace-nowrap">
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                                <HardHat className="w-3.5 h-3.5 text-slate-400" />
-                                {log.workersCount ?? 0}
-                              </span>
-                              {log.equipmentUsed && (
-                                <p className="text-[10px] text-slate-400 truncate max-w-[130px]">
-                                  {log.equipmentUsed}
-                                </p>
-                              )}
-                            </td>
                             <td className="py-2.5 px-3">
-                              <Badge className={LOG_STATUS_STYLES[log.status] || ""}>
-                                {label(log.status)}
+                              <Badge className={statusBadgeClass(log.status)}>
+                                {reportStatusLabel(log.status)}
                               </Badge>
-                              {log.reviewNotes && log.status === "RETURNED" && (
-                                <p className="text-[10px] text-rose-500 mt-1 max-w-[150px] line-clamp-1">
+                            </td>
+                            <td className="py-2.5 px-3 max-w-[220px]">
+                              {log.status === "RETURNED" && log.reviewNotes ? (
+                                <p className="text-[10px] text-rose-600 dark:text-rose-400 line-clamp-2">
                                   {log.reviewNotes}
                                 </p>
+                              ) : (
+                                <span className="text-[10px] text-slate-400">—</span>
                               )}
                             </td>
                             <td className="py-2.5 px-3">
@@ -1287,38 +1828,11 @@ export default function SiteDiaryPage() {
                                     setSelectedLog(log);
                                   }}
                                   className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700"
-                                  title="View work log"
-                                  aria-label="View work log"
+                                  title="View daily log"
                                 >
                                   <Eye className="w-4 h-4" />
                                 </button>
-                                {["PENDING_REVIEW", "RETURNED"].includes(log.status) && (
-                                  <>
-                                    <button
-                                      onClick={(event) => {
-                                        event.stopPropagation();
-                                        setLogModal({ mode: "edit", log });
-                                      }}
-                                      className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700"
-                                      title="Edit and resubmit"
-                                      aria-label="Edit work log"
-                                    >
-                                      <Pencil className="w-4 h-4" />
-                                    </button>
-                                    <button
-                                      onClick={(event) => {
-                                        event.stopPropagation();
-                                        setDeleteError("");
-                                        setDeleting(log);
-                                      }}
-                                      className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                                      title="Delete work log"
-                                      aria-label="Delete work log"
-                                    >
-                                      <Trash2 className="w-4 h-4" />
-                                    </button>
-                                  </>
-                                )}
+                                {actionButtons(log, "daily")}
                               </div>
                             </td>
                           </tr>
@@ -1326,32 +1840,262 @@ export default function SiteDiaryPage() {
                       </tbody>
                     </table>
                   </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                    {filteredLogs.map((log) => (
+                      <div
+                        key={log.id}
+                        className={`rounded-xl border p-3 flex flex-col gap-2.5 ${
+                          isDark
+                            ? "border-slate-800 bg-slate-900/40"
+                            : "border-slate-200 bg-white"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                              {log.activity?.title}
+                            </p>
+                            <p className="text-[10px] text-slate-400 truncate">
+                              {log.project?.projectName} · {formatDate(log.workDate)}
+                            </p>
+                          </div>
+                          <Badge className={statusBadgeClass(log.status)}>
+                            {reportStatusLabel(log.status)}
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">
+                          {log.description || "No work description yet."}
+                        </p>
+                        <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                          <span>
+                            {log.quantityCompleted != null
+                              ? `${Number(log.quantityCompleted)} ${log.quantityUnit || ""}`
+                              : `${log.reportedPercent ?? 0}%`}
+                          </span>
+                          {viewMode === "grid" && (
+                            <span className="inline-flex items-center gap-1 text-slate-400 font-semibold">
+                              <Users className="w-3 h-3" /> {log.workersCount ?? 0}
+                            </span>
+                          )}
+                        </div>
+                        {log.status === "RETURNED" && log.reviewNotes && (
+                          <p className="text-[10px] text-rose-600 dark:text-rose-400 line-clamp-2">
+                            PM: {log.reviewNotes}
+                          </p>
+                        )}
+                        <div className="flex items-center justify-between gap-1 mt-auto pt-1">
+                          <button
+                            onClick={() => setSelectedLog(log)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
+                          >
+                            <Eye className="w-3.5 h-3.5" /> View
+                          </button>
+                          {actionButtons(log, "daily")}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>
           </>
         )
       ) : (
-        <div className={`${surfaceClass(isDark)} p-4`}>
-          <WorkReportsPanel
-            key={tab}
-            isDark={isDark}
-            projects={projects}
-            initialPeriod={tab}
-            lockPeriod
-            fetchReports={siteEngineerService.getWorkReports}
-          />
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <StatChip
+              icon={FileText}
+              caption="Drafts"
+              value={reports.filter((r) => r.reviewStatus === "DRAFT").length}
+              tone="slate"
+            />
+            <StatChip
+              icon={ClipboardCheck}
+              caption="Submitted"
+              value={reports.filter((r) => r.reviewStatus === "SUBMITTED").length}
+              tone="amber"
+            />
+            <StatChip
+              icon={CheckCircle2}
+              caption="Approved"
+              value={reports.filter((r) => r.reviewStatus === "APPROVED").length}
+              tone="emerald"
+            />
+            <StatChip
+              icon={Undo2}
+              caption="Returned"
+              value={reports.filter((r) => r.reviewStatus === "RETURNED").length}
+              tone="rose"
+            />
+          </div>
+
+          <div className={`${surfaceClass(isDark)} overflow-hidden`}>
+            {renderFilters(true)}
+            <div className="p-3">
+              {reportsLoading ? (
+                <div className="flex items-center justify-center py-12 text-slate-500">
+                  <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading reports…
+                </div>
+              ) : filteredReports.length === 0 ? (
+                <EmptyState
+                  isDark={isDark}
+                  icon={tab === "WEEKLY" ? CalendarDays : CalendarRange}
+                  title={
+                    hasFilters
+                      ? "No reports match your filters"
+                      : `No ${tab === "WEEKLY" ? "weekly" : "monthly"} reports yet`
+                  }
+                  description={
+                    hasFilters
+                      ? "Try clearing the activity, status or date filters."
+                      : "Create a report to summarize your approved daily logs for a period."
+                  }
+                  action={
+                    !hasFilters ? (
+                      <button
+                        onClick={() => openReportForm("create")}
+                        className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold"
+                      >
+                        <Plus className="w-4 h-4" /> Create{" "}
+                        {tab === "WEEKLY" ? "Weekly Report" : "Monthly Report"}
+                      </button>
+                    ) : null
+                  }
+                />
+              ) : viewMode === "table" ? (
+                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                  <table className="w-full text-left min-w-[880px]">
+                    <thead className={isDark ? "bg-slate-900/60" : "bg-slate-50/80"}>
+                      <tr className="text-[9px] uppercase tracking-wide text-slate-400">
+                        <th className="py-2.5 px-3 font-black">Period</th>
+                        <th className="py-2.5 px-3 font-black">Project</th>
+                        <th className="py-2.5 px-3 font-black">Progress</th>
+                        <th className="py-2.5 px-3 font-black">Status</th>
+                        <th className="py-2.5 px-3 font-black">PM Feedback</th>
+                        <th className="py-2.5 px-3 font-black text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {filteredReports.map((report) => (
+                        <tr
+                          key={report.id}
+                          onClick={() => setSelectedReport(report)}
+                          className="cursor-pointer hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors align-top"
+                        >
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                              {formatDate(report.periodStart)} → {formatDate(report.periodEnd)}
+                            </p>
+                            <p className="text-[10px] text-slate-400">
+                              {(report.logCount ?? (report.entries || []).length) || 0} approved logs
+                            </p>
+                          </td>
+                          <td className="py-2.5 px-3 max-w-[240px]">
+                            <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                              {report.project?.projectName}
+                            </p>
+                            <p className="text-[10px] text-slate-400 truncate">
+                              {report.project?.projectCode}
+                            </p>
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap w-[150px]">
+                            <ProgressBar value={report.progressPercent ?? 0} />
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <Badge className={statusBadgeClass(report.reviewStatus)}>
+                              {reportStatusLabel(report.reviewStatus)}
+                            </Badge>
+                          </td>
+                          <td className="py-2.5 px-3 max-w-[220px]">
+                            {report.reviewStatus === "RETURNED" && report.reviewerNotes ? (
+                              <p className="text-[10px] text-rose-600 dark:text-rose-400 line-clamp-2">
+                                {report.reviewerNotes}
+                              </p>
+                            ) : (
+                              <span className="text-[10px] text-slate-400">—</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setSelectedReport(report);
+                                }}
+                                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700"
+                                title="View report"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </button>
+                              {actionButtons(report, "report")}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {filteredReports.map((report) => (
+                    <div
+                      key={report.id}
+                      className={`rounded-xl border p-3 flex flex-col gap-2.5 ${
+                        isDark ? "border-slate-800 bg-slate-900/40" : "border-slate-200 bg-white"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                            {report.reportTitle ||
+                              `${tab === "WEEKLY" ? "Weekly" : "Monthly"} Report`}
+                          </p>
+                          <p className="text-[10px] text-slate-400 truncate">
+                            {report.project?.projectName} · {formatDate(report.periodStart)} →{" "}
+                            {formatDate(report.periodEnd)}
+                          </p>
+                        </div>
+                        <Badge className={statusBadgeClass(report.reviewStatus)}>
+                          {reportStatusLabel(report.reviewStatus)}
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-3 whitespace-pre-wrap">
+                        {report.workCompleted}
+                      </p>
+                      <ProgressBar value={report.progressPercent ?? 0} />
+                      {report.reviewStatus === "RETURNED" && report.reviewerNotes && (
+                        <p className="text-[10px] text-rose-600 dark:text-rose-400 line-clamp-2">
+                          PM: {report.reviewerNotes}
+                        </p>
+                      )}
+                      <div className="flex items-center justify-between gap-1 mt-auto pt-1">
+                        <button
+                          onClick={() => setSelectedReport(report)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
+                        >
+                          <Eye className="w-3.5 h-3.5" /> View
+                        </button>
+                        {actionButtons(report, "report")}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
       {logModal && (
         <WorkLogFormModal
           activities={activities}
+          projects={projects}
           initialActivityId={logModal.activityId || ""}
           log={logModal.mode === "edit" ? logModal.log : null}
           isDark={isDark}
           onClose={() => setLogModal(null)}
-          onSaved={handleSaved}
+          onSaved={handleSavedLog}
         />
       )}
 
@@ -1359,40 +2103,69 @@ export default function SiteDiaryPage() {
         <LogDetailModal
           log={selectedLog}
           isDark={isDark}
+          busy={actionBusyId === selectedLog.id}
           onClose={() => setSelectedLog(null)}
-          onOpenActivity={() => {
-            setActivityFocus(selectedLog.activityId);
-            setSelectedLog(null);
-          }}
           onEdit={() => {
             setLogModal({ mode: "edit", log: selectedLog });
             setSelectedLog(null);
           }}
           onDelete={() => {
             setDeleteError("");
-            setDeleting(selectedLog);
+            setDeletingLog(selectedLog);
           }}
+          onSubmit={() => submitLog(selectedLog)}
         />
       )}
 
-      {deleting && (
-        <DeleteLogModal
-          log={deleting}
+      {deletingLog && (
+        <DeleteConfirmModal
+          title="Delete draft daily log"
+          message={`${deletingLog.activity?.title || "Activity"} · ${formatDate(deletingLog.workDate)}`}
           isDark={isDark}
           busy={deleteBusy}
           error={deleteError}
-          onCancel={() => setDeleting(null)}
-          onConfirm={confirmDelete}
+          onCancel={() => setDeletingLog(null)}
+          onConfirm={confirmDeleteLog}
         />
       )}
 
-      {activityFocus && (
-        <ActivityDetailModal
-          activityId={activityFocus}
+      {reportModal && (
+        <ReportFormModal
+          projects={projects}
+          reportType={tab === "MONTHLY" ? "MONTHLY" : "WEEKLY"}
+          initialReport={reportModal.mode === "edit" ? reportModal.report : null}
           isDark={isDark}
-          logs={logs}
-          onClose={() => setActivityFocus("")}
-          onLogWork={openLogForm}
+          onClose={() => setReportModal(null)}
+          onSaved={handleSavedReport}
+        />
+      )}
+
+      {selectedReport && (
+        <ReportDetailModal
+          report={selectedReport}
+          isDark={isDark}
+          busy={actionBusyId === selectedReport.id}
+          onClose={() => setSelectedReport(null)}
+          onEdit={() => openReportForm("edit", selectedReport)}
+          onDelete={() => {
+            setDeleteError("");
+            setDeletingReport(selectedReport);
+          }}
+          onSubmit={() => submitReport(selectedReport)}
+        />
+      )}
+
+      {deletingReport && (
+        <DeleteConfirmModal
+          title="Delete draft report"
+          message={`${deletingReport.project?.projectName || "Project"} · ${formatDate(
+            deletingReport.periodStart
+          )} → ${formatDate(deletingReport.periodEnd)}`}
+          isDark={isDark}
+          busy={deleteBusy}
+          error={deleteError}
+          onCancel={() => setDeletingReport(null)}
+          onConfirm={confirmDeleteReport}
         />
       )}
 

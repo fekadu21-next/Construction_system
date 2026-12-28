@@ -1,84 +1,90 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { useAuth } from "../../contexts/AuthContext.jsx";
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  Settings,
+  Palette,
+  CalendarClock,
+  Bell,
+  Save,
+  RotateCcw,
+  CheckCircle2,
+  AlertTriangle,
+  Sun,
+  Moon,
+  BellRing,
+  Mail,
+  FolderKanban,
+  Package,
+  Wallet,
+  Users,
+  ShieldAlert,
+  ArrowUpRight,
+  LayoutDashboard,
+  Globe,
+  Check,
+  Clock,
+  MoonStar,
+} from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
-import { useNotifications } from "../../contexts/NotificationContext.jsx";
 import { preferencesApi } from "../../services/preferencesApi.js";
 
-const DEFAULT_NOTIFICATIONS = {
-  email: true,
-  inAppAlerts: true,
-  projectUpdates: true,
-  procurementUpdates: true,
-  financeAlerts: true,
-  workforceAlerts: true,
-  incidentAlerts: true,
-};
-
-const NOTIFICATION_OPTIONS = [
+const NOTIFICATION_CHANNELS = [
+  {
+    key: "inAppAlerts",
+    label: "In-App Live Alerts",
+    desc: "Real-time popups and notifications feed across the dashboard",
+    Icon: BellRing,
+    color: "#2563eb",
+  },
+  {
+    key: "email",
+    label: "Email Escalations",
+    desc: "Receive critical alerts and summaries by email",
+    Icon: Mail,
+    color: "#2daebf",
+  },
   {
     key: "projectUpdates",
-    title: "Project updates",
-    icon: "🏗️",
-    badge: "Projects",
-    badgeColor: "bg-blue-500/15 text-blue-600 dark:text-cyan-400 border-blue-500/30",
-    description: "New projects, assignments, schedule and milestone changes, and progress-report activity across the portfolio.",
+    label: "Projects, Tasks & Schedule",
+    desc: "Milestone updates, project assignments, and field progress reports",
+    Icon: FolderKanban,
+    color: "#16a34a",
   },
   {
     key: "procurementUpdates",
-    title: "Procurement updates",
-    icon: "📦",
-    badge: "Supply Chain",
-    badgeColor: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
-    description: "Material and resource requests, approved requisitions, inventory movements, and equipment events.",
+    label: "Procurement, Materials & Fleet",
+    desc: "Purchase orders above threshold, stockouts, and deliveries",
+    Icon: Package,
+    color: "#2563eb",
   },
   {
     key: "financeAlerts",
-    title: "Financial & budget alerts",
-    icon: "💰",
-    badge: "Finance",
-    badgeColor: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
-    description: "Budget allocations and reallocations, expense reviews, and labor-cost postings that affect project funds.",
+    label: "Finance & Budget Adjustments",
+    desc: "Budget adjustment requests, high-burn warnings, and expense alerts",
+    Icon: Wallet,
+    color: "#ff5c00",
   },
   {
     key: "workforceAlerts",
-    title: "Workforce alerts",
-    icon: "👷",
-    badge: "People",
-    badgeColor: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/30",
-    description: "Staffing requests, attendance submissions, leave activity, and labor assignments needing executive awareness.",
+    label: "Workforce & Attendance",
+    desc: "Staff requests, attendance anomalies, and leave escalations",
+    Icon: Users,
+    color: "#2daebf",
   },
   {
     key: "incidentAlerts",
-    title: "Site incident alerts",
-    icon: "⚠️",
-    badge: "Safety",
-    badgeColor: "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30",
-    description: "Safety incidents and urgent site concerns reported by supervisors and engineers.",
+    label: "Safety & Site Incidents",
+    desc: "Immediate site safety incidents and urgent field flags",
+    Icon: ShieldAlert,
+    color: "#ff5c00",
   },
 ];
 
-const GM_PAGES = [
-  { value: "/general-manager/dashboard", label: "Executive Dashboard" },
-  { value: "/general-manager/notifications", label: "Notification Center" },
-  { value: "/general-manager/projects", label: "Projects Portfolio" },
-  { value: "/general-manager/tasks", label: "Tasks & Progress" },
-  { value: "/general-manager/users", label: "User Management" },
-  { value: "/general-manager/workforce", label: "Workforce" },
-  { value: "/general-manager/inventory", label: "Materials & Inventory" },
-  { value: "/general-manager/equipment", label: "Equipment & Machinery" },
-  { value: "/general-manager/procurement", label: "Procurement & Suppliers" },
-  { value: "/general-manager/finance", label: "Finance & Expenses" },
-  { value: "/general-manager/reports", label: "Reports & Analytics" },
-  { value: "/general-manager/audit-logs", label: "Audit Logs" },
-];
-
 export default function SettingsPage() {
-  const { user, updateUserData } = useAuth();
-  const { isDark, setTheme } = useTheme();
+  const { isDark, toggleTheme } = useTheme();
   const { language, setLanguage } = useLanguage();
-  const { unreadCount } = useNotifications();
+  const navigate = useNavigate();
 
   const [preferences, setPreferences] = useState({
     theme: isDark ? "dark" : "light",
@@ -87,562 +93,525 @@ export default function SettingsPage() {
     timeFormat: "12-hour",
     timeZone: "Africa/Addis_Ababa",
     defaultPage: "/general-manager/dashboard",
-    notifications: { ...DEFAULT_NOTIFICATIONS },
+    notifications: {
+      email: true,
+      inAppAlerts: true,
+      projectUpdates: true,
+      procurementUpdates: true,
+      financeAlerts: true,
+      workforceAlerts: true,
+      incidentAlerts: true,
+    },
   });
-  const [savedSnapshot, setSavedSnapshot] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const isDirty = useMemo(
-    () => savedSnapshot !== "" && JSON.stringify(preferences) !== savedSnapshot,
-    [preferences, savedSnapshot]
-  );
-
   useEffect(() => {
-    if (!isDirty) return undefined;
-    const warn = (event) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [isDirty]);
+    fetchPreferences();
+  }, []);
 
   const fetchPreferences = async () => {
     setLoading(true);
     try {
       const result = await preferencesApi.getPreferences();
       if (result.success && result.data) {
-        const merged = {
-          theme: isDark ? "dark" : "light",
-          language: language || "en",
-          dateFormat: "DD/MM/YYYY",
-          timeFormat: "12-hour",
-          timeZone: "Africa/Addis_Ababa",
-          defaultPage: "/general-manager/dashboard",
+        setPreferences((prev) => ({
+          ...prev,
           ...result.data,
           notifications: {
-            ...DEFAULT_NOTIFICATIONS,
+            ...prev.notifications,
             ...(result.data.notifications || {}),
           },
-        };
-        setPreferences(merged);
-        setSavedSnapshot(JSON.stringify(merged));
-        if (merged.theme === "dark" || merged.theme === "light") setTheme(merged.theme);
-        if (merged.language === "en" || merged.language === "am") setLanguage(merged.language);
+        }));
       }
-    } catch (err) {
-      console.error("Failed to fetch preferences", err);
+    } catch {
+      // fallback to defaults
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchPreferences();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const handleSave = async () => {
     setSaving(true);
     setError("");
     setSuccess("");
-
     try {
       const result = await preferencesApi.updatePreferences(preferences);
       if (result.success) {
-        const saved = {
-          ...preferences,
-          ...(result.data || {}),
-          notifications: {
-            ...preferences.notifications,
-            ...(result.data?.notifications || {}),
-          },
-        };
-        setPreferences(saved);
-        setSavedSnapshot(JSON.stringify(saved));
-        updateUserData({ preferences: saved });
-        setSuccess("Settings and preferences saved successfully! Notification rules and your landing page are now active.");
-        setTimeout(() => setSuccess(""), 5000);
+        setSuccess("Settings & notification preferences saved.");
+        setTimeout(() => setSuccess(""), 4000);
       } else {
-        setError(result.error || "Failed to save preferences");
+        setError(result.error || "Failed to save preferences.");
       }
     } catch {
-      setError("Failed to save preferences. Please check your network and retry.");
+      setError("Failed to save preferences.");
     } finally {
       setSaving(false);
     }
   };
 
   const handleReset = () => {
-    const defaults = {
-      theme: "dark",
+    setPreferences({
+      theme: isDark ? "dark" : "light",
       language: "en",
       dateFormat: "DD/MM/YYYY",
       timeFormat: "12-hour",
       timeZone: "Africa/Addis_Ababa",
       defaultPage: "/general-manager/dashboard",
-      notifications: { ...DEFAULT_NOTIFICATIONS },
-    };
-    setPreferences(defaults);
-    setTheme("dark");
-    setLanguage("en");
-    setSuccess("Preferences reset to default values. Click Save to apply.");
+      notifications: {
+        email: true,
+        inAppAlerts: true,
+        projectUpdates: true,
+        procurementUpdates: true,
+        financeAlerts: true,
+        workforceAlerts: true,
+        incidentAlerts: true,
+      },
+    });
+    setSuccess("Preferences reset to defaults. Click Save Changes to apply.");
     setTimeout(() => setSuccess(""), 4000);
   };
 
   const handleThemeChange = (newTheme) => {
-    setPreferences((prev) => ({ ...prev, theme: newTheme }));
-    setTheme(newTheme);
+    setPreferences({ ...preferences, theme: newTheme });
+    if ((newTheme === "dark" && !isDark) || (newTheme === "light" && isDark)) {
+      toggleTheme();
+    }
   };
 
-  const handleLanguageChange = (newLang) => {
-    setPreferences((prev) => ({ ...prev, language: newLang }));
-    setLanguage(newLang);
-  };
-
-  const toggleNotification = (key) => {
+  const toggleChannel = (key) => {
     setPreferences((prev) => ({
       ...prev,
       notifications: {
         ...prev.notifications,
-        [key]: !prev.notifications[key],
+        [key]: !(prev.notifications[key] !== false),
       },
     }));
   };
 
-  const setAllCategories = (enabled) => {
-    setPreferences((prev) => {
-      const notifications = { ...prev.notifications };
-      NOTIFICATION_OPTIONS.forEach((option) => {
-        notifications[option.key] = enabled;
-      });
-      return { ...prev, notifications };
-    });
-  };
-
-  const mutedCount = NOTIFICATION_OPTIONS.filter((option) => preferences.notifications[option.key] === false).length;
-
-  const TIME_ZONES = [
-    "Africa/Addis_Ababa",
-    "Africa/Nairobi",
-    "Africa/Cairo",
-    "Africa/Johannesburg",
-    "Africa/Lagos",
-    "Asia/Dubai",
-    "Europe/London",
-    "Europe/Paris",
-    "America/New_York",
-  ];
+  const cardSurface = isDark
+    ? "bg-slate-900/75 border-slate-800/90 text-slate-100"
+    : "bg-white border-slate-200/90 text-slate-900 shadow-sm";
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
-          <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-          <span className="text-sm font-semibold">Loading preferences...</span>
+      <div className="space-y-6 animate-pulse">
+        <div className="h-12 rounded-2xl bg-slate-200/60 dark:bg-slate-800/60 w-72" />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="h-64 rounded-3xl bg-slate-200/60 dark:bg-slate-800/60" />
+          <div className="h-64 rounded-3xl bg-slate-200/60 dark:bg-slate-800/60" />
         </div>
       </div>
     );
   }
 
-  const cardClass = isDark
-    ? "bg-[#0c1830] border-slate-800 text-slate-100"
-    : "bg-white border-slate-200/80 text-slate-900";
-  const inputClass =
-    "w-full px-3.5 py-2.5 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500";
-
   return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-12">
-      {/* Page Header */}
+    <div className="space-y-7 pb-12 max-w-6xl mx-auto">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-            Settings & Preferences
+          <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
+            <Settings className="w-6 h-6 text-[#2563eb]" />
+            <span>System Settings</span>
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Personalize your executive workspace — appearance, regional formats, landing page, and which platform alerts reach your Notification Center.
+          <p className="text-xs font-medium text-slate-400 mt-1">
+            Configure executive workspace appearance, regional formats, and notification routing
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
-            onClick={handleReset}
-            className="px-4 py-2.5 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-xs"
+            type="button"
+            onClick={() => navigate("/general-manager/notifications")}
+            className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+              isDark
+                ? "bg-slate-900/90 border-slate-800 text-slate-200 hover:border-[#2daebf]"
+                : "bg-white border-slate-200 text-slate-700 hover:border-[#2daebf] shadow-sm"
+            }`}
           >
-            Reset Defaults
+            <Bell className="w-3.5 h-3.5 text-[#2daebf]" />
+            <span>Open Notifications</span>
+            <ArrowUpRight className="w-3.5 h-3.5 opacity-60" />
           </button>
+
           <button
-            onClick={handleSave}
-            disabled={saving}
-            className="px-5 py-2.5 text-xs font-bold uppercase tracking-wider rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-600/30 transition-all disabled:opacity-50"
+            type="button"
+            onClick={handleReset}
+            className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
+              isDark ? "border-slate-800 hover:bg-slate-800 text-slate-300" : "border-slate-200 hover:bg-slate-100 text-slate-700"
+            }`}
           >
-            {saving ? "Saving..." : isDirty ? "Save Changes • Unsaved" : "Save Changes"}
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#16a34a] hover:bg-emerald-600 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all cursor-pointer disabled:opacity-60"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>{saving ? "Saving..." : "Save Changes"}</span>
           </button>
         </div>
       </div>
 
-      {/* Feedback Messages */}
       {success && (
-        <div className="p-4 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2">
-          <span>✓</span> {success}
+        <div className="p-4 rounded-2xl border border-[#16a34a]/30 bg-[#16a34a]/10 text-[#16a34a] text-xs font-bold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{success}</span>
         </div>
       )}
 
       {error && (
-        <div className="p-4 rounded-xl text-xs font-bold bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-900 flex items-center gap-2">
-          <span>✕</span> {error}
+        <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-500 text-xs font-bold flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
-      {/* Notification Center status — live connection to the inbox */}
-      <div className={`p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm ${cardClass}`}>
-        <div className="flex items-center gap-3.5 min-w-0">
-          <div className="h-11 w-11 rounded-xl bg-blue-600 text-white flex items-center justify-center text-xl shrink-0 shadow-md shadow-blue-600/30">
-            🔔
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-sm font-black">Executive Notification Center</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {unreadCount > 0
-                ? `You have ${unreadCount} unread alert${unreadCount === 1 ? "" : "s"} waiting for your review.`
-                : "Your inbox is clear — no unread executive alerts right now."}
-              {mutedCount > 0
-                ? ` ${mutedCount} categor${mutedCount === 1 ? "y is" : "ies are"} currently muted below and hidden from your inbox.`
-                : " All executive categories are currently enabled."}
-            </p>
-          </div>
-        </div>
-        <Link
-          to="/general-manager/notifications"
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all shrink-0"
-        >
-          Open Notification Center →
-        </Link>
-      </div>
-
-      {/* Settings Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Appearance & Theme Card */}
-        <div className={`p-6 rounded-2xl border transition-all duration-200 shadow-sm ${cardClass}`}>
-          <div className="flex items-center gap-2.5 mb-4 border-b border-slate-100 dark:border-slate-800/80 pb-3">
-            <span className="text-xl">🎨</span>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Appearance & Workspace */}
+        <div className={`relative overflow-hidden rounded-3xl border p-6 space-y-5 ${cardSurface}`}>
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#2563eb] via-[#2daebf] to-transparent" />
+          <div className="flex items-center gap-3">
+            <span className="p-2.5 rounded-2xl bg-[#2563eb]/15 text-[#2563eb]">
+              <Palette className="w-4 h-4" />
+            </span>
             <div>
-              <h2 className="text-base font-black">Appearance</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Choose the visual interface theme for the system.
-              </p>
+              <h2 className="text-base font-black">Appearance &amp; Workspace</h2>
+              <p className="text-xs text-slate-400">Theme, language, and default landing route</p>
             </div>
           </div>
 
-          <div className="space-y-3 pt-1">
-            <label
-              onClick={() => handleThemeChange("dark")}
-              className={`flex items-center justify-between p-3.5 rounded-xl border cursor-pointer transition-all ${
-                isDark
-                  ? "bg-blue-500/10 border-blue-500/40 text-blue-400 font-bold"
-                  : "border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/40"
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <span className="text-lg">🌙</span>
-                <div>
-                  <p className="text-xs font-bold">Dark Mode</p>
-                  <p className="text-[11px] text-slate-400">High-contrast sleek dark theme</p>
-                </div>
-              </div>
-              <input
-                type="radio"
-                name="theme"
-                checked={isDark}
-                onChange={() => handleThemeChange("dark")}
-                className="w-4 h-4 text-blue-600"
-              />
-            </label>
-
-            <label
-              onClick={() => handleThemeChange("light")}
-              className={`flex items-center justify-between p-3.5 rounded-xl border cursor-pointer transition-all ${
-                !isDark
-                  ? "bg-blue-50 border-blue-300 text-blue-600 font-bold"
-                  : "border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/40"
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <span className="text-lg">☀️</span>
-                <div>
-                  <p className="text-xs font-bold">Light Mode</p>
-                  <p className="text-[11px] text-slate-400">Bright and clean daylight theme</p>
-                </div>
-              </div>
-              <input
-                type="radio"
-                name="theme"
-                checked={!isDark}
-                onChange={() => handleThemeChange("light")}
-                className="w-4 h-4 text-blue-600"
-              />
-            </label>
-          </div>
-        </div>
-
-        {/* Language & Regional Settings */}
-        <div className={`p-6 rounded-2xl border transition-all duration-200 shadow-sm ${cardClass}`}>
-          <div className="flex items-center gap-2.5 mb-4 border-b border-slate-100 dark:border-slate-800/80 pb-3">
-            <span className="text-xl">🌐</span>
+          <div className="space-y-5">
+            {/* Visual Theme Preview Cards */}
             <div>
-              <h2 className="text-base font-black">Language & Locale</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Configure default language, time zones, and your start page.
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-4 pt-1">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                System Language
+              <label className="text-[11px] font-black uppercase tracking-wider text-slate-400 block mb-2.5">
+                Theme Mode
               </label>
-              <select
-                value={preferences.language}
-                onChange={(e) => handleLanguageChange(e.target.value)}
-                className={inputClass}
-              >
-                <option value="en">🇺🇸 English (US)</option>
-                <option value="am">🇪🇹 አማርኛ (Amharic)</option>
-              </select>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => handleThemeChange("light")}
+                  className={`group relative text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                    !isDark
+                      ? "border-[#2563eb] ring-2 ring-[#2563eb]/25 bg-[#2563eb]/5"
+                      : "border-slate-800 bg-slate-900/50 hover:border-slate-700"
+                  }`}
+                >
+                  <div className="h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mb-2.5">
+                    <Sun className="w-6 h-6 text-amber-500 group-hover:rotate-12 transition-transform duration-300" />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-xs font-black">
+                      <Sun className="w-3.5 h-3.5 text-amber-500" /> Light
+                    </span>
+                    {!isDark && (
+                      <span className="w-4 h-4 rounded-full bg-[#2563eb] text-white flex items-center justify-center">
+                        <Check className="w-2.5 h-2.5" />
+                      </span>
+                    )}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleThemeChange("dark")}
+                  className={`group relative text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                    isDark
+                      ? "border-[#2563eb] ring-2 ring-[#2563eb]/25 bg-[#2563eb]/10"
+                      : "border-slate-200 bg-slate-50 hover:border-slate-300"
+                  }`}
+                >
+                  <div className="h-12 rounded-xl bg-gradient-to-br from-[#2563eb]/15 to-[#2daebf]/15 border border-[#2563eb]/25 flex items-center justify-center mb-2.5">
+                    <MoonStar className="w-6 h-6 text-[#2563eb] group-hover:-rotate-12 transition-transform duration-300" />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-xs font-black">
+                      <MoonStar className="w-3.5 h-3.5 text-[#2563eb]" /> Dark
+                    </span>
+                    {isDark && (
+                      <span className="w-4 h-4 rounded-full bg-[#2563eb] text-white flex items-center justify-center">
+                        <Check className="w-2.5 h-2.5" />
+                      </span>
+                    )}
+                  </div>
+                </button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                  Time Zone
-                </label>
-                <select
-                  value={preferences.timeZone}
-                  onChange={(e) => setPreferences({ ...preferences, timeZone: e.target.value })}
-                  className={inputClass}
-                >
-                  {TIME_ZONES.map((tz) => (
-                    <option key={tz} value={tz}>
-                      {tz.replace("_", " ")}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                  Open after login
-                </label>
-                <select
-                  value={preferences.defaultPage}
-                  onChange={(e) => setPreferences({ ...preferences, defaultPage: e.target.value })}
-                  className={inputClass}
-                  aria-label="Landing page after login"
-                >
-                  {GM_PAGES.map((page) => (
-                    <option key={page.value} value={page.value}>
-                      {page.label}
-                    </option>
-                  ))}
-                </select>
+            {/* Interface Language */}
+            <div>
+              <label className="text-[11px] font-black uppercase tracking-wider text-slate-400 block mb-2">
+                Interface Language
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { code: "en", tag: "EN", label: "English" },
+                  { code: "am", tag: "አማ", label: "Amharic" },
+                ].map((lang) => {
+                  const active = preferences.language === lang.code;
+                  return (
+                    <button
+                      key={lang.code}
+                      type="button"
+                      onClick={() => {
+                        setPreferences({ ...preferences, language: lang.code });
+                        setLanguage(lang.code);
+                      }}
+                      className={`px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-2 text-xs font-bold cursor-pointer transition-all ${
+                        active
+                          ? "bg-[#2daebf]/15 border-[#2daebf] text-[#2daebf]"
+                          : isDark
+                          ? "border-slate-800 bg-slate-950/50 text-slate-300 hover:border-slate-700"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${
+                            active ? "bg-[#2daebf] text-white" : "bg-slate-500/15 text-slate-400"
+                          }`}
+                        >
+                          {lang.tag}
+                        </span>
+                        <span>{lang.label}</span>
+                      </span>
+                      {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
               </div>
             </div>
-            <p className="text-[11px] text-slate-400">
-              Signed in as {user?.fullName || "General Manager"} — this start page applies the next time you log in or open BuildManage.
-            </p>
+
+            {/* Default Landing Page */}
+            <div>
+              <label className="text-[11px] font-black uppercase tracking-wider text-slate-400 block mb-2">
+                Default Landing Page
+              </label>
+              <div className="grid grid-cols-2 gap-2.5">
+                {[
+                  { path: "/general-manager/dashboard", label: "Dashboard", Icon: LayoutDashboard },
+                  { path: "/general-manager/projects", label: "Projects", Icon: FolderKanban },
+                  { path: "/general-manager/finance", label: "Finance", Icon: Wallet },
+                  { path: "/general-manager/notifications", label: "Notifications", Icon: Bell },
+                ].map(({ path, label, Icon }) => {
+                  const active = preferences.defaultPage === path;
+                  return (
+                    <button
+                      key={path}
+                      type="button"
+                      onClick={() => setPreferences({ ...preferences, defaultPage: path })}
+                      className={`px-3 py-2.5 rounded-2xl border flex items-center justify-between gap-2 text-xs font-bold cursor-pointer transition-all ${
+                        active
+                          ? "bg-[#2563eb]/15 border-[#2563eb] text-[#2563eb]"
+                          : isDark
+                          ? "border-slate-800 bg-slate-950/50 text-slate-300 hover:border-slate-700"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{label}</span>
+                      </span>
+                      {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Date & Time Formats */}
-        <div className={`p-6 rounded-2xl border transition-all duration-200 shadow-sm ${cardClass}`}>
-          <div className="flex items-center gap-2.5 mb-4 border-b border-slate-100 dark:border-slate-800/80 pb-3">
-            <span className="text-xl">📅</span>
-            <div>
-              <h2 className="text-base font-black">Date & Time Format</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Display formats for project timelines, deadlines, and alert timestamps.
-              </p>
+        {/* Date, Time & Region */}
+        <div className={`relative overflow-hidden rounded-3xl border p-6 space-y-5 ${cardSurface}`}>
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#2daebf] via-[#16a34a] to-transparent" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <span className="p-2.5 rounded-2xl bg-[#2daebf]/15 text-[#2daebf]">
+                <CalendarClock className="w-4 h-4" />
+              </span>
+              <div>
+                <h2 className="text-base font-black">Date, Time &amp; Region</h2>
+                <p className="text-xs text-slate-400">Display formats for schedules, logs, and reports</p>
+              </div>
             </div>
           </div>
 
-          <div className="space-y-4 pt-1">
+          {/* Live Preview Banner */}
+          <div
+            className={`px-4 py-3 rounded-2xl border flex items-center justify-between gap-2 text-xs ${
+              isDark ? "bg-slate-950/70 border-slate-800" : "bg-slate-50 border-slate-200"
+            }`}
+          >
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Live Preview</span>
+            <span className="font-black text-[#2563eb] tabular-nums">
+              {preferences.dateFormat === "DD/MM/YYYY"
+                ? "15/12/2026"
+                : preferences.dateFormat === "MM/DD/YYYY"
+                ? "12/15/2026"
+                : "2026-12-15"}{" "}
+              · {preferences.timeFormat === "12-hour" ? "10:06 AM" : "10:06"} EAT
+            </span>
+          </div>
+
+          <div className="space-y-5">
+            {/* Date Format */}
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              <label className="text-[11px] font-black uppercase tracking-wider text-slate-400 block mb-2">
                 Date Format
               </label>
-              <select
-                value={preferences.dateFormat}
-                onChange={(e) => setPreferences({ ...preferences, dateFormat: e.target.value })}
-                className={inputClass}
-              >
-                <option value="DD/MM/YYYY">DD/MM/YYYY (e.g. 25/10/2026)</option>
-                <option value="MM/DD/YYYY">MM/DD/YYYY (e.g. 10/25/2026)</option>
-                <option value="YYYY-MM-DD">YYYY-MM-DD (e.g. 2026-10-25)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                Time Format
-              </label>
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setPreferences({ ...preferences, timeFormat: "12-hour" })}
-                  className={`flex-1 py-2 text-xs font-bold rounded-xl border transition-all ${
-                    preferences.timeFormat === "12-hour"
-                      ? "bg-blue-600 text-white border-blue-600 shadow-sm"
-                      : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
-                  }`}
-                >
-                  12-Hour (AM/PM)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreferences({ ...preferences, timeFormat: "24-hour" })}
-                  className={`flex-1 py-2 text-xs font-bold rounded-xl border transition-all ${
-                    preferences.timeFormat === "24-hour"
-                      ? "bg-blue-600 text-white border-blue-600 shadow-sm"
-                      : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
-                  }`}
-                >
-                  24-Hour (Military)
-                </button>
+              <div className="grid grid-cols-3 gap-2.5">
+                {[
+                  { fmt: "DD/MM/YYYY", ex: "15/12/2026" },
+                  { fmt: "MM/DD/YYYY", ex: "12/15/2026" },
+                  { fmt: "YYYY-MM-DD", ex: "2026-12-15" },
+                ].map(({ fmt, ex }) => {
+                  const active = preferences.dateFormat === fmt;
+                  return (
+                    <button
+                      key={fmt}
+                      type="button"
+                      onClick={() => setPreferences({ ...preferences, dateFormat: fmt })}
+                      className={`p-3 rounded-2xl border text-left cursor-pointer transition-all ${
+                        active
+                          ? "bg-[#2563eb]/15 border-[#2563eb] text-[#2563eb]"
+                          : isDark
+                          ? "border-slate-800 bg-slate-950/50 text-slate-300 hover:border-slate-700"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300"
+                      }`}
+                    >
+                      <div className="text-[11px] font-black">{fmt}</div>
+                      <div className="text-[10px] text-slate-400 mt-0.5 tabular-nums">{ex}</div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
-          </div>
-        </div>
 
-        {/* Delivery Channels */}
-        <div className={`p-6 rounded-2xl border transition-all duration-200 shadow-sm ${cardClass}`}>
-          <div className="flex items-center gap-2.5 mb-4 border-b border-slate-100 dark:border-slate-800/80 pb-3">
-            <span className="text-xl">📬</span>
+            {/* Time Format */}
             <div>
-              <h2 className="text-base font-black">Delivery Channels</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                How alerts reach you once a category below is enabled.
-              </p>
+              <label className="text-[11px] font-black uppercase tracking-wider text-slate-400 block mb-2">
+                Time Format
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { val: "12-hour", label: "12-Hour", ex: "02:30 PM" },
+                  { val: "24-hour", label: "24-Hour", ex: "14:30" },
+                ].map((tf) => {
+                  const active = preferences.timeFormat === tf.val;
+                  return (
+                    <button
+                      key={tf.val}
+                      type="button"
+                      onClick={() => setPreferences({ ...preferences, timeFormat: tf.val })}
+                      className={`px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-2 text-xs font-bold cursor-pointer transition-all ${
+                        active
+                          ? "bg-[#2daebf]/15 border-[#2daebf] text-[#2daebf]"
+                          : isDark
+                          ? "border-slate-800 bg-slate-950/50 text-slate-300 hover:border-slate-700"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        <span>{tf.label}</span>
+                      </span>
+                      <span className="text-[10px] opacity-75 tabular-nums">{tf.ex}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
 
-          <div className="space-y-3 pt-1 text-xs">
-            <label className="flex items-start justify-between gap-3 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-800/40 cursor-pointer">
-              <span>
-                <span className="block font-bold text-slate-700 dark:text-slate-200">Live in-app alerts</span>
-                <span className="block text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-                  Real-time toasts and sound while you are signed in. Your Notification Center list always keeps enabled categories.
+            {/* Time Zone */}
+            <div>
+              <label className="text-[11px] font-black uppercase tracking-wider text-slate-400 block mb-2">
+                System Time Zone
+              </label>
+              <div
+                className={`px-4 py-3 rounded-2xl border flex items-center justify-between text-xs font-bold ${
+                  isDark ? "border-slate-800 bg-slate-950/60 text-slate-200" : "border-slate-200 bg-slate-50 text-slate-800"
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-[#16a34a]" />
+                  <span>Africa / Addis Ababa</span>
                 </span>
-              </span>
-              <input
-                type="checkbox"
-                checked={!!preferences.notifications.inAppAlerts}
-                onChange={() => toggleNotification("inAppAlerts")}
-                className="mt-0.5 w-4 h-4 text-blue-600 rounded-md focus:ring-blue-500 shrink-0"
-              />
-            </label>
-
-            <label className="flex items-start justify-between gap-3 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-800/40 cursor-pointer">
-              <span>
-                <span className="block font-bold text-slate-700 dark:text-slate-200">Email copies</span>
-                <span className="block text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-                  Email a copy of alerts addressed directly to you, subject to the categories enabled below.
+                <span className="px-2 py-0.5 rounded-lg bg-[#16a34a]/15 text-[#16a34a] text-[10px] font-black">
+                  EAT · UTC+3
                 </span>
-              </span>
-              <input
-                type="checkbox"
-                checked={!!preferences.notifications.email}
-                onChange={() => toggleNotification("email")}
-                className="mt-0.5 w-4 h-4 text-blue-600 rounded-md focus:ring-blue-500 shrink-0"
-              />
-            </label>
-
-            <div className="p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/60 text-[11px] leading-relaxed text-blue-700 dark:text-blue-300">
-              Changes take effect as soon as you save: unchecking a category above stops those alerts from appearing in your Executive Inbox and stops their live toasts — for example, unchecking Project updates means you will no longer receive project, schedule, or progress-report notifications.
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Executive Notification Categories (Full Width) */}
-      <div className={`p-6 sm:p-7 rounded-2xl border transition-all duration-200 shadow-sm ${cardClass}`}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 border-b border-slate-100 dark:border-slate-800/80 pb-4">
+      {/* Connected Notification Channels */}
+      <div className={`relative overflow-hidden rounded-3xl border p-6 sm:p-7 ${cardSurface}`}>
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#ff5c00] via-[#2563eb] to-[#16a34a]" />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-xl">
-              🔔
-            </div>
+            <span className="p-2.5 rounded-2xl bg-[#ff5c00]/15 text-[#ff5c00]">
+              <Bell className="w-4 h-4" />
+            </span>
             <div>
-              <h2 className="text-lg font-black tracking-tight">Executive Alert Categories</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Choose which platform-wide events appear in your Notification Center.
+              <h2 className="text-base font-black">Executive Notification Routing</h2>
+              <p className="text-xs text-slate-400">
+                Changes here immediately control which alerts appear in your Notifications feed and emails
               </p>
             </div>
           </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAllCategories(true)}
-              className="text-[11px] font-bold text-blue-600 dark:text-cyan-400 hover:underline px-2 py-1"
-            >
-              Enable All
-            </button>
-            <span className="text-slate-300 dark:text-slate-700">|</span>
-            <button
-              type="button"
-              onClick={() => setAllCategories(false)}
-              className="text-[11px] font-bold text-slate-500 hover:underline px-2 py-1"
-            >
-              Disable All
-            </button>
-          </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-1">
-          {NOTIFICATION_OPTIONS.map((opt) => {
-            const isChecked = !!preferences.notifications[opt.key];
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {NOTIFICATION_CHANNELS.map(({ key, label, desc, Icon, color }) => {
+            const enabled = preferences.notifications[key] !== false;
             return (
-              <label
-                key={opt.key}
-                onClick={() => toggleNotification(opt.key)}
-                className={`p-4 rounded-xl border cursor-pointer transition-all flex items-start gap-3.5 select-none ${
-                  isChecked
+              <button
+                key={key}
+                type="button"
+                onClick={() => toggleChannel(key)}
+                className={`text-left p-4 rounded-2xl border flex items-center justify-between gap-4 transition-all cursor-pointer ${
+                  enabled
                     ? isDark
-                      ? "bg-blue-500/10 border-blue-500/40"
-                      : "bg-blue-50/70 border-blue-200"
+                      ? "bg-slate-950/70 border-slate-700 hover:border-[#2563eb]"
+                      : "bg-slate-50/80 border-slate-200 hover:border-[#2563eb]"
                     : isDark
-                      ? "bg-[#09152a] border-slate-800/80 hover:border-slate-700 opacity-75"
-                      : "bg-slate-50/50 border-slate-200/80 hover:border-slate-300 opacity-75"
+                    ? "bg-slate-950/30 border-slate-800/60 opacity-60"
+                    : "bg-slate-50/30 border-slate-200/60 opacity-65"
                 }`}
               >
-                <div className="pt-0.5">
-                  <input
-                    type="checkbox"
-                    checked={isChecked}
-                    onChange={() => {}}
-                    className="w-4 h-4 text-blue-600 rounded-md focus:ring-blue-500 cursor-pointer"
-                  />
+                <div className="flex items-start gap-3 min-w-0">
+                  <span
+                    className="p-2 rounded-xl shrink-0 mt-0.5"
+                    style={{ backgroundColor: `${color}20`, color }}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-black truncate">{label}</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">{desc}</p>
+                  </div>
                 </div>
 
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm shrink-0">{opt.icon}</span>
-                    <span className="text-xs font-bold text-slate-900 dark:text-white">{opt.title}</span>
-                    <span
-                      className={`text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.2 rounded-full border ${opt.badgeColor}`}
-                    >
-                      {opt.badge}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                    {opt.description}
-                  </p>
+                <div
+                  className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                    enabled ? "bg-[#16a34a]" : isDark ? "bg-slate-700" : "bg-slate-300"
+                  }`}
+                >
+                  <div
+                    className={`w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                      enabled ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
                 </div>
-              </label>
+              </button>
             );
           })}
         </div>

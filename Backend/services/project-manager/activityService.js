@@ -1,11 +1,23 @@
 import { randomUUID } from "crypto";
 import prisma from "../../config/prisma.js";
-import { pmActivityRepository, pmMaterialManagementRepository } from "../../repositories/project-manager/index.js";
+import {
+  pmActivityRepository,
+  pmMaterialManagementRepository,
+  pmEquipmentRepository,
+  pmWorkforceRepository,
+} from "../../repositories/project-manager/index.js";
 import { notificationService } from "../notificationService.js";
+import { clarificationRepository } from "../../repositories/clarificationRepository.js";
+import { reportHistoryRepository } from "../../repositories/reportHistoryRepository.js";
+import {
+  normalizeWorkLogStatusFilter,
+  serializeReviewHistoryRow,
+} from "../reportWorkflow.js";
+import { formatResourceRequirement, sumAllocatedFromNotes } from "./resourcePlanAllocation.js";
 import {
   httpError,
   assertNoDependencyCycles,
-  computeActivityProgress,
+  computeActivityProgressFromLogs,
   deriveMilestoneState,
   periodBounds,
   groupPeriodKey,
@@ -26,7 +38,43 @@ function serializeWorkLog(log) {
     ...log,
     workDate: formatDateOnly(log.workDate),
     quantityCompleted: log.quantityCompleted != null ? Number(log.quantityCompleted) : null,
+    nextDayPlan: log.nextDayPlan || null,
+    reviewHistory: Array.isArray(log.reviewHistory) ? log.reviewHistory : [],
   };
+}
+
+function legacyWorkLogHistory(log) {
+  if (!log.reviewedAt) return [];
+  const action =
+    log.status === "RETURNED" ? "RETURNED" : log.status === "APPROVED" ? "APPROVED" : "SUBMITTED";
+  return [
+    {
+      id: `legacy-${log.id}`,
+      action,
+      notes: log.reviewNotes || null,
+      actor: log.reviewedBy ? { id: log.reviewedBy.id, fullName: log.reviewedBy.fullName } : null,
+      actorName: log.reviewedBy?.fullName || "Project Manager",
+      createdAt: log.reviewedAt,
+    },
+  ];
+}
+
+async function attachWorkLogHistory(logs) {
+  const ids = logs.map((log) => log.id);
+  const rows = await reportHistoryRepository.findByReports("DAILY", ids);
+  const byLog = new Map();
+  for (const row of rows) {
+    const list = byLog.get(row.reportId) || [];
+    list.push(serializeReviewHistoryRow(row));
+    byLog.set(row.reportId, list);
+  }
+  return logs.map((log) => {
+    const history = byLog.get(log.id) || [];
+    return serializeWorkLog({
+      ...log,
+      reviewHistory: history.length ? history : legacyWorkLogHistory(log),
+    });
+  });
 }
 
 function serializeActivity(activity) {
@@ -125,6 +173,63 @@ async function assertSiteEngineers(assigneeIds, projectId, managerId) {
   }
 }
 
+async function buildResourceRequirement({
+  projectId,
+  entries,
+  field,
+  repo,
+  quantityKey,
+  nameKey,
+  unit,
+  label,
+}) {
+  const existingActivities = await pmActivityRepository.findProjectResourceNotes(projectId);
+  const seen = new Set();
+  const requestedByItem = new Map();
+  const lines = [];
+  const entriesList = Array.isArray(entries) ? entries : [];
+
+  // Prefetch all plan items for this allocation in parallel instead of doing one
+  // sequential round-trip per item.
+  const planItemIds = [...new Set(entriesList.map((entry) => entry?.planItemId).filter(Boolean))];
+  const planItems = planItemIds.length
+    ? await Promise.all(planItemIds.map((id) => repo.findPlanItem(id)))
+    : [];
+  const planItemById = new Map(planItemIds.map((id, index) => [id, planItems[index]]));
+
+  for (const entry of entriesList) {
+    const planItemId = entry?.planItemId;
+    const quantity = Number(entry?.quantity);
+    if (!planItemId) throw httpError(400, `Each activity ${label} item must come from the project plan.`);
+    if (seen.has(planItemId)) {
+      throw httpError(400, `Each ${label} item can only be added once per activity.`);
+    }
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw httpError(400, `Activity ${label} quantities must be greater than zero.`);
+    }
+    const planItem = planItemById.get(planItemId);
+    if (!planItem || planItem.projectId !== projectId) {
+      throw httpError(400, `${label} item is not in this project's plan.`);
+    }
+
+    const planned = Number(planItem[quantityKey] || 0);
+    const allocated = sumAllocatedFromNotes(existingActivities, field, planItem[nameKey]);
+    const requested = requestedByItem.get(planItemId) || 0;
+    if (allocated + requested + quantity > planned) {
+      throw httpError(
+        400,
+        `Allocating ${quantity} ${unit} of "${planItem[nameKey]}" exceeds the ${planned} ${unit} planned. Revise the ${label} plan first.`
+      );
+    }
+
+    seen.add(planItemId);
+    requestedByItem.set(planItemId, requested + quantity);
+    lines.push(formatResourceRequirement(planItem[nameKey], quantity, unit));
+  }
+
+  return lines.length ? lines.join("; ") : null;
+}
+
 async function validateDependencies({ activityId, projectId, dependencyIds }) {
   const ids = [...new Set((dependencyIds || []).filter(Boolean))];
   if (!ids.length) return [];
@@ -203,16 +308,15 @@ async function syncAssignees(tx, activityId, assigneeIds, leadAssigneeId, manage
 async function recomputeActivity(tx, activityId) {
   const core = await repo.findActivityCore(activityId, tx);
   if (!core) return null;
-  const approved = await repo.aggregateApproved(activityId, tx);
-  const progress = computeActivityProgress({
+  const approvedLogs = await repo.findApprovedLogs(activityId, tx);
+  const progress = computeActivityProgressFromLogs({
     isMeasurable: core.isMeasurable,
     plannedQuantity: core.plannedQuantity,
-    approvedQuantity: approved._sum?.quantityCompleted,
-    approvedPercent: approved._sum?.reportedPercent,
+    approvedLogs,
   });
 
   const data = { progressPercent: progress };
-  if (core.status === "ACCEPTED" && (approved._count?._all || 0) > 0) {
+  if (core.status === "ACCEPTED" && approvedLogs.length > 0) {
     data.status = "IN_PROGRESS";
   }
   await repo.updateActivityRecord(activityId, data, tx);
@@ -376,13 +480,26 @@ export const pmActivityService = {
 
   async getActivities(managerId, query) {
     const activities = await repo.findActivities(managerId, query);
-    return activities.map(serializeActivity);
+    const openCounts = await clarificationRepository.countOpenByActivityIds(
+      activities.map((a) => a.id)
+    );
+    return activities.map((a) => ({
+      ...serializeActivity(a),
+      pendingClarificationsCount: openCounts.get(a.id) ?? 0,
+    }));
   },
 
   async getActivityById(managerId, activityId) {
-    const activity = await repo.findActivityById(activityId, managerId);
+    const [activity, clarifications] = await Promise.all([
+      repo.findActivityById(activityId, managerId),
+      clarificationRepository.listForActivity(activityId),
+    ]);
     if (!activity) throw httpError(404, "Activity not found.");
-    return serializeActivity(activity);
+    return {
+      ...serializeActivity(activity),
+      clarifications,
+      pendingClarificationsCount: clarifications.filter((c) => c.status === "OPEN").length,
+    };
   },
 
   async getAssignees(managerId, query) {
@@ -394,6 +511,8 @@ export const pmActivityService = {
       const scoped = await repo.findProjectSiteEngineers(projectId, managerId);
       if (!scoped) throw httpError(404, "Project not found or not assigned to you.");
       engineers = scoped;
+    } else {
+      engineers = await repo.findManagerSiteEngineers(managerId);
     }
 
     return { engineers, projects, projectId: projectId || null };
@@ -413,10 +532,16 @@ export const pmActivityService = {
       throw httpError(400, "Milestone does not belong to the selected project.");
     }
 
+    const normalizedTitle = payload.title.trim();
+    const existingTitle = await repo.findActivityByTitleInProject(payload.projectId, normalizedTitle);
+    if (existingTitle) {
+      throw httpError(409, `An activity named "${existingTitle.title}" already exists in this project.`);
+    }
+
     const priority = (payload.priority || "MEDIUM").toUpperCase();
     if (!ACTIVITY_PRIORITIES.includes(priority)) throw httpError(400, "Invalid activity priority.");
 
-    const isMeasurable = payload.isMeasurable !== false;
+    const isMeasurable = payload.isMeasurable === true;
     let plannedQuantity = null;
     let quantityUnit = null;
     if (isMeasurable) {
@@ -485,61 +610,99 @@ export const pmActivityService = {
       ? materialAllocations.map((entry) => `${entry.name} — ${entry.quantity} ${entry.unit}`).join("; ")
       : payload.requiredMaterials || null;
 
-    await prisma.$transaction(async (tx) => {
-      await repo.createActivityRecord(
-        {
-          id: activityId,
-          projectId: payload.projectId,
-          milestoneId: payload.milestoneId,
-          title: payload.title.trim(),
-          description: payload.description || null,
-          priority,
-          status: saveAsDraft ? "DRAFT" : "PENDING_ACCEPTANCE",
-          plannedStartDate: plannedStart ?? null,
-          plannedEndDate: plannedEnd ?? null,
-          plannedQuantity,
-          quantityUnit,
-          isMeasurable,
-          completionCriteria: payload.completionCriteria || null,
-          requiredMaterials: requiredMaterialsText,
-          requiredEquipment: payload.requiredEquipment || null,
-          requiredWorkforce: payload.requiredWorkforce || null,
-          leadAssigneeId: leadAssigneeId || null,
-          createdById: managerId || null,
-        },
-        tx
-      );
+    const requiredEquipmentText =
+      (await buildResourceRequirement({
+        projectId: payload.projectId,
+        entries: payload.equipmentAllocations,
+        field: "requiredEquipment",
+        repo: pmEquipmentRepository,
+        quantityKey: "plannedQuantity",
+        nameKey: "name",
+        unit: "units",
+        label: "equipment",
+      })) || (payload.requiredEquipment ? String(payload.requiredEquipment).trim() || null : null);
 
-      if (assigneeIds.length) {
-        await repo.createAssignees(activityId, assigneeIds, leadAssigneeId, managerId, tx);
-      }
-      if (dependencyIds.length) {
-        await repo.replaceDependencies(activityId, dependencyIds, tx);
-      }
-      for (const entry of materialAllocations) {
-        await pmMaterialManagementRepository.upsertAllocation(
+    const requiredWorkforceText =
+      (await buildResourceRequirement({
+        projectId: payload.projectId,
+        entries: payload.workforceAllocations,
+        field: "requiredWorkforce",
+        repo: pmWorkforceRepository,
+        quantityKey: "plannedWorkers",
+        nameKey: "trade",
+        unit: "workers",
+        label: "workforce",
+      })) || (payload.requiredWorkforce ? String(payload.requiredWorkforce).trim() || null : null);
+
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`activity:${payload.projectId}:${normalizedTitle.toLowerCase()}`}))`;
+        const duplicateInTx = await repo.findActivityByTitleInProject(payload.projectId, normalizedTitle, null, tx);
+        if (duplicateInTx) {
+          throw httpError(409, `An activity named "${duplicateInTx.title}" already exists in this project.`);
+        }
+
+        await repo.createActivityRecord(
           {
+            id: activityId,
             projectId: payload.projectId,
-            activityId,
-            materialId: entry.materialId,
-            plannedQuantity: entry.quantity,
-            createdById: managerId,
+            milestoneId: payload.milestoneId,
+            title: normalizedTitle,
+            description: payload.description || null,
+            priority,
+            status: saveAsDraft ? "DRAFT" : "PENDING_ACCEPTANCE",
+            plannedStartDate: plannedStart ?? null,
+            plannedEndDate: plannedEnd ?? null,
+            plannedQuantity,
+            quantityUnit,
+            isMeasurable,
+            completionCriteria: payload.completionCriteria || null,
+            requiredMaterials: requiredMaterialsText,
+            requiredEquipment: requiredEquipmentText,
+            requiredWorkforce: requiredWorkforceText,
+            leadAssigneeId: leadAssigneeId || null,
+            createdById: managerId || null,
           },
           tx
         );
-      }
-      await repo.createEvent(
-        {
-          activityId,
-          actorId: managerId || null,
-          eventType: saveAsDraft ? "DRAFT_CREATED" : "PUBLISHED",
-          message: saveAsDraft
-            ? "Activity saved as draft."
-            : "Activity published and assigned to Site Engineers.",
-        },
-        tx
-      );
-    });
+
+        const followUps = [
+          repo.createEvent(
+            {
+              activityId,
+              actorId: managerId || null,
+              eventType: saveAsDraft ? "DRAFT_CREATED" : "PUBLISHED",
+              message: saveAsDraft
+                ? "Activity saved as draft."
+                : "Activity published and assigned to Site Engineers.",
+            },
+            tx
+          ),
+        ];
+        if (assigneeIds.length) {
+          followUps.push(repo.createAssignees(activityId, assigneeIds, leadAssigneeId, managerId, tx));
+        }
+        if (dependencyIds.length) {
+          followUps.push(repo.replaceDependencies(activityId, dependencyIds, tx));
+        }
+        for (const entry of materialAllocations) {
+          followUps.push(
+            pmMaterialManagementRepository.upsertAllocation(
+              {
+                projectId: payload.projectId,
+                activityId,
+                materialId: entry.materialId,
+                plannedQuantity: entry.quantity,
+                createdById: managerId,
+              },
+              tx
+            )
+          );
+        }
+        await Promise.all(followUps);
+      },
+      { maxWait: 10000, timeout: 25000 }
+    );
 
     if (!saveAsDraft) {
       await notifyUsers(assigneeIds, {
@@ -564,7 +727,18 @@ export const pmActivityService = {
     const data = {};
     if (payload.title !== undefined) {
       if (!payload.title.trim()) throw httpError(400, "Activity title cannot be empty.");
-      data.title = payload.title.trim();
+      const normalizedTitle = payload.title.trim();
+      if (normalizedTitle.toLowerCase() !== String(activity.title || "").trim().toLowerCase()) {
+        const duplicateTitle = await repo.findActivityByTitleInProject(
+          activity.projectId,
+          normalizedTitle,
+          activityId
+        );
+        if (duplicateTitle) {
+          throw httpError(409, `An activity named "${duplicateTitle.title}" already exists in this project.`);
+        }
+      }
+      data.title = normalizedTitle;
     }
     if (payload.description !== undefined) data.description = payload.description || null;
     if (payload.priority !== undefined) {
@@ -766,13 +940,23 @@ export const pmActivityService = {
     if (!["APPROVED", "RETURNED"].includes(decision)) {
       throw httpError(400, "decision must be APPROVED or RETURNED.");
     }
-    if (decision === "RETURNED" && !String(payload.reviewNotes || "").trim()) {
-      throw httpError(400, "Review notes are required when returning a work log.");
+    const rawNotes = payload?.reviewNotes ?? payload?.reason ?? payload?.correctionReason;
+    const notes = rawNotes !== undefined && rawNotes !== null ? String(rawNotes).trim() : "";
+    if (decision === "RETURNED" && !notes) {
+      throw httpError(400, "A correction reason is required when returning a work log.");
     }
 
     const log = await repo.findWorkLogById(logId, managerId);
     if (!log) throw httpError(404, "Work log not found.");
-    if (log.status !== "PENDING_REVIEW") throw httpError(409, "Only logs pending review can be reviewed.");
+    if (log.status === "DRAFT") throw httpError(404, "Work log not found.");
+    if (log.status !== "PENDING_REVIEW") {
+      throw httpError(
+        409,
+        log.status === "APPROVED"
+          ? "This work log has already been approved."
+          : "Only submitted work logs can be reviewed."
+      );
+    }
 
     let updatedProgress = null;
     await prisma.$transaction(async (tx) => {
@@ -780,9 +964,20 @@ export const pmActivityService = {
         logId,
         {
           status: decision,
-          reviewNotes: payload.reviewNotes ? String(payload.reviewNotes).trim() : null,
+          reviewNotes: notes || null,
           reviewedById: managerId || null,
           reviewedAt: new Date(),
+        },
+        tx
+      );
+
+      await reportHistoryRepository.create(
+        {
+          reportType: "DAILY",
+          reportId: logId,
+          action: decision,
+          notes: notes || null,
+          actorId: managerId || null,
         },
         tx
       );
@@ -813,19 +1008,25 @@ export const pmActivityService = {
       message:
         decision === "APPROVED"
           ? `${log.activity.title}: your work log for ${formatDateOnly(log.workDate)} was approved.`
-          : `${log.activity.title}: your work log was returned. ${payload.reviewNotes || ""}`.trim(),
+          : `${log.activity.title}: your work log was returned. ${notes}`.trim(),
       type: decision === "APPROVED" ? "SUCCESS" : "WARNING",
       category: "SCHEDULE",
-      link: "/site-engineer/activities",
+      link: "/site-engineer/site-diary",
     });
 
-    return {
-      log: {
+    const [serialized] = await attachWorkLogHistory([
+      {
         ...log,
         status: decision,
-        reviewNotes: payload.reviewNotes || null,
+        reviewNotes: notes || null,
+        reviewedById: managerId || null,
+        reviewedBy: null,
         reviewedAt: new Date(),
       },
+    ]);
+
+    return {
+      log: serialized,
       activityProgress: updatedProgress,
     };
   },
@@ -888,11 +1089,43 @@ export const pmActivityService = {
   },
 
   async respondClarification(managerId, activityId, payload) {
-    if (!payload?.response || !String(payload.response).trim()) {
+    const responseText = String(payload?.response || "").trim();
+    if (!responseText) {
       throw httpError(400, "A clarification response is required.");
     }
     const activity = await repo.findActivityById(activityId, managerId);
     if (!activity) throw httpError(404, "Activity not found.");
+
+    const managerUser = managerId
+      ? await prisma.user.findUnique({ where: { id: managerId }, select: { fullName: true } })
+      : null;
+
+    if (payload?.clarificationId) {
+      const clarification = await clarificationRepository.findById(payload.clarificationId, activityId);
+      if (!clarification) throw httpError(404, "Clarification request not found for this activity.");
+
+      await clarificationRepository.respond({
+        clarificationId: clarification.id,
+        managerId,
+        managerName: managerUser?.fullName || "Project Manager",
+        response: responseText,
+      });
+      await repo.createEvent({
+        activityId,
+        actorId: managerId || null,
+        eventType: "CLARIFICATION_RESPONDED",
+        message: `Project Manager replied to clarification (${clarification.topic}).`,
+      });
+      await notifyUsers([clarification.engineerId], {
+        title: `Clarification answered (${clarification.topic})`,
+        message: `${activity.title}: ${responseText}`,
+        type: "INFO",
+        category: "SCHEDULE",
+        link: `/site-engineer/activities?activityId=${activityId}`,
+      });
+
+      return this.getActivityById(managerId, activityId);
+    }
 
     const assignee = (activity.assignees || []).find(
       (a) => a.siteEngineerId === payload.siteEngineerId
@@ -900,7 +1133,7 @@ export const pmActivityService = {
     if (!assignee) throw httpError(404, "Assigned Site Engineer not found.");
 
     await repo.updateAssignee(assignee.id, {
-      clarificationResponse: String(payload.response).trim(),
+      clarificationResponse: responseText,
       clarificationRespondedAt: new Date(),
     });
     await repo.createEvent({
@@ -914,7 +1147,7 @@ export const pmActivityService = {
       message: `${activity.title}: the Project Manager responded to your question.`,
       type: "INFO",
       category: "SCHEDULE",
-      link: "/site-engineer/activities",
+      link: `/site-engineer/activities?activityId=${activityId}`,
     });
 
     return this.getActivityById(managerId, activityId);
@@ -925,12 +1158,12 @@ export const pmActivityService = {
       projectId: query.projectId,
       activityId: query.activityId,
       engineerId: query.engineerId,
-      status: query.status,
+      status: normalizeWorkLogStatusFilter(query.status),
       search: query.search,
       from: parseOptionalDate(query.from, "from") || undefined,
       to: parseOptionalDate(query.to, "to") || undefined,
     });
-    return logs.map(serializeWorkLog);
+    return attachWorkLogHistory(logs);
   },
 
   async getWorkReports(managerId, query) {

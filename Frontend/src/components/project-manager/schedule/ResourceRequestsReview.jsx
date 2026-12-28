@@ -102,7 +102,7 @@ export default function ResourceRequestsReview({ activityId, isDark, notify, onC
       notify?.(
         "success",
         decision === "APPROVED"
-          ? "Resource request approved. Approved materials were sent to procurement."
+          ? "Resource request approved. Materials & equipment were sent to Procurement, and workforce to HR."
           : "Resource request rejected."
       );
       onChanged?.();

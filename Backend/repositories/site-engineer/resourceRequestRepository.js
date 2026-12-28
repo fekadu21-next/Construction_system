@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { randomUUID } from "crypto";
 import prisma from "../../config/prisma.js";
 
@@ -130,6 +131,46 @@ export const seResourceRequestRepository = {
       JOIN resource_requests rr ON rr.id = i."resourceRequestId"
       WHERE rr."activityId" = ${activityId}
       ORDER BY i."createdAt" ASC
+    `;
+
+    const byRequest = new Map();
+    for (const item of items) {
+      if (!byRequest.has(item.resourceRequestId)) byRequest.set(item.resourceRequestId, []);
+      byRequest.get(item.resourceRequestId).push(item);
+    }
+
+    return requests.map((request) => ({ ...request, items: byRequest.get(request.id) || [] }));
+  },
+
+  async listAllForEngineer(engineerId, { status, projectId } = {}) {
+    const statusClause = status && status !== "ALL" ? Prisma.sql`AND rr.status = ${status}` : Prisma.empty;
+    const projectClause = projectId ? Prisma.sql`AND rr."projectId" = ${projectId}` : Prisma.empty;
+
+    const requests = await prisma.$queryRaw`
+      SELECT rr.id, rr."requestNumber", rr."projectId", rr."activityId",
+             rr.reason, rr.status, rr."reviewNotes", rr."reviewedAt", rr."createdAt",
+             u."fullName" AS "requestedByName",
+             p."projectName", p."projectCode", a.title AS "activityTitle"
+      FROM resource_requests rr
+      LEFT JOIN users u ON u.id = rr."requestedById"
+      LEFT JOIN projects p ON p.id = rr."projectId"
+      LEFT JOIN activities a ON a.id = rr."activityId"
+      WHERE rr."requestedById" = ${engineerId}
+        AND p."archivedAt" IS NULL
+        ${statusClause}
+        ${projectClause}
+      ORDER BY rr."createdAt" DESC
+      LIMIT 100
+    `;
+    if (!requests.length) return [];
+
+    const requestIds = requests.map((r) => r.id);
+    const items = await prisma.$queryRaw`
+      SELECT id, "resourceRequestId", type, "resourceId", "resourceName",
+             unit, "requestedQuantity", "approvedQuantity", status
+      FROM resource_request_items
+      WHERE "resourceRequestId" IN (${Prisma.join(requestIds)})
+      ORDER BY "createdAt" ASC
     `;
 
     const byRequest = new Map();

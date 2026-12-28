@@ -23,14 +23,15 @@ const AccountantLayout = lazy(() => import("./layouts/accountant/AccountantLayou
 const ProjectManagerLayout = lazy(() => import("./layouts/ProjectManagerLayout.jsx"));
 const SiteEngineerLayout = lazy(() => import("./layouts/SiteEngineerLayout.jsx"));
 
-// General Manager
+// General Manager (code-split)
+import GeneralManagerLayout from "./layouts/general-manager/GeneralManagerLayout.jsx";
+import ProcurementLayout from "./layouts/procurement/ProcurementLayout.jsx";
 const DashboardPage = lazy(() => import("./pages/general-manager/DashboardPage.jsx"));
 const UsersPage = lazy(() => import("./pages/general-manager/UsersPage.jsx"));
 const ProjectsPage = lazy(() => import("./pages/general-manager/ProjectsPage.jsx"));
 const CreateProjectPage = lazy(() => import("./pages/general-manager/CreateProjectPage.jsx"));
 const SettingsPage = lazy(() => import("./pages/general-manager/SettingsPage.jsx"));
 const PlaceholderPage = lazy(() => import("./pages/general-manager/PlaceholderPage.jsx"));
-const GMAiInsightsPage = lazy(() => import("./pages/general-manager/GMAiInsightsPage.jsx"));
 const ProfilePage = lazy(() => import("./pages/general-manager/ProfilePage.jsx"));
 const GMWorkforcePage = lazy(() => import("./pages/general-manager/WorkforcePage.jsx"));
 const GMInventoryPage = lazy(() => import("./pages/general-manager/InventoryPage.jsx"));
@@ -39,10 +40,12 @@ const GMProcurementPage = lazy(() => import("./pages/general-manager/Procurement
 const GMTasksPage = lazy(() => import("./pages/general-manager/TasksPage.jsx"));
 const GMFinancePage = lazy(() => import("./pages/general-manager/FinancePage.jsx"));
 const GMReportsPage = lazy(() => import("./pages/general-manager/ReportsPage.jsx"));
+const GMAiInsightsPage = lazy(() => import("./pages/general-manager/AiInsightsPage.jsx"));
 const GMAuditLogsPage = lazy(() => import("./pages/general-manager/AuditLogsPage.jsx"));
 const GMNotificationsPage = lazy(() => import("./pages/general-manager/NotificationsPage.jsx"));
 
-// Procurement
+// Auth & Roles
+import { ProtectedRoute, RoleProtectedRoute } from "./components/ProtectedRoute.jsx";
 const ProcurementDashboardPage = lazy(() => import("./pages/procurement/DashboardPage.jsx"));
 const ProcurementInventoryPage = lazy(() => import("./pages/procurement/InventoryPage.jsx"));
 const ProcurementEquipmentPage = lazy(() => import("./pages/procurement/EquipmentPage.jsx"));
@@ -55,6 +58,8 @@ const ProcurementMaterialRequestsPage = lazy(() => import("./pages/procurement/M
 const ProcurementPurchaseOrdersPage = lazy(() => import("./pages/procurement/PurchaseOrdersPage.jsx"));
 const ProcurementGoodsReceivingPage = lazy(() => import("./pages/procurement/GoodsReceivingPage.jsx"));
 const ProcurementReportsPage = lazy(() => import("./pages/procurement/ReportsPage.jsx"));
+import { useAuth } from "./contexts/AuthContext.jsx";
+import { USER_ROLES, getDashboardRoute } from "./constants/roles.js";
 
 // HR Manager Module
 const HRDashboardPage = lazy(() => import("./pages/hr/HRDashboardPage.jsx"));
@@ -95,7 +100,8 @@ const AccountantNotificationsPage = lazy(() => import("./pages/accountant/Accoun
 const AccountantProfilePage = lazy(() => import("./pages/accountant/AccountantProfilePage.jsx"));
 const AccountantSettingsPage = lazy(() => import("./pages/accountant/AccountantSettingsPage.jsx"));
 
-// Project Manager
+// Project Manager (lazy-loaded for faster initial bundle load)
+const ProjectManagerLayout = lazy(() => import("./layouts/ProjectManagerLayout.jsx"));
 const PMDashboardPage = lazy(() => import("./pages/project-manager/DashboardPage.jsx"));
 const PMMyProjectsPage = lazy(() => import("./pages/project-manager/MyProjectsPage.jsx"));
 const PMManageMaterialsPage = lazy(() => import("./pages/project-manager/ManageMaterialsPage.jsx"));
@@ -105,22 +111,21 @@ const PMActivitiesPage = lazy(() => import("./pages/project-manager/ActivitiesPa
 const PMSiteReportsPage = lazy(() => import("./pages/project-manager/SiteReportsPage.jsx"));
 const PMBudgetPage = lazy(() => import("./pages/project-manager/BudgetPage.jsx"));
 const PMReportsAnalyticsPage = lazy(() => import("./pages/project-manager/ReportsAnalyticsPage.jsx"));
-const PMNotificationsPage = lazy(() => import("./pages/project-manager/NotificationsPage.jsx"));
 const PMProfilePage = lazy(() => import("./pages/project-manager/ProfilePage.jsx"));
 const PMSettingsPage = lazy(() => import("./pages/project-manager/SettingsPage.jsx"));
 const PMWorkforceOverviewPage = lazy(() => import("./pages/project-manager/WorkforceOverviewPage.jsx"));
 const PMAiInsightsPage = lazy(() => import("./pages/project-manager/AiInsightsPage.jsx"));
+const PMResourceRequestsPage = lazy(() => import("./pages/project-manager/ResourceRequestsPage.jsx"));
 
-// Site Engineer
+// Site Engineer (lazy-loaded for faster initial bundle load)
+const SiteEngineerLayout = lazy(() => import("./layouts/SiteEngineerLayout.jsx"));
 const SEDashboardPage = lazy(() => import("./pages/site-engineer/DashboardPage.jsx"));
 const SEMyProjectsPage = lazy(() => import("./pages/site-engineer/MyProjectsPage.jsx"));
 const SEMyActivitiesPage = lazy(() => import("./pages/site-engineer/MyActivitiesPage.jsx"));
 const SESiteDiaryPage = lazy(() => import("./pages/site-engineer/SiteDiaryPage.jsx"));
-const SEWorkerAttendancePage = lazy(() => import("./pages/site-engineer/WorkerAttendancePage.jsx"));
-const SEMaterialRequestsPage = lazy(() => import("./pages/site-engineer/MaterialRequestsPage.jsx"));
-const SEWorkforcePage = lazy(() => import("./pages/site-engineer/WorkforcePage.jsx"));
+const SEMaterialTrackingPage = lazy(() => import("./pages/site-engineer/MaterialRequestsPage.jsx"));
+const SEResourceRequestsPage = lazy(() => import("./pages/site-engineer/ResourceRequestsPage.jsx"));
 const SEEquipmentPage = lazy(() => import("./pages/site-engineer/EquipmentPage.jsx"));
-const SENotificationsPage = lazy(() => import("./pages/site-engineer/NotificationsPage.jsx"));
 const SEProfilePage = lazy(() => import("./pages/site-engineer/ProfilePage.jsx"));
 
 const GM_LANDING_PAGES = [
@@ -163,15 +168,12 @@ function AppRoutes() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
-          <div className="flex flex-col items-center gap-3">
-            <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-            <span className="text-xs font-medium text-slate-500">Loading module...</span>
-          </div>
+        <div className="min-h-screen flex items-center justify-center">
+          <div className="text-sm font-semibold text-slate-500">Loading workspace...</div>
         </div>
       }
     >
-      <Routes>
+    <Routes>
       <Route path="/login" element={user ? <Navigate to={resolveLandingRoute(user)} replace /> : <LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -291,7 +293,7 @@ function AppRoutes() {
       >
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<PMDashboardPage />} />
-        <Route path="notifications" element={<PMNotificationsPage />} />
+        <Route path="notifications" element={<Navigate to="dashboard" replace />} />
         <Route path="projects" element={<PMMyProjectsPage />} />
         <Route path="schedule" element={<PMScheduleMilestonesPage />} />
         <Route path="activities" element={<PMActivitiesPage />} />
@@ -300,6 +302,7 @@ function AppRoutes() {
         <Route path="ai-insights" element={<PMAiInsightsPage />} />
         <Route path="materials" element={<PMManageMaterialsPage />} />
         <Route path="equipment" element={<PMManageEquipmentPage />} />
+        <Route path="resource-requests" element={<PMResourceRequestsPage />} />
         <Route path="material-tracking" element={<Navigate to="materials" replace />} />
         <Route path="progress-reports" element={<Navigate to="dashboard" replace />} />
         <Route path="material-requests" element={<Navigate to="materials" replace />} />
@@ -325,12 +328,14 @@ function AppRoutes() {
         <Route path="tasks" element={<Navigate to="activities" replace />} />
         <Route path="activities" element={<SEMyActivitiesPage />} />
         <Route path="site-diary" element={<SESiteDiaryPage />} />
-        <Route path="attendance" element={<SEWorkerAttendancePage />} />
-        <Route path="workforce" element={<SEWorkforcePage />} />
+        <Route path="attendance" element={<Navigate to="dashboard" replace />} />
         <Route path="equipment" element={<SEEquipmentPage />} />
         <Route path="progress-reports" element={<Navigate to="activities" replace />} />
-        <Route path="material-requests" element={<SEMaterialRequestsPage />} />
-        <Route path="notifications" element={<SENotificationsPage />} />
+        <Route path="material-tracking" element={<SEMaterialTrackingPage />} />
+        <Route path="material-requests" element={<Navigate to="../material-tracking" replace />} />
+        <Route path="workforce" element={<Navigate to="../dashboard" replace />} />
+        <Route path="resource-requests" element={<SEResourceRequestsPage />} />
+        <Route path="notifications" element={<Navigate to="dashboard" replace />} />
         <Route path="profile" element={<SEProfilePage />} />
       </Route>
 
@@ -353,8 +358,8 @@ function AppRoutes() {
         <Route path="suppliers" element={<ProcurementSuppliersPage />} />
         <Route path="material-issuance" element={<ProcurementMaterialIssuancePage />} />
         <Route path="material-requests" element={<ProcurementMaterialRequestsPage />} />
-        <Route path="procurement" element={<ProcurementPurchaseOrdersPage />} />
-        <Route path="purchase-orders" element={<Navigate to="/procurement/procurement" replace />} />
+        <Route path="purchase-orders" element={<ProcurementPurchaseOrdersPage />} />
+        <Route path="procurement" element={<Navigate to="/procurement/purchase-orders" replace />} />
         <Route path="goods-receiving" element={<ProcurementGoodsReceivingPage />} />
         <Route path="reports" element={<ProcurementReportsPage />} />
         <Route path="notifications" element={<ProcurementNotificationsPage />} />
@@ -366,7 +371,7 @@ function AppRoutes() {
 
       <Route path="/" element={<Navigate to={resolveLandingRoute(user)} replace />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
-    </Routes >
+    </Routes>
     </Suspense>
   );
 }

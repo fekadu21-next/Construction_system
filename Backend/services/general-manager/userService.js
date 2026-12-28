@@ -1,10 +1,114 @@
 import { hashPassword, normalizeEmail } from "../../utils/auth.js";
 import prisma from "../../config/prisma.js";
+import { clearAuthCache } from "../../middlewares/authMiddleware.js";
 import { WORKER_TRADE } from "../../constants/hrConstants.js";
+
+const USER_PROJECT_SELECT = {
+  id: true,
+  projectName: true,
+  projectCode: true,
+  status: true,
+  location: true,
+  startDate: true,
+  endDate: true,
+  budget: true,
+};
+
+async function enrichUsersWithProjectsAndSalary(users) {
+  if (!users.length) return [];
+
+  const emails = users.map((u) => u.email?.toLowerCase()).filter(Boolean);
+  const empCodes = users.map((u) => u.employeeId).filter(Boolean);
+
+  const orClauses = [];
+  if (emails.length) orClauses.push({ email: { in: emails, mode: "insensitive" } });
+  if (empCodes.length) orClauses.push({ employeeCode: { in: empCodes, mode: "insensitive" } });
+
+  const employees = orClauses.length
+    ? await prisma.employee.findMany({
+        where: { OR: orClauses },
+        select: {
+          id: true,
+          employeeCode: true,
+          email: true,
+          trade: true,
+          employmentType: true,
+          dailyRate: true,
+          monthlySalary: true,
+          currency: true,
+          hireDate: true,
+          status: true,
+          assignedProject: { select: USER_PROJECT_SELECT },
+          labor_payment_items: {
+            select: { netAmount: true, createdAt: true },
+            orderBy: { createdAt: "desc" },
+            take: 12,
+          },
+        },
+      })
+    : [];
+
+  const empByEmail = new Map();
+  const empByCode = new Map();
+  employees.forEach((emp) => {
+    if (emp.email) empByEmail.set(emp.email.toLowerCase(), emp);
+    if (emp.employeeCode) empByCode.set(emp.employeeCode.toUpperCase(), emp);
+  });
+
+  return users.map((u) => {
+    const matchedEmp =
+      (u.email && empByEmail.get(u.email.toLowerCase())) ||
+      (u.employeeId && empByCode.get(u.employeeId.toUpperCase())) ||
+      null;
+
+    const projectMap = new Map();
+    const addProject = (proj, assignmentRole) => {
+      if (!proj?.id) return;
+      if (!projectMap.has(proj.id)) {
+        projectMap.set(proj.id, {
+          id: proj.id,
+          projectName: proj.projectName,
+          projectCode: proj.projectCode,
+          status: proj.status,
+          location: proj.location || null,
+          startDate: proj.startDate || null,
+          endDate: proj.endDate || null,
+          budget: proj.budget !== undefined && proj.budget !== null ? Number(proj.budget) : null,
+          assignmentRole,
+        });
+      }
+    };
+
+    (u.managedProjects || []).forEach((p) => addProject(p, "Project Manager"));
+    (u.supervisedProjects || []).forEach((p) => addProject(p, "Supervisor"));
+    (u.siteEngineerProjects || []).forEach((p) => addProject(p, "Site Engineer"));
+    (u.staffAssignments || []).forEach((sa) => addProject(sa.project, sa.role || "Assigned Staff"));
+    if (matchedEmp?.assignedProject) addProject(matchedEmp.assignedProject, u.role?.name || "Assigned");
+
+    const paymentItems = matchedEmp?.labor_payment_items || [];
+    const totalPaidToDate = paymentItems.reduce((s, item) => s + Number(item.netAmount || 0), 0);
+
+    return {
+      ...u,
+      assignedProjects: Array.from(projectMap.values()),
+      salary: {
+        monthlySalary: matchedEmp?.monthlySalary !== null && matchedEmp?.monthlySalary !== undefined ? Number(matchedEmp.monthlySalary) : null,
+        dailyRate: matchedEmp?.dailyRate !== null && matchedEmp?.dailyRate !== undefined ? Number(matchedEmp.dailyRate) : null,
+        currency: matchedEmp?.currency || "ETB",
+        employmentType: matchedEmp?.employmentType || "PERMANENT",
+        hireDate: matchedEmp?.hireDate || null,
+        trade: matchedEmp?.trade || null,
+        employeeCode: matchedEmp?.employeeCode || u.employeeId || null,
+        totalPaidToDate: Math.round(totalPaidToDate * 100) / 100,
+        lastPaidAt: paymentItems[0]?.createdAt || null,
+      },
+    };
+  });
+}
 
 export const userService = {
   /**
-   * List users with search, role/status filters, pagination, and sorting
+   * List users with search, role/status/project filters, pagination, and sorting
    */
   async getUsers({
     page = 1,
@@ -12,39 +116,58 @@ export const userService = {
     search = "",
     role = "",
     isActive = "",
+    projectId = "",
     sortBy = "createdAt",
     sortOrder = "desc",
   }) {
     const pageNum = Math.max(1, parseInt(page) || 1);
     const limitNum = Math.max(1, Math.min(100, parseInt(limit) || 10));
     const skip = (pageNum - 1) * limitNum;
-    const where = {};
+    const andConditions = [];
 
     if (search && search.trim()) {
       const q = search.trim();
-      where.OR = [
-        { fullName: { contains: q, mode: "insensitive" } },
-        { email: { contains: q, mode: "insensitive" } },
-        { phone: { contains: q, mode: "insensitive" } },
-      ];
+      andConditions.push({
+        OR: [
+          { fullName: { contains: q, mode: "insensitive" } },
+          { email: { contains: q, mode: "insensitive" } },
+          { phone: { contains: q, mode: "insensitive" } },
+          { employeeId: { contains: q, mode: "insensitive" } },
+          { jobPosition: { contains: q, mode: "insensitive" } },
+          { department: { contains: q, mode: "insensitive" } },
+        ],
+      });
     }
 
     if (role && role.trim()) {
-      where.role = {
+      andConditions.push({
+        role: {
+          OR: [{ name: role.trim() }, { id: role.trim() }],
+        },
+      });
+    }
+
+    if (projectId && projectId.trim()) {
+      const pid = projectId.trim();
+      andConditions.push({
         OR: [
-          { name: role.trim() },
-          { id: role.trim() },
+          { managedProjects: { some: { id: pid } } },
+          { supervisedProjects: { some: { id: pid } } },
+          { siteEngineerProjects: { some: { id: pid } } },
+          { staffAssignments: { some: { projectId: pid, status: "ACTIVE" } } },
         ],
-      };
+      });
     }
 
     if (isActive !== "" && isActive !== undefined && isActive !== null) {
       if (isActive === "true" || isActive === true) {
-        where.isActive = true;
+        andConditions.push({ isActive: true });
       } else if (isActive === "false" || isActive === false) {
-        where.isActive = false;
+        andConditions.push({ isActive: false });
       }
     }
+
+    const where = andConditions.length ? { AND: andConditions } : {};
 
     // Supported sort columns
     const allowedSortColumns = ["fullName", "email", "createdAt", "updatedAt", "isActive"];
@@ -62,6 +185,10 @@ export const userService = {
           fullName: true,
           email: true,
           phone: true,
+          employeeId: true,
+          jobPosition: true,
+          department: true,
+          address: true,
           role: {
             select: {
               id: true,
@@ -71,6 +198,7 @@ export const userService = {
           },
           isActive: true,
           emailVerifiedAt: true,
+          mustChangePassword: true,
           profilePhotoUrl: true,
           createdAt: true,
           updatedAt: true,
@@ -81,13 +209,34 @@ export const userService = {
               email: true,
             },
           },
+          managedProjects: {
+            where: { archivedAt: null },
+            select: USER_PROJECT_SELECT,
+          },
+          supervisedProjects: {
+            where: { archivedAt: null },
+            select: USER_PROJECT_SELECT,
+          },
+          siteEngineerProjects: {
+            where: { archivedAt: null },
+            select: USER_PROJECT_SELECT,
+          },
+          staffAssignments: {
+            where: { status: "ACTIVE" },
+            select: {
+              role: true,
+              project: { select: USER_PROJECT_SELECT },
+            },
+          },
         },
       }),
       prisma.user.count({ where }),
     ]);
 
+    const enrichedUsers = await enrichUsersWithProjectsAndSalary(users);
+
     return {
-      users,
+      users: enrichedUsers,
       total,
       page: pageNum,
       limit: limitNum,
@@ -103,7 +252,7 @@ export const userService = {
     const activeUsers = await prisma.user.count({ where: { isActive: true } });
     const inactiveUsers = Math.max(0, totalUsers - activeUsers);
 
-    const [roleBreakdown, roles] = await Promise.all([
+    const [roleBreakdown, roles, allUsers] = await Promise.all([
       prisma.user.groupBy({
         by: ["roleId"],
         _count: { id: true },
@@ -112,7 +261,24 @@ export const userService = {
         select: { id: true, name: true, description: true },
         orderBy: { name: "asc" },
       }),
+      prisma.user.findMany({
+        select: {
+          id: true,
+          email: true,
+          employeeId: true,
+          managedProjects: { where: { archivedAt: null }, select: { id: true } },
+          supervisedProjects: { where: { archivedAt: null }, select: { id: true } },
+          siteEngineerProjects: { where: { archivedAt: null }, select: { id: true } },
+          staffAssignments: { where: { status: "ACTIVE" }, select: { projectId: true } },
+        },
+      }),
     ]);
+
+    const enriched = await enrichUsersWithProjectsAndSalary(allUsers);
+    const totalMonthlyPayroll = Math.round(
+      enriched.reduce((sum, u) => sum + Number(u.salary?.monthlySalary || 0), 0) * 100
+    ) / 100;
+    const assignedUsersCount = enriched.filter((u) => (u.assignedProjects || []).length > 0).length;
 
     const rolesCount = roles.length;
 
@@ -130,6 +296,8 @@ export const userService = {
       totalUsers,
       activeUsers,
       inactiveUsers,
+      assignedUsersCount,
+      totalMonthlyPayroll,
       rolesCount: rolesCount || 7,
       breakdown,
     };
@@ -160,6 +328,10 @@ export const userService = {
         fullName: true,
         email: true,
         phone: true,
+        employeeId: true,
+        jobPosition: true,
+        department: true,
+        address: true,
         role: {
           select: {
             id: true,
@@ -181,16 +353,26 @@ export const userService = {
           },
         },
         managedProjects: {
-          select: {
-            id: true,
-            projectName: true,
-            projectCode: true,
-            status: true,
-            startDate: true,
-            endDate: true,
-            budget: true,
-          },
+          where: { archivedAt: null },
+          select: USER_PROJECT_SELECT,
           orderBy: { createdAt: "desc" },
+        },
+        supervisedProjects: {
+          where: { archivedAt: null },
+          select: USER_PROJECT_SELECT,
+          orderBy: { createdAt: "desc" },
+        },
+        siteEngineerProjects: {
+          where: { archivedAt: null },
+          select: USER_PROJECT_SELECT,
+          orderBy: { createdAt: "desc" },
+        },
+        staffAssignments: {
+          where: { status: "ACTIVE" },
+          select: {
+            role: true,
+            project: { select: USER_PROJECT_SELECT },
+          },
         },
         createdProjects: {
           select: {
@@ -209,7 +391,8 @@ export const userService = {
       throw new Error("User not found");
     }
 
-    return user;
+    const [enriched] = await enrichUsersWithProjectsAndSalary([user]);
+    return enriched;
   },
 
   /**
@@ -554,6 +737,7 @@ export const userService = {
             where: { userId: id, revokedAt: null },
             data: { revokedAt: new Date() },
           });
+          clearAuthCache(id);
         }
       }
     }
@@ -668,6 +852,7 @@ export const userService = {
         where: { userId: id, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      clearAuthCache(id);
     }
 
     const updatedUser = await prisma.user.update({

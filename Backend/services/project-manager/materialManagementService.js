@@ -49,13 +49,12 @@ export const pmMaterialManagementService = {
     if (!managerId) fail(401, "Project Manager ID is required");
 
     const projects = await repo.findManagedProjects(managerId);
-    let project = null;
+    const project = projectId
+      ? projects.find((item) => item.id === projectId) || null
+      : projects[0] || null;
 
-    if (projectId) {
-      project = await repo.findManagedProject(managerId, projectId);
-      if (!project) fail(403, "Project not found or not assigned to you");
-    } else if (projects.length > 0) {
-      project = await repo.findManagedProject(managerId, projects[0].id);
+    if (projectId && !project) {
+      fail(403, "Project not found or not assigned to you");
     }
 
     if (!project) {
@@ -545,6 +544,30 @@ export const pmMaterialManagementService = {
     });
 
     await this.notifyDecision(request, finalStatus, reviewNotes);
+
+    try {
+      const project = await prisma.project.findUnique({
+        where: { id: request.projectId },
+        select: { projectName: true, location: true },
+      });
+      await notificationService.createNotification({
+        recipientRole: "PROCUREMENT_OFFICER",
+        title: `Material request ready for procurement: ${request.requestNumber}`,
+        message: `Project Manager ${finalStatus === "PARTIALLY_APPROVED" ? "partially approved" : "approved"} ${request.requestNumber} on ${project?.projectName || "a project"}: ${approvals
+          .filter((entry) => entry.approvedQuantity > 0)
+          .map((entry) => `${entry.approvedQuantity} ${entry.item.unit} ${entry.item.itemName}`)
+          .join(", ")}. Issue from warehouse stock or raise a purchase order in Material & Equipment Requests.`,
+        type: "INFO",
+        category: "MATERIAL_REQUESTS",
+        link: "/procurement/material-requests",
+        projectId: request.projectId,
+        location: project?.location || null,
+        checkpoint: "newApprovedMaterialRequests",
+      });
+    } catch (error) {
+      console.warn("Failed to notify Procurement of approved material request:", error.message);
+    }
+
     return mapRequest(await repo.findRequest(requestId));
   },
 
@@ -583,7 +606,9 @@ export const pmMaterialManagementService = {
               message,
               type: approved ? "SUCCESS" : "WARNING",
               category: "MATERIAL_REQUESTS",
-              link: "/site-engineer/material-requests",
+              link: "/site-engineer/material-tracking",
+              projectId: request.projectId,
+              checkpoint: approved ? "newApprovedMaterialRequests" : "materialRequestUpdates",
             })
           )
       );

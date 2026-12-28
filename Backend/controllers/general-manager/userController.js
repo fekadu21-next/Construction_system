@@ -4,7 +4,7 @@ import { USER_ROLES } from "../../utils/constants.js";
 export const userController = {
   async getUsers(req, res, next) {
     try {
-      const { page, limit, search, role, isActive, sortBy, sortOrder } = req.query;
+      const { page, limit, search, role, isActive, projectId, sortBy, sortOrder } = req.query;
 
       const result = await userService.getUsers({
         page: parseInt(page) || 1,
@@ -12,6 +12,7 @@ export const userController = {
         search: search || "",
         role: role || "",
         isActive: isActive !== undefined ? isActive : "",
+        projectId: projectId || "",
         sortBy: sortBy || "createdAt",
         sortOrder: sortOrder || "desc",
       });

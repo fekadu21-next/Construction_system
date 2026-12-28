@@ -1,0 +1,118 @@
+{
+    "algorithm": "HistGradientBoostingRegressor (scikit-learn)",
+    "split": {
+        "method": "GroupShuffleSplit on project_id",
+        "train_rows": 56000,
+        "train_projects": 7000,
+        "val_rows": 12000,
+        "val_projects": 1500,
+        "test_rows": 12000,
+        "test_projects": 1500
+    },
+    "validation_metrics": {
+        "mae_etb": 265182.8,
+        "rmse_etb": 713753.2,
+        "mape_pct": 0.398,
+        "r2": 0.99984
+    },
+    "test_metrics": {
+        "mae_etb": 279202.88,
+        "rmse_etb": 766308.91,
+        "mape_pct": 0.397,
+        "r2": 0.99981
+    },
+    "test_metrics_by_stage": {
+        "stage_1": {
+            "mae_etb": 590787.26,
+            "rmse_etb": 1572696.34,
+            "mape_pct": 0.809,
+            "r2": 0.9992
+        },
+        "stage_2": {
+            "mae_etb": 351693.08,
+            "rmse_etb": 861108.43,
+            "mape_pct": 0.516,
+            "r2": 0.99976
+        },
+        "stage_3": {
+            "mae_etb": 284753.79,
+            "rmse_etb": 611286.32,
+            "mape_pct": 0.422,
+            "r2": 0.99988
+        },
+        "stage_4": {
+            "mae_etb": 236831.79,
+            "rmse_etb": 530054.17,
+            "mape_pct": 0.347,
+            "r2": 0.99991
+        },
+        "stage_5": {
+            "mae_etb": 227404.32,
+            "rmse_etb": 507752.32,
+            "mape_pct": 0.322,
+            "r2": 0.99992
+        },
+        "stage_6": {
+            "mae_etb": 203078.56,
+            "rmse_etb": 451537.41,
+            "mape_pct": 0.283,
+            "r2": 0.99993
+        },
+        "stage_7": {
+            "mae_etb": 185114.09,
+            "rmse_etb": 456854.32,
+            "mape_pct": 0.253,
+            "r2": 0.99993
+        },
+        "stage_8": {
+            "mae_etb": 153960.11,
+            "rmse_etb": 397379.57,
+            "mape_pct": 0.225,
+            "r2": 0.99995
+        }
+    },
+    "test_metrics_by_project_type": {
+        "Commercial buildings": {
+            "mae_etb": 287996.33,
+            "rmse_etb": 467636.49,
+            "mape_pct": 0.376,
+            "r2": 0.99983
+        },
+        "Hospitals and health centres": {
+            "mae_etb": 348837.89,
+            "rmse_etb": 663305.55,
+            "mape_pct": 0.523,
+            "r2": 0.9996
+        },
+        "Public and government buildings": {
+            "mae_etb": 148617.67,
+            "rmse_etb": 239239.14,
+            "mape_pct": 0.327,
+            "r2": 0.99985
+        },
+        "Residential buildings": {
+            "mae_etb": 49806.78,
+            "rmse_etb": 76585.71,
+            "mape_pct": 0.288,
+            "r2": 0.99992
+        },
+        "Road construction": {
+            "mae_etb": 856099.93,
+            "rmse_etb": 1695034.25,
+            "mape_pct": 0.561,
+            "r2": 0.99941
+        },
+        "Schools": {
+            "mae_etb": 84225.84,
+            "rmse_etb": 130327.27,
+            "mape_pct": 0.366,
+            "r2": 0.99984
+        },
+        "Water supply and sanitation": {
+            "mae_etb": 310316.18,
+            "rmse_etb": 542802.52,
+            "mape_pct": 0.528,
+            "r2": 0.99969
+        }
+    }
+}

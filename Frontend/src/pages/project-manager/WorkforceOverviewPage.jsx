@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
+import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 
 const TRADE_OPTIONS = [
   "FOREMAN",
@@ -458,11 +459,12 @@ export default function WorkforceOverviewPage() {
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((item) => (
-            <div key={item} className={`h-24 rounded-2xl border animate-pulse ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`} />
-          ))}
-        </div>
+        <PageLoadingSkeleton
+          isDark={isDark}
+          kpiLabels={["Planned headcount", "Active workers", "Pending approvals", "Approved registrations"]}
+          showTabs
+          message="Loading workforce..."
+        />
       ) : error ? (
         <div className={`rounded-2xl border p-8 text-center ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
           <AlertTriangle className="w-6 h-6 mx-auto text-amber-500" />

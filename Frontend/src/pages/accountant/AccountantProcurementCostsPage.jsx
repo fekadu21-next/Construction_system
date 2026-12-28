@@ -75,8 +75,7 @@ export default function AccountantProcurementCostsPage() {
   const [activeTab, setActiveTab] = useState("site"); // "site" | "catalogue" | "purchases" | "consumption" | "pending"
   const [stockStatusFilter, setStockStatusFilter] = useState("ALL");
   const [projectId, setProjectId] = useState("all");
-  const [siteFilter, setSiteFilter] = useState("all");
-  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [sourceFilter, setSourceFilter] = useState("all");
   const [supplierFilter, setSupplierFilter] = useState("all");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -96,7 +95,7 @@ export default function AccountantProcurementCostsPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [activeTab, stockStatusFilter, projectId, siteFilter, categoryFilter, supplierFilter, startDate, endDate, search]);
+  }, [projectId, sourceFilter, supplierFilter, paymentStatus, startDate, endDate, search]);
 
   useEffect(() => {
     setHistoryPage(1);
@@ -159,52 +158,12 @@ export default function AccountantProcurementCostsPage() {
     }
   };
 
-  const openDetailsDrawer = async (item) => {
-    const normalized = {
-      ...item,
-      materialId: item.materialId || item.id,
-      materialName: item.materialName || item.name,
-      materialCode: item.materialCode || item.code,
-      stockBalance: item.stockBalance ?? item.availableQty ?? item.currentStock,
-    };
-    setDetailItem(normalized);
-    setMovementHistory([]);
-    if (!normalized.materialId) return;
-    setLoadingHistory(true);
-    try {
-      const res = await accountantApi.getMaterialMovementHistory(normalized.materialId, {
-        projectId: normalized.projectId || (projectId !== "all" ? projectId : undefined),
-      });
-      if (res.success && Array.isArray(res.data)) {
-        setMovementHistory(res.data);
-      }
-    } finally {
-      setLoadingHistory(false);
-    }
-  };
-
-  const filteredGmSite = useMemo(() => {
-    const rows = gmInventory.siteInventory || [];
-    if (stockStatusFilter === "ALL") return rows;
-    return rows.filter((r) => r.status === stockStatusFilter);
-  }, [gmInventory.siteInventory, stockStatusFilter]);
-
-  const filteredGmCatalogue = useMemo(() => {
-    const rows = gmInventory.catalogueMaterials || [];
-    if (stockStatusFilter === "ALL") return rows;
-    return rows.filter((r) => r.status === stockStatusFilter);
-  }, [gmInventory.catalogueMaterials, stockStatusFilter]);
-
-  const activeRows = useMemo(() => {
-    if (activeTab === "site") return filteredGmSite;
-    if (activeTab === "catalogue") return filteredGmCatalogue;
-    if (activeTab === "purchases") return purchases;
-    if (activeTab === "consumption") return consumptions;
-    if (activeTab === "pending") return pendingRecords;
-    return allMaterials;
-  }, [activeTab, filteredGmSite, filteredGmCatalogue, allMaterials, purchases, consumptions, pendingRecords]);
-
-  const totalPages = Math.max(1, Math.ceil(activeRows.length / PAGE_SIZE));
+  const filteredRecords = records.filter((r) => {
+    if (sourceFilter !== "all" && r.sourceType !== sourceFilter) return false;
+    if (supplierFilter !== "all" && (r.supplier || "") !== supplierFilter) return false;
+    return true;
+  });
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const paginated = activeRows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
@@ -322,38 +281,15 @@ export default function AccountantProcurementCostsPage() {
             historical unit price and are flagged as <strong>Price Missing</strong> rather than counted as zero.
           </span>
         </div>
-      )}
-
-      {/* 4 Financial Summary Cards */}
-      {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className={`h-24 rounded-2xl border animate-pulse ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"
-                }`}
-            />
-          ))}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <AccountantKpiCard label="Total Material Cost" value={fmtETB(summary.totalMaterialCost)} icon={Package} tone="blue" isDark={isDark} />
-          <AccountantKpiCard label="Material Purchases" value={fmtETB(summary.materialPurchases)} icon={ShoppingCart} tone="indigo" isDark={isDark} />
-          <AccountantKpiCard label="Material Consumption" value={fmtETB(summary.materialConsumption)} icon={Layers} tone="emerald" isDark={isDark} />
-          <AccountantKpiCard label="Pending Material Cost" value={fmtETB(summary.pendingMaterialCost)} icon={Clock} tone="amber" isDark={isDark} />
-        </div>
-      )}
-
-      {/* GM Inventory Stock Status Summary */}
-      {!loading && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <AccountantKpiCard
-            label="Registered Materials"
-            value={Number(gmInventory.overview?.totalRegistered || 0).toLocaleString()}
-            icon={Package}
-            tone="blue"
-            isDark={isDark}
-          />
+        <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Material Purchases</span>
+            <Package className="h-4 w-4 text-indigo-500" />
+          </div>
+          <p className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 font-mono truncate">{fmtETB(summary.totalMaterialPurchases)}</p>
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+            PO Committed: {fmtETB(summary.poCommittedCosts || 0)} · Stock SIV: {fmtETB(summary.stockIssuedCosts || 0)}
+          </p>
         </div>
       )}
 
@@ -501,11 +437,27 @@ export default function AccountantProcurementCostsPage() {
           </select>
 
           <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            aria-label="Filter by material category"
-            className={`px-3 py-1.5 rounded-xl border text-sm font-semibold ${isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
-              }`}
+            value={sourceFilter}
+            onChange={(e) => setSourceFilter(e.target.value)}
+            className={`px-3 py-1.5 rounded-xl border text-sm font-semibold ${
+              isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
+            }`}
+          >
+            <option value="all">All Sources</option>
+            <option value="PURCHASE_ORDER">Purchase Orders (PO)</option>
+            <option value="STOCK_ISSUANCE">Warehouse Stock Issues (SIV)</option>
+            <option value="MATERIAL_DELIVERY">Material Deliveries</option>
+            <option value="SUPPLIER_INVOICE">Supplier Invoices</option>
+            <option value="MATERIAL_EXPENSE">Direct Material Expenses</option>
+            <option value="MATERIAL_REQUEST">Material Requests (Est.)</option>
+          </select>
+
+          <select
+            value={supplierFilter}
+            onChange={(e) => setSupplierFilter(e.target.value)}
+            className={`px-3 py-1.5 rounded-xl border text-sm font-semibold ${
+              isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
+            }`}
           >
             <option value="all">All Categories</option>
             {categories.map((c) => (
@@ -1152,14 +1104,30 @@ export default function AccountantProcurementCostsPage() {
                 </div>
               )}
             </div>
-
-            <div className="flex justify-end px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 shrink-0">
-              <button
-                onClick={() => setDetailItem(null)}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold cursor-pointer"
-              >
-                Close
-              </button>
+            {Array.isArray(detailItem.poLines) && detailItem.poLines.length > 0 && (
+              <div className={`rounded-xl border p-3 space-y-2 ${isDark ? "border-slate-800 bg-[#0a1628]" : "border-slate-200 bg-slate-50"}`}>
+                <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <span>PO Line Items</span>
+                  {detailItem.linkedRequest && <span>Req: {detailItem.linkedRequest}</span>}
+                </div>
+                <div className="space-y-1.5 max-h-44 overflow-y-auto text-xs">
+                  {detailItem.poLines.map((ln) => (
+                    <div key={ln.id} className="flex items-center justify-between gap-2 py-1 border-b last:border-b-0 border-slate-200/70 dark:border-slate-800">
+                      <span className="font-semibold truncate">{ln.itemName}</span>
+                      <span className="font-mono whitespace-nowrap text-slate-600 dark:text-slate-300">
+                        {ln.quantity} {ln.unit} × {fmtETB(ln.unitRateETB)} = <strong>{fmtETB(ln.lineTotalETB)}</strong>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-200 dark:border-slate-800">
+                  <span className="text-slate-500 font-semibold">Total PO Amount</span>
+                  <span className="font-mono font-bold text-blue-600 dark:text-cyan-400">{fmtETB(detailItem.totalAmount)}</span>
+                </div>
+              </div>
+            )}
+            <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button onClick={() => setDetailItem(null)} className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold cursor-pointer">Close</button>
             </div>
           </div>
         </div>

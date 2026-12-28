@@ -8,5 +8,8 @@ export {
   validatePeriodNote,
 } from "./scheduleValidator.js";
 export { validateRecordAttendance, validateUpdateAttendance } from "./attendanceValidator.js";
-export { validateCreateProgressReport } from "./progressReportValidator.js";
+export {
+  validateCreateProgressReport,
+  validateUpdateProgressReport,
+} from "./progressReportValidator.js";
 export { validateCreateMaterialRequest } from "./materialRequestValidator.js";

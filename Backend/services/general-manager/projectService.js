@@ -189,6 +189,12 @@ export const projectService = {
 
   async createProject(data, actorId) {
     const code = (data.projectCode || "").trim().toUpperCase();
+    const region = typeof data.region === "string" ? data.region.trim() : "";
+    const city = typeof data.city === "string" ? data.city.trim() : "";
+    const resolvedLocation =
+      (typeof data.location === "string" ? data.location.trim() : "") ||
+      [city, region].filter(Boolean).join(", ") ||
+      "Addis Ababa";
 
     // Check unique code
     const existing = await projectRepository.findByCode(code);
@@ -258,7 +264,7 @@ export const projectService = {
         projectName: data.projectName.trim(),
         projectCode: code,
         description: data.description ? data.description.trim() : null,
-        location: data.location.trim(),
+        location: resolvedLocation,
         startDate: new Date(data.startDate),
         endDate: data.endDate ? new Date(data.endDate) : null,
         budget: parseFloat(data.budget),
@@ -293,6 +299,22 @@ export const projectService = {
     });
 
     // 1. Create PM Staff Assignment if assigned
+    const projTypeVal = data.projectType ? data.projectType.trim() : null;
+    const regionVal = data.region ? data.region.trim() : null;
+    const cityVal = data.city ? data.city.trim() : null;
+    if (projTypeVal !== null || regionVal !== null || cityVal !== null) {
+      await prisma.$executeRawUnsafe(
+        'UPDATE projects SET "projectType" = $1, region = $2, city = $3 WHERE id = $4',
+        projTypeVal,
+        regionVal,
+        cityVal,
+        project.id
+      );
+      project.projectType = projTypeVal;
+      project.region = regionVal;
+      project.city = cityVal;
+    }
+
     if (pmId) {
       await prisma.projectStaffAssignment.create({
         data: {
@@ -333,6 +355,8 @@ export const projectService = {
           projectName: project.projectName,
           projectCode: project.projectCode,
           location: project.location,
+          ...(region ? { region } : {}),
+          ...(city ? { city } : {}),
           budget: project.budget.toString(),
           currency: project.currency,
           status: project.status,
@@ -410,7 +434,11 @@ export const projectService = {
       updateData.description = data.description ? data.description.trim() : null;
     }
 
-    if (data.location !== undefined) {
+    const region = typeof data.region === "string" ? data.region.trim() : "";
+    const city = typeof data.city === "string" ? data.city.trim() : "";
+    if (region && city) {
+      updateData.location = `${region}, ${city}`;
+    } else if (data.location !== undefined) {
       updateData.location = data.location.trim();
     }
 
@@ -473,6 +501,22 @@ export const projectService = {
     }
 
     const updated = await projectRepository.update(id, updateData);
+
+    if (data.projectType !== undefined || data.region !== undefined || data.city !== undefined) {
+      const projTypeVal = data.projectType !== undefined ? (data.projectType ? data.projectType.trim() : null) : current.projectType ?? null;
+      const regionVal = data.region !== undefined ? (data.region ? data.region.trim() : null) : current.region ?? null;
+      const cityVal = data.city !== undefined ? (data.city ? data.city.trim() : null) : current.city ?? null;
+      await prisma.$executeRawUnsafe(
+        'UPDATE projects SET "projectType" = $1, region = $2, city = $3 WHERE id = $4',
+        projTypeVal,
+        regionVal,
+        cityVal,
+        id
+      );
+      updated.projectType = projTypeVal;
+      updated.region = regionVal;
+      updated.city = cityVal;
+    }
 
     // Synchronize site engineers if provided
     if (data.siteEngineerIds !== undefined && Array.isArray(data.siteEngineerIds)) {

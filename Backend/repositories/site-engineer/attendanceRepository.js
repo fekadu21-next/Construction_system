@@ -48,7 +48,7 @@ export const seAttendanceRepository = {
         take: limitNum,
         orderBy: [{ date: "desc" }, { createdAt: "desc" }],
         include: {
-          employees: {
+          employee: {
             select: { id: true, employeeCode: true, fullName: true, trade: true, employmentType: true },
           },
           project: {
@@ -95,7 +95,7 @@ export const seAttendanceRepository = {
     return prisma.attendances.create({
       data,
       include: {
-        employees: { select: { id: true, employeeCode: true, fullName: true, trade: true } },
+        employee: { select: { id: true, employeeCode: true, fullName: true, trade: true } },
         project: { select: { id: true, projectName: true } },
       },
     });
@@ -109,7 +109,7 @@ export const seAttendanceRepository = {
       where: { id: attendanceId },
       data,
       include: {
-        employees: { select: { id: true, employeeCode: true, fullName: true, trade: true } },
+        employee: { select: { id: true, employeeCode: true, fullName: true, trade: true } },
         project: { select: { id: true, projectName: true } },
       },
     });
@@ -122,7 +122,7 @@ export const seAttendanceRepository = {
     return prisma.attendances.findUnique({
       where: { id: attendanceId },
       include: {
-        employees: true,
+        employee: true,
         project: true,
       },
     });

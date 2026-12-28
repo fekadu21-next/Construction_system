@@ -106,6 +106,11 @@ export const seResourceRequestService = {
     return rows.map(mapRequest);
   },
 
+  async listAllRequests(engineerId, filters = {}) {
+    const rows = await repo.listAllForEngineer(engineerId, filters);
+    return rows.map(mapRequest);
+  },
+
   async createRequest(engineerId, activityId, { items, reason } = {}) {
     const activity = await materialRepo.findAssignedActivity(engineerId, activityId);
     if (!activity) fail(403, "Activity not found or not assigned to you");

@@ -15,6 +15,15 @@ export const seResourceRequestController = {
     }
   },
 
+  async listAll(req, res) {
+    try {
+      const data = await service.listAllRequests(req.userId, req.query || {});
+      res.json({ success: true, data });
+    } catch (error) {
+      handle(res, error, "Failed to load resource requests");
+    }
+  },
+
   async list(req, res) {
     try {
       const data = await service.listActivityRequests(req.userId, req.params.activityId);

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
+import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 
 const REQUEST_STATUS_STYLES = {
   PENDING: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
@@ -297,7 +298,7 @@ export default function MaterialRequestsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-            Material Requests & Deliveries
+            Material Tracking
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Track the additional materials you requested per activity and confirm what actually arrived on site.
@@ -366,9 +367,12 @@ export default function MaterialRequestsPage() {
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-slate-500 text-sm">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading material data...
-        </div>
+        <PageLoadingSkeleton
+          isDark={isDark}
+          kpiCount={2}
+          kpiLabels={["Requests awaiting approval", "Deliveries awaiting receipt"]}
+          message="Loading material data..."
+        />
       ) : tab === "REQUESTS" ? (
         <div className="space-y-3">
           <div className="flex items-center gap-1.5 overflow-x-auto">
@@ -486,6 +490,7 @@ export default function MaterialRequestsPage() {
                     </p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
                       Supplier: {delivery.supplierName || "—"} · Expected: {delivery.expectedDeliveryDate ? new Date(delivery.expectedDeliveryDate).toLocaleDateString() : "—"}
+                      {delivery.purchaseOrderId ? ` · PO ${delivery.purchaseOrderId}` : ""}
                     </p>
                   </div>
 

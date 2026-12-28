@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { hrApi } from "../../services/hr/hrApi.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import RegisterSystemUserModal from "../../components/hr/RegisterSystemUserModal.jsx";
 import {
   Briefcase, HardHat, Shield, Building2, Layers, Search, Filter,
   Plus, CheckCircle2, AlertCircle, Calendar, Users, ArrowRightLeft,
@@ -51,8 +52,8 @@ const HR_CREATABLE_ROLES = [
     bg: "bg-indigo-500/10",
     border: "border-indigo-500/30",
     desc: "Manages financial ledgers, subcontractor payouts & payroll",
-    multi: false,
-    policyText: "Single project assignment (one active project per Accountant)",
+    multi: true,
+    policyText: "Multi-project assignment (Accountants can manage two or more projects)",
   },
   {
     role: "PROCUREMENT_OFFICER",
@@ -113,8 +114,9 @@ export default function AssignmentsPage() {
   const [historyModal, setHistoryModal] = useState({ open: false, worker: null, history: [] });
 
   // Worker Form States
+  const [workerSearchInModal, setWorkerSearchInModal] = useState("");
   const [createWorkerForm, setCreateWorkerForm] = useState({
-    workerId: "",
+    workerIds: [],
     projectId: "",
     jobRole: "",
     workTeam: "Structure Crew",
@@ -148,6 +150,7 @@ export default function AssignmentsPage() {
   const [uAssignFilter, setUAssignFilter] = useState("ALL"); // "ALL" | "UNASSIGNED" | "ASSIGNED"
 
   // System User Assign Modal
+  const [showRegisterUserModal, setShowRegisterUserModal] = useState(false);
   const [assignUserModal, setAssignUserModal] = useState({ open: false, user: null });
   const [selectedUserForModal, setSelectedUserForModal] = useState("");
   const [modalSelectedProjectIds, setModalSelectedProjectIds] = useState([]);
@@ -336,7 +339,7 @@ export default function AssignmentsPage() {
 
   const toggleAccProject = (projectId) => {
     setAccSelectedProjectIds((prev) =>
-      prev.includes(projectId) ? [] : [projectId]
+      prev.includes(projectId) ? prev.filter((id) => id !== projectId) : [...prev, projectId]
     );
   };
 
@@ -402,10 +405,43 @@ export default function AssignmentsPage() {
   /* ─────────────────────────────────────────────────────────────
      WORKER ASSIGNMENT HANDLERS
   ───────────────────────────────────────────────────────────── */
+  const filteredAvailableWorkers = useMemo(() => {
+    const q = workerSearchInModal.trim().toLowerCase();
+    if (!q) return unassignedWorkers;
+    return unassignedWorkers.filter(
+      (w) =>
+        (w.fullName || "").toLowerCase().includes(q) ||
+        (w.employeeCode || "").toLowerCase().includes(q) ||
+        (w.trade || "").toLowerCase().includes(q)
+    );
+  }, [unassignedWorkers, workerSearchInModal]);
+
+  const toggleWorkerSelection = (workerId) => {
+    setCreateWorkerForm((prev) => {
+      const exists = prev.workerIds.includes(workerId);
+      const nextIds = exists
+        ? prev.workerIds.filter((id) => id !== workerId)
+        : [...prev.workerIds, workerId];
+      return { ...prev, workerIds: nextIds };
+    });
+  };
+
+  const selectAllFilteredWorkers = () => {
+    const visibleIds = filteredAvailableWorkers.map((w) => w.id);
+    setCreateWorkerForm((prev) => ({
+      ...prev,
+      workerIds: Array.from(new Set([...prev.workerIds, ...visibleIds])),
+    }));
+  };
+
+  const deselectAllWorkers = () => {
+    setCreateWorkerForm((prev) => ({ ...prev, workerIds: [] }));
+  };
+
   const handleCreateWorkerAssignment = async (e) => {
     e.preventDefault();
-    if (!createWorkerForm.workerId) {
-      setStatusMsg({ text: "Please select an unassigned worker from the dropdown.", type: "error" });
+    if (!createWorkerForm.workerIds.length) {
+      setStatusMsg({ text: "Please select at least one available unassigned worker.", type: "error" });
       return;
     }
     if (!createWorkerForm.projectId) {
@@ -416,21 +452,26 @@ export default function AssignmentsPage() {
     setWSubmitting(true);
     setStatusMsg({ text: "", type: "" });
     try {
+      const selectedCount = createWorkerForm.workerIds.length;
       const res = await hrApi.assignWorker({
-        employeeId: createWorkerForm.workerId,
+        employeeIds: createWorkerForm.workerIds,
         projectId: createWorkerForm.projectId,
-        jobRole: createWorkerForm.jobRole || "Site Worker",
-        workTeam: createWorkerForm.workTeam || "Structure Crew",
-        startDate: createWorkerForm.startDate,
-        endDate: createWorkerForm.endDate || undefined,
         notes: createWorkerForm.notes || undefined,
       });
 
       if (res.success) {
-        setStatusMsg({ text: "Worker deployed to construction site project successfully.", type: "success" });
+        const deployedCount = res.data?.count || selectedCount;
+        setStatusMsg({
+          text:
+            deployedCount > 1
+              ? `${deployedCount} workers deployed to construction site project successfully.`
+              : "Worker deployed to construction site project successfully.",
+          type: "success",
+        });
         setAssignWorkerModal(false);
+        setWorkerSearchInModal("");
         setCreateWorkerForm({
-          workerId: "",
+          workerIds: [],
           projectId: "",
           jobRole: "",
           workTeam: "Structure Crew",
@@ -438,13 +479,12 @@ export default function AssignmentsPage() {
           endDate: "",
           notes: "",
         });
-        await loadWorkerAssignments();
-        await loadAvailableWorkers();
+        await Promise.all([loadWorkerAssignments(), loadAvailableWorkers()]);
       } else {
-        setStatusMsg({ text: res.error || "Failed to assign worker", type: "error" });
+        setStatusMsg({ text: res.error || "Failed to assign worker(s)", type: "error" });
       }
     } catch (err) {
-      setStatusMsg({ text: err.message || "Failed to assign worker", type: "error" });
+      setStatusMsg({ text: err.message || "Failed to assign worker(s)", type: "error" });
     } finally {
       setWSubmitting(false);
     }
@@ -1243,7 +1283,7 @@ export default function AssignmentsPage() {
                       const isAssigned = assigned.length > 0;
                       return (
                         <tr key={u.id} className={`transition-colors ${isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50/80"}`}>
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-4 align-middle">
                             <div className="flex items-center gap-3">
                               <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs shrink-0 ${meta.bg} ${meta.color} border ${meta.border}`}>
                                 {u.fullName?.charAt(0) || "U"}
@@ -1254,56 +1294,37 @@ export default function AssignmentsPage() {
                               </div>
                             </div>
                           </td>
-                          <td className="py-3 px-4">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${meta.bg} ${meta.color} ${meta.border}`}>
+                          <td className="py-3 px-4 align-middle">
+                            <div className="flex items-center gap-1.5 whitespace-nowrap">
+                              <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border shrink-0 ${meta.bg} ${meta.color} ${meta.border}`}>
                                 {meta.label}
                               </span>
-                              {meta.multi ? (
-                                <span className="text-[9px] font-bold text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-500/20">
-                                  Multi-Project
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 align-middle">
+                            <div className="flex items-center gap-1.5 whitespace-nowrap">
+                              {isAssigned ? (
+                                <span
+                                  key={assigned[0].id}
+                                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border inline-flex items-center gap-1 max-w-[190px] truncate ${isDark ? "bg-slate-800 border-slate-700 text-slate-300" : "bg-slate-50 border-slate-200 text-slate-700"
+                                    }`}
+                                  title={assigned.map((p) => `${p.projectName}${p.projectCode ? ` (${p.projectCode})` : ""}`).join(", ")}
+                                >
+                                  <Building2 className="w-3 h-3 text-blue-500 shrink-0" />
+                                  <span className="truncate">{assigned[0].projectName}</span>
                                 </span>
                               ) : (
-                                <span className="text-[9px] font-medium text-slate-400 bg-slate-500/10 px-1.5 py-0.5 rounded border border-slate-500/20">
-                                  Single Project
+                                <span className="inline-flex items-center gap-1 text-xs text-amber-500 dark:text-amber-400 font-semibold bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20 whitespace-nowrap">
+                                  <AlertCircle className="w-3 h-3 shrink-0" />
+                                  Unassigned (No Project)
                                 </span>
                               )}
                             </div>
                           </td>
-                          <td className="py-3 px-4">
-                            {isAssigned ? (
-                              <div className="flex flex-wrap gap-1 max-w-[250px]">
-                                {assigned.slice(0, 2).map((p) => (
-                                  <span
-                                    key={p.id}
-                                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border flex items-center gap-1 max-w-[140px] truncate ${isDark ? "bg-slate-800 border-slate-700 text-slate-300" : "bg-slate-50 border-slate-200 text-slate-700"
-                                      }`}
-                                    title={`${p.projectName} (${p.projectCode || p.location || ""})`}
-                                  >
-                                    <Building2 className="w-3 h-3 text-blue-500 shrink-0" />
-                                    <span className="truncate">{p.projectName}</span>
-                                  </span>
-                                ))}
-                                {assigned.length > 2 && (
-                                  <span
-                                    className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-indigo-500/30 bg-indigo-500/10 text-indigo-400"
-                                    title={assigned.slice(2).map((p) => p.projectName).join(", ")}
-                                  >
-                                    +{assigned.length - 2} more
-                                  </span>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-xs text-amber-500 dark:text-amber-400 font-semibold bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
-                                <AlertCircle className="w-3 h-3" />
-                                Unassigned (No Project)
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-xs font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                          <td className="py-3 px-4 align-middle text-xs font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
                             {u.phone || "—"}
                           </td>
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-4 align-middle">
                             <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${isAssigned
                                 ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
                                 : "bg-amber-500/10 text-amber-500 border-amber-500/20"
@@ -1312,7 +1333,7 @@ export default function AssignmentsPage() {
                               {isAssigned ? "Assigned" : "Available"}
                             </span>
                           </td>
-                          <td className="py-3 px-4 text-right">
+                          <td className="py-3 px-4 align-middle text-right">
                             <div className="flex items-center justify-end gap-1.5">
                               {/* Assign action for unassigned system users */}
                               {!isAssigned && (
@@ -1384,9 +1405,9 @@ export default function AssignmentsPage() {
           <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">Assign Project to Accountant</h2>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">Assign Projects to Accountant</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Strict 1-to-1 assignment: each Accountant manages only one active project, and each project has only one active responsible Accountant.
+                  One Accountant can manage two or more active projects, while each project has one active responsible Accountant. Selecting a project owned by another Accountant will reassign it and record history.
                 </p>
               </div>
               <button
@@ -1440,7 +1461,7 @@ export default function AssignmentsPage() {
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
-                      Select Single Project ({accSelectedProjectIds.length === 1 ? "1 selected" : "None selected"})
+                      Select Projects ({accSelectedProjectIds.length} selected)
                     </label>
                     {accSelectedProjectIds.length > 0 && (
                       <button
@@ -1448,7 +1469,7 @@ export default function AssignmentsPage() {
                         onClick={() => setAccSelectedProjectIds([])}
                         className="text-[11px] font-semibold text-rose-500 hover:underline"
                       >
-                        Clear Selection (Unassign)
+                        Clear All
                       </button>
                     )}
                   </div>
@@ -1467,11 +1488,10 @@ export default function AssignmentsPage() {
                             }`}
                         >
                           <input
-                            type="radio"
-                            name="accountantSingleProject"
+                            type="checkbox"
                             checked={checked}
-                            onChange={() => setAccSelectedProjectIds([p.id])}
-                            className="mt-0.5 border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                            onChange={() => toggleAccProject(p.id)}
+                            className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                           />
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{p.projectName}</p>
@@ -1702,11 +1722,11 @@ export default function AssignmentsPage() {
       )}
 
       {/* ══════════════════════════════════════════════════════════════
-          MODAL 1: ASSIGN WORKER TO PROJECT (ONLY UNASSIGNED IN DROPDOWN)
+          MODAL 1: ASSIGN WORKER(S) TO PROJECT (MULTI-SELECT AVAILABLE WORKERS)
       ══════════════════════════════════════════════════════════════ */}
       {assignWorkerModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] ${isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
+          <div className={`w-full max-w-2xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[92vh] ${isDark ? "bg-[#0b172d] border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
             }`}>
             {/* Header */}
             <div className="px-5 py-4 border-b border-slate-700/40 flex items-center justify-between shrink-0">
@@ -1715,8 +1735,8 @@ export default function AssignmentsPage() {
                   <UserPlus className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base">Assign Worker to Project</h3>
-                  <p className="text-xs text-slate-400">Deploy an available unassigned worker to an active construction site</p>
+                  <h3 className="font-bold text-base">Assign Workers to Project</h3>
+                  <p className="text-xs text-slate-400">Select one or more available unassigned workers and deploy them to an active construction site</p>
                 </div>
               </div>
               <button onClick={() => setAssignWorkerModal(false)} className="p-1.5 rounded-lg text-slate-400 hover:text-white">
@@ -1726,42 +1746,110 @@ export default function AssignmentsPage() {
 
             {/* Form */}
             <form onSubmit={handleCreateWorkerAssignment} className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
-              {/* Worker Selector: ONLY UNASSIGNED WORKERS */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                  Select Unassigned Worker <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  required
-                  value={createWorkerForm.workerId}
-                  onChange={(e) => {
-                    const selId = e.target.value;
-                    const w = unassignedWorkers.find((x) => x.id === selId);
-                    setCreateWorkerForm({
-                      ...createWorkerForm,
-                      workerId: selId,
-                      jobRole: w?.trade || createWorkerForm.jobRole,
-                    });
-                  }}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+              {/* 1. Multi-Select Available Workers */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Select Available Workers ({unassignedWorkers.length} available) <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-500 border border-blue-500/30">
+                      {createWorkerForm.workerIds.length} selected
+                    </span>
+                    <button
+                      type="button"
+                      onClick={selectAllFilteredWorkers}
+                      disabled={filteredAvailableWorkers.length === 0}
+                      className="text-[11px] font-bold px-2.5 py-1 rounded-lg border border-blue-500/30 bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 disabled:opacity-40 transition-colors"
+                    >
+                      Select All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={deselectAllWorkers}
+                      disabled={createWorkerForm.workerIds.length === 0}
+                      className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border disabled:opacity-40 transition-colors ${
+                        isDark ? "border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700" : "border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      Deselect All
+                    </button>
+                  </div>
+                </div>
+
+                {/* Search Available Workers */}
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={workerSearchInModal}
+                    onChange={(e) => setWorkerSearchInModal(e.target.value)}
+                    placeholder="Search available workers by name, code, or trade..."
+                    className={`w-full pl-9 pr-3 py-2 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                      isDark ? "bg-slate-800/80 border-slate-700 text-white placeholder-slate-500" : "bg-slate-50 border-slate-200 text-slate-900"
                     }`}
-                >
-                  <option value="">-- Choose an available unassigned worker ({unassignedWorkers.length} available) --</option>
+                  />
+                </div>
+
+                {/* Scrollable Checkbox List */}
+                <div className={`rounded-xl border max-h-56 overflow-y-auto divide-y ${
+                  isDark ? "border-slate-800 bg-slate-900/40 divide-slate-800/70" : "border-slate-200 bg-slate-50/50 divide-slate-200/70"
+                }`}>
                   {unassignedWorkers.length === 0 ? (
-                    <option value="" disabled>All workers are currently deployed (none available)</option>
+                    <div className="p-4 text-center text-amber-500 text-xs">
+                      All workers are currently deployed! Register new workers under the Workers tab first.
+                    </div>
+                  ) : filteredAvailableWorkers.length === 0 ? (
+                    <div className="p-4 text-center text-slate-400 text-xs">
+                      No available workers match "{workerSearchInModal}".
+                    </div>
                   ) : (
-                    unassignedWorkers.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.fullName} ({w.employeeCode || "No Code"}) — {w.trade} [{w.employmentType || "Worker"}]
-                      </option>
-                    ))
+                    filteredAvailableWorkers.map((w) => {
+                      const isSelected = createWorkerForm.workerIds.includes(w.id);
+                      return (
+                        <label
+                          key={w.id}
+                          className={`flex items-center justify-between gap-3 px-3.5 py-2.5 cursor-pointer transition-colors ${
+                            isSelected
+                              ? isDark
+                                ? "bg-blue-500/15"
+                                : "bg-blue-50"
+                              : isDark
+                              ? "hover:bg-slate-800/60"
+                              : "hover:bg-white"
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleWorkerSelection(w.id)}
+                              className="w-4 h-4 rounded border-slate-400 text-blue-600 focus:ring-blue-500 shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-bold text-slate-900 dark:text-white truncate">
+                                  {w.fullName}
+                                </span>
+                                <span className="text-[11px] font-mono text-slate-400">
+                                  ({w.employeeCode || "No Code"})
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-500/10 text-slate-500 dark:text-slate-300 border border-slate-500/20">
+                              {w.trade || "GENERAL"}
+                            </span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-500 dark:text-indigo-400 border border-indigo-500/20">
+                              {w.employmentType || "DAILY_LABORER"}
+                            </span>
+                          </div>
+                        </label>
+                      );
+                    })
                   )}
-                </select>
-                {unassignedWorkers.length === 0 && (
-                  <p className="text-[11px] text-amber-500 mt-1">
-                    All workers are currently deployed! Register new workers under the Workers tab first.
-                  </p>
-                )}
+                </div>
               </div>
 
               {/* Target Project */}
@@ -1783,65 +1871,6 @@ export default function AssignmentsPage() {
                     </option>
                   ))}
                 </select>
-              </div>
-
-              {/* Role & Work Team */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                    Role on Site
-                  </label>
-                  <input
-                    type="text"
-                    value={createWorkerForm.jobRole}
-                    onChange={(e) => setCreateWorkerForm({ ...createWorkerForm, jobRole: e.target.value })}
-                    placeholder="e.g. Lead Mason, Steel Fixer"
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                      }`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                    Work Team / Crew
-                  </label>
-                  <input
-                    type="text"
-                    value={createWorkerForm.workTeam}
-                    onChange={(e) => setCreateWorkerForm({ ...createWorkerForm, workTeam: e.target.value })}
-                    placeholder="e.g. Structure Crew"
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                      }`}
-                  />
-                </div>
-              </div>
-
-              {/* Dates */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                    Deployment Start Date <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={createWorkerForm.startDate}
-                    onChange={(e) => setCreateWorkerForm({ ...createWorkerForm, startDate: e.target.value })}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                      }`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                    Expected End Date (Optional)
-                  </label>
-                  <input
-                    type="date"
-                    value={createWorkerForm.endDate}
-                    onChange={(e) => setCreateWorkerForm({ ...createWorkerForm, endDate: e.target.value })}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
-                      }`}
-                  />
-                </div>
               </div>
 
               {/* Notes */}
@@ -1871,10 +1900,17 @@ export default function AssignmentsPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={wSubmitting || unassignedWorkers.length === 0}
+                  disabled={
+                    wSubmitting ||
+                    unassignedWorkers.length === 0 ||
+                    createWorkerForm.workerIds.length === 0 ||
+                    !createWorkerForm.projectId
+                  }
                   className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-blue-600/25 transition-all disabled:opacity-50"
                 >
-                  {wSubmitting ? "Deploying..." : "Deploy Worker to Site"}
+                  {wSubmitting
+                    ? "Deploying..."
+                    : `Deploy Workers to Site${createWorkerForm.workerIds.length > 0 ? ` (${createWorkerForm.workerIds.length})` : ""}`}
                 </button>
               </div>
             </form>
@@ -2360,6 +2396,21 @@ export default function AssignmentsPage() {
           </div>
         </div>
       )}
+
+      <RegisterSystemUserModal
+        open={showRegisterUserModal}
+        onClose={() => setShowRegisterUserModal(false)}
+        projects={projects}
+        isDark={isDark}
+        onRegistered={(created) => {
+          setStatusMsg({
+            text: `System user "${created?.fullName || ""}" registered (${created?.employeeCode || ""}) with activation invitation.`,
+            type: "success",
+          });
+          loadSystemUsers();
+          loadWorkerAssignments();
+        }}
+      />
 
     </div>
   );

@@ -38,6 +38,7 @@ app.use(
     origin: true,
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Force-Refresh", "Cache-Control", "Pragma"],
     allowedHeaders: ["Content-Type", "Authorization", "Cache-Control", "X-Force-Refresh"],
   })
 );
@@ -118,13 +119,37 @@ app.use("/api/projects", projectRoutes);
 app.use("/api/general-manager", dashboardRoutes);
 
 // HR and workforce management routes (HR Manager and General Manager)
-app.use("/api/hr", hrRoutes);
+app.use(
+  "/api/hr",
+  authenticate,
+  responseCache({
+    prefix: "/api/hr",
+    invalidatePrefixes: ["/api/project-manager", "/api/site-engineer", "/api/supervisor", "/api/accountant", "/api/shared"],
+  }),
+  hrRoutes
+);
 
 // Site Supervisor routes
-app.use("/api/supervisor", supervisorRoutes);
+app.use(
+  "/api/supervisor",
+  authenticate,
+  responseCache({
+    prefix: "/api/supervisor",
+    invalidatePrefixes: ["/api/hr", "/api/accountant", "/api/project-manager"],
+  }),
+  supervisorRoutes
+);
 
 // Project Accounting & Cost Control routes
-app.use("/api/accountant", accountantRoutes);
+app.use(
+  "/api/accountant",
+  authenticate,
+  responseCache({
+    prefix: "/api/accountant",
+    invalidatePrefixes: ["/api/project-manager", "/api/general-manager"],
+  }),
+  accountantRoutes
+);
 
 // AI analytics and prediction routes
 app.use("/api/ai", aiRoutes);
@@ -132,10 +157,26 @@ app.use("/api/ai", aiRoutes);
 // Real-time notifications routes
 app.use("/api/notifications", notificationRoutes);
 // Project Manager routes (supporting standard and v1 endpoints)
-app.use("/api/project-manager", projectManagerRoutes);
+app.use(
+  "/api/project-manager",
+  authenticate,
+  responseCache({
+    prefix: "/api/project-manager",
+    invalidatePrefixes: ["/api/site-engineer", "/api/supervisor", "/api/accountant", "/api/shared"],
+  }),
+  projectManagerRoutes
+);
 
 // Site Engineer routes (supporting standard and v1 endpoints)
-app.use("/api/site-engineer", siteEngineerRoutes);
+app.use(
+  "/api/site-engineer",
+  authenticate,
+  responseCache({
+    prefix: "/api/site-engineer",
+    invalidatePrefixes: ["/api/project-manager", "/api/supervisor"],
+  }),
+  siteEngineerRoutes
+);
 
 // User preferences routes
 app.use("/api/preferences", preferencesRoutes);
@@ -153,7 +194,7 @@ app.use("/api/procurement/issuance", procurementIssuanceRoutes);
 app.use("/api/procurement/reports", procurementReportsRoutes);
 
 // Shared project list endpoint (for dropdowns - accessible to any authenticated user, scoped for Accountant)
-app.get("/api/shared/projects", authenticate, async (req, res) => {
+app.get("/api/shared/projects", authenticate, responseCache({ prefix: "/api/shared" }), async (req, res) => {
   try {
     const where = {
       archivedAt: null,

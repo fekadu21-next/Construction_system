@@ -101,6 +101,26 @@ export const hrApi = {
     }
   },
 
+  async getNextSystemUserCode() {
+    try {
+      const response = await api.get("/api/hr/system-users/next-code", { cache: false });
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to generate employee ID";
+      return { success: false, error: message };
+    }
+  },
+
+  async registerSystemUser(payload) {
+    try {
+      const response = await api.post("/api/hr/system-users", payload);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to register system user";
+      return { success: false, error: message };
+    }
+  },
+
   async getAccountantAssignments() {
     try {
       const response = await api.get("/api/hr/accountant-assignments");
@@ -275,12 +295,24 @@ export const hrApi = {
     }
   },
 
-  async getProjects() {
+  async getProjects(params = {}) {
     try {
-      const response = await api.get("/api/hr/projects");
+      const response = await api.get("/api/hr/projects", { params });
       return { success: true, data: response.data.data };
     } catch (err) {
       const message = err.response?.data?.message || "Failed to fetch projects";
+      return { success: false, error: message };
+    }
+  },
+
+  async getAvailableProjects(role) {
+    try {
+      const response = await api.get("/api/hr/available-projects", {
+        params: role ? { role } : {},
+      });
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to fetch available projects";
       return { success: false, error: message };
     }
   },

@@ -1,10 +1,12 @@
 import { aiService } from "../services/aiService.js";
 
+const getCtx = (req) => ({ actorId: req.userId, userRole: req.userRole });
+
 export const aiController = {
   async getCostPrediction(req, res, next) {
     try {
       const { projectId } = req.params;
-      const data = await aiService.getCostPrediction(projectId);
+      const data = await aiService.getCostPrediction(projectId, getCtx(req));
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -14,7 +16,7 @@ export const aiController = {
   async getDelayPrediction(req, res, next) {
     try {
       const { projectId } = req.params;
-      const data = await aiService.getDelayPrediction(projectId);
+      const data = await aiService.getDelayPrediction(projectId, getCtx(req));
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -24,7 +26,7 @@ export const aiController = {
   async getWorkforceUtilization(req, res, next) {
     try {
       const { projectId } = req.params;
-      const data = await aiService.getWorkforceUtilization(projectId);
+      const data = await aiService.getWorkforceUtilization(projectId, getCtx(req));
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -33,7 +35,7 @@ export const aiController = {
 
   async getAllInsights(req, res, next) {
     try {
-      const data = await aiService.getAllInsights();
+      const data = await aiService.getAllInsights(getCtx(req));
       res.json({ success: true, data });
     } catch (err) {
       next(err);

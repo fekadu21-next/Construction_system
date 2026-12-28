@@ -111,22 +111,10 @@ export default function SupervisorDashboardPage() {
       {/* ══════════════════ HEADER ══════════════════ */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-1">
-            Supervisor Overview · View only
-          </p>
           <h1 className={`text-2xl font-bold tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>
             Welcome back,{" "}
             <span className="text-blue-500">{user?.fullName || "Supervisor"}</span>
-            <span className={`text-base font-normal ml-2 ${isDark ? "text-slate-400" : "text-slate-500"}`}>
-              · Your assigned construction site
-            </span>
           </h1>
-        </div>
-
-        {/* Live Calendar Date Badge */}
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-blue-500/25 bg-blue-500/10 text-blue-600 dark:text-cyan-300 text-xs font-semibold shrink-0 shadow-xs">
-          <span>📅</span>
-          <span>{todayFormatted}</span>
         </div>
       </div>
 

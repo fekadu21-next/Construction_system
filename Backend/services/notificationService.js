@@ -30,7 +30,9 @@ function scopeWhere({ role = null, userId = null }) {
 
 function isVisibleTo(notification, { role = null, userId = null }) {
   if (!notification.recipientRole && !notification.recipientUserId) return true;
-  if (userId && notification.recipientUserId === userId) return true;
+  if (notification.recipientUserId) {
+    return Boolean(userId && notification.recipientUserId === userId);
+  }
   if (role && notification.recipientRole === role) return true;
   return false;
 }
@@ -174,6 +176,32 @@ export const notificationService = {
       };
     }
 
+    if ((role === "SUPERVISOR" || role === "SUPERVISER") && userId) {
+      const [directProjects, staffAssignments] = await Promise.all([
+        prisma.project.findMany({
+          where: { supervisorId: userId, archivedAt: null },
+          select: { id: true },
+        }),
+        prisma.projectStaffAssignment.findMany({
+          where: { userId, role: "SUPERVISOR", status: "ACTIVE" },
+          select: { projectId: true },
+        }),
+      ]);
+      const assignedProjectIds = Array.from(
+        new Set([...directProjects.map((p) => p.id), ...staffAssignments.map((a) => a.projectId)])
+      );
+      return {
+        OR: [
+          { recipientRole: null, recipientUserId: null },
+          { recipientUserId: userId },
+          { recipientRole: "SUPERVISOR", recipientUserId: null, projectId: null },
+          ...(assignedProjectIds.length > 0
+            ? [{ recipientRole: "SUPERVISOR", recipientUserId: null, projectId: { in: assignedProjectIds } }]
+            : []),
+        ],
+      };
+    }
+
     return {
       OR: [
         { recipientRole: null, recipientUserId: null },
@@ -296,13 +324,13 @@ export const notificationService = {
       }
     }
 
-    const where = { AND: [scopeWhere({ role, userId }), ...listFilters] };
+    const where = { AND: [scopeClause, ...listFilters] };
 
     const unreadWhereParts = [...scopeFilters, { isRead: false }];
     if (receiptsAvailable && userId) {
       unreadWhereParts.push({ reads: { none: { userId } } });
     }
-    const unreadWhere = { AND: [scopeWhere({ role, userId }), ...unreadWhereParts] };
+    const unreadWhere = { AND: [scopeClause, ...unreadWhereParts] };
 
     const [rows, total, unreadCount, categoryGroups, typeGroups] = await withDbRetry(() =>
       Promise.all([
@@ -419,7 +447,7 @@ export const notificationService = {
   },
 
   async markAllAsRead({ role = null, userId = null } = {}) {
-    const scopeClause = scopeWhere({ role, userId });
+    const scopeClause = await this.buildNotificationWhere({ role, userId });
 
     if (hasReceiptsTable() && userId) {
       const unreadFilters = [{ isRead: false }, { reads: { none: { userId } } }];

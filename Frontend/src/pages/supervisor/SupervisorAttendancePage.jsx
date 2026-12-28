@@ -727,26 +727,6 @@ export default function SupervisorAttendancePage() {
             <span>Attendance History</span>
           </button>
         </div>
-
-        {/* Status Badge of Sheet */}
-        {activeTab === "daily" && (
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-400 hidden sm:inline">Sheet Status:</span>
-            <span className={`text-xs font-bold px-3 py-1 rounded-full border ${
-              sheetApprovalStatus === "APPROVED"
-                ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
-                : sheetApprovalStatus === "SUBMITTED"
-                ? "bg-blue-500/10 text-blue-500 border-blue-500/20"
-                : "bg-slate-500/10 text-slate-400 border-slate-500/20"
-            }`}>
-              {sheetApprovalStatus === "APPROVED"
-                ? "✓ Approved & Labor Cost Posted"
-                : sheetApprovalStatus === "SUBMITTED"
-                ? "✓ Submitted (Visible to HR & Accountant)"
-                : "Draft Mode"}
-            </span>
-          </div>
-        )}
       </div>
 
       {/* ══════════════════ SECTION 1: TODAY'S ATTENDANCE (DAILY RECORDING) ══════════════════ */}
@@ -831,11 +811,6 @@ export default function SupervisorAttendancePage() {
                       <option key={y} value={y}>{y} {language === "am" ? "ዓ.ም" : "E.C."}</option>
                     ))}
                   </select>
-
-                  {/* Ethiopian Full Date Badge */}
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-blue-500/10 text-blue-600 dark:text-cyan-300 border border-blue-500/20">
-                    {formatSiteDate(selectedDate, "ethiopian", language)}
-                  </span>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
@@ -871,29 +846,8 @@ export default function SupervisorAttendancePage() {
                       ▶
                     </button>
                   </div>
-
-                  <input
-                    type="date"
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border ${
-                      isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
-                    }`}
-                  />
-
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-blue-500/10 text-blue-600 dark:text-cyan-300 border border-blue-500/20">
-                    {formatSiteDate(selectedDate, "gregorian", language)}
-                  </span>
                 </div>
               )}
-
-              <div className="h-4 w-px bg-slate-300 dark:bg-slate-700 hidden lg:block" />
-
-              <div className="text-xs font-semibold text-slate-400">
-                <span className={`font-bold ${isDark ? "text-white" : "text-slate-900"}`}>{stats.total}</span> assigned workers •{" "}
-                <span className="text-emerald-500 font-bold">{stats.recorded} recorded</span> ·{" "}
-                <span className="text-slate-400">{stats.remaining} remaining</span>
-              </div>
             </div>
 
             {/* Right: Actions */}
@@ -954,18 +908,14 @@ export default function SupervisorAttendancePage() {
                       }`}
                     >
                       {/* Worker Info */}
-                      <div className="col-span-3 flex items-center gap-3 min-w-0">
+                      <div className="col-span-3 flex items-center gap-3 min-w-0" title={`${worker.fullName} (${worker.employeeCode || "—"})`}>
                         <Avatar name={worker.fullName} />
-                        <div className="min-w-0">
-                          <p className={`text-sm font-bold truncate ${isDark ? "text-white" : "text-slate-900"}`}>{worker.fullName}</p>
-                          <p className="text-[11px] text-slate-400 truncate">{worker.employeeCode}</p>
-                        </div>
+                        <p className={`text-sm font-bold truncate whitespace-nowrap ${isDark ? "text-white" : "text-slate-900"}`}>{worker.fullName}</p>
                       </div>
 
                       {/* Trade */}
-                      <div className="col-span-2">
-                        <p className={`text-xs font-semibold ${isDark ? "text-slate-200" : "text-slate-700"}`}>{tradeName(worker.trade)}</p>
-                        <p className="text-[10px] text-slate-400">{worker.workTeam || "Site Crew"}</p>
+                      <div className="col-span-2 min-w-0" title={worker.workTeam || "Site Crew"}>
+                        <p className={`text-xs font-semibold truncate whitespace-nowrap ${isDark ? "text-slate-200" : "text-slate-700"}`}>{tradeName(worker.trade)}</p>
                       </div>
 
                       {/* Status Selector */}
@@ -1268,25 +1218,21 @@ export default function SupervisorAttendancePage() {
                     }`}
                   >
                     {/* Date */}
-                    <div className="col-span-2">
-                      <p className={`text-xs font-bold ${isDark ? "text-slate-200" : "text-slate-900"}`}>
+                    <div className="col-span-2 min-w-0" title={rec.approvalStatus || "SUBMITTED"}>
+                      <p className={`text-xs font-bold truncate whitespace-nowrap ${isDark ? "text-slate-200" : "text-slate-900"}`}>
                         {formatSiteShortDate(rec.date || rec.attendanceDate, calendarType, language)}
                       </p>
-                      <p className="text-[10px] text-slate-400">{rec.approvalStatus || "SUBMITTED"}</p>
                     </div>
 
                     {/* Worker */}
-                    <div className="col-span-3 flex items-center gap-2.5 min-w-0">
+                    <div className="col-span-3 flex items-center gap-2.5 min-w-0" title={`${rec.fullName} (${rec.employeeCode || "—"})`}>
                       <Avatar name={rec.fullName} />
-                      <div className="min-w-0">
-                        <p className={`text-xs font-bold truncate ${isDark ? "text-white" : "text-slate-900"}`}>{rec.fullName}</p>
-                        <p className="text-[10px] text-slate-400 truncate">{rec.employeeCode}</p>
-                      </div>
+                      <p className={`text-xs font-bold truncate whitespace-nowrap ${isDark ? "text-white" : "text-slate-900"}`}>{rec.fullName}</p>
                     </div>
 
                     {/* Trade */}
-                    <div className="col-span-2">
-                      <p className={`text-xs ${isDark ? "text-slate-300" : "text-slate-600"}`}>{tradeName(rec.trade)}</p>
+                    <div className="col-span-2 min-w-0">
+                      <p className={`text-xs truncate whitespace-nowrap ${isDark ? "text-slate-300" : "text-slate-600"}`}>{tradeName(rec.trade)}</p>
                     </div>
 
                     {/* Status */}

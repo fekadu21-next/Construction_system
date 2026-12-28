@@ -282,7 +282,7 @@ function InfoBanner({ icon: Icon, title, children, color = "blue", isDark }) {
 }
 
 export default function HRSettingsPage() {
-  const { isDark, toggleTheme } = useTheme();
+  const { isDark, setTheme } = useTheme();
   const { language, setLanguage } = useLanguage();
   const { settings, updateSettings } = useHRSettings();
 
@@ -377,7 +377,39 @@ export default function HRSettingsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Quick Theme Switcher (Light / Black) */}
+          <div
+            className={`inline-flex items-center rounded-xl border p-1 shadow-sm ${
+              isDark ? "border-slate-700 bg-[#10203a]" : "border-slate-200 bg-white"
+            }`}
+            role="group"
+            aria-label="Color theme"
+          >
+            <button
+              type="button"
+              onClick={() => setTheme("light")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                !isDark
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              <Sun className="h-3.5 w-3.5" /> Light
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme("dark")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                isDark
+                  ? "bg-slate-950 text-emerald-300 border border-slate-700 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Moon className="h-3.5 w-3.5" /> Black
+            </button>
+          </div>
+
           {[
             {
               icon: Clock,
@@ -840,9 +872,7 @@ export default function HRSettingsPage() {
                       <div className="flex gap-2">
                         <button
                           type="button"
-                          onClick={() => {
-                            if (isDark) toggleTheme();
-                          }}
+                          onClick={() => setTheme("light")}
                           className={`flex flex-1 items-center justify-center gap-2 rounded-xl border py-3 text-xs font-bold transition ${!isDark
                               ? "border-emerald-500 bg-emerald-50 text-emerald-700"
                               : "border-slate-700 bg-[#132844] text-slate-300 hover:border-slate-500"
@@ -852,15 +882,13 @@ export default function HRSettingsPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            if (!isDark) toggleTheme();
-                          }}
+                          onClick={() => setTheme("dark")}
                           className={`flex flex-1 items-center justify-center gap-2 rounded-xl border py-3 text-xs font-bold transition ${isDark
-                              ? "border-emerald-400 bg-emerald-500/10 text-emerald-300"
+                              ? "border-emerald-400 bg-slate-950 text-emerald-300"
                               : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300"
                             }`}
                         >
-                          <Moon className="h-4 w-4" /> Dark
+                          <Moon className="h-4 w-4" /> Black (Dark)
                         </button>
                       </div>
                     </SettingCard>

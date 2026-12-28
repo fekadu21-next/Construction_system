@@ -337,10 +337,10 @@ def analyze_delay_risk(data):
     elif delay_prob >= 35.0:
         risk_level = "MEDIUM"
     else:
-        risk_level = "LOW"
+        actions.append("Maintain current schedule velocity and resource allocation")
 
     return {
-        "predictionType": "DELAY_RISK",
+        "predictionType": "DELAY_PREDICTION",
         "isTrainedModel": True,
         "status": "PREDICTED",
         "delayProbability": delay_prob,
@@ -395,16 +395,7 @@ def main():
 
     try:
         input_data = json.loads(sys.stdin.read())
-        action = input_data.get("action", "cost")
-        data = input_data.get("data", {})
-
-        if action == "cost":
-            result = analyze_cost_prediction(data)
-        elif action == "delay":
-            result = analyze_delay_risk(data)
-        else:
-            result = {"status": "ERROR", "message": f"Unknown prediction action: {action}"}
-
+        result = handle_payload(input_data)
         print(json.dumps(result))
     except Exception as e:
         print(json.dumps({

@@ -534,9 +534,9 @@ export default function TemporaryApprovalsPage() {
                       }`}
                     >
                       {/* 1. Worker Identity */}
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-3">
-                          <div className={`w-9 h-9 rounded-xl font-bold text-xs flex items-center justify-center shrink-0 shadow-xs ${
+                      <td className="py-3 px-4 align-middle whitespace-nowrap">
+                        <div className="flex items-center gap-2.5" title={`${r.fullName} (${r.employeeCode || "—"} • ${r.phone || "No phone"})`}>
+                          <div className={`w-8 h-8 rounded-lg font-bold text-xs flex items-center justify-center shrink-0 shadow-xs ${
                             isPending
                               ? "bg-amber-500 text-slate-950"
                               : isApproved
@@ -547,69 +547,54 @@ export default function TemporaryApprovalsPage() {
                           }`}>
                             {r.fullName ? r.fullName.charAt(0).toUpperCase() : "W"}
                           </div>
-                          <div className="min-w-0">
-                            <p className="font-bold text-slate-900 dark:text-slate-100 truncate max-w-[170px]">
-                              {r.fullName}
-                            </p>
-                            <p className="text-[11px] font-mono text-slate-400">
-                              {r.employeeCode || "—"} • {r.phone || "No phone"}
-                            </p>
-                          </div>
+                          <span className="font-bold text-slate-900 dark:text-slate-100 truncate max-w-[170px]">
+                            {r.fullName}
+                          </span>
                         </div>
                       </td>
 
                       {/* 2. Trade & Work Crew */}
-                      <td className="py-3 px-4">
-                        <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-500/20">
+                      <td className="py-3 px-4 align-middle whitespace-nowrap">
+                        <span
+                          className="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-500/20"
+                          title={r.workTeam || "Site Crew"}
+                        >
                           {r.trade?.replace(/_/g, " ")}
                         </span>
-                        <p className="text-[10px] text-slate-400 mt-0.5 truncate max-w-[130px]">
-                          {r.workTeam || "Site Crew"}
-                        </p>
                       </td>
 
                       {/* 3. Target Construction Site */}
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-1.5 min-w-0">
+                      <td className="py-3 px-4 align-middle whitespace-nowrap">
+                        <div className="flex items-center gap-1.5 min-w-0" title={`${r.projectName}${r.projectLocation ? ` (${r.projectLocation})` : ""}`}>
                           <Building2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                          <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[160px]" title={r.projectName}>
+                          <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[160px]">
                             {r.projectName}
                           </span>
                         </div>
-                        <p className="text-[10px] text-slate-400 mt-0.5 flex items-center gap-1 truncate max-w-[160px]">
-                          <MapPin className="w-3 h-3 shrink-0" />
-                          <span>{r.projectLocation || "Site Location"}</span>
-                        </p>
                       </td>
 
                       {/* 4. WHO CREATED & SENT WORKER FOR APPROVAL */}
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-1.5">
+                      <td className="py-3 px-4 align-middle whitespace-nowrap">
+                        <div
+                          className="flex items-center gap-1.5"
+                          title={`${r.submittedBy?.role?.replace(/_/g, " ") || "SUPERVISOR"} • ${r.submittedBy?.submittedAt ? new Date(r.submittedBy.submittedAt).toLocaleDateString() : "—"}`}
+                        >
                           <User className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                           <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[160px]">
                             {r.submittedBy?.name || "Site Supervisor"}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-500 dark:text-cyan-400 border border-cyan-500/25">
-                            {r.submittedBy?.role?.replace(/_/g, " ") || "SUPERVISOR"}
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-mono">
-                            {r.submittedBy?.submittedAt ? new Date(r.submittedBy.submittedAt).toLocaleDateString() : "—"}
-                          </span>
-                        </div>
                       </td>
 
                       {/* 5. Proposed Daily Wage */}
-                      <td className="py-3 px-3 text-right">
+                      <td className="py-3 px-3 align-middle text-right whitespace-nowrap">
                         <span className="text-xs font-bold text-slate-900 dark:text-white">
                           {Number(r.dailyRate || 400).toLocaleString()} ETB
                         </span>
-                        <span className="block text-[10px] text-slate-400">per day</span>
                       </td>
 
                       {/* 6. Status Badge */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                      <td className="py-3 px-3 align-middle text-center whitespace-nowrap">
                         <span
                           className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                             isPending

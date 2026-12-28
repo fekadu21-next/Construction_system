@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { accountantApi } from "../../services/accountant/accountantApi.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { useNotifications } from "../../contexts/NotificationContext.jsx";
 
 const PAGE_SIZE = 10;
 
@@ -30,6 +31,7 @@ const CATEGORIES = [
 
 export default function AccountantNotificationsPage() {
   const { isDark } = useTheme();
+  const { refreshNotifications } = useNotifications();
   const navigate = useNavigate();
 
   const [notifications, setNotifications] = useState([]);
@@ -62,6 +64,7 @@ export default function AccountantNotificationsPage() {
       if (res.success && res.data) {
         setNotifications(res.data.notifications || []);
         setUnreadCount(Number(res.data.unreadCount || 0));
+        refreshNotifications?.();
       } else {
         setError(res.error || "Failed to load notifications");
       }
@@ -77,6 +80,7 @@ export default function AccountantNotificationsPage() {
     if (res.success) {
       setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
       setUnreadCount((c) => Math.max(0, c - 1));
+      refreshNotifications?.();
     }
   };
 
@@ -85,6 +89,7 @@ export default function AccountantNotificationsPage() {
     if (res.success) {
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setUnreadCount(0);
+      refreshNotifications?.();
     }
   };
 

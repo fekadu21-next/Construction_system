@@ -4077,9 +4077,23 @@ export const accountantService = {
       usageDateWhere.lte = end;
     }
 
-    const equipScopeWhere = scope.scopedProjectIds !== null ? { projectId: { in: scope.scopedProjectIds } } : {};
-
-    const [expenses, equipmentList, equipmentOrders] = await Promise.all([
+    const [gmEqOverview, equipHourlyRates, usageLogs, equipExpenses, otherExpenses] = await Promise.all([
+      dashboardService.getEquipmentOverview(),
+      prisma.equipment.findMany({
+        where: { projectId: { in: projectIds } },
+        select: { id: true, hourlyRate: true },
+      }),
+      prisma.equipmentUsageLog.findMany({
+        where: {
+          projectId: { in: projectIds },
+          ...(startDate || endDate ? { activityDate: usageDateWhere } : {}),
+        },
+        include: {
+          project: { select: { id: true, projectName: true, location: true } },
+          loggedBy: { select: { fullName: true } },
+        },
+        orderBy: { activityDate: "desc" },
+      }),
       prisma.projectExpense.findMany({
         where: {
           projectId: { in: projectIds },
@@ -4093,40 +4107,18 @@ export const accountantService = {
         },
         orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
       }),
-      prisma.equipment.findMany({
-        where: equipScopeWhere,
-        select: {
-          id: true,
-          code: true,
-          name: true,
-          category: true,
-          projectId: true,
-          project: { select: { id: true, projectName: true, projectCode: true } },
-          rentalRateDailyETB: true,
-          internalCostPerDayETB: true,
-          rentalStartDate: true,
-          rentalEndDate: true,
-          rentalCostTotal: true,
-          operatingCostTotal: true,
-          ownership: true,
-          status: true,
-          supplierName: true,
-        },
-        orderBy: { name: "asc" },
-      }),
-      prisma.purchaseOrder.findMany({
+      prisma.projectExpense.findMany({
         where: {
-          ...equipScopeWhere,
-          kind: { in: ["EQUIPMENT_RENTAL", "EQUIPMENT_COMPANY"] },
-          status: { not: "CANCELLED" },
+          projectId: { in: projectIds },
+          category: { in: otherExpenseCategories },
+          approvalStatus: { notIn: ["REJECTED", "CANCELLED"] },
+          ...(startDate || endDate ? { expenseDate: expenseDateWhere } : {}),
         },
         include: {
-          project: { select: { id: true, projectName: true, projectCode: true } },
-          supplier: { select: { id: true, name: true } },
-          equipment: { select: { id: true, code: true, name: true, ownership: true, rentalRateDailyETB: true, internalCostPerDayETB: true } },
-          lines: true,
+          project: { select: { id: true, projectName: true, projectCode: true, location: true } },
+          recordedBy: { select: { id: true, fullName: true } },
         },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
       }),
     ]);
 
@@ -4142,59 +4134,78 @@ export const accountantService = {
       logsByEqId.get(l.equipmentId).push(l);
     });
 
-    const poEquipmentCommitments = (equipmentOrders || [])
-      .filter((po) => ["ISSUED", "PARTIALLY_DELIVERED", "DELIVERED", "CLOSED"].includes(po.status))
-      .reduce((s, po) => s + Number(po.totalETB || 0), 0);
+    const linkedEquipExpenseIds = new Set();
+    let rentalEquipmentCost = 0;
+    let companyOwnedOperatingCost = 0;
+    let missingRateCount = 0;
 
-    const activeDailyBurn = (equipmentList || [])
-      .filter((eq) => ["DEPLOYED", "IN_USE"].includes(eq.status))
-      .reduce((s, eq) => s + Number(eq.ownership === "RENTED" ? eq.rentalRateDailyETB || 0 : eq.internalCostPerDayETB || 0), 0);
+    let equipmentRecords = scopedGmEquipment.map((eq) => {
+      const eqLogs = logsByEqId.get(eq.id) || [];
+      const usageHours = eqLogs.reduce((s, l) => s + Number(l.operatingHours || 0), 0);
+      const usageDays = Math.round((usageHours / 8) * 100) / 100;
+      const hourlyRate = hourlyRateMap.get(eq.id) || 0;
+      const dailyRate = Number(eq.dailyRateETB || 0);
 
-    const totalEquipmentCosts = rentalCosts + maintenanceCosts;
+      let pricingMethod = "UNPRICED";
+      let applicableRate = null;
+      let rateUnit = "day";
+      let usageCost = 0;
+      let priceMissing = false;
 
-    return {
-      summary: {
-        totalEquipmentCosts: Math.round(totalEquipmentCosts * 100) / 100,
-        rentalCosts: Math.round(rentalCosts * 100) / 100,
-        maintenanceCosts: Math.round(maintenanceCosts * 100) / 100,
-        otherExpenses: Math.round(otherExpenses * 100) / 100,
-        poEquipmentCommitments: Math.round(poEquipmentCommitments * 100) / 100,
-        activeDailyBurn: Math.round(activeDailyBurn * 100) / 100,
-      },
-      records: expenses,
-      equipmentList,
-      equipmentOrders: (equipmentOrders || []).map((po) => ({
-        id: po.id,
-        orderNumber: po.orderNumber,
-        kind: po.kind,
-        status: po.status,
-        projectId: po.projectId,
-        projectName: po.project?.projectName || "Project",
-        supplierName: po.supplierName || po.supplier?.name || (po.kind === "EQUIPMENT_COMPANY" ? "Company Fleet" : "Supplier TBD"),
-        subtotalETB: Number(po.subtotalETB || 0),
-        vatAmountETB: Number(po.vatAmountETB || 0),
-        totalETB: Number(po.totalETB || 0),
-        periodStartDate: po.periodStartDate,
-        periodEndDate: po.periodEndDate,
-        equipment: po.equipment
-          ? {
-              code: po.equipment.code,
-              name: po.equipment.name,
-              ownership: po.equipment.ownership,
-              dailyRate: Number(po.equipment.ownership === "RENTED" ? po.equipment.rentalRateDailyETB || 0 : po.equipment.internalCostPerDayETB || 0),
-            }
-          : null,
-        lines: (po.lines || []).map((l) => ({
-          id: l.id,
-          itemName: l.itemName,
-          description: l.description,
-          quantity: Number(l.quantity || 0),
-          unitRateETB: Number(l.unitRateETB || 0),
-          lineTotalETB: Number(l.lineTotalETB || 0),
-        })),
-      })),
-    };
-  },
+      if (hourlyRate > 0) {
+        pricingMethod = "HOURLY";
+        applicableRate = hourlyRate;
+        rateUnit = "hr";
+        usageCost = Math.round(usageHours * hourlyRate * 100) / 100;
+      } else if (dailyRate > 0) {
+        pricingMethod = eq.ownership === "RENTED" ? "DAILY_RENTAL" : "INTERNAL_DAILY";
+        applicableRate = dailyRate;
+        rateUnit = "day";
+        if (usageHours > 0) {
+          usageCost = Math.round((usageHours / 8) * dailyRate * 100) / 100;
+        } else if (eq.ownership === "RENTED" && Number(eq.rentalCostTotal || 0) > 0) {
+          usageCost = Number(eq.rentalCostTotal || 0);
+        }
+      } else if (usageHours > 0) {
+        priceMissing = true;
+        missingRateCount += 1;
+      }
+
+      // Match direct ProjectExpense records linked to this equipment without double-counting
+      const matchedExpenses = equipExpenses.filter(
+        (ex) =>
+          ex.sourceId === eq.id ||
+          (eq.code && (ex.referenceNumber === eq.code || (ex.description || "").includes(eq.code)))
+      );
+      matchedExpenses.forEach((ex) => linkedEquipExpenseIds.add(ex.id));
+
+      const verifiedDirect = matchedExpenses
+        .filter((ex) => ["APPROVED", "POSTED"].includes(ex.approvalStatus) && ex.sourceType !== "EQUIPMENT_USAGE")
+        .reduce((s, ex) => s + Number(ex.amount || 0), 0);
+
+      const pendingDirect = matchedExpenses
+        .filter((ex) => !["APPROVED", "POSTED"].includes(ex.approvalStatus))
+        .reduce((s, ex) => s + Number(ex.amount || 0), 0);
+
+      const totalCost = Math.round((usageCost + verifiedDirect) * 100) / 100;
+      if (eq.ownership === "RENTED") rentalEquipmentCost += totalCost;
+      else companyOwnedOperatingCost += totalCost;
+
+      const financialStatus =
+        pendingDirect > 0 && totalCost === 0
+          ? "PENDING"
+          : priceMissing
+            ? "RATE_MISSING"
+            : totalCost > 0
+              ? "RECOGNIZED"
+              : "NO_USAGE";
+
+      const costPeriod =
+        startDate || endDate
+          ? `${startDate || "Start"} – ${endDate || "Now"}`
+          : eq.rentalStartDate && eq.rentalEndDate
+            ? `${new Date(eq.rentalStartDate).toLocaleDateString()} – ${new Date(eq.rentalEndDate).toLocaleDateString()}`
+            : "Active Period";
 
       return {
         id: eq.id,

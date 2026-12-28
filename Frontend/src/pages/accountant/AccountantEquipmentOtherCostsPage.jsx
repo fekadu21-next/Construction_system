@@ -262,7 +262,7 @@ export default function AccountantEquipmentOtherCostsPage() {
           </div>
           <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1.5 font-mono truncate">{fmtETB(summary.otherExpenses)}</p>
         </div>
-      )}
+      </div>
 
       {/* Top Combined Banner & Global Project / Date Filters */}
       <div

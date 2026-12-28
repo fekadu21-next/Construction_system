@@ -24,8 +24,6 @@ const ProjectManagerLayout = lazy(() => import("./layouts/ProjectManagerLayout.j
 const SiteEngineerLayout = lazy(() => import("./layouts/SiteEngineerLayout.jsx"));
 
 // General Manager (code-split)
-import GeneralManagerLayout from "./layouts/general-manager/GeneralManagerLayout.jsx";
-import ProcurementLayout from "./layouts/procurement/ProcurementLayout.jsx";
 const DashboardPage = lazy(() => import("./pages/general-manager/DashboardPage.jsx"));
 const UsersPage = lazy(() => import("./pages/general-manager/UsersPage.jsx"));
 const ProjectsPage = lazy(() => import("./pages/general-manager/ProjectsPage.jsx"));
@@ -44,8 +42,7 @@ const GMAiInsightsPage = lazy(() => import("./pages/general-manager/AiInsightsPa
 const GMAuditLogsPage = lazy(() => import("./pages/general-manager/AuditLogsPage.jsx"));
 const GMNotificationsPage = lazy(() => import("./pages/general-manager/NotificationsPage.jsx"));
 
-// Auth & Roles
-import { ProtectedRoute, RoleProtectedRoute } from "./components/ProtectedRoute.jsx";
+// Procurement Module
 const ProcurementDashboardPage = lazy(() => import("./pages/procurement/DashboardPage.jsx"));
 const ProcurementInventoryPage = lazy(() => import("./pages/procurement/InventoryPage.jsx"));
 const ProcurementEquipmentPage = lazy(() => import("./pages/procurement/EquipmentPage.jsx"));
@@ -58,8 +55,6 @@ const ProcurementMaterialRequestsPage = lazy(() => import("./pages/procurement/M
 const ProcurementPurchaseOrdersPage = lazy(() => import("./pages/procurement/PurchaseOrdersPage.jsx"));
 const ProcurementGoodsReceivingPage = lazy(() => import("./pages/procurement/GoodsReceivingPage.jsx"));
 const ProcurementReportsPage = lazy(() => import("./pages/procurement/ReportsPage.jsx"));
-import { useAuth } from "./contexts/AuthContext.jsx";
-import { USER_ROLES, getDashboardRoute } from "./constants/roles.js";
 
 // HR Manager Module
 const HRDashboardPage = lazy(() => import("./pages/hr/HRDashboardPage.jsx"));
@@ -101,7 +96,6 @@ const AccountantProfilePage = lazy(() => import("./pages/accountant/AccountantPr
 const AccountantSettingsPage = lazy(() => import("./pages/accountant/AccountantSettingsPage.jsx"));
 
 // Project Manager (lazy-loaded for faster initial bundle load)
-const ProjectManagerLayout = lazy(() => import("./layouts/ProjectManagerLayout.jsx"));
 const PMDashboardPage = lazy(() => import("./pages/project-manager/DashboardPage.jsx"));
 const PMMyProjectsPage = lazy(() => import("./pages/project-manager/MyProjectsPage.jsx"));
 const PMManageMaterialsPage = lazy(() => import("./pages/project-manager/ManageMaterialsPage.jsx"));
@@ -118,7 +112,6 @@ const PMAiInsightsPage = lazy(() => import("./pages/project-manager/AiInsightsPa
 const PMResourceRequestsPage = lazy(() => import("./pages/project-manager/ResourceRequestsPage.jsx"));
 
 // Site Engineer (lazy-loaded for faster initial bundle load)
-const SiteEngineerLayout = lazy(() => import("./layouts/SiteEngineerLayout.jsx"));
 const SEDashboardPage = lazy(() => import("./pages/site-engineer/DashboardPage.jsx"));
 const SEMyProjectsPage = lazy(() => import("./pages/site-engineer/MyProjectsPage.jsx"));
 const SEMyActivitiesPage = lazy(() => import("./pages/site-engineer/MyActivitiesPage.jsx"));

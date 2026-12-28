@@ -10,6 +10,12 @@ import {
 } from "lucide-react";
 import { accountantApi } from "../../services/accountant/accountantApi.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import {
+  CategoryDonutChart,
+  PlannedVsActualChart,
+  MonthlyBurnTrendChart,
+} from "../../components/accountant/AccountantCharts.jsx";
+import AccountantKpiCard from "../../components/accountant/AccountantKpiCard.jsx";
 
 export default function AccountantAnalysisPage() {
   const { isDark } = useTheme();
@@ -69,12 +75,27 @@ export default function AccountantAnalysisPage() {
   const monthlyTrends = data?.monthlyTrends || [];
   const performance = data?.projectPerformance || [];
 
-  const totalCatSum = Math.max(1, catComp.labor + catComp.procurement + catComp.equipment + catComp.other);
-  const maxTrend = Math.max(1, ...monthlyTrends.map((m) => Number(m.total || 0)));
-  const maxProjBudgetOrSpend = Math.max(
-    1,
-    ...performance.map((p) => Math.max(Number(p.allocatedBudget || 0), Number(p.totalExpenses || 0)))
-  );
+  const totalCatSum = catComp.labor + catComp.procurement + catComp.equipment + catComp.other;
+  const analysisSegments = [
+    { category: "Labor", amount: Number(catComp.labor || 0), color: "#2563eb" },
+    { category: "Procurement", amount: Number(catComp.procurement || 0), color: "#f59e0b" },
+    { category: "Equipment", amount: Number(catComp.equipment || 0), color: "#8b5cf6" },
+    { category: "Other", amount: Number(catComp.other || 0), color: "#16a34a" },
+  ]
+    .filter((s) => s.amount > 0)
+    .map((s) => ({
+      ...s,
+      pct: totalCatSum > 0 ? Math.round((s.amount / totalCatSum) * 100) : 0,
+    }));
+
+  const plannedVsActualItems = performance.map((p) => ({
+    id: p.id,
+    projectName: p.projectName,
+    projectCode: p.projectCode,
+    plannedBudget: Number(p.allocatedBudget || 0),
+    actualSpent: Number(p.totalExpenses || 0),
+    utilizationPct: Number(p.utilization || 0),
+  }));
 
   const fmtETB = (v) => `ETB ${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
@@ -121,132 +142,71 @@ export default function AccountantAnalysisPage() {
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Project Budget</span>
-            <Calculator className="h-4 w-4 text-blue-500" />
-          </div>
-          <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1.5 font-mono truncate">{fmtETB(summary.totalBudget)}</p>
-        </div>
-        <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Expenses</span>
-            <CreditCard className="h-4 w-4 text-rose-500" />
-          </div>
-          <p className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1.5 font-mono truncate">{fmtETB(summary.totalExpenses)}</p>
-        </div>
-        <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Remaining Budget</span>
-            <ShieldCheck className="h-4 w-4 text-emerald-500" />
-          </div>
-          <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1.5 font-mono truncate">{fmtETB(summary.remainingBudget)}</p>
-        </div>
-        <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Overall Utilization</span>
-            <TrendingUp className="h-4 w-4 text-indigo-500" />
-          </div>
-          <p className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 font-mono">{summary.overallUtilization}%</p>
-          <p className="text-xs text-slate-500 mt-1 font-mono">
-            Variance: {fmtETB(Number(summary.totalBudget || 0) - Number(summary.totalExpenses || 0))}
-          </p>
-        </div>
+        <AccountantKpiCard label="Total Project Budget" value={fmtETB(summary.totalBudget)} icon={Calculator} tone="blue" isDark={isDark} />
+        <AccountantKpiCard label="Total Expenses" value={fmtETB(summary.totalExpenses)} icon={CreditCard} tone="rose" isDark={isDark} />
+        <AccountantKpiCard label="Remaining Budget" value={fmtETB(summary.remainingBudget)} icon={ShieldCheck} tone="emerald" isDark={isDark} />
+        <AccountantKpiCard
+          label="Overall Utilization"
+          value={`${summary.overallUtilization}%`}
+          subtitle={`Variance: ${fmtETB(Number(summary.totalBudget || 0) - Number(summary.totalExpenses || 0))}`}
+          icon={TrendingUp}
+          tone="indigo"
+          isDark={isDark}
+        />
       </div>
 
       {/* Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Chart 1: Budget vs Actual Expenses & Project Comparison */}
         <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-4`}>
-          <h3 className="text-base font-extrabold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-3">
-            Budget vs Actual Expenses (By Project)
-          </h3>
-          {loading ? (
-            <div className="py-10 text-center text-sm text-slate-400 animate-pulse">Loading comparison...</div>
-          ) : performance.length === 0 ? (
-            <div className="py-10 text-center text-sm text-slate-400">No project data found.</div>
-          ) : (
-            <div className="space-y-3.5">
-              {performance.slice(0, 6).map((p) => {
-                const budgetW = Math.round((Number(p.allocatedBudget || 0) / maxProjBudgetOrSpend) * 100);
-                const spentW = Math.round((Number(p.totalExpenses || 0) / maxProjBudgetOrSpend) * 100);
-                return (
-                  <div key={p.id} className="space-y-1">
-                    <div className="flex justify-between text-xs font-semibold">
-                      <span className="truncate max-w-[200px]" title={p.projectName}>{p.projectName}</span>
-                      <span className="font-mono text-slate-500">{p.utilization}% utilized</span>
-                    </div>
-                    <div className="space-y-1">
-                      <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                        <div className="h-full bg-blue-500 rounded-full" style={{ width: `${budgetW}%` }} title={`Budget: ${fmtETB(p.allocatedBudget)}`} />
-                      </div>
-                      <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                        <div className={`h-full rounded-full ${p.utilization > 100 ? "bg-rose-500" : "bg-emerald-500"}`} style={{ width: `${spentW}%` }} title={`Actual: ${fmtETB(p.totalExpenses)}`} />
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-              <div className="flex items-center gap-4 pt-2 text-xs text-slate-500">
-                <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blue-500" /> Allocated Budget</span>
-                <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Actual Expenses</span>
-              </div>
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Cost Distribution by Category</h3>
+              <p className="text-xs text-slate-400">Approved expenses across Labor, Procurement, Equipment & Other</p>
             </div>
+          </div>
+          {loading ? (
+            <div className="py-10 text-center text-sm text-slate-400 animate-pulse">Loading distribution...</div>
+          ) : (
+            <CategoryDonutChart segments={analysisSegments} totalSpend={totalCatSum} isDark={isDark} />
           )}
         </div>
 
-        {/* Chart 2: Labor vs Procurement vs Equipment & Monthly Trend */}
-        <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-5`}>
-          <div>
-            <h3 className="text-base font-extrabold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
-              Labor vs Procurement vs Equipment Costs
-            </h3>
-            <div className="h-4 rounded-full overflow-hidden flex bg-slate-100 dark:bg-slate-800">
-              <div className="bg-blue-600 h-full" style={{ width: `${(catComp.labor / totalCatSum) * 100}%` }} title={`Labor: ${fmtETB(catComp.labor)}`} />
-              <div className="bg-amber-500 h-full" style={{ width: `${(catComp.procurement / totalCatSum) * 100}%` }} title={`Procurement: ${fmtETB(catComp.procurement)}`} />
-              <div className="bg-purple-600 h-full" style={{ width: `${(catComp.equipment / totalCatSum) * 100}%` }} title={`Equipment: ${fmtETB(catComp.equipment)}`} />
-              <div className="bg-emerald-500 h-full" style={{ width: `${(catComp.other / totalCatSum) * 100}%` }} title={`Other: ${fmtETB(catComp.other)}`} />
+        <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-4`}>
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Planned vs. Actual Spend</h3>
+              <p className="text-xs text-slate-400">Project budget vs. approved expenditure</p>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-3 text-xs">
-              <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800">
-                <span className="text-blue-600 font-bold block">Labor</span>
-                <span className="font-mono font-bold">{fmtETB(catComp.labor)}</span>
-              </div>
-              <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800">
-                <span className="text-amber-600 font-bold block">Procurement</span>
-                <span className="font-mono font-bold">{fmtETB(catComp.procurement)}</span>
-              </div>
-              <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800">
-                <span className="text-purple-600 font-bold block">Equipment</span>
-                <span className="font-mono font-bold">{fmtETB(catComp.equipment)}</span>
-              </div>
-              <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800">
-                <span className="text-emerald-600 font-bold block">Other</span>
-                <span className="font-mono font-bold">{fmtETB(catComp.other)}</span>
-              </div>
+            <div className="flex items-center gap-3 text-xs font-bold">
+              <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2.5 h-2.5 rounded-full bg-[#2563eb]" />Planned</span>
+              <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2.5 h-2.5 rounded-full bg-[#2daebf]" />Actual</span>
             </div>
           </div>
+          {loading ? (
+            <div className="py-10 text-center text-sm text-slate-400 animate-pulse">Loading comparison...</div>
+          ) : (
+            <PlannedVsActualChart items={plannedVsActualItems} isDark={isDark} />
+          )}
+        </div>
+      </div>
 
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Monthly Expense Trends</div>
-            <div className="grid grid-cols-6 gap-2 items-end h-28">
-              {monthlyTrends.map((m) => {
-                const h = Math.max(6, Math.round((Number(m.total || 0) / maxTrend) * 100));
-                return (
-                  <div key={m.monthName} className="flex flex-col items-center justify-end h-full gap-1">
-                    <span className="text-[11px] font-mono text-slate-500">
-                      {Number(m.total || 0) >= 1000 ? `${(Number(m.total) / 1000).toFixed(0)}k` : Number(m.total || 0)}
-                    </span>
-                    <div className="w-full flex-1 flex items-end">
-                      <div className="w-full bg-indigo-600/85 rounded-t-md" style={{ height: `${h}%` }} title={`${m.monthName}: ${fmtETB(m.total)}`} />
-                    </div>
-                    <span className="text-[11px] font-semibold text-slate-500">{m.monthName}</span>
-                  </div>
-                );
-              })}
-            </div>
+      {/* Monthly Expense Trends */}
+      <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-4`}>
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div>
+            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Monthly Expense Trends</h3>
+            <p className="text-xs text-slate-400">Monthly approved expenditure vs. labor outflow</p>
+          </div>
+          <div className="flex items-center gap-3 text-xs font-bold">
+            <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2.5 h-2.5 rounded-full bg-[#2563eb]" />Total</span>
+            <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2.5 h-2.5 rounded-full bg-[#16a34a]" />Labor</span>
           </div>
         </div>
+        {loading ? (
+          <div className="py-10 text-center text-sm text-slate-400 animate-pulse">Loading monthly trends...</div>
+        ) : (
+          <MonthlyBurnTrendChart months={monthlyTrends} isDark={isDark} secondaryKey="labor" secondaryLabel="Labor" />
+        )}
       </div>
 
       {/* Project Financial Performance Table */}

@@ -56,19 +56,14 @@ export default function AccountantLaborCostsPage() {
     return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
   }, []);
 
-  // Filter & Navigation States (Matching HR Module Architecture)
-  const [activeTab, setActiveTab] = useState("today"); // "today" | "history"
-  const [historyPreset, setHistoryPreset] = useState("today"); // "today" | "yesterday" | "7days" | "30days" | "custom"
-  const [historyStartDate, setHistoryStartDate] = useState(new Date().toISOString().split("T")[0]);
-  const [historyEndDate, setHistoryEndDate] = useState(new Date().toISOString().split("T")[0]);
-  const [todayRecordCount, setTodayRecordCount] = useState(0);
-
+  // Filter & Navigation States
   const [selectedProject, setSelectedProject] = useState("all");
   const [employmentFilter, setEmploymentFilter] = useState("all"); // "all" | "permanent" | "contractual" | "daily"
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [toastMsg, setToastMsg] = useState("");
+  const [reportModalOpen, setReportModalOpen] = useState(false);
 
   // Modals & Records
   const [showDetailedReport, setShowDetailedReport] = useState(false);
@@ -133,11 +128,10 @@ export default function AccountantLaborCostsPage() {
     loadTrends();
   }, []);
 
-  // Load labor data whenever tab, preset, date range, or project changes
+  // Load labor data whenever project changes
   useEffect(() => {
     fetchLaborData();
-    fetchTodayCount();
-  }, [activeTab, historyPreset, historyStartDate, historyEndDate, selectedProject]);
+  }, [selectedProject]);
 
   // Load eligible workers for Payment Management whenever payment type, period, or project changes
   useEffect(() => {
@@ -164,6 +158,9 @@ export default function AccountantLaborCostsPage() {
       if (res.success && res.data) {
         const list = Array.isArray(res.data) ? res.data : res.data.projects || [];
         setProjects(list);
+        if (list.length > 0) {
+          setSelectedProject((prev) => (prev === "all" || !prev ? list[0].id : prev));
+        }
       }
     } catch {
       // Fallback
@@ -181,84 +178,9 @@ export default function AccountantLaborCostsPage() {
     }
   };
 
-  const fetchTodayCount = async () => {
-    try {
-      const todayStr = new Date().toISOString().split("T")[0];
-      const params = {
-        startDate: todayStr,
-        endDate: todayStr,
-      };
-      if (selectedProject && selectedProject !== "all") {
-        params.projectId = selectedProject;
-      }
-      const res = await accountantApi.getEligibleLaborCosts(params);
-      if (res.success && res.data) {
-        const records = res.data.records || (Array.isArray(res.data) ? res.data.flatMap((s) => s.records || []) : []);
-        setTodayRecordCount(records.length);
-      }
-    } catch {
-      // Fallback
-    }
-  };
-
   const getDateRange = () => {
-    const today = new Date();
-    const todayStr = today.toISOString().split("T")[0];
-
-    if (activeTab === "today") {
-      return { startDate: todayStr, endDate: todayStr };
-    }
-
-    if (historyPreset === "today") {
-      return { startDate: todayStr, endDate: todayStr };
-    }
-    if (historyPreset === "yesterday") {
-      const y = new Date(today);
-      y.setDate(y.getDate() - 1);
-      const yStr = y.toISOString().split("T")[0];
-      return { startDate: yStr, endDate: yStr };
-    }
-    if (historyPreset === "7days") {
-      const d7 = new Date(today);
-      d7.setDate(d7.getDate() - 6);
-      return { startDate: d7.toISOString().split("T")[0], endDate: todayStr };
-    }
-    if (historyPreset === "30days") {
-      const d30 = new Date(today);
-      d30.setDate(d30.getDate() - 29);
-      return { startDate: d30.toISOString().split("T")[0], endDate: todayStr };
-    }
-    return {
-      startDate: historyStartDate || todayStr,
-      endDate: historyEndDate || todayStr,
-    };
-  };
-
-  const handlePresetChange = (preset) => {
-    setHistoryPreset(preset);
-    const today = new Date();
-    const todayStr = today.toISOString().split("T")[0];
-
-    if (preset === "today") {
-      setHistoryStartDate(todayStr);
-      setHistoryEndDate(todayStr);
-    } else if (preset === "yesterday") {
-      const y = new Date(today);
-      y.setDate(y.getDate() - 1);
-      const yStr = y.toISOString().split("T")[0];
-      setHistoryStartDate(yStr);
-      setHistoryEndDate(yStr);
-    } else if (preset === "7days") {
-      const d7 = new Date(today);
-      d7.setDate(d7.getDate() - 6);
-      setHistoryStartDate(d7.toISOString().split("T")[0]);
-      setHistoryEndDate(todayStr);
-    } else if (preset === "30days") {
-      const d30 = new Date(today);
-      d30.setDate(d30.getDate() - 29);
-      setHistoryStartDate(d30.toISOString().split("T")[0]);
-      setHistoryEndDate(todayStr);
-    }
+    const todayStr = new Date().toISOString().split("T")[0];
+    return { startDate: todayStr, endDate: todayStr };
   };
 
   const fetchLaborData = async () => {
@@ -585,7 +507,6 @@ export default function AccountantLaborCostsPage() {
 
   // Financial KPI Calculations
   const laborCostAccrued = workforceBreakdown.totalLaborCost;
-  // Paid labor cost: sum of payments recorded in paymentHistory + postedCost
   const historyPaidSum = useMemo(() => {
     return paymentHistory.reduce((s, p) => s + Number(p.totalPaid || p.amount || 0), 0);
   }, [paymentHistory]);
@@ -797,23 +718,38 @@ export default function AccountantLaborCostsPage() {
 
     setRecordingPayment(true);
     try {
-      const items = selectedWorkersList.map((w) => ({
-        employeeId: w.id,
-        employeeCode: w.employeeCode,
-        workerName: w.fullName,
-        trade: w.trade,
-        workingDays: w.workingDays,
-        workHours: w.workHours,
-        rate: w.rate,
-        grossAmount: w.grossAmount,
-        payeTax: w.payeTax,
-        employeePension: w.employeePension,
-        employerPension: w.employerPension,
-        otherDeductions: w.otherDeductions,
-        totalDeductions: w.totalDeductions,
-        netAmount: w.netPayable,
-        paidAmount: Number(paymentForm.disbursedAmount || w.netPayable) / selectedWorkersList.length,
-      }));
+      const totalBatchNet = Math.round(selectedWorkersList.reduce((s, w) => s + Number(w.netPayable || 0), 0) * 100) / 100;
+      const hasCustomDisbursed =
+        paymentForm.disbursedAmount !== "" &&
+        paymentForm.disbursedAmount !== undefined &&
+        !isNaN(Number(paymentForm.disbursedAmount));
+      const targetDisbursed = hasCustomDisbursed ? Number(paymentForm.disbursedAmount) : totalBatchNet;
+
+      if (Math.abs(targetDisbursed - totalBatchNet) > 0.01) {
+        alert(`Full net payable amount (${fmtETB(totalBatchNet)}) must be confirmed. Partial labor payments are not supported.`);
+        return;
+      }
+
+      const items = selectedWorkersList.map((w) => {
+        const netVal = Number(w.netPayable || 0);
+        return {
+          employeeId: w.id,
+          employeeCode: w.employeeCode,
+          workerName: w.fullName,
+          trade: w.trade,
+          workingDays: w.workingDays,
+          workHours: w.workHours,
+          rate: w.rate,
+          grossAmount: w.grossAmount,
+          payeTax: w.payeTax,
+          employeePension: w.employeePension,
+          employerPension: w.employerPension,
+          otherDeductions: w.otherDeductions,
+          totalDeductions: w.totalDeductions,
+          netAmount: netVal,
+          paidAmount: netVal,
+        };
+      });
 
       const payload = {
         projectId: targetProjId,
@@ -1141,16 +1077,16 @@ export default function AccountantLaborCostsPage() {
       `"${(r.supervisor || "Site Supervisor").replace(/"/g, '""')}"`,
     ]);
 
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
+    const csvText = "\uFEFF" + [headers.join(","), ...rows.map((e) => e.join(","))].join("\r\n");
+    const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.setAttribute("href", url);
     link.setAttribute("download", `Worker_Attendance_Report_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const handleExportPaymentCSV = () => {
@@ -1179,7 +1115,6 @@ export default function AccountantLaborCostsPage() {
       "Total Deductions (ETB)",
       "Net Amount (ETB)",
       "Paid Amount (ETB)",
-      "Remaining Balance (ETB)",
       "Payment Date",
       "Payment Method",
       "Payment Status",
@@ -1218,7 +1153,6 @@ export default function AccountantLaborCostsPage() {
             Number(item.totalDeductions || 0),
             Number(item.netAmount || 0),
             Number(item.paidAmount || item.netAmount || 0),
-            Number(item.remainingBalance || 0),
             `"${pDate}"`,
             `"${pMethod}"`,
             `"${item.status || p.status || "PAID"}"`,
@@ -1242,12 +1176,11 @@ export default function AccountantLaborCostsPage() {
           Number(p.totalGross || 0),
           Number(p.totalPaye || 0),
           Number(p.totalEmployeePension || 0),
-          Number(p.totalOtherDeductions || 0),
           Number(p.totalEmployerPension || 0),
+          Number(p.totalOtherDeductions || 0),
           (Number(p.totalPaye || 0) + Number(p.totalEmployeePension || 0) + Number(p.totalOtherDeductions || 0)),
           Number(p.totalNet || 0),
           Number(p.totalPaid || p.amount || p.totalNet || 0),
-          Number(p.remainingBalance || 0),
           `"${pDate}"`,
           `"${pMethod}"`,
           `"${p.status || "PAID"}"`,
@@ -1256,16 +1189,16 @@ export default function AccountantLaborCostsPage() {
       }
     });
 
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
+    const csvText = "\uFEFF" + [headers.join(","), ...rows.map((e) => e.join(","))].join("\r\n");
+    const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.setAttribute("href", url);
     link.setAttribute("download", `Labor_Payment_History_Detailed_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -1295,74 +1228,25 @@ export default function AccountantLaborCostsPage() {
         </div>
       )}
 
-      {/* 1. Top Navigation & Section Switcher (Matching Images 1, 3, 4) */}
-      <div className="w-full flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-3">
-        {/* Left: Tab Switcher (Today with live badge & History) - Matching Image 1 */}
-        <div
-          className={`p-1 rounded-full border flex items-center gap-1 w-fit ${
-            isDark ? "bg-[#0a1628] border-slate-800" : "bg-white border-slate-200 shadow-2xs"
-          }`}
-        >
-          <button
-            type="button"
-            onClick={() => setActiveTab("today")}
-            className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-semibold transition-all cursor-pointer ${
-              activeTab === "today"
-                ? "bg-[#2563eb] text-white shadow-md shadow-blue-600/25 font-bold"
-                : isDark
-                ? "text-slate-400 hover:text-white"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5" />
-            <span>Today</span>
-            <span
-              className={`text-xs px-2 py-0.5 rounded-full font-bold ml-0.5 ${
-                activeTab === "today"
-                  ? "bg-blue-700/80 text-white"
-                  : isDark
-                  ? "bg-slate-800 text-slate-300"
-                  : "bg-slate-100 text-slate-600"
-              }`}
-            >
-              {todayRecordCount}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("history")}
-            className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-semibold transition-all cursor-pointer ${
-              activeTab === "history"
-                ? "bg-[#2daebf] text-white shadow-md shadow-cyan-600/25 font-bold"
-                : isDark
-                ? "text-slate-400 hover:text-white"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <Calendar className="w-3.5 h-3.5" />
-            <span>History</span>
-          </button>
-        </div>
-
-        {/* Right: Project Selector (Matching Image 3) */}
+      {/* 1. Top Project Selector */}
+      <div className="w-full flex items-center justify-end border-b border-slate-200 dark:border-slate-800 pb-3">
+        {/* Right: Project Selector */}
         <div className="flex items-center gap-2.5">
           {/* Project Pill Dropdown */}
           <div className="relative">
-            <Building className="absolute left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
             <select
               value={selectedProject}
               onChange={(e) => setSelectedProject(e.target.value)}
-              className={`pl-9 pr-8 py-2 rounded-full border text-sm font-bold outline-none appearance-none transition cursor-pointer ${
+              className={`pl-4 pr-8 py-2 rounded-full border text-sm font-bold outline-none appearance-none transition cursor-pointer ${
                 isDark
                   ? "bg-[#0d1c33] border-slate-700 text-slate-100 focus:border-blue-500"
                   : "bg-white border-slate-200 text-slate-800 focus:border-blue-500 shadow-2xs"
               }`}
             >
-              <option value="all">🏢 All Projects</option>
+              {projects.length === 0 && <option value="">No Assigned Project</option>}
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
-                  🏢 {p.projectName || p.name}
+                  {p.projectName || p.name}
                 </option>
               ))}
             </select>
@@ -1370,71 +1254,6 @@ export default function AccountantLaborCostsPage() {
           </div>
         </div>
       </div>
-
-      {/* ── Secondary Filter Bar for History (Matching Image 2) ── */}
-      {activeTab === "history" && (
-        <div
-          className={`p-2.5 rounded-2xl border flex flex-col md:flex-row md:items-center justify-between gap-3 animate-in fade-in slide-in-from-top-1 duration-150 ${
-            isDark ? "bg-[#0a1628]/90 border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"
-          }`}
-        >
-          {/* Preset Buttons matching Image 2 */}
-          <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-full border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40">
-            {[
-              { id: "today", label: "Today" },
-              { id: "yesterday", label: "Yesterday" },
-              { id: "7days", label: "Last 7 Days" },
-              { id: "30days", label: "Last 30 Days" },
-              { id: "custom", label: "Custom Range" },
-            ].map((p) => {
-              const isSelected = historyPreset === p.id;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => handlePresetChange(p.id)}
-                  className={`px-3.5 py-1.5 rounded-full text-sm font-bold transition-all cursor-pointer ${
-                    isSelected
-                      ? "bg-[#4338ca] text-white shadow-xs"
-                      : isDark
-                      ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
-                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-                  }`}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Date Range Inputs matching Image 2 */}
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="date"
-              value={historyStartDate}
-              onChange={(e) => {
-                setHistoryStartDate(e.target.value);
-                setHistoryPreset("custom");
-              }}
-              className={`px-3.5 py-1.5 rounded-full border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900 shadow-2xs"
-              }`}
-            />
-            <span className="text-sm text-slate-400 font-bold">to</span>
-            <input
-              type="date"
-              value={historyEndDate}
-              onChange={(e) => {
-                setHistoryEndDate(e.target.value);
-                setHistoryPreset("custom");
-              }}
-              className={`px-3.5 py-1.5 rounded-full border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900 shadow-2xs"
-              }`}
-            />
-          </div>
-        </div>
-      )}
 
       {/* 2. Summary Metric Cards - Compact Financial KPIs */}
       <div className="space-y-3">
@@ -1660,30 +1479,6 @@ export default function AccountantLaborCostsPage() {
               );
             })}
           </div>
-
-          <button
-            type="button"
-            onClick={() => handleExportCategoryCSV(paymentWorkerType)}
-            disabled={exportingCategory !== ""}
-            className={`px-3 py-1.5 rounded-xl border text-sm font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
-              paymentWorkerType === "PERMANENT"
-                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20"
-                : paymentWorkerType === "DAILY"
-                ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20"
-                : "border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-400 hover:bg-purple-500/20"
-            }`}
-          >
-            <Download className={`h-3.5 w-3.5 ${exportingCategory === paymentWorkerType ? "animate-spin" : ""}`} />
-            <span>
-              {exportingCategory === paymentWorkerType
-                ? "Exporting..."
-                : paymentWorkerType === "PERMANENT"
-                ? "Export Permanent CSV"
-                : paymentWorkerType === "DAILY"
-                ? "Export Daily CSV"
-                : "Export Contractual CSV"}
-            </span>
-          </button>
         </div>
 
         {/* Search & Filters */}
@@ -1787,17 +1582,15 @@ export default function AccountantLaborCostsPage() {
                 paginatedPaymentWorkers.map((w) => {
                   const isChecked = selectedWorkerIds.has(w.id);
                   const isPaid = w.paymentStatus === "PAID" || w.isLocked;
-                  const isRejectedOrOverdue = ["REJECTED", "OVERDUE"].includes((w.paymentStatus || "").toUpperCase());
+                  const isCancelled = (w.paymentStatus || "").toUpperCase() === "CANCELLED";
                   const statusLabel = isPaid
                     ? "Paid"
-                    : isRejectedOrOverdue
-                    ? w.paymentStatus
-                    : w.paymentStatus === "PARTIAL"
-                    ? "Partial"
+                    : isCancelled
+                    ? "Cancelled"
                     : "Pending";
                   const statusClasses = isPaid
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30"
-                    : isRejectedOrOverdue
+                    : isCancelled
                     ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30"
                     : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/30";
                   const typeLabel =
@@ -1977,18 +1770,6 @@ export default function AccountantLaborCostsPage() {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={handleExportPaymentCSV}
-              className={`px-3 py-1.5 rounded-xl border text-sm font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                isDark
-                  ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              <Download className="h-3.5 w-3.5 text-purple-500" />
-              <span>Export CSV</span>
-            </button>
-            <button
-              type="button"
               onClick={fetchPaymentHistory}
               disabled={loadingHistory}
               className={`px-3 py-1.5 rounded-xl border text-sm font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
@@ -2057,7 +1838,8 @@ export default function AccountantLaborCostsPage() {
             >
               <option value="all">All Status</option>
               <option value="PAID">Paid</option>
-              <option value="PARTIALLY_PAID">Partially Paid</option>
+              <option value="PENDING">Pending</option>
+              <option value="CANCELLED">Cancelled</option>
             </select>
           </div>
         </div>
@@ -2482,15 +2264,14 @@ export default function AccountantLaborCostsPage() {
                 </div>
                 <div>
                   <label className="text-xs font-bold text-slate-400 uppercase block mb-1">
-                    Amount Paid (ETB)
+                    Full Net Payable (ETB)
                   </label>
                   <input
                     type="number"
-                    placeholder="Amount"
+                    readOnly
                     value={paymentForm.disbursedAmount}
-                    onChange={(e) => setPaymentForm({ ...paymentForm, disbursedAmount: e.target.value })}
-                    className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                      isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold opacity-90 cursor-not-allowed focus:outline-none ${
+                      isDark ? "bg-slate-800/70 border-slate-700 text-emerald-400" : "bg-slate-100 border-slate-200 text-emerald-700"
                     }`}
                   />
                 </div>

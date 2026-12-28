@@ -20,6 +20,11 @@ import {
 import { accountantApi } from "../../services/accountant/accountantApi.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { useAuth } from "../../contexts/AuthContext.jsx";
+import {
+  CategoryDonutChart,
+  MonthlyBurnTrendChart,
+} from "../../components/accountant/AccountantCharts.jsx";
+import AccountantKpiCard from "../../components/accountant/AccountantKpiCard.jsx";
 
 export default function AccountantDashboardPage() {
   const { isDark } = useTheme();
@@ -108,57 +113,86 @@ export default function AccountantDashboardPage() {
   const recentTransactions = metrics?.recentTransactions || [];
   const financialAlerts = metrics?.financialAlerts || [];
   const monthlyTrends = metrics?.monthlyTrends || [];
-  const maxTrend = Math.max(1, ...monthlyTrends.map((m) => Number(m.total || 0)));
+
+  const categorySegments = useMemo(() => {
+    const ct = metrics?.categoryTotals || {};
+    const palette = [
+      { key: "materials", label: "Materials", color: "#2563eb" },
+      { key: "labor", label: "Labor", color: "#16a34a" },
+      { key: "equipment", label: "Equipment", color: "#0ea5e9" },
+      { key: "transportation", label: "Transportation", color: "#f59e0b" },
+      { key: "fuel", label: "Fuel", color: "#8b5cf6" },
+      { key: "maintenance", label: "Maintenance", color: "#ec4899" },
+      { key: "utilities", label: "Utilities", color: "#14b8a6" },
+      { key: "other", label: "Other", color: "#64748b" },
+    ];
+    const items = palette
+      .map((p) => ({ category: p.label, amount: Number(ct[p.key] || 0), color: p.color }))
+      .filter((i) => i.amount > 0)
+      .sort((a, b) => b.amount - a.amount);
+    const total = items.reduce((s, i) => s + i.amount, 0);
+    return {
+      total,
+      segments: items.map((i) => ({
+        ...i,
+        pct: total > 0 ? Math.round((i.amount / total) * 100) : 0,
+      })),
+    };
+  }, [metrics]);
+
+  const plannedVsActualItems = useMemo(() => {
+    return projectBudgetRows.map((p) => ({
+      id: p.id,
+      projectName: p.projectName,
+      projectCode: p.projectCode,
+      plannedBudget: Number(p.budget || 0),
+      actualSpent: Number(p.spent || 0),
+      utilizationPct: Number(p.util || 0),
+    }));
+  }, [projectBudgetRows]);
 
   const kpis = [
     {
       label: !isGM && projectsList.length === 1 ? "Assigned Project" : !isGM ? "Assigned Projects" : "Total Projects",
-      value: !isGM && projectsList.length === 1 ? projectsList[0].projectCode : totalProjects,
+      value: !isGM && projectsList.length === 1 ? projectsList[0].projectName : totalProjects,
       icon: Briefcase,
-      color: "text-slate-900 dark:text-white",
-      iconColor: "text-blue-600 dark:text-blue-400",
+      tone: "indigo",
     },
     {
       label: "Total Allocated Budget",
       value: fmtETB(totalBudget),
       icon: Calculator,
-      color: "text-blue-600 dark:text-blue-400",
-      iconColor: "text-blue-600 dark:text-blue-400",
+      tone: "blue",
     },
     {
       label: "Total Project Expenses",
       value: fmtETB(actualExpenses),
       icon: CreditCard,
-      color: "text-rose-600 dark:text-rose-400",
-      iconColor: "text-rose-500",
+      tone: "rose",
     },
     {
       label: "Remaining Budget",
       value: fmtETB(remainingBudget),
       icon: ShieldCheck,
-      color: "text-emerald-600 dark:text-emerald-400",
-      iconColor: "text-emerald-500",
+      tone: "emerald",
     },
     {
       label: "Total Labor Costs",
       value: fmtETB(totalLaborCosts),
       icon: Users,
-      color: "text-slate-900 dark:text-white",
-      iconColor: "text-indigo-500",
+      tone: "indigo",
     },
     {
       label: "Total Procurement Costs",
       value: fmtETB(totalProcurementCosts),
       icon: ShoppingCart,
-      color: "text-amber-600 dark:text-amber-400",
-      iconColor: "text-amber-500",
+      tone: "amber",
     },
     {
       label: "Pending Financial Reviews",
       value: `${Number(metrics?.pendingExpensesCount || 0)} (${fmtETB(metrics?.pendingExpensesAmount || 0)})`,
       icon: Clock,
-      color: "text-amber-600 dark:text-amber-400",
-      iconColor: "text-amber-500",
+      tone: "amber",
     },
   ];
 
@@ -235,118 +269,138 @@ export default function AccountantDashboardPage() {
         </div>
       )}
 
-      {/* 6 KPI Cards */}
+      {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-        {kpis.map((kpi) => {
-          const Icon = kpi.icon;
-          return (
-            <div
-              key={kpi.label}
-              className={`p-4 rounded-xl border ${
-                isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {kpi.label}
-                </span>
-                <Icon className={`h-4 w-4 shrink-0 ${kpi.iconColor}`} />
-              </div>
-              <p className={`text-2xl font-black mt-1.5 font-mono tracking-tight truncate ${kpi.color}`}>
-                {loading ? "—" : kpi.value}
-              </p>
-            </div>
-          );
-        })}
+        {kpis.map((kpi) => (
+          <AccountantKpiCard
+            key={kpi.label}
+            label={kpi.label}
+            value={loading ? "—" : kpi.value}
+            icon={kpi.icon}
+            tone={kpi.tone}
+            isDark={isDark}
+          />
+        ))}
       </div>
 
-      {/* Budget Utilization Visualization + Financial Alerts */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Budget Utilization Chart (Allocated vs Spent) */}
-        <div
-          className={`lg:col-span-2 p-5 rounded-2xl border ${
-            isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
-          } space-y-4`}
-        >
+      {/* Cost Distribution + Planned vs Actual Spend (Actual Accountant Data) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-4`}>
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-            <div className="flex items-center gap-2">
-              <BarChart3 className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                Budget Utilization Visualization
-              </h2>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">Cost Distribution by Category</h2>
+              <p className="text-xs text-slate-400">Spend share from approved project expenses</p>
             </div>
-            <Link
-              to="/accountant/analysis"
-              className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
-            >
-              <span>View All</span>
+            <Link to="/accountant/analysis" className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline flex items-center gap-1">
+              <span>Analyze</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
-
           {loading ? (
             <div className="py-12 text-center text-sm text-slate-400 animate-pulse">Loading chart data...</div>
-          ) : projectBudgetRows.length === 0 ? (
-            <div className="py-12 text-center text-sm text-slate-400">No project budget data available.</div>
           ) : (
-            <div className="space-y-3.5">
-              {projectBudgetRows.slice(0, 6).map((p) => {
-                const pct = Math.min(100, Math.max(0, p.util));
-                return (
-                  <div key={p.id} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[240px]" title={p.projectName}>
-                        {p.projectName}
-                      </span>
-                      <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                        {fmtETB(p.spent)} / {fmtETB(p.budget)} ({p.util}%)
-                      </span>
-                    </div>
-                    <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          p.util > 100 ? "bg-rose-500" : p.util >= 85 ? "bg-amber-500" : "bg-blue-600"
-                        }`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
+            <CategoryDonutChart segments={categorySegments.segments} totalSpend={categorySegments.total} isDark={isDark} />
+          )}
+        </div>
 
-              {/* 6-Month Spending Trend */}
-              {monthlyTrends.length > 0 && (
-                <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800">
-                  <div className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
-                    Monthly Spending Trend
-                  </div>
-                  <div className="grid grid-cols-6 gap-2 items-end h-28">
-                    {monthlyTrends.map((m) => {
-                      const heightPct = Math.max(6, Math.round((Number(m.total || 0) / maxTrend) * 100));
-                      return (
-                        <div key={m.monthName} className="flex flex-col items-center justify-end h-full gap-1.5">
-                          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate max-w-full">
-                            {Number(m.total || 0) >= 1000
-                              ? `${(Number(m.total) / 1000).toFixed(0)}k`
-                              : Number(m.total || 0)}
-                          </span>
-                          <div className="w-full flex-1 flex items-end">
-                            <div
-                              className="w-full rounded-t-md bg-blue-600/85 dark:bg-blue-500/80 transition-all"
-                              style={{ height: `${heightPct}%` }}
-                              title={`${m.monthName}: ${fmtETB(m.total)}`}
-                            />
-                          </div>
-                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                            {m.monthName}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+        <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-4`}>
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">Site Information</h2>
+              <p className="text-xs text-slate-400">Assigned project site &amp; leadership details</p>
             </div>
+          </div>
+          {loading ? (
+            <div className="py-12 text-center text-sm text-slate-400 animate-pulse">Loading site information...</div>
+          ) : (() => {
+            const siteSource = (metrics?.projects && metrics.projects.length > 0) ? metrics.projects : projectsList;
+            const activeSite =
+              (selectedProjectId !== "ALL" && selectedProjectId !== "all"
+                ? siteSource.find((p) => p.id === selectedProjectId)
+                : null) || siteSource[0];
+
+            if (!activeSite) {
+              return (
+                <div className="py-12 text-center text-sm text-slate-400">
+                  No assigned project site found.
+                </div>
+              );
+            }
+
+            const statusCls =
+              activeSite.status === "IN_PROGRESS"
+                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                : activeSite.status === "ON_HOLD"
+                ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"
+                : "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30";
+
+            return (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      <th className="py-2.5 pr-4">Information</th>
+                      <th className="py-2.5">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                    <tr>
+                      <td className="py-3 pr-4 font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">Project</td>
+                      <td className="py-3 font-bold text-slate-900 dark:text-white">
+                        <span>{activeSite.projectName}</span>
+                        {activeSite.projectCode && (
+                          <span className="ml-2 font-mono text-[11px] text-slate-400">{activeSite.projectCode}</span>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 pr-4 font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">Site location</td>
+                      <td className="py-3 font-medium text-slate-800 dark:text-slate-200">{activeSite.location || "—"}</td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 pr-4 font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">Assigned supervisor</td>
+                      <td className="py-3 font-medium text-slate-800 dark:text-slate-200">{activeSite.supervisorName || "Unassigned"}</td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 pr-4 font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">Project manager</td>
+                      <td className="py-3 font-medium text-slate-800 dark:text-slate-200">{activeSite.projectManagerName || "Unassigned"}</td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 pr-4 font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">Project status</td>
+                      <td className="py-3">
+                        <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${statusCls}`}>
+                          {activeSite.status || "PLANNED"}
+                        </span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
+        </div>
+      </div>
+
+      {/* Monthly Burn Rate + Financial Alerts */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className={`lg:col-span-2 p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-4`}>
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">Monthly Expense Trend</h2>
+                <p className="text-xs text-slate-400">Approved monthly expenses vs. labor outflow</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 text-xs font-bold">
+              <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2.5 h-2.5 rounded-full bg-[#2563eb]" />Total</span>
+              <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2.5 h-2.5 rounded-full bg-[#16a34a]" />Labor</span>
+            </div>
+          </div>
+          {loading ? (
+            <div className="py-12 text-center text-sm text-slate-400 animate-pulse">Loading monthly trend...</div>
+          ) : (
+            <MonthlyBurnTrendChart months={monthlyTrends} isDark={isDark} secondaryKey="labor" secondaryLabel="Labor" />
           )}
         </div>
 

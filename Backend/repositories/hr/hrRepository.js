@@ -401,11 +401,43 @@ export const hrRepository = {
     };
   },
 
-  async findProjects() {
+  async findProjects({ role } = {}) {
+    const normalizedRole = role ? String(role).trim().toUpperCase() : null;
+    if (normalizedRole === "HR_MANAGER") {
+      return [];
+    }
+
+    const where = {
+      archivedAt: null,
+    };
+
+    if (normalizedRole === "PROJECT_MANAGER") {
+      where.projectManagerId = null;
+      where.staffAssignments = {
+        none: { role: "PROJECT_MANAGER", status: "ACTIVE" },
+      };
+    } else if (normalizedRole === "SITE_ENGINEER") {
+      where.siteEngineerId = null;
+      where.staffAssignments = {
+        none: { role: "SITE_ENGINEER", status: "ACTIVE" },
+      };
+    } else if (["SUPERVISOR", "SUPERVISER"].includes(normalizedRole)) {
+      where.supervisorId = null;
+      where.staffAssignments = {
+        none: { role: { in: ["SUPERVISOR", "SUPERVISER"] }, status: "ACTIVE" },
+      };
+    } else if (normalizedRole === "ACCOUNTANT") {
+      where.staffAssignments = {
+        none: { role: "ACCOUNTANT", status: "ACTIVE" },
+      };
+    } else if (normalizedRole === "PROCUREMENT_OFFICER") {
+      where.staffAssignments = {
+        none: { role: "PROCUREMENT_OFFICER", status: "ACTIVE" },
+      };
+    }
+
     return prisma.project.findMany({
-      where: {
-        archivedAt: null,
-      },
+      where,
       select: {
         id: true,
         projectName: true,

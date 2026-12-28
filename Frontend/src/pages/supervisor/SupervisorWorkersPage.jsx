@@ -8,27 +8,27 @@ import { getActiveCalendarType, formatSiteShortDate } from "../../utils/ethiopia
 /* ══════════════════════════════ CONSTANTS & HELPERS ══════════════════════════════ */
 
 const TRADES = [
-  { value: "GENERAL_LABORER",  label: "General Laborer" },
-  { value: "CARPENTER",        label: "Carpenter" },
-  { value: "MASON",            label: "Mason" },
-  { value: "STEEL_FIXER",      label: "Steel Fixer" },
-  { value: "ELECTRICIAN",      label: "Electrician" },
-  { value: "PLUMBER",          label: "Plumber" },
-  { value: "PAINTER",          label: "Painter" },
-  { value: "WELDER",           label: "Welder" },
-  { value: "SCAFFOLDER",       label: "Scaffolder" },
-  { value: "HEAVY_OPERATOR",   label: "Heavy Equipment Operator" },
-  { value: "SITE_HELPER",      label: "Site Helper" },
+  { value: "GENERAL_LABORER", label: "General Laborer" },
+  { value: "CARPENTER", label: "Carpenter" },
+  { value: "MASON", label: "Mason" },
+  { value: "STEEL_FIXER", label: "Steel Fixer" },
+  { value: "ELECTRICIAN", label: "Electrician" },
+  { value: "PLUMBER", label: "Plumber" },
+  { value: "PAINTER", label: "Painter" },
+  { value: "WELDER", label: "Welder" },
+  { value: "SCAFFOLDER", label: "Scaffolder" },
+  { value: "HEAVY_OPERATOR", label: "Heavy Equipment Operator" },
+  { value: "SITE_HELPER", label: "Site Helper" },
 ];
 
 const WORKER_CATEGORIES = [
   { value: "TEMPORARY", label: "Temporary Worker (Daily / Short-Term)" },
   { value: "PERMANENT", label: "Permanent Worker (Official Company Employee)" },
-  { value: "CONTRACT",  label: "Contract Worker (Piece-Rate / Fixed Task)" },
+  { value: "CONTRACT", label: "Contract Worker (Piece-Rate / Fixed Task)" },
 ];
 
 const TEMPORARY_SUBTYPES = [
-  { value: "DAILY",    label: "Daily Wage Laborer (Paid Daily / Standard Shift)" },
+  { value: "DAILY", label: "Daily Wage Laborer (Paid Daily / Standard Shift)" },
   { value: "CONTRACT", label: "Short-Term Contract (Fixed Scope / Milestone Fee)" },
 ];
 
@@ -155,9 +155,8 @@ function ModalShell({ title, subtitle, onClose, isDark, children, wide = false }
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
       <div
-        className={`w-full ${wide ? "max-w-2xl" : "max-w-md"} rounded-2xl border shadow-2xl flex flex-col max-h-[92vh] ${
-          isDark ? "bg-[#0b1a30] border-slate-700" : "bg-white border-slate-200"
-        }`}
+        className={`w-full ${wide ? "max-w-2xl" : "max-w-md"} rounded-2xl border shadow-2xl flex flex-col max-h-[92vh] ${isDark ? "bg-[#0b1a30] border-slate-700" : "bg-white border-slate-200"
+          }`}
       >
         <div className={`flex items-start justify-between p-5 border-b ${isDark ? "border-slate-800" : "border-slate-100"}`}>
           <div>
@@ -283,8 +282,7 @@ function RegisterWorkerModal({ editing, formData, setFormData, projects, selecte
   const project = projects.find((p) => p.id === selectedProjectId) || projects[0];
 
   const inp = (isDark) =>
-    `w-full px-3.5 py-2.5 rounded-xl text-sm border focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors ${
-      isDark ? "bg-slate-800 border-slate-700 text-white placeholder-slate-500" : "bg-slate-50 border-slate-200 text-slate-800"
+    `w-full px-3.5 py-2.5 rounded-xl text-sm border focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors ${isDark ? "bg-slate-800 border-slate-700 text-white placeholder-slate-500" : "bg-slate-50 border-slate-200 text-slate-800"
     }`;
 
   return (
@@ -622,9 +620,8 @@ function RegisterWorkerModal({ editing, formData, setFormData, projects, selecte
           <button
             type="button"
             onClick={onClose}
-            className={`w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
-              isDark ? "border-slate-700 text-slate-300 hover:bg-slate-800" : "border-slate-200 text-slate-600 hover:bg-slate-50"
-            }`}
+            className={`w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${isDark ? "border-slate-700 text-slate-300 hover:bg-slate-800" : "border-slate-200 text-slate-600 hover:bg-slate-50"
+              }`}
           >
             Cancel
           </button>
@@ -636,9 +633,8 @@ function RegisterWorkerModal({ editing, formData, setFormData, projects, selecte
                 type="button"
                 disabled={submitting}
                 onClick={(e) => onSubmit(e, true)}
-                className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
-                  isDark ? "border-slate-700 bg-slate-800/80 text-slate-300 hover:bg-slate-700" : "border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
+                className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${isDark ? "border-slate-700 bg-slate-800/80 text-slate-300 hover:bg-slate-700" : "border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
               >
                 Save as Draft
               </button>
@@ -648,11 +644,10 @@ function RegisterWorkerModal({ editing, formData, setFormData, projects, selecte
             <button
               type="submit"
               disabled={submitting}
-              className={`flex items-center justify-center gap-2 px-5 py-2 rounded-xl text-xs font-semibold text-white transition-all shadow-md ${
-                isEdit
+              className={`flex items-center justify-center gap-2 px-5 py-2 rounded-xl text-xs font-semibold text-white transition-all shadow-md ${isEdit
                   ? "bg-orange-600 hover:bg-orange-500 shadow-orange-600/20"
                   : "bg-blue-600 hover:bg-blue-500 shadow-blue-600/20"
-              }`}
+                }`}
             >
               {submitting ? (
                 <>
@@ -881,8 +876,8 @@ export default function SupervisorWorkersPage() {
           text: saveAsDraft
             ? `✓ Registration for ${formData.fullName} saved as draft. You can submit it to HR anytime.`
             : editingWorker
-            ? `✓ Registration for ${formData.fullName} corrected and resubmitted to HR for authorization.`
-            : `✓ Worker ${formData.fullName} registered and submitted directly to HR Manager's Approvals queue.`,
+              ? `✓ Registration for ${formData.fullName} corrected and resubmitted to HR for authorization.`
+              : `✓ Worker ${formData.fullName} registered and submitted directly to HR Manager's Approvals queue.`,
           type: "success",
         });
         setShowRegister(false);
@@ -975,11 +970,10 @@ export default function SupervisorWorkersPage() {
 
       {/* ── Status Message Toast ── */}
       {statusMsg.text && (
-        <div className={`flex items-start justify-between p-4 rounded-xl border text-sm ${
-          statusMsg.type === "success"
+        <div className={`flex items-start justify-between p-4 rounded-xl border text-sm ${statusMsg.type === "success"
             ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300"
             : "border-rose-300 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300"
-        }`}>
+          }`}>
           <span>{statusMsg.text}</span>
           <button onClick={() => setStatusMsg({ text: "", type: "" })} className="ml-4 font-bold text-xs opacity-60 hover:opacity-100">✕</button>
         </div>
@@ -988,62 +982,67 @@ export default function SupervisorWorkersPage() {
       {/* ── Tab Switcher & Action Toolbar ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {/* Segmented Tabs */}
-        <div className={`flex rounded-xl border p-1 w-fit ${isDark ? "bg-slate-900 border-slate-800" : "bg-slate-100 border-slate-200"}`}>
+        <div className={`flex rounded-xl border p-1 w-fit shrink-0 ${isDark ? "bg-slate-900 border-slate-800" : "bg-slate-100 border-slate-200"}`}>
           <button
             onClick={() => setActiveSection("assigned")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
-              activeSection === "assigned"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${activeSection === "assigned"
                 ? isDark ? "bg-slate-800 text-white shadow-sm" : "bg-white text-slate-900 shadow-sm"
                 : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
-            }`}
+              }`}
           >
             <span>Assigned Workers</span>
-            <span className={`text-[11px] font-bold px-1.5 py-0.2 rounded-full ${
-              activeSection === "assigned" ? "bg-emerald-500 text-white" : isDark ? "bg-slate-700 text-slate-400" : "bg-slate-200 text-slate-500"
-            }`}>
+            <span className={`text-[11px] font-bold px-1.5 py-0.2 rounded-full ${activeSection === "assigned" ? "bg-emerald-500 text-white" : isDark ? "bg-slate-700 text-slate-400" : "bg-slate-200 text-slate-500"
+              }`}>
               {assignedWorkers.length}
             </span>
           </button>
 
           <button
             onClick={() => setActiveSection("temporary")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
-              activeSection === "temporary"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${activeSection === "temporary"
                 ? isDark ? "bg-slate-800 text-white shadow-sm" : "bg-white text-slate-900 shadow-sm"
                 : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
-            }`}
+              }`}
           >
             <span>Temporary Registrations</span>
-            <span className={`text-[11px] font-bold px-1.5 py-0.2 rounded-full ${
-              activeSection === "temporary" ? "bg-amber-500 text-white" : isDark ? "bg-slate-700 text-slate-400" : "bg-slate-200 text-slate-500"
-            }`}>
+            <span className={`text-[11px] font-bold px-1.5 py-0.2 rounded-full ${activeSection === "temporary" ? "bg-amber-500 text-white" : isDark ? "bg-slate-700 text-slate-400" : "bg-slate-200 text-slate-500"
+              }`}>
               {unapprovedRegistrations.length}
             </span>
           </button>
         </div>
 
-        {/* Filter controls + Register Action */}
-        <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
-          {/* Search Input */}
+        {/* Register Action (left) + Compact Filter controls */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Register Worker Button */}
+          <button
+            onClick={() => openRegister()}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow-md shadow-blue-600/20 transition-all hover:scale-[1.02] shrink-0 whitespace-nowrap"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Register Worker</span>
+          </button>
+
+          {/* Compact Search Input */}
           <div className="relative">
-            <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
             <input
-              className={`pl-9 pr-3.5 py-2 rounded-xl text-xs sm:text-sm border focus:outline-none focus:ring-2 focus:ring-blue-500 w-48 ${
-                isDark ? "bg-slate-800 border-slate-700 text-white placeholder-slate-500" : "bg-white border-slate-200 text-slate-800"
-              }`}
-              placeholder="Search by name, ID, phone..."
+              className={`pl-8 pr-2.5 py-2 rounded-xl text-xs border focus:outline-none focus:ring-2 focus:ring-blue-500 w-36 ${isDark ? "bg-slate-800 border-slate-700 text-white placeholder-slate-500" : "bg-white border-slate-200 text-slate-800"
+                }`}
+              placeholder="Search worker..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
 
-          {/* Trade Filter */}
+          {/* Compact Trade Filter */}
           <select
-            className={`px-3 py-2 rounded-xl text-xs sm:text-sm border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-              isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
-            }`}
+            className={`px-2.5 py-2 rounded-xl text-xs border focus:outline-none focus:ring-2 focus:ring-blue-500 w-32 ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
+              }`}
             value={tradeFilter}
             onChange={(e) => setTradeFilter(e.target.value)}
           >
@@ -1052,17 +1051,6 @@ export default function SupervisorWorkersPage() {
               <option key={t.value} value={t.value}>{t.label}</option>
             ))}
           </select>
-
-          {/* Register Worker Button */}
-          <button
-            onClick={() => openRegister()}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold shadow-md shadow-blue-600/20 transition-all hover:scale-[1.02] shrink-0"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            <span>Register Worker</span>
-          </button>
         </div>
       </div>
 
@@ -1070,9 +1058,9 @@ export default function SupervisorWorkersPage() {
       {activeSection === "assigned" && (
         <div className={card(isDark)}>
           <div className={`px-5 py-3.5 border-b text-[11px] font-semibold uppercase tracking-widest text-slate-400 grid grid-cols-12 gap-3 ${isDark ? "border-slate-800" : "border-slate-100"}`}>
-            <span className="col-span-4">Worker &amp; Contact</span>
-            <span className="col-span-2">Trade / Role</span>
-            <span className="col-span-2">Engagement &amp; Fee</span>
+            <span className="col-span-4">Worker</span>
+            <span className="col-span-2">Trade</span>
+            <span className="col-span-2">Fee</span>
             <span className="col-span-2">Crew / Zone</span>
             <span className="col-span-2 text-right">Actions</span>
           </div>
@@ -1082,42 +1070,26 @@ export default function SupervisorWorkersPage() {
               {filteredAssigned.map((w) => {
                 const fee = formatFeeBadge(w);
                 return (
-                  <div key={w.id} className={`px-5 py-3.5 grid grid-cols-12 gap-3 items-center transition-colors ${isDark ? "hover:bg-slate-800/30" : "hover:bg-slate-50"}`}>
+                  <div key={w.id} className={`px-5 py-3 grid grid-cols-12 gap-3 items-center transition-colors ${isDark ? "hover:bg-slate-800/30" : "hover:bg-slate-50"}`}>
                     {/* Worker Info */}
-                    <div className="col-span-4 flex items-center gap-3 min-w-0">
+                    <div className="col-span-4 flex items-center gap-3 min-w-0" title={`${w.fullName} (${w.employeeCode || "—"}${w.phone ? ` • ${w.phone}` : ""})`}>
                       <Avatar name={w.fullName} />
-                      <div className="min-w-0">
-                        <p className={`text-sm font-bold truncate ${isDark ? "text-white" : "text-slate-900"}`}>{w.fullName}</p>
-                        <p className="text-[11px] text-slate-400 truncate flex items-center gap-1.5 mt-0.5">
-                          <span>{w.employeeCode}</span>
-                          {w.phone && (
-                            <>
-                              <span>•</span>
-                              <span>{w.phone}</span>
-                            </>
-                          )}
-                        </p>
-                      </div>
+                      <p className={`text-sm font-bold truncate whitespace-nowrap ${isDark ? "text-white" : "text-slate-900"}`}>{w.fullName}</p>
                     </div>
 
                     {/* Trade */}
-                    <div className="col-span-2">
-                      <p className={`text-xs font-semibold ${isDark ? "text-slate-200" : "text-slate-700"}`}>{tradeName(w.trade)}</p>
-                      <StatusBadge status={w.status} />
+                    <div className="col-span-2 min-w-0" title={`Status: ${w.status || "ACTIVE"}`}>
+                      <p className={`text-xs font-semibold truncate whitespace-nowrap ${isDark ? "text-slate-200" : "text-slate-700"}`}>{tradeName(w.trade)}</p>
                     </div>
 
                     {/* Engagement & Fee */}
-                    <div className="col-span-2">
-                      <p className="text-xs font-bold text-emerald-500">{fee.text}</p>
-                      <span className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border ${fee.badgeCls}`}>
-                        {fee.type}
-                      </span>
+                    <div className="col-span-2 min-w-0" title={`${fee.type} • ${fee.text}`}>
+                      <p className="text-xs font-bold text-emerald-500 truncate whitespace-nowrap">{fee.text}</p>
                     </div>
 
                     {/* Crew / Zone */}
-                    <div className="col-span-2">
-                      <p className={`text-xs ${isDark ? "text-slate-300" : "text-slate-600"}`}>{w.workTeam || "Main Site Team"}</p>
-                      <p className="text-[10px] text-slate-400">Since {fmtDate(w.hireDate || w.createdAt)}</p>
+                    <div className="col-span-2 min-w-0" title={`Since ${fmtDate(w.hireDate || w.createdAt)}`}>
+                      <p className={`text-xs truncate whitespace-nowrap ${isDark ? "text-slate-300" : "text-slate-600"}`}>{w.workTeam || "Main Site Team"}</p>
                     </div>
 
                     {/* Actions */}
@@ -1125,9 +1097,8 @@ export default function SupervisorWorkersPage() {
                       <button
                         onClick={() => setDetailsWorker(w)}
                         title="View Full Profile & Compensation"
-                        className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1 transition-colors ${
-                          isDark ? "border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-700" : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-white shadow-xs"
-                        }`}
+                        className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1 transition-colors ${isDark ? "border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-700" : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-white shadow-xs"
+                          }`}
                       >
                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -1139,9 +1110,8 @@ export default function SupervisorWorkersPage() {
                       <button
                         onClick={() => openAttendanceHistory(w)}
                         title="View Attendance History"
-                        className={`p-1.5 rounded-lg border transition-colors ${
-                          isDark ? "border-slate-700 text-slate-400 hover:text-white hover:bg-slate-700" : "border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-100"
-                        }`}
+                        className={`p-1.5 rounded-lg border transition-colors ${isDark ? "border-slate-700 text-slate-400 hover:text-white hover:bg-slate-700" : "border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-100"
+                          }`}
                       >
                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
@@ -1175,10 +1145,10 @@ export default function SupervisorWorkersPage() {
       {activeSection === "temporary" && (
         <div className={card(isDark)}>
           <div className={`px-5 py-3.5 border-b text-[11px] font-semibold uppercase tracking-widest text-slate-400 grid grid-cols-12 gap-3 ${isDark ? "border-slate-800" : "border-slate-100"}`}>
-            <span className="col-span-4">Worker &amp; Registration</span>
-            <span className="col-span-2">Engagement Category</span>
-            <span className="col-span-2">Agreed Rate / Fee</span>
-            <span className="col-span-2">HR Approval Status</span>
+            <span className="col-span-4">Worker</span>
+            <span className="col-span-2">Category</span>
+            <span className="col-span-2">Fee</span>
+            <span className="col-span-2">HR Status</span>
             <span className="col-span-2 text-right">Actions</span>
           </div>
 
@@ -1189,42 +1159,28 @@ export default function SupervisorWorkersPage() {
                 const isDraft = (w.status || "").toUpperCase() === "DRAFT";
                 const isReturned = (w.status || "").toUpperCase() === "RETURNED";
                 return (
-                  <div key={w.id} className={`px-5 py-3.5 grid grid-cols-12 gap-3 items-center transition-colors ${isDark ? "hover:bg-slate-800/30" : "hover:bg-slate-50"}`}>
+                  <div key={w.id} className={`px-5 py-3 grid grid-cols-12 gap-3 items-center transition-colors ${isDark ? "hover:bg-slate-800/30" : "hover:bg-slate-50"}`}>
                     {/* Worker Info */}
-                    <div className="col-span-4 flex items-center gap-3 min-w-0">
+                    <div className="col-span-4 flex items-center gap-3 min-w-0" title={`${w.fullName} (${tradeName(w.trade)}${w.phone ? ` • ${w.phone}` : ""})`}>
                       <Avatar name={w.fullName} />
-                      <div className="min-w-0">
-                        <p className={`text-sm font-bold truncate ${isDark ? "text-white" : "text-slate-900"}`}>{w.fullName}</p>
-                        <p className="text-[11px] text-slate-400 truncate flex items-center gap-1.5 mt-0.5">
-                          <span>{tradeName(w.trade)}</span>
-                          {w.phone && (
-                            <>
-                              <span>•</span>
-                              <span>{w.phone}</span>
-                            </>
-                          )}
-                        </p>
-                      </div>
+                      <p className={`text-sm font-bold truncate whitespace-nowrap ${isDark ? "text-white" : "text-slate-900"}`}>{w.fullName}</p>
                     </div>
 
                     {/* Engagement Category */}
-                    <div className="col-span-2">
-                      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${fee.badgeCls}`}>
+                    <div className="col-span-2 min-w-0" title={w.workTeam || "Site Crew"}>
+                      <span className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded border whitespace-nowrap ${fee.badgeCls}`}>
                         {fee.type}
                       </span>
-                      <p className="text-[10px] text-slate-400 mt-1">{w.workTeam || "Site Crew"}</p>
                     </div>
 
                     {/* Fee / Rate */}
-                    <div className="col-span-2">
-                      <p className="text-xs font-bold text-amber-500">{fee.text}</p>
-                      <p className="text-[10px] text-slate-400">{fee.sub}</p>
+                    <div className="col-span-2 min-w-0" title={fee.sub}>
+                      <p className="text-xs font-bold text-amber-500 truncate whitespace-nowrap">{fee.text}</p>
                     </div>
 
                     {/* HR Status */}
-                    <div className="col-span-2">
+                    <div className="col-span-2 min-w-0" title={`Reg: ${fmtDate(w.createdAt)}`}>
                       <StatusBadge status={w.status} />
-                      <p className="text-[10px] text-slate-400 mt-1">Reg: {fmtDate(w.createdAt)}</p>
                     </div>
 
                     {/* Actions */}
@@ -1257,9 +1213,8 @@ export default function SupervisorWorkersPage() {
                       <button
                         onClick={() => setDetailsWorker(w)}
                         title="View Registration Details"
-                        className={`p-1.5 rounded-lg border transition-colors ${
-                          isDark ? "border-slate-700 text-slate-400 hover:text-white hover:bg-slate-700" : "border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-100"
-                        }`}
+                        className={`p-1.5 rounded-lg border transition-colors ${isDark ? "border-slate-700 text-slate-400 hover:text-white hover:bg-slate-700" : "border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-100"
+                          }`}
                       >
                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />

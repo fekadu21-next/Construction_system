@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { projectManagerService } from "../../services/projectManagerService.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import DelayPredictionCard from "../../components/ai/DelayPredictionCard.jsx";
 
 export default function AiInsightsPage() {
   const { isDark } = useTheme();
@@ -194,6 +195,25 @@ export default function AiInsightsPage() {
       </div>
 
       {/* Main Insights List */}
+      {selectedProjectId !== "ALL" && (
+        <DelayPredictionCard
+          projectId={selectedProjectId}
+          projectName={projects.find((p) => p.id === selectedProjectId)?.projectName}
+        />
+      )}
+
+      {error && (
+        <div className="p-4 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-400 text-sm flex items-center justify-between">
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            {error}
+          </span>
+          <button onClick={fetchData} className="underline font-bold text-xs cursor-pointer">
+            Retry
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <div className="p-16 flex flex-col items-center justify-center gap-3">
           <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />

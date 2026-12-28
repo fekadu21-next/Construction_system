@@ -25,7 +25,9 @@ function scopeWhere({ role = null, userId = null }) {
 
 function isVisibleTo(notification, { role = null, userId = null }) {
   if (!notification.recipientRole && !notification.recipientUserId) return true;
-  if (userId && notification.recipientUserId === userId) return true;
+  if (notification.recipientUserId) {
+    return Boolean(userId && notification.recipientUserId === userId);
+  }
   if (role && notification.recipientRole === role) return true;
   return false;
 }
@@ -159,6 +161,32 @@ export const notificationService = {
       };
     }
 
+    if ((role === "SUPERVISOR" || role === "SUPERVISER") && userId) {
+      const [directProjects, staffAssignments] = await Promise.all([
+        prisma.project.findMany({
+          where: { supervisorId: userId, archivedAt: null },
+          select: { id: true },
+        }),
+        prisma.projectStaffAssignment.findMany({
+          where: { userId, role: "SUPERVISOR", status: "ACTIVE" },
+          select: { projectId: true },
+        }),
+      ]);
+      const assignedProjectIds = Array.from(
+        new Set([...directProjects.map((p) => p.id), ...staffAssignments.map((a) => a.projectId)])
+      );
+      return {
+        OR: [
+          { recipientRole: null, recipientUserId: null },
+          { recipientUserId: userId },
+          { recipientRole: "SUPERVISOR", recipientUserId: null, projectId: null },
+          ...(assignedProjectIds.length > 0
+            ? [{ recipientRole: "SUPERVISOR", recipientUserId: null, projectId: { in: assignedProjectIds } }]
+            : []),
+        ],
+      };
+    }
+
     return {
       OR: [
         { recipientRole: null, recipientUserId: null },
@@ -168,12 +196,6 @@ export const notificationService = {
     };
   },
 
-  async getNotifications({ role = null, userId = null, limit = 20, page = 1, isRead = null }) {
-    const pageNum = Math.max(1, parseInt(page) || 1);
-    const limitNum = Math.max(1, Math.min(100, parseInt(limit) || 20));
-    const skip = (pageNum - 1) * limitNum;
-
-    const where = await this.buildNotificationWhere({ role, userId });
   async getNotifications({
     role = null,
     userId = null,
@@ -200,7 +222,8 @@ export const notificationService = {
       baseFilters.push({ reads: { none: { userId, dismissedAt: { not: null } } } });
     }
 
-    const baseWhere = { AND: [scopeWhere({ role, userId }), ...baseFilters] };
+    const scopeClause = await this.buildNotificationWhere({ role, userId });
+    const baseWhere = { AND: [scopeClause, ...baseFilters] };
 
     const listFilters = [...baseFilters];
     if (category && String(category) !== "ALL") {
@@ -240,13 +263,13 @@ export const notificationService = {
       }
     }
 
-    const where = { AND: [scopeWhere({ role, userId }), ...listFilters] };
+    const where = { AND: [scopeClause, ...listFilters] };
 
     const unreadWhereParts = [...baseFilters, { isRead: false }];
     if (receiptsAvailable && userId) {
       unreadWhereParts.push({ reads: { none: { userId } } });
     }
-    const unreadWhere = { AND: [scopeWhere({ role, userId }), ...unreadWhereParts] };
+    const unreadWhere = { AND: [scopeClause, ...unreadWhereParts] };
 
     const [rows, total, unreadCount, categoryGroups, typeGroups] = await withDbRetry(() =>
       Promise.all([
@@ -334,11 +357,6 @@ export const notificationService = {
     return updated;
   },
 
-  async markAllAsRead({ role = null, userId = null }) {
-    const baseWhere = await this.buildNotificationWhere({ role, userId });
-    const where = {
-      isRead: false,
-      ...baseWhere,
   async dismissNotification(id, { role = null, userId = null } = {}) {
     const notification = await prisma.notification.findUnique({ where: { id } });
     if (!notification) throw notFoundError();
@@ -368,7 +386,7 @@ export const notificationService = {
   },
 
   async markAllAsRead({ role = null, userId = null } = {}) {
-    const scopeClause = scopeWhere({ role, userId });
+    const scopeClause = await this.buildNotificationWhere({ role, userId });
 
     if (hasReceiptsTable() && userId) {
       const unreadFilters = [{ isRead: false }, { reads: { none: { userId } } }];

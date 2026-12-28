@@ -786,48 +786,37 @@ export default function AttendancePage() {
                       return (
                         <tr key={row.employeeId || row.id} className={`transition-colors ${isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50/80"}`}>
                           {/* Worker */}
-                          <td className="py-3 px-4">
-                            <div className="flex items-center gap-3">
-                              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
+                          <td className="py-3 px-4 align-middle whitespace-nowrap">
+                            <div className="flex items-center gap-2.5" title={`${row.fullName} (${row.employeeCode || "—"} • ${row.trade?.replace(/_/g, " ") || ""})`}>
+                              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
                                 {row.fullName?.charAt(0) || "W"}
                               </div>
-                              <div className="min-w-0">
-                                <p className="font-bold text-slate-900 dark:text-slate-100 truncate max-w-[160px]">{row.fullName}</p>
-                                <p className="text-[11px] font-mono text-slate-400">
-                                  {row.employeeCode || "—"} • {row.trade?.replace(/_/g, " ")}
-                                </p>
-                              </div>
+                              <span className="font-bold text-slate-900 dark:text-slate-100 truncate max-w-[160px]">{row.fullName}</span>
                             </div>
                           </td>
 
                           {/* Project Site */}
-                          <td className="py-3 px-4">
-                            <div className="flex items-center gap-1.5 min-w-0">
+                          <td className="py-3 px-4 align-middle whitespace-nowrap">
+                            <div className="flex items-center gap-1.5 min-w-0" title={`${row.projectCode || "No Code"} · ${row.workTeam || "Main Team"}`}>
                               <Building2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                               <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[150px]">
                                 {row.projectName || "Unassigned Site"}
                               </span>
                             </div>
-                            <span className="text-[10px] text-slate-400 font-mono block mt-0.5">
-                              {row.projectCode || "No Code"} · {row.workTeam || "Main Team"}
-                            </span>
                           </td>
 
                           {/* Recorded By (Site Supervisor) */}
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-4 align-middle whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
                               <User className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                               <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[150px]">
                                 {row.supervisorName || "Site Supervisor"}
                               </span>
                             </div>
-                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-500 border border-amber-500/20 inline-block mt-0.5">
-                              Site Supervisor
-                            </span>
                           </td>
 
                           {/* Times */}
-                          <td className="py-3 px-3 text-center font-mono text-xs text-slate-400">
+                          <td className="py-3 px-3 align-middle text-center font-mono text-xs text-slate-400 whitespace-nowrap">
                             {row.checkInTime && row.checkOutTime ? (
                               <span>{row.checkInTime} – {row.checkOutTime}</span>
                             ) : row.checkInTime ? (
@@ -838,19 +827,19 @@ export default function AttendancePage() {
                           </td>
 
                           {/* Work Hours & Overtime */}
-                          <td className="py-3 px-3 text-center">
+                          <td className="py-3 px-3 align-middle text-center whitespace-nowrap">
                             <span className="font-bold text-xs text-slate-900 dark:text-white">
                               {row.workHours !== null && row.workHours !== undefined ? Number(row.workHours) : 8} hrs
                             </span>
                             {Number(row.overtimeHours) > 0 && (
-                              <span className="block text-[10px] font-bold text-amber-500">
-                                +{Number(row.overtimeHours)}h OT
+                              <span className="ml-1 text-[10px] font-bold text-amber-500">
+                                (+{Number(row.overtimeHours)}h OT)
                               </span>
                             )}
                           </td>
 
                           {/* Status */}
-                          <td className="py-3 px-3 text-center whitespace-nowrap">
+                          <td className="py-3 px-3 align-middle text-center whitespace-nowrap">
                             <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${sm.bg} ${sm.color} border ${sm.border}`}>
                               <span className={`w-1.5 h-1.5 rounded-full ${sm.dot}`} />
                               {sm.label}
@@ -858,7 +847,7 @@ export default function AttendancePage() {
                           </td>
 
                           {/* Action */}
-                          <td className="py-3 px-4 text-right">
+                          <td className="py-3 px-4 align-middle text-right whitespace-nowrap">
                             <button
                               type="button"
                               onClick={() => setInspectRecord(row)}
@@ -1238,70 +1227,56 @@ export default function AttendancePage() {
                       return (
                         <tr key={r.id} className={`transition-colors ${isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50/80"}`}>
                           {/* Date */}
-                          <td className="py-3 px-4 whitespace-nowrap">
-                            <span className="font-bold text-slate-900 dark:text-slate-100 text-xs block">{recDateDisplay}</span>
-                            {calSys === "ethiopian" && (
-                              <span className="text-[10px] text-purple-400 font-mono">{recDate}</span>
-                            )}
+                          <td className="py-3 px-4 align-middle whitespace-nowrap" title={recDate}>
+                            <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">{recDateDisplay}</span>
                           </td>
 
                           {/* Worker */}
-                          <td className="py-3 px-4">
-                            <div className="flex items-center gap-3">
+                          <td className="py-3 px-4 align-middle whitespace-nowrap">
+                            <div className="flex items-center gap-2.5" title={`${r.employee?.fullName || "Worker"} (${r.employee?.employeeCode || "—"} · ${r.employee?.trade?.replace(/_/g, " ") || "Worker"})`}>
                               <div className="w-8 h-8 rounded-lg bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 font-bold text-xs flex items-center justify-center shrink-0 border border-indigo-500/20">
                                 {r.employee?.fullName?.charAt(0) || "W"}
                               </div>
-                              <div className="min-w-0">
-                                <p className="font-bold text-slate-900 dark:text-slate-100 truncate max-w-[160px]">
-                                  {r.employee?.fullName || "Worker"}
-                                </p>
-                                <p className="text-[11px] font-mono text-slate-400">
-                                  {r.employee?.employeeCode || "—"} · {r.employee?.trade?.replace(/_/g, " ") || "Worker"}
-                                </p>
-                              </div>
+                              <span className="font-bold text-slate-900 dark:text-slate-100 truncate max-w-[160px]">
+                                {r.employee?.fullName || "Worker"}
+                              </span>
                             </div>
                           </td>
 
                           {/* Project */}
-                          <td className="py-3 px-4">
-                            <div className="flex items-center gap-1.5 min-w-0">
+                          <td className="py-3 px-4 align-middle whitespace-nowrap">
+                            <div className="flex items-center gap-1.5 min-w-0" title={r.project?.projectCode || "—"}>
                               <Building2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                               <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[150px]">
                                 {r.project?.projectName || "Unassigned"}
                               </span>
                             </div>
-                            <span className="text-[10px] text-slate-400 font-mono block mt-0.5">
-                              {r.project?.projectCode || "—"}
-                            </span>
                           </td>
 
                           {/* Recorded By (Supervisor) */}
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-4 align-middle whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
                               <User className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                               <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[150px]">
                                 {r.supervisorName || r.recordedBy?.fullName || "Site Supervisor"}
                               </span>
                             </div>
-                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-500 border border-amber-500/20 inline-block mt-0.5">
-                              Site Supervisor
-                            </span>
                           </td>
 
                           {/* Hours & Overtime */}
-                          <td className="py-3 px-3 text-center">
+                          <td className="py-3 px-3 align-middle text-center whitespace-nowrap">
                             <span className="font-bold text-xs text-slate-900 dark:text-white">
                               {Number(r.workHours || 8)} hrs
                             </span>
                             {Number(r.overtimeHours) > 0 && (
-                              <span className="block text-[10px] font-bold text-amber-500">
-                                +{Number(r.overtimeHours)}h OT
+                              <span className="ml-1 text-[10px] font-bold text-amber-500">
+                                (+{Number(r.overtimeHours)}h OT)
                               </span>
                             )}
                           </td>
 
                           {/* Status */}
-                          <td className="py-3 px-3 text-center whitespace-nowrap">
+                          <td className="py-3 px-3 align-middle text-center whitespace-nowrap">
                             <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${sm.bg} ${sm.color} border ${sm.border}`}>
                               <span className={`w-1.5 h-1.5 rounded-full ${sm.dot}`} />
                               {sm.label}
@@ -1309,7 +1284,7 @@ export default function AttendancePage() {
                           </td>
 
                           {/* Inspect */}
-                          <td className="py-3 px-4 text-right">
+                          <td className="py-3 px-4 align-middle text-right whitespace-nowrap">
                             <button
                               type="button"
                               onClick={() => setInspectRecord({

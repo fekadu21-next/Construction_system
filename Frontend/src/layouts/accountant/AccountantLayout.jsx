@@ -17,6 +17,7 @@ import {
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { useNotifications } from "../../contexts/NotificationContext.jsx";
 import { accountantApi } from "../../services/accountant/accountantApi.js";
 
 export default function AccountantLayout() {
@@ -24,6 +25,7 @@ export default function AccountantLayout() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef(null);
   const { user, logout } = useAuth();
+  const { unreadCount, refreshNotifications } = useNotifications();
   const { t, language } = useLanguage();
   const { isDark } = useTheme();
   const location = useLocation();
@@ -109,7 +111,7 @@ export default function AccountantLayout() {
       },
       {
         id: "procurement-costs",
-        label: language === "am" ? "የግዥ ወጪዎች" : "Procurement Costs",
+        label: language === "am" ? "የቁሳቁስ ወጪዎች" : "Material Cost",
         path: "/accountant/procurement-costs",
         icon: ShoppingCart,
       },
@@ -160,11 +162,12 @@ export default function AccountantLayout() {
     if (path.includes("/accountant/settings")) return language === "am" ? "ቅንብሮች" : "Settings";
     if (path.includes("/accountant/budgets")) return language === "am" ? "የፕሮጀክት በጀቶች" : "Project Budgets";
     if (path.includes("/accountant/expenses")) return language === "am" ? "የፕሮጀክት ወጪዎች" : "Project Expenses";
+    if (path.includes("/accountant/material-costs")) return language === "am" ? "የቁሳቁስ ወጪዎች" : "Material Costs";
     if (path.includes("/accountant/labor-costs") || path.includes("/accountant/attendance")) {
       return language === "am" ? "የጉልበት ወጪዎች" : "Labor Costs";
     }
     if (path.includes("/accountant/procurement-costs") || path.includes("/accountant/material-costs")) {
-      return language === "am" ? "የግዥ ወጪዎች" : "Procurement Costs";
+      return language === "am" ? "የቁሳቁስ ወጪዎች" : "Material Cost";
     }
     if (path.includes("/accountant/equipment-other-costs")) {
       return language === "am" ? "የመሳሪያ እና ሌሎች ወጪዎች" : "Equipment & Other Costs";
@@ -202,11 +205,10 @@ export default function AccountantLayout() {
 
       {/* Modern Compact Sidebar matching HR Module standard */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-72 h-full min-h-0 shrink-0 flex flex-col border-r transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static ${
-          isDark
+        className={`fixed inset-y-0 left-0 z-50 w-72 h-full min-h-0 shrink-0 flex flex-col border-r transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static ${isDark
             ? "bg-[#08182e] border-slate-800/80 text-slate-200"
             : "bg-[#062444] border-slate-700/50 text-white shadow-xl"
-        } ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
+          } ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
         {/* Top Branding Header */}
         <div className="px-5 py-4 border-b border-white/10 shrink-0">
@@ -249,11 +251,10 @@ export default function AccountantLayout() {
                       location.pathname.startsWith("/accountant/attendance")) ||
                     (item.path !== "/accountant/dashboard" && location.pathname.startsWith(item.path));
 
-                  return `flex items-center gap-4 px-4 py-2.5 rounded-xl text-[14px] font-semibold transition-all duration-150 group cursor-pointer ${
-                    active
+                  return `flex items-center gap-4 px-4 py-2.5 rounded-xl text-[14px] font-semibold transition-all duration-150 group cursor-pointer ${active
                       ? "bg-[#2563eb] text-white shadow-md shadow-blue-600/30 scale-[1.01]"
                       : "text-blue-100/80 hover:bg-white/10 hover:text-white"
-                  }`;
+                    }`;
                 }}
               >
                 {({ isActive: navActive }) => {
@@ -305,11 +306,10 @@ export default function AccountantLayout() {
       <div className="flex-1 min-w-0 h-full min-h-0 flex flex-col overflow-hidden">
         {/* Top Header: Dynamic Page Title Left + Live Date + User Profile Dropdown Right */}
         <header
-          className={`shrink-0 sticky top-0 z-30 w-full border-b backdrop-blur-md transition-colors duration-200 ${
-            isDark
+          className={`shrink-0 sticky top-0 z-30 w-full border-b backdrop-blur-md transition-colors duration-200 ${isDark
               ? "bg-[#0b172d]/90 border-slate-800 text-slate-100"
               : "bg-white/95 border-slate-200/80 text-slate-900 shadow-xs"
-          }`}
+            }`}
         >
           <div className="px-4 sm:px-6 lg:px-8 py-3">
             <div className="flex items-center justify-between gap-4">
@@ -346,7 +346,7 @@ export default function AccountantLayout() {
                       <Briefcase className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">
                         {assignedProjects.length === 1
-                          ? `${activeAssignedProject.projectName} (${activeAssignedProject.projectCode})`
+                          ? activeAssignedProject.projectCode
                           : `${assignedProjects.length} Assigned Projects`}
                       </span>
                     </span>
@@ -357,6 +357,25 @@ export default function AccountantLayout() {
                     </span>
                   )
                 )}
+                {/* Notification Bell Icon (immediately left of Profile button) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    refreshNotifications?.();
+                    navigate("/accountant/notifications");
+                  }}
+                  title="Notifications"
+                  aria-label="Notifications"
+                  className="relative p-2 rounded-xl border transition-all duration-150 bg-slate-100/90 hover:bg-slate-200/80 text-slate-700 dark:bg-slate-800/90 dark:hover:bg-slate-700/80 dark:text-slate-200 border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 cursor-pointer shrink-0"
+                >
+                  <Bell className="w-5 h-5" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center leading-none ring-2 ring-white dark:ring-[#0b172d] tabular-nums">
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  )}
+                </button>
+
                 {/* User Profile Pill Dropdown */}
                 <div className="relative" ref={profileMenuRef}>
                   <button
@@ -401,11 +420,10 @@ export default function AccountantLayout() {
                   {/* Dropdown Menu */}
                   {profileMenuOpen && (
                     <div
-                      className={`absolute right-0 mt-2 w-52 rounded-2xl shadow-2xl border py-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150 ${
-                        isDark
+                      className={`absolute right-0 mt-2 w-52 rounded-2xl shadow-2xl border py-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150 ${isDark
                           ? "bg-[#0b172d] border-slate-800 text-slate-200"
                           : "bg-white border-slate-200 text-slate-800 shadow-xl"
-                      }`}
+                        }`}
                     >
                       <div className="px-1 space-y-0.5">
                         <NavLink

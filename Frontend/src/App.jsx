@@ -1,124 +1,127 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
-import { AuthProvider } from "./contexts/AuthContext.jsx";
+import { AuthProvider, useAuth } from "./contexts/AuthContext.jsx";
 import { NotificationProvider } from "./contexts/NotificationContext.jsx";
 import { ThemeProvider } from "./contexts/ThemeContext.jsx";
 import { LanguageProvider } from "./contexts/LanguageContext.jsx";
 import { ProjectProvider } from "./contexts/ProjectContext.jsx";
+import { ProtectedRoute, RoleProtectedRoute } from "./components/ProtectedRoute.jsx";
+import { USER_ROLES, getDashboardRoute } from "./constants/roles.js";
+import { HRSettingsProvider } from "./contexts/HRSettingsContext.jsx";
+
 import LoginPage from "./pages/auth/LoginPage.jsx";
 import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage.jsx";
 import ResetPasswordPage from "./pages/auth/ResetPasswordPage.jsx";
 import VerifyEmailPage from "./pages/auth/VerifyEmailPage.jsx";
 
+// Layouts (lazy-loaded per role)
+const GeneralManagerLayout = lazy(() => import("./layouts/general-manager/GeneralManagerLayout.jsx"));
+const ProcurementLayout = lazy(() => import("./layouts/procurement/ProcurementLayout.jsx"));
+const HRManagerLayout = lazy(() => import("./layouts/hr/HRManagerLayout.jsx"));
+const SupervisorLayout = lazy(() => import("./layouts/supervisor/SupervisorLayout.jsx"));
+const AccountantLayout = lazy(() => import("./layouts/accountant/AccountantLayout.jsx"));
+const ProjectManagerLayout = lazy(() => import("./layouts/ProjectManagerLayout.jsx"));
+const SiteEngineerLayout = lazy(() => import("./layouts/SiteEngineerLayout.jsx"));
 
 // General Manager
-import GeneralManagerLayout from "./layouts/general-manager/GeneralManagerLayout.jsx";
-import ProcurementLayout from "./layouts/procurement/ProcurementLayout.jsx";
-import DashboardPage from "./pages/general-manager/DashboardPage.jsx";
-import UsersPage from "./pages/general-manager/UsersPage.jsx";
-import ProjectsPage from "./pages/general-manager/ProjectsPage.jsx";
-import CreateProjectPage from "./pages/general-manager/CreateProjectPage.jsx";
-import SettingsPage from "./pages/general-manager/SettingsPage.jsx";
-import PlaceholderPage from "./pages/general-manager/PlaceholderPage.jsx";
-import ProfilePage from "./pages/general-manager/ProfilePage.jsx";
-import GMWorkforcePage from "./pages/general-manager/WorkforcePage.jsx";
-import GMInventoryPage from "./pages/general-manager/InventoryPage.jsx";
-import GMEquipmentPage from "./pages/general-manager/EquipmentPage.jsx";
-import GMProcurementPage from "./pages/general-manager/ProcurementPage.jsx";
-import GMTasksPage from "./pages/general-manager/TasksPage.jsx";
-import GMFinancePage from "./pages/general-manager/FinancePage.jsx";
-import GMReportsPage from "./pages/general-manager/ReportsPage.jsx";
-import GMAuditLogsPage from "./pages/general-manager/AuditLogsPage.jsx";
-import GMNotificationsPage from "./pages/general-manager/NotificationsPage.jsx";
+const DashboardPage = lazy(() => import("./pages/general-manager/DashboardPage.jsx"));
+const UsersPage = lazy(() => import("./pages/general-manager/UsersPage.jsx"));
+const ProjectsPage = lazy(() => import("./pages/general-manager/ProjectsPage.jsx"));
+const CreateProjectPage = lazy(() => import("./pages/general-manager/CreateProjectPage.jsx"));
+const SettingsPage = lazy(() => import("./pages/general-manager/SettingsPage.jsx"));
+const PlaceholderPage = lazy(() => import("./pages/general-manager/PlaceholderPage.jsx"));
+const GMAiInsightsPage = lazy(() => import("./pages/general-manager/GMAiInsightsPage.jsx"));
+const ProfilePage = lazy(() => import("./pages/general-manager/ProfilePage.jsx"));
+const GMWorkforcePage = lazy(() => import("./pages/general-manager/WorkforcePage.jsx"));
+const GMInventoryPage = lazy(() => import("./pages/general-manager/InventoryPage.jsx"));
+const GMEquipmentPage = lazy(() => import("./pages/general-manager/EquipmentPage.jsx"));
+const GMProcurementPage = lazy(() => import("./pages/general-manager/ProcurementPage.jsx"));
+const GMTasksPage = lazy(() => import("./pages/general-manager/TasksPage.jsx"));
+const GMFinancePage = lazy(() => import("./pages/general-manager/FinancePage.jsx"));
+const GMReportsPage = lazy(() => import("./pages/general-manager/ReportsPage.jsx"));
+const GMAuditLogsPage = lazy(() => import("./pages/general-manager/AuditLogsPage.jsx"));
+const GMNotificationsPage = lazy(() => import("./pages/general-manager/NotificationsPage.jsx"));
 
-// Auth & Roles
-import { ProtectedRoute, RoleProtectedRoute } from "./components/ProtectedRoute.jsx";
-import ProcurementDashboardPage from "./pages/procurement/DashboardPage.jsx";
-import ProcurementInventoryPage from "./pages/procurement/InventoryPage.jsx";
-import ProcurementEquipmentPage from "./pages/procurement/EquipmentPage.jsx";
-import ProcurementSuppliersPage from "./pages/procurement/SuppliersPage.jsx";
-import ProcurementProfilePage from "./pages/procurement/ProfilePage.jsx";
-import ProcurementSettingsPage from "./pages/procurement/SettingsPage.jsx";
-import ProcurementNotificationsPage from "./pages/procurement/NotificationsPage.jsx";
-import ProcurementMaterialIssuancePage from "./pages/procurement/MaterialIssuancePage.jsx";
-import ProcurementMaterialRequestsPage from "./pages/procurement/MaterialRequestsPage.jsx";
-import ProcurementPurchaseOrdersPage from "./pages/procurement/PurchaseOrdersPage.jsx";
-import ProcurementGoodsReceivingPage from "./pages/procurement/GoodsReceivingPage.jsx";
-import ProcurementReportsPage from "./pages/procurement/ReportsPage.jsx";
-import { useAuth } from "./contexts/AuthContext.jsx";
-import { USER_ROLES, getDashboardRoute } from "./constants/roles.js";
+// Procurement
+const ProcurementDashboardPage = lazy(() => import("./pages/procurement/DashboardPage.jsx"));
+const ProcurementInventoryPage = lazy(() => import("./pages/procurement/InventoryPage.jsx"));
+const ProcurementEquipmentPage = lazy(() => import("./pages/procurement/EquipmentPage.jsx"));
+const ProcurementSuppliersPage = lazy(() => import("./pages/procurement/SuppliersPage.jsx"));
+const ProcurementProfilePage = lazy(() => import("./pages/procurement/ProfilePage.jsx"));
+const ProcurementSettingsPage = lazy(() => import("./pages/procurement/SettingsPage.jsx"));
+const ProcurementNotificationsPage = lazy(() => import("./pages/procurement/NotificationsPage.jsx"));
+const ProcurementMaterialIssuancePage = lazy(() => import("./pages/procurement/MaterialIssuancePage.jsx"));
+const ProcurementMaterialRequestsPage = lazy(() => import("./pages/procurement/MaterialRequestsPage.jsx"));
+const ProcurementPurchaseOrdersPage = lazy(() => import("./pages/procurement/PurchaseOrdersPage.jsx"));
+const ProcurementGoodsReceivingPage = lazy(() => import("./pages/procurement/GoodsReceivingPage.jsx"));
+const ProcurementReportsPage = lazy(() => import("./pages/procurement/ReportsPage.jsx"));
 
 // HR Manager Module
-import HRManagerLayout from "./layouts/hr/HRManagerLayout.jsx";
-import HRDashboardPage from "./pages/hr/HRDashboardPage.jsx";
-import HRWorkersPage from "./pages/hr/HRWorkersPage.jsx";
-import EmployeesPage from "./pages/hr/EmployeesPage.jsx";
-import TemporaryApprovalsPage from "./pages/hr/TemporaryApprovalsPage.jsx";
-import AssignmentsPage from "./pages/hr/AssignmentsPage.jsx";
-import AttendancePage from "./pages/hr/AttendancePage.jsx";
-import WorkforceAvailabilityPage from "./pages/hr/WorkforceAvailabilityPage.jsx";
-import LeaveRequestsPage from "./pages/hr/LeaveRequestsPage.jsx";
-import PayrollPage from "./pages/hr/PayrollPage.jsx";
-import HRProfilePage from "./pages/hr/HRProfilePage.jsx";
-import HRNotificationsPage from "./pages/hr/HRNotificationsPage.jsx";
-import HRSettingsPage from "./pages/hr/HRSettingsPage.jsx";
-import { HRSettingsProvider } from "./contexts/HRSettingsContext.jsx";
+const HRDashboardPage = lazy(() => import("./pages/hr/HRDashboardPage.jsx"));
+const HRWorkersPage = lazy(() => import("./pages/hr/HRWorkersPage.jsx"));
+const EmployeesPage = lazy(() => import("./pages/hr/EmployeesPage.jsx"));
+const TemporaryApprovalsPage = lazy(() => import("./pages/hr/TemporaryApprovalsPage.jsx"));
+const AssignmentsPage = lazy(() => import("./pages/hr/AssignmentsPage.jsx"));
+const AttendancePage = lazy(() => import("./pages/hr/AttendancePage.jsx"));
+const WorkforceAvailabilityPage = lazy(() => import("./pages/hr/WorkforceAvailabilityPage.jsx"));
+const LeaveRequestsPage = lazy(() => import("./pages/hr/LeaveRequestsPage.jsx"));
+const PayrollPage = lazy(() => import("./pages/hr/PayrollPage.jsx"));
+const HRProfilePage = lazy(() => import("./pages/hr/HRProfilePage.jsx"));
+const HRNotificationsPage = lazy(() => import("./pages/hr/HRNotificationsPage.jsx"));
+const HRSettingsPage = lazy(() => import("./pages/hr/HRSettingsPage.jsx"));
 
 // Site Supervisor Module
-import SupervisorLayout from "./layouts/supervisor/SupervisorLayout.jsx";
-import SupervisorDashboardPage from "./pages/supervisor/SupervisorDashboardPage.jsx";
-import SupervisorWorkersPage from "./pages/supervisor/SupervisorWorkersPage.jsx";
-import SupervisorAttendancePage from "./pages/supervisor/SupervisorAttendancePage.jsx";
-import SupervisorTasksPage from "./pages/supervisor/SupervisorTasksPage.jsx";
-import SupervisorMaterialsPage from "./pages/supervisor/SupervisorMaterialsPage.jsx";
-import SupervisorIncidentsPage from "./pages/supervisor/SupervisorIncidentsPage.jsx";
-import SupervisorProfilePage from "./pages/supervisor/SupervisorProfilePage.jsx";
-import SupervisorSettingsPage from "./pages/supervisor/SupervisorSettingsPage.jsx";
+const SupervisorDashboardPage = lazy(() => import("./pages/supervisor/SupervisorDashboardPage.jsx"));
+const SupervisorWorkersPage = lazy(() => import("./pages/supervisor/SupervisorWorkersPage.jsx"));
+const SupervisorAttendancePage = lazy(() => import("./pages/supervisor/SupervisorAttendancePage.jsx"));
+const SupervisorTasksPage = lazy(() => import("./pages/supervisor/SupervisorTasksPage.jsx"));
+const SupervisorMaterialsPage = lazy(() => import("./pages/supervisor/SupervisorMaterialsPage.jsx"));
+const SupervisorIncidentsPage = lazy(() => import("./pages/supervisor/SupervisorIncidentsPage.jsx"));
+const SupervisorProfilePage = lazy(() => import("./pages/supervisor/SupervisorProfilePage.jsx"));
+const SupervisorSettingsPage = lazy(() => import("./pages/supervisor/SupervisorSettingsPage.jsx"));
+const SupervisorNotificationsPage = lazy(() => import("./pages/supervisor/SupervisorNotificationsPage.jsx"));
 
 // Accountant Module
-import AccountantLayout from "./layouts/accountant/AccountantLayout.jsx";
-import AccountantDashboardPage from "./pages/accountant/AccountantDashboardPage.jsx";
-import AccountantBudgetsPage from "./pages/accountant/AccountantBudgetsPage.jsx";
-import AccountantExpensesPage from "./pages/accountant/AccountantExpensesPage.jsx";
-import AccountantLaborCostsPage from "./pages/accountant/AccountantLaborCostsPage.jsx";
-import AccountantProcurementCostsPage from "./pages/accountant/AccountantProcurementCostsPage.jsx";
-import AccountantInvoicesPage from "./pages/accountant/AccountantInvoicesPage.jsx";
-import AccountantEquipmentOtherCostsPage from "./pages/accountant/AccountantEquipmentOtherCostsPage.jsx";
-import AccountantAnalysisPage from "./pages/accountant/AccountantAnalysisPage.jsx";
-import AccountantReportsPage from "./pages/accountant/AccountantReportsPage.jsx";
-import AccountantNotificationsPage from "./pages/accountant/AccountantNotificationsPage.jsx";
-import AccountantProfilePage from "./pages/accountant/AccountantProfilePage.jsx";
-import AccountantSettingsPage from "./pages/accountant/AccountantSettingsPage.jsx";
-
+const AccountantDashboardPage = lazy(() => import("./pages/accountant/AccountantDashboardPage.jsx"));
+const AccountantBudgetsPage = lazy(() => import("./pages/accountant/AccountantBudgetsPage.jsx"));
+const AccountantExpensesPage = lazy(() => import("./pages/accountant/AccountantExpensesPage.jsx"));
+const AccountantLaborCostsPage = lazy(() => import("./pages/accountant/AccountantLaborCostsPage.jsx"));
+const AccountantProcurementCostsPage = lazy(() => import("./pages/accountant/AccountantProcurementCostsPage.jsx"));
+const AccountantMaterialCostsPage = lazy(() => import("./pages/accountant/AccountantMaterialCostsPage.jsx"));
+const AccountantEquipmentOtherCostsPage = lazy(() => import("./pages/accountant/AccountantEquipmentOtherCostsPage.jsx"));
+const AccountantAnalysisPage = lazy(() => import("./pages/accountant/AccountantAnalysisPage.jsx"));
+const AccountantReportsPage = lazy(() => import("./pages/accountant/AccountantReportsPage.jsx"));
+const AccountantNotificationsPage = lazy(() => import("./pages/accountant/AccountantNotificationsPage.jsx"));
+const AccountantProfilePage = lazy(() => import("./pages/accountant/AccountantProfilePage.jsx"));
+const AccountantSettingsPage = lazy(() => import("./pages/accountant/AccountantSettingsPage.jsx"));
 
 // Project Manager
-import ProjectManagerLayout from "./layouts/ProjectManagerLayout.jsx";
-import PMDashboardPage from "./pages/project-manager/DashboardPage.jsx";
-import PMMyProjectsPage from "./pages/project-manager/MyProjectsPage.jsx";
-import PMManageMaterialsPage from "./pages/project-manager/ManageMaterialsPage.jsx";
-import PMManageEquipmentPage from "./pages/project-manager/ManageEquipmentPage.jsx";
-import PMScheduleMilestonesPage from "./pages/project-manager/ScheduleMilestonesPage.jsx";
-import PMActivitiesPage from "./pages/project-manager/ActivitiesPage.jsx";
-import PMSiteReportsPage from "./pages/project-manager/SiteReportsPage.jsx";
-import PMBudgetPage from "./pages/project-manager/BudgetPage.jsx";
-import PMReportsAnalyticsPage from "./pages/project-manager/ReportsAnalyticsPage.jsx";
-import PMNotificationsPage from "./pages/project-manager/NotificationsPage.jsx";
-import PMProfilePage from "./pages/project-manager/ProfilePage.jsx";
-import PMSettingsPage from "./pages/project-manager/SettingsPage.jsx";
-import PMWorkforceOverviewPage from "./pages/project-manager/WorkforceOverviewPage.jsx";
-import PMAiInsightsPage from "./pages/project-manager/AiInsightsPage.jsx";
+const PMDashboardPage = lazy(() => import("./pages/project-manager/DashboardPage.jsx"));
+const PMMyProjectsPage = lazy(() => import("./pages/project-manager/MyProjectsPage.jsx"));
+const PMManageMaterialsPage = lazy(() => import("./pages/project-manager/ManageMaterialsPage.jsx"));
+const PMManageEquipmentPage = lazy(() => import("./pages/project-manager/ManageEquipmentPage.jsx"));
+const PMScheduleMilestonesPage = lazy(() => import("./pages/project-manager/ScheduleMilestonesPage.jsx"));
+const PMActivitiesPage = lazy(() => import("./pages/project-manager/ActivitiesPage.jsx"));
+const PMSiteReportsPage = lazy(() => import("./pages/project-manager/SiteReportsPage.jsx"));
+const PMBudgetPage = lazy(() => import("./pages/project-manager/BudgetPage.jsx"));
+const PMReportsAnalyticsPage = lazy(() => import("./pages/project-manager/ReportsAnalyticsPage.jsx"));
+const PMNotificationsPage = lazy(() => import("./pages/project-manager/NotificationsPage.jsx"));
+const PMProfilePage = lazy(() => import("./pages/project-manager/ProfilePage.jsx"));
+const PMSettingsPage = lazy(() => import("./pages/project-manager/SettingsPage.jsx"));
+const PMWorkforceOverviewPage = lazy(() => import("./pages/project-manager/WorkforceOverviewPage.jsx"));
+const PMAiInsightsPage = lazy(() => import("./pages/project-manager/AiInsightsPage.jsx"));
 
 // Site Engineer
-import SiteEngineerLayout from "./layouts/SiteEngineerLayout.jsx";
-import SEDashboardPage from "./pages/site-engineer/DashboardPage.jsx";
-import SEMyProjectsPage from "./pages/site-engineer/MyProjectsPage.jsx";
-import SEMyActivitiesPage from "./pages/site-engineer/MyActivitiesPage.jsx";
-import SESiteDiaryPage from "./pages/site-engineer/SiteDiaryPage.jsx";
-import SEWorkerAttendancePage from "./pages/site-engineer/WorkerAttendancePage.jsx";
-import SEMaterialRequestsPage from "./pages/site-engineer/MaterialRequestsPage.jsx";
-import SEWorkforcePage from "./pages/site-engineer/WorkforcePage.jsx";
-import SEEquipmentPage from "./pages/site-engineer/EquipmentPage.jsx";
-import SENotificationsPage from "./pages/site-engineer/NotificationsPage.jsx";
-import SEProfilePage from "./pages/site-engineer/ProfilePage.jsx";
+const SEDashboardPage = lazy(() => import("./pages/site-engineer/DashboardPage.jsx"));
+const SEMyProjectsPage = lazy(() => import("./pages/site-engineer/MyProjectsPage.jsx"));
+const SEMyActivitiesPage = lazy(() => import("./pages/site-engineer/MyActivitiesPage.jsx"));
+const SESiteDiaryPage = lazy(() => import("./pages/site-engineer/SiteDiaryPage.jsx"));
+const SEWorkerAttendancePage = lazy(() => import("./pages/site-engineer/WorkerAttendancePage.jsx"));
+const SEMaterialRequestsPage = lazy(() => import("./pages/site-engineer/MaterialRequestsPage.jsx"));
+const SEWorkforcePage = lazy(() => import("./pages/site-engineer/WorkforcePage.jsx"));
+const SEEquipmentPage = lazy(() => import("./pages/site-engineer/EquipmentPage.jsx"));
+const SENotificationsPage = lazy(() => import("./pages/site-engineer/NotificationsPage.jsx"));
+const SEProfilePage = lazy(() => import("./pages/site-engineer/ProfilePage.jsx"));
 
 const GM_LANDING_PAGES = [
   "/general-manager/dashboard",
@@ -158,7 +161,17 @@ function AppRoutes() {
   }
 
   return (
-    <Routes>
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
+          <div className="flex flex-col items-center gap-3">
+            <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+            <span className="text-xs font-medium text-slate-500">Loading module...</span>
+          </div>
+        </div>
+      }
+    >
+      <Routes>
       <Route path="/login" element={user ? <Navigate to={resolveLandingRoute(user)} replace /> : <LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -185,7 +198,7 @@ function AppRoutes() {
         <Route path="equipment" element={<GMEquipmentPage />} />
         <Route path="procurement" element={<GMProcurementPage />} />
         <Route path="finance" element={<GMFinancePage />} />
-        <Route path="ai-insights" element={<PlaceholderPage title="AI Insights" />} />
+        <Route path="ai-insights" element={<GMAiInsightsPage />} />
         <Route path="reports" element={<GMReportsPage />} />
         <Route path="audit-logs" element={<GMAuditLogsPage />} />
         <Route path="settings" element={<SettingsPage />} />
@@ -236,6 +249,7 @@ function AppRoutes() {
         <Route path="tasks" element={<SupervisorTasksPage />} />
         <Route path="materials" element={<SupervisorMaterialsPage />} />
         <Route path="incidents" element={<SupervisorIncidentsPage />} />
+        <Route path="notifications" element={<SupervisorNotificationsPage />} />
         <Route path="settings" element={<SupervisorSettingsPage />} />
         <Route path="profile" element={<SupervisorProfilePage />} />
       </Route>
@@ -257,8 +271,7 @@ function AppRoutes() {
         <Route path="labor-costs" element={<AccountantLaborCostsPage />} />
         <Route path="payroll" element={<AccountantLaborCostsPage />} />
         <Route path="procurement-costs" element={<AccountantProcurementCostsPage />} />
-        <Route path="material-costs" element={<AccountantProcurementCostsPage />} />
-        <Route path="invoices" element={<AccountantInvoicesPage />} />
+        <Route path="material-costs" element={<AccountantMaterialCostsPage />} />
         <Route path="equipment-other-costs" element={<AccountantEquipmentOtherCostsPage />} />
         <Route path="analysis" element={<AccountantAnalysisPage />} />
         <Route path="reports" element={<AccountantReportsPage />} />
@@ -354,6 +367,7 @@ function AppRoutes() {
       <Route path="/" element={<Navigate to={resolveLandingRoute(user)} replace />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes >
+    </Suspense>
   );
 }
 

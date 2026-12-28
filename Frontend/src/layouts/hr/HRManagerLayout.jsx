@@ -7,6 +7,7 @@ import {
   Briefcase,
   CalendarCheck,
   Users,
+  Bell,
   Settings as SettingsIcon,
   User as UserIcon,
   LogOut,
@@ -14,6 +15,7 @@ import {
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import { useNotifications } from "../../contexts/NotificationContext.jsx";
 import { hrApi } from "../../services/hr/hrApi.js";
 
 export default function HRManagerLayout() {
@@ -21,6 +23,7 @@ export default function HRManagerLayout() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef(null);
   const { user, logout } = useAuth();
+  const { unreadCount, refreshNotifications } = useNotifications();
   const { t } = useLanguage();
   const { isDark } = useTheme();
   const location = useLocation();
@@ -92,6 +95,7 @@ export default function HRManagerLayout() {
     if (pathname.includes("/hr/assignments")) return "Assignments";
     if (pathname.includes("/hr/attendance")) return "Attendance";
     if (pathname.includes("/hr/availability")) return "Workforce Availability";
+    if (pathname.includes("/hr/notifications")) return "Notifications";
     if (pathname.includes("/hr/settings")) return "Settings";
     return "Overview";
   };
@@ -210,8 +214,26 @@ export default function HRManagerLayout() {
                 </h1>
               </div>
 
-              {/* Right: User Avatar & Profile Dropdown */}
+              {/* Right: Notification Bell + User Avatar & Profile Dropdown */}
               <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    refreshNotifications?.();
+                    navigate("/hr/notifications");
+                  }}
+                  title="Notifications"
+                  aria-label="Notifications"
+                  className="relative p-2 rounded-xl border transition-all duration-150 bg-slate-100/90 hover:bg-slate-200/80 text-slate-700 dark:bg-slate-800/90 dark:hover:bg-slate-700/80 dark:text-slate-200 border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 cursor-pointer shrink-0"
+                >
+                  <Bell className="w-5 h-5" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center leading-none ring-2 ring-white dark:ring-[#0b172d] tabular-nums">
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  )}
+                </button>
+
                 <div className="relative" ref={profileMenuRef}>
                   <button
                     onClick={() => setProfileMenuOpen(!profileMenuOpen)}

@@ -64,6 +64,15 @@ export const accountantApi = {
     }
   },
 
+  async getCentralizedProjectExpenses(params = {}) {
+    try {
+      const response = await api.get("/api/accountant/project-expenses", { params });
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load centralized project expenses" };
+    }
+  },
+
   async createExpense(data) {
     try {
       const response = await api.post("/api/accountant/expenses", data);
@@ -278,10 +287,19 @@ export const accountantApi = {
 
   async getProcurementCosts(params = {}) {
     try {
-      const response = await api.get("/api/accountant/procurement-costs", { params });
+      const response = await api.get("/api/accountant/material-cost", { params });
       return { success: true, data: response.data.data };
     } catch (err) {
-      return { success: false, error: err.response?.data?.message || "Failed to load procurement costs" };
+      return { success: false, error: err.response?.data?.message || "Failed to load material costs" };
+    }
+  },
+
+  async getMaterialMovementHistory(materialId, params = {}) {
+    try {
+      const response = await api.get(`/api/accountant/material-cost/${materialId}/history`, { params });
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load material movement history" };
     }
   },
 
@@ -327,6 +345,33 @@ export const accountantApi = {
       return { success: true, data: response.data.data || response.data };
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to mark all notifications as read" };
+    }
+  },
+
+  async getReportRecipients(projectId) {
+    try {
+      const response = await api.get("/api/accountant/reports/recipients", { params: { projectId } });
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load report recipients" };
+    }
+  },
+
+  async generateAndDistributeReport(data) {
+    try {
+      const response = await api.post("/api/accountant/reports/generate", data);
+      return { success: true, data: response.data.data, message: response.data.message };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to generate and send report" };
+    }
+  },
+
+  async getGeneratedReportsHistory(params = {}) {
+    try {
+      const response = await api.get("/api/accountant/reports/generated", { params });
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load generated reports" };
     }
   },
 };

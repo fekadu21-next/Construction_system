@@ -1,6 +1,14 @@
 import { hrRepository } from "../../repositories/hr/hrRepository.js";
 import prisma from "../../config/prisma.js";
 import { notificationService } from "../notificationService.js";
+import emailService from "../emailService.js";
+import { env } from "../../config/env.js";
+import {
+  hashPassword,
+  hashToken,
+  generateResetToken,
+  normalizeEmail,
+} from "../../utils/auth.js";
 import {
   ATTENDANCE_STATUS,
   ATTENDANCE_APPROVAL_STATUS,
@@ -37,9 +45,10 @@ function calculateWorkHours(checkIn, checkOut, status) {
 
 export const hrService = {
   async generateNextEmployeeCode() {
-    const employees = await prisma.employee.findMany({
-      select: { employeeCode: true },
-    });
+    const [employees, users] = await Promise.all([
+      prisma.employee.findMany({ select: { employeeCode: true } }),
+      prisma.user.findMany({ select: { employeeId: true } }),
+    ]);
     let maxNum = 0;
     employees.forEach((emp) => {
       const match = emp.employeeCode?.match(/^EMP-(\d+)$/);
@@ -48,7 +57,425 @@ export const hrService = {
         if (n > maxNum) maxNum = n;
       }
     });
+    users.forEach((u) => {
+      const match = u.employeeId?.match(/^EMP-(\d+)$/);
+      if (match) {
+        const n = parseInt(match[1], 10);
+        if (n > maxNum) maxNum = n;
+      }
+    });
     return `EMP-${String(maxNum + 1).padStart(4, "0")}`;
+  },
+
+  /**
+   * Register a complete System User + linked Employee + Activation Invitation + Project Assignments
+   */
+  async registerSystemUser(data = {}, actorId) {
+    const ALLOWED_ROLES = [
+      "PROJECT_MANAGER",
+      "SITE_ENGINEER",
+      "SUPERVISOR",
+      "ACCOUNTANT",
+      "PROCUREMENT_OFFICER",
+    ];
+
+    const rawRole = String(data.role || "").trim().toUpperCase();
+    const roleName = rawRole === "SUPERVISER" ? "SUPERVISOR" : rawRole;
+    if (!ALLOWED_ROLES.includes(roleName)) {
+      const err = new Error("Invalid system role selected.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const firstName = String(data.firstName || "").trim();
+    const middleName = String(data.middleName || "").trim();
+    const lastName = String(data.lastName || "").trim();
+    const fullName =
+      String(data.fullName || "").trim() ||
+      [firstName, middleName, lastName].filter(Boolean).join(" ").trim();
+    if (!fullName) {
+      const err = new Error("Full Name is required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const email = normalizeEmail(String(data.email || ""));
+    if (!email || !/^[^\s@]+@gmail\.com$/i.test(email)) {
+      const err = new Error("Email address must be a valid @gmail.com address.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const phone = String(data.phone || "").replace(/[\s-]+/g, "").trim();
+    if (!phone || !/^(\+251|0)[79]\d{8}$/.test(phone)) {
+      const err = new Error(
+        "Primary phone must be a valid Ethiopian number (e.g. +251931059567 or 0931059567)."
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const department = String(data.department || "").trim();
+    const jobTitle = String(data.jobTitle || "").trim();
+    const employmentType = String(data.employmentType || "PERMANENT").trim().toUpperCase();
+    if (!department || !jobTitle) {
+      const err = new Error("Department and Job Title are required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const username = String(data.username || email).trim().toLowerCase();
+
+    const accountStatus = ["ACTIVE", "INACTIVE", "SUSPENDED"].includes(String(data.accountStatus || "").toUpperCase())
+      ? String(data.accountStatus).toUpperCase()
+      : "ACTIVE";
+    const isActive = accountStatus === "ACTIVE";
+
+    const requestedCode = String(data.employeeCode || "").trim().toUpperCase();
+    const employeeCode = requestedCode || (await this.generateNextEmployeeCode());
+
+    // Check duplicates in parallel
+    const [existingEmailUser, existingEmpCodeUser, existingEmpCodeEmp, allUsersForUsername, roleRecord] =
+      await Promise.all([
+        prisma.user.findUnique({ where: { email } }),
+        prisma.user.findFirst({ where: { employeeId: { equals: employeeCode, mode: "insensitive" } } }),
+        prisma.employee.findFirst({ where: { employeeCode: { equals: employeeCode, mode: "insensitive" } } }),
+        prisma.user.findMany({ select: { id: true, preferences: true } }),
+        prisma.role.findUnique({ where: { name: roleName } }),
+      ]);
+
+    if (!roleRecord) {
+      const err = new Error(`System role "${roleName}" does not exist in database.`);
+      err.statusCode = 400;
+      throw err;
+    }
+    if (existingEmailUser) {
+      const err = new Error(`Email "${email}" is already registered.`);
+      err.statusCode = 409;
+      throw err;
+    }
+    if (existingEmpCodeUser || existingEmpCodeEmp) {
+      const err = new Error(`Employee ID "${employeeCode}" already exists.`);
+      err.statusCode = 409;
+      throw err;
+    }
+    const usernameTaken = allUsersForUsername.some(
+      (u) => String(u.preferences?.username || "").trim().toLowerCase() === username
+    );
+    if (usernameTaken) {
+      const err = new Error(`Username "${username}" is already taken.`);
+      err.statusCode = 409;
+      throw err;
+    }
+
+    const suppliedPassword = String(data.password || "").trim();
+    if (!suppliedPassword || suppliedPassword.length < 6) {
+      const err = new Error("Password is required and must be at least 6 characters long.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    // Hash password using existing auth implementation
+    const rawActivationToken = generateResetToken();
+    const hashedActivationToken = hashToken(rawActivationToken);
+    const passwordHash = await hashPassword(suppliedPassword);
+
+    const rawProjectIds = Array.isArray(data.projectIds)
+      ? data.projectIds.filter(Boolean)
+      : data.projectId
+      ? [data.projectId]
+      : [];
+    const projectIds = [...new Set(rawProjectIds)].slice(0, 1);
+    const selectedProjectId = projectIds[0] || null;
+    const hireDate = data.hireDate ? new Date(data.hireDate) : new Date();
+    const nationalId = String(data.nationalId || "").trim() || null;
+    if (nationalId && !/^\d{14}$/.test(nationalId)) {
+      const err = new Error("National ID must be exactly 14 digits.");
+      err.statusCode = 400;
+      throw err;
+    }
+    const address = String(data.address || "").trim() || null;
+    const emergencyContactName = String(data.emergencyContactName || "").trim() || null;
+    const rawEmergencyPhone = String(data.emergencyContactPhone || data.emergencyContact || "")
+      .replace(/[\s-]+/g, "")
+      .trim();
+    if (rawEmergencyPhone && !/^(\+251|0)[79]\d{8}$/.test(rawEmergencyPhone)) {
+      const err = new Error(
+        "Emergency contact phone must be a valid Ethiopian number (e.g. +251931059567 or 0931059567)."
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+    const emergencyContactPhone = rawEmergencyPhone || null;
+    const profilePhotoUrl = String(data.profilePhotoUrl || "").trim() || null;
+    const hrNotes = String(data.hrNotes || "").trim() || null;
+    const empTypeDb = employmentType === "CONTRACT" ? "CONTRACT" : "FULL_TIME";
+    const trade = WORKER_TRADE[roleName] ? roleName : "SITE_LABORER";
+
+    const createdUser = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          fullName,
+          email,
+          phone,
+          employeeId: employeeCode,
+          jobPosition: jobTitle,
+          department,
+          address,
+          profilePhotoUrl,
+          passwordHash,
+          roleId: roleRecord.id,
+          isActive,
+          mustChangePassword: !suppliedPassword,
+          emailVerifiedAt: new Date(),
+          createdById: actorId || null,
+          preferences: {
+            username,
+            accountStatus,
+            hrNotes,
+            employmentType,
+            emergencyContactName,
+            emergencyContactPhone,
+          },
+        },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          phone: true,
+          employeeId: true,
+          jobPosition: true,
+          department: true,
+          address: true,
+          isActive: true,
+          mustChangePassword: true,
+          createdAt: true,
+          role: { select: { name: true, description: true } },
+        },
+      });
+
+      // Link existing Employee by email if present, else create without duplicating
+      const existingEmp = await tx.employee.findFirst({
+        where: { email: { equals: email, mode: "insensitive" } },
+      });
+
+      if (existingEmp) {
+        await tx.employee.update({
+          where: { id: existingEmp.id },
+          data: {
+            fullName,
+            phone,
+            address: address ?? existingEmp.address,
+            nationalId: nationalId ?? existingEmp.nationalId,
+            emergencyContactName: emergencyContactName ?? existingEmp.emergencyContactName,
+            emergencyContactPhone: emergencyContactPhone ?? existingEmp.emergencyContactPhone,
+            trade,
+            employmentType: empTypeDb,
+            hireDate,
+            status: isActive ? "ACTIVE" : "INACTIVE",
+            assignedProjectId: projectIds[0] || existingEmp.assignedProjectId,
+          },
+        });
+      } else {
+        await tx.employee.create({
+          data: {
+            employeeCode,
+            fullName,
+            phone,
+            email,
+            address,
+            nationalId,
+            emergencyContactName,
+            emergencyContactPhone,
+            trade,
+            employmentType: empTypeDb,
+            status: isActive ? "ACTIVE" : "INACTIVE",
+            hireDate,
+            workTeam: ["SUPERVISOR", "SITE_ENGINEER"].includes(roleName)
+              ? "Site Management"
+              : department,
+            assignedProjectId: projectIds[0] || null,
+            currency: "ETB",
+          },
+        });
+      }
+
+      // Atomic project availability verification & assignment inside the same transaction
+      if (selectedProjectId) {
+        const project = await tx.project.findFirst({
+          where: { id: selectedProjectId, archivedAt: null },
+          select: {
+            id: true,
+            projectName: true,
+            projectManagerId: true,
+            siteEngineerId: true,
+            supervisorId: true,
+          },
+        });
+        if (!project) {
+          const err = new Error("Selected project was not found or is archived.");
+          err.statusCode = 404;
+          throw err;
+        }
+
+        const roleMatchFilter =
+          roleName === "SUPERVISOR"
+            ? { in: ["SUPERVISOR", "SUPERVISER"] }
+            : roleName;
+
+        const existingActiveStaff = await tx.projectStaffAssignment.findFirst({
+          where: {
+            projectId: project.id,
+            role: roleMatchFilter,
+            status: "ACTIVE",
+          },
+        });
+
+        if (roleName === "PROJECT_MANAGER") {
+          if (project.projectManagerId || existingActiveStaff) {
+            const err = new Error(
+              `Project "${project.projectName}" already has an active Project Manager assigned.`
+            );
+            err.statusCode = 409;
+            throw err;
+          }
+          const updated = await tx.project.updateMany({
+            where: { id: project.id, projectManagerId: null },
+            data: { projectManagerId: user.id },
+          });
+          if (updated.count === 0) {
+            const err = new Error(
+              `Project "${project.projectName}" already has an active Project Manager assigned.`
+            );
+            err.statusCode = 409;
+            throw err;
+          }
+        } else if (roleName === "SITE_ENGINEER") {
+          if (project.siteEngineerId || existingActiveStaff) {
+            const err = new Error(
+              `Project "${project.projectName}" already has an active Site Engineer assigned.`
+            );
+            err.statusCode = 409;
+            throw err;
+          }
+          const updated = await tx.project.updateMany({
+            where: { id: project.id, siteEngineerId: null },
+            data: { siteEngineerId: user.id },
+          });
+          if (updated.count === 0) {
+            const err = new Error(
+              `Project "${project.projectName}" already has an active Site Engineer assigned.`
+            );
+            err.statusCode = 409;
+            throw err;
+          }
+        } else if (roleName === "SUPERVISOR") {
+          if (project.supervisorId || existingActiveStaff) {
+            const err = new Error(
+              `Project "${project.projectName}" already has an active Supervisor assigned.`
+            );
+            err.statusCode = 409;
+            throw err;
+          }
+          const updated = await tx.project.updateMany({
+            where: { id: project.id, supervisorId: null },
+            data: { supervisorId: user.id },
+          });
+          if (updated.count === 0) {
+            const err = new Error(
+              `Project "${project.projectName}" already has an active Supervisor assigned.`
+            );
+            err.statusCode = 409;
+            throw err;
+          }
+        } else if (roleName === "ACCOUNTANT") {
+          if (existingActiveStaff) {
+            const err = new Error(
+              `Project "${project.projectName}" already has an active Accountant assigned.`
+            );
+            err.statusCode = 409;
+            throw err;
+          }
+        } else if (roleName === "PROCUREMENT_OFFICER") {
+          if (existingActiveStaff) {
+            const err = new Error(
+              `Project "${project.projectName}" already has an active Procurement Officer assigned.`
+            );
+            err.statusCode = 409;
+            throw err;
+          }
+        }
+
+        await tx.projectStaffAssignment.create({
+          data: {
+            userId: user.id,
+            projectId: project.id,
+            role: roleName,
+            isPrimary: true,
+            status: "ACTIVE",
+            assignedAt: new Date(),
+            assignedById: actorId || null,
+            notes: hrNotes || "Assigned during HR system user registration",
+          },
+        });
+      }
+
+      // Create 72h activation token in PasswordResetToken
+      await tx.passwordResetToken.create({
+        data: {
+          userId: user.id,
+          tokenHash: hashedActivationToken,
+          expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000),
+        },
+      });
+
+      if (actorId) {
+        await tx.auditLog.create({
+          data: {
+            actorUserId: actorId,
+            action: "SYSTEM_USER_REGISTERED",
+            entityType: "User",
+            entityId: user.id,
+            details: {
+              fullName,
+              email,
+              username,
+              employeeCode,
+              role: roleName,
+              department,
+              jobTitle,
+              accountStatus,
+              projectIds,
+            },
+          },
+        });
+      }
+
+      return user;
+    }, { maxWait: 10000, timeout: 20000 });
+
+    const activationLink = `${env.FRONTEND_URL || "http://localhost:5174"}/reset-password?token=${rawActivationToken}`;
+    let emailSent = false;
+    try {
+      await emailService.sendPasswordResetEmail({
+        to: email,
+        token: rawActivationToken,
+        resetUrl: activationLink,
+        userName: fullName,
+      });
+      emailSent = true;
+    } catch (mailErr) {
+      console.warn("Activation email dispatch notice:", mailErr?.message);
+    }
+
+    return {
+      ...createdUser,
+      username,
+      employeeCode,
+      accountStatus,
+      activationLink,
+      emailSent,
+    };
   },
 
   /**
@@ -147,7 +574,14 @@ export const hrService = {
         phone: u.phone,
         role,
         roleDescription: u.role?.description || "",
+        jobPosition: u.jobPosition || null,
+        department: u.department || null,
+        address: u.address || null,
         isActive: u.isActive,
+        status: u.isActive ? "ACTIVE" : "INACTIVE",
+        mustChangePassword: Boolean(u.mustChangePassword),
+        emailVerifiedAt: u.emailVerifiedAt || null,
+        createdAt: u.createdAt || null,
         isImported: Boolean(matched),
         employeeCode: matched?.employeeCode || null,
         employeeId: matched?.id || null,
@@ -1611,17 +2045,15 @@ export const hrService = {
     const empWhere = {
       status: { in: ["ACTIVE", "ON_LEAVE", "PENDING_APPROVAL"] },
       trade: { notIn: SYSTEM_USER_ROLES },
+      assignedProjectId: projectId && projectId !== "all" ? projectId : { not: null },
     };
-    if (projectId && projectId !== "all") {
-      empWhere.assignedProjectId = projectId;
-    }
 
     const targetDateStart = new Date(date);
     targetDateStart.setUTCHours(0, 0, 0, 0);
     const targetDateEnd = new Date(date);
     targetDateEnd.setUTCHours(23, 59, 59, 999);
 
-    const [employees, activeLeaves, attendanceLogs, supervisorsList] = await Promise.all([
+    const [rawEmployees, sysUsers, activeLeaves, attendanceLogs, supervisorsList] = await Promise.all([
       prisma.employee.findMany({
         where: empWhere,
         orderBy: { fullName: "asc" },
@@ -1629,6 +2061,7 @@ export const hrService = {
           id: true,
           employeeCode: true,
           fullName: true,
+          email: true,
           trade: true,
           phone: true,
           dailyRate: true,
@@ -1645,6 +2078,9 @@ export const hrService = {
             },
           },
         },
+      }),
+      prisma.user.findMany({
+        select: { email: true, employeeId: true },
       }),
       prisma.leaveRequest.findMany({
         where: {
@@ -1664,6 +2100,16 @@ export const hrService = {
       this.getComprehensiveSupervisorsList(),
     ]);
 
+    const sysUserEmails = new Set(sysUsers.map((u) => (u.email || "").trim().toLowerCase()).filter(Boolean));
+    const sysUserCodes = new Set(sysUsers.map((u) => (u.employeeId || "").trim().toUpperCase()).filter(Boolean));
+    const employees = rawEmployees.filter((emp) => {
+      const email = String(emp.email || "").trim().toLowerCase();
+      const code = String(emp.employeeCode || "").trim().toUpperCase();
+      if (email && sysUserEmails.has(email)) return false;
+      if (code && sysUserCodes.has(code)) return false;
+      return true;
+    });
+
     const projectSupervisorMap = new Map();
     supervisorsList.forEach((s) => {
       (s.projectIds || (s.projectId ? [s.projectId] : [])).forEach((pid) => {
@@ -1681,54 +2127,66 @@ export const hrService = {
       logsMap.set(log.employeeId, log);
     });
 
-    // 2. Merge so every relevant employee has an entry
-    const merged = employees.map((emp) => {
-      const log = logsMap.get(emp.id);
-      const leave = leaveMap.get(emp.id);
+    // 2. Include ONLY assigned workers whose attendance was submitted/approved by a supervisor
+    const merged = employees
+      .filter((emp) => {
+        if (!emp.assignedProjectId) return false;
+        const log = logsMap.get(emp.id);
+        if (!log) return false;
+        const appStatus = String(log.approvalStatus || "").toUpperCase();
+        return appStatus === "SUBMITTED" || appStatus === "APPROVED";
+      })
+      .map((emp) => {
+        const log = logsMap.get(emp.id);
+        const leave = leaveMap.get(emp.id);
 
-      const status = log ? log.status : leave ? "ON_LEAVE" : "PRESENT";
-      const checkInTime = log ? log.checkInTime : (status === "PRESENT" || status === "LATE" ? "08:00" : null);
-      const checkOutTime = log ? log.checkOutTime : (status === "PRESENT" ? "17:00" : status === "HALF_DAY" ? "12:00" : null);
-      const workHours = log && log.workHours !== null && log.workHours !== undefined
-        ? Number(log.workHours)
-        : calculateWorkHours(checkInTime, checkOutTime, status);
-      const overtimeHours = log ? Number(log.overtimeHours) : 0;
-      const notes = log ? (log.notes || "") : (leave ? `On approved ${leave.leaveType.toLowerCase()} leave` : "");
-      const approvalStatus = log ? (log.approvalStatus || "APPROVED") : "DRAFT";
-      const supervisor = log?.recordedBy || (emp.assignedProjectId ? projectSupervisorMap.get(emp.assignedProjectId) : null) || null;
+        const status = log.status;
+        const checkInTime = log.checkInTime || null;
+        const checkOutTime = log.checkOutTime || null;
+        const workHours =
+          log.workHours !== null && log.workHours !== undefined
+            ? Number(log.workHours)
+            : calculateWorkHours(checkInTime, checkOutTime, status);
+        const overtimeHours = Number(log.overtimeHours || 0);
+        const notes = log.notes || "";
+        const approvalStatus = log.approvalStatus || "SUBMITTED";
+        const supervisor =
+          log.recordedBy ||
+          (emp.assignedProjectId ? projectSupervisorMap.get(emp.assignedProjectId) : null) ||
+          null;
 
-      return {
-        id: log ? log.id : null,
-        employeeId: emp.id,
-        employeeCode: emp.employeeCode,
-        fullName: emp.fullName,
-        trade: emp.trade,
-        employmentType: emp.employmentType,
-        employeeStatus: emp.status,
-        projectId: emp.assignedProjectId,
-        projectName: emp.assignedProject?.projectName,
-        projectCode: emp.assignedProject?.projectCode,
-        workTeam: emp.workTeam || "Main Team",
-        employee: emp,
-        status,
-        checkInTime,
-        checkOutTime,
-        workHours,
-        overtimeHours,
-        notes,
-        approvalStatus,
-        supervisorId: supervisor?.id || log?.recordedById || null,
-        recordedById: log?.recordedById || supervisor?.id || null,
-        recordedBy: log?.recordedBy || supervisor || null,
-        supervisorName: log?.recordedBy?.fullName || supervisor?.fullName || "Site Supervisor",
-        reviewedById: log?.reviewedById || null,
-        correctionReason: log?.correctionReason || null,
-        submittedAt: log?.submittedAt || null,
-        reviewedAt: log?.reviewedAt || null,
-        isLogged: !!log,
-        isOnApprovedLeave: !!leave,
-      };
-    });
+        return {
+          id: log.id,
+          employeeId: emp.id,
+          employeeCode: emp.employeeCode,
+          fullName: emp.fullName,
+          trade: emp.trade,
+          employmentType: emp.employmentType,
+          employeeStatus: emp.status,
+          projectId: log.projectId || emp.assignedProjectId,
+          projectName: log.project?.projectName || emp.assignedProject?.projectName,
+          projectCode: log.project?.projectCode || emp.assignedProject?.projectCode,
+          workTeam: emp.workTeam || "Main Team",
+          employee: emp,
+          status,
+          checkInTime,
+          checkOutTime,
+          workHours,
+          overtimeHours,
+          notes,
+          approvalStatus,
+          supervisorId: supervisor?.id || log.recordedById || null,
+          recordedById: log.recordedById || supervisor?.id || null,
+          recordedBy: log.recordedBy || supervisor || null,
+          supervisorName: log.recordedBy?.fullName || supervisor?.fullName || "Site Supervisor",
+          reviewedById: log.reviewedById || null,
+          correctionReason: log.correctionReason || null,
+          submittedAt: log.submittedAt || null,
+          reviewedAt: log.reviewedAt || null,
+          isLogged: true,
+          isOnApprovedLeave: !!leave,
+        };
+      });
 
     const presentCount = merged.filter((r) => r.status === "PRESENT").length;
     const lateCount = merged.filter((r) => r.status === "LATE").length;
@@ -1928,25 +2386,58 @@ export const hrService = {
     targetDate.setUTCHours(0, 0, 0, 0);
     const targetDateStr = targetDate.toISOString().split("T")[0];
 
-    // Today's daily attendance stats
-    const dailyData = await this.getDailyAttendance(targetDateStr, projectId);
+    const start14 = new Date(targetDate);
+    start14.setUTCDate(start14.getUTCDate() - 13);
+    start14.setUTCHours(0, 0, 0, 0);
 
-    // 14-day trends:
+    // Fetch daily stats, 14-day trend logs, active projects, worker counts, targetDate logs, and pending sheets in parallel
+    const [dailyData, trendLogs, allProjects, workerCountGroups, targetDateLogs, pendingSheets] = await Promise.all([
+      this.getDailyAttendance(targetDateStr, projectId),
+      prisma.attendance.findMany({
+        where: {
+          date: { gte: start14, lte: targetDate },
+          ...(projectId && projectId !== "all" ? { projectId } : {}),
+        },
+        select: { date: true, status: true },
+      }),
+      prisma.project.findMany({
+        where: { archivedAt: null },
+        select: { id: true, projectName: true, projectCode: true, location: true },
+      }),
+      prisma.employee.groupBy({
+        by: ["assignedProjectId"],
+        where: {
+          assignedProjectId: { not: null },
+          status: { in: ["ACTIVE", "ON_LEAVE"] },
+        },
+        _count: { id: true },
+      }),
+      prisma.attendance.findMany({
+        where: { date: targetDate, projectId: { not: null } },
+        select: { projectId: true, status: true, approvalStatus: true },
+      }),
+      prisma.attendance.groupBy({
+        by: ["date", "projectId"],
+        where: { approvalStatus: "SUBMITTED" },
+        _count: true,
+        orderBy: { date: "desc" },
+      }),
+    ]);
+
+    // Bucket 14-day trend logs by YYYY-MM-DD
+    const trendByDay = new Map();
+    for (const log of trendLogs) {
+      const key = log.date.toISOString().split("T")[0];
+      if (!trendByDay.has(key)) trendByDay.set(key, []);
+      trendByDay.get(key).push(log);
+    }
+
     const daysTrend = [];
     for (let i = 13; i >= 0; i--) {
       const d = new Date(targetDate);
       d.setUTCDate(d.getUTCDate() - i);
       const dStr = d.toISOString().split("T")[0];
-      const start = new Date(d);
-      start.setUTCHours(0, 0, 0, 0);
-
-      const logs = await prisma.attendance.findMany({
-        where: {
-          date: start,
-          ...(projectId && projectId !== "all" ? { projectId } : {}),
-        },
-        select: { status: true, overtimeHours: true, workHours: true },
-      });
+      const logs = trendByDay.get(dStr) || [];
 
       const pCount = logs.filter((l) => l.status === "PRESENT").length;
       const lCount = logs.filter((l) => l.status === "LATE").length;
@@ -1970,72 +2461,58 @@ export const hrService = {
       });
     }
 
-    // Project-wise attendance summary for targetDate
-    const allProjects = await prisma.project.findMany({
-      where: { archivedAt: null },
-      select: { id: true, projectName: true, projectCode: true, location: true },
+    // Index worker counts and targetDate logs by projectId
+    const workerCountByProject = new Map(
+      workerCountGroups.map((g) => [g.assignedProjectId, g._count.id])
+    );
+    const logsByProject = new Map();
+    for (const log of targetDateLogs) {
+      if (!logsByProject.has(log.projectId)) logsByProject.set(log.projectId, []);
+      logsByProject.get(log.projectId).push(log);
+    }
+
+    const projectSummaries = allProjects.map((p) => {
+      const workersCount = workerCountByProject.get(p.id) || 0;
+      const logs = logsByProject.get(p.id) || [];
+
+      const pCount = logs.filter((l) => l.status === "PRESENT").length;
+      const lCount = logs.filter((l) => l.status === "LATE").length;
+      const hCount = logs.filter((l) => l.status === "HALF_DAY").length;
+      const aCount = logs.filter((l) => l.status === "ABSENT").length;
+      const effective = pCount + lCount + hCount * 0.5;
+      const rate = workersCount > 0 ? Math.round((effective / workersCount) * 100) : (logs.length > 0 ? 100 : 0);
+
+      let status = "NO_DATA";
+      if (logs.length > 0) {
+        if (logs.every((l) => l.approvalStatus === "APPROVED")) status = "APPROVED";
+        else if (logs.some((l) => l.approvalStatus === "SUBMITTED")) status = "SUBMITTED";
+        else status = "DRAFT";
+      }
+
+      return {
+        id: p.id,
+        projectName: p.projectName,
+        projectCode: p.projectCode,
+        location: p.location,
+        assignedWorkers: workersCount,
+        present: pCount,
+        absent: aCount,
+        late: lCount,
+        halfDay: hCount,
+        attendanceRate: rate,
+        status,
+      };
     });
 
-    const projectSummaries = await Promise.all(
-      allProjects.map(async (p) => {
-        const workersCount = await prisma.employee.count({
-          where: { assignedProjectId: p.id, status: { in: ["ACTIVE", "ON_LEAVE"] } },
-        });
-
-        const logs = await prisma.attendance.findMany({
-          where: { projectId: p.id, date: targetDate },
-          select: { status: true, approvalStatus: true },
-        });
-
-        const pCount = logs.filter((l) => l.status === "PRESENT").length;
-        const lCount = logs.filter((l) => l.status === "LATE").length;
-        const hCount = logs.filter((l) => l.status === "HALF_DAY").length;
-        const aCount = logs.filter((l) => l.status === "ABSENT").length;
-        const effective = pCount + lCount + hCount * 0.5;
-        const rate = workersCount > 0 ? Math.round((effective / workersCount) * 100) : (logs.length > 0 ? 100 : 0);
-
-        let status = "NO_DATA";
-        if (logs.length > 0) {
-          if (logs.every((l) => l.approvalStatus === "APPROVED")) status = "APPROVED";
-          else if (logs.some((l) => l.approvalStatus === "SUBMITTED")) status = "SUBMITTED";
-          else status = "DRAFT";
-        }
-
-        return {
-          id: p.id,
-          projectName: p.projectName,
-          projectCode: p.projectCode,
-          location: p.location,
-          assignedWorkers: workersCount,
-          present: pCount,
-          absent: aCount,
-          late: lCount,
-          halfDay: hCount,
-          attendanceRate: rate,
-          status,
-        };
-      })
-    );
-
-    // Pending approval sheets
-    const pendingSheets = await prisma.attendance.groupBy({
-      by: ["date", "projectId"],
-      where: { approvalStatus: "SUBMITTED" },
-      _count: true,
-      orderBy: { date: "desc" },
+    const formattedPending = pendingSheets.map((ps) => {
+      const proj = ps.projectId ? allProjects.find((p) => p.id === ps.projectId) : null;
+      return {
+        date: ps.date.toISOString().split("T")[0],
+        projectId: ps.projectId,
+        projectName: proj ? proj.projectName : "All Sites",
+        count: ps._count,
+      };
     });
-
-    const formattedPending = await Promise.all(
-      pendingSheets.map(async (ps) => {
-        const proj = ps.projectId ? allProjects.find((p) => p.id === ps.projectId) : null;
-        return {
-          date: ps.date.toISOString().split("T")[0],
-          projectId: ps.projectId,
-          projectName: proj ? proj.projectName : "All Sites",
-          count: ps._count,
-        };
-      })
-    );
 
     return {
       date: targetDateStr,
@@ -2580,8 +3057,8 @@ export const hrService = {
     };
   },
 
-  async getProjects() {
-    return hrRepository.findProjects();
+  async getProjects(filters = {}) {
+    return hrRepository.findProjects(filters);
   },
 
   async getAvailableWorkers() {
@@ -2618,75 +3095,135 @@ export const hrService = {
     return workers;
   },
 
-  async assignWorkerToProject({ employeeId, workerId, projectId, jobRole, roleOnProject, workTeam, startDate, endDate, notes }, actorId) {
-    const targetEmployeeId = employeeId || workerId;
-    const targetJobRole = jobRole || roleOnProject;
+  async assignWorkerToProject(
+    { employeeId, workerId, employeeIds, workerIds, projectId, jobRole, roleOnProject, workTeam, startDate, endDate, notes },
+    actorId
+  ) {
+    const rawIds = Array.isArray(employeeIds)
+      ? employeeIds
+      : Array.isArray(workerIds)
+      ? workerIds
+      : [employeeId || workerId];
+    const targetIds = [...new Set(rawIds.filter(Boolean))];
+    const targetJobRole = (jobRole || roleOnProject || "").trim();
 
-    if (!targetEmployeeId || !projectId) {
-      throw new Error("Worker ID and Project ID are required");
+    if (targetIds.length === 0 || !projectId) {
+      throw new Error("At least one Worker ID and a Destination Project ID are required");
     }
 
-    const [employee, project] = await Promise.all([
-      prisma.employee.findUnique({ where: { id: targetEmployeeId } }),
+    const parsedStartDate = startDate ? new Date(startDate) : new Date();
+    if (Number.isNaN(parsedStartDate.getTime())) {
+      throw new Error("Valid Deployment Start Date is required");
+    }
+    const parsedEndDate = endDate ? new Date(endDate) : null;
+    if (parsedEndDate && Number.isNaN(parsedEndDate.getTime())) {
+      throw new Error("Invalid Expected End Date");
+    }
+
+    const [project, employees, existingActives] = await Promise.all([
       prisma.project.findUnique({ where: { id: projectId } }),
+      prisma.employee.findMany({ where: { id: { in: targetIds } } }),
+      prisma.projectAssignment.findMany({
+        where: { employeeId: { in: targetIds }, status: "ACTIVE" },
+        include: { project: { select: { id: true, projectName: true } } },
+      }),
     ]);
 
-    if (!employee) throw new Error("Worker not found");
-    if (!project) throw new Error("Project not found");
-    if (project.archivedAt) throw new Error("Cannot assign worker to an archived project");
+    if (!project) throw new Error("Destination project not found");
+    if (project.archivedAt) throw new Error("Cannot assign workers to an archived project");
 
-    // Check existing active assignment
-    const existingActive = await prisma.projectAssignment.findFirst({
-      where: { employeeId: targetEmployeeId, status: "ACTIVE" },
-      include: { project: true },
-    });
-
-    if (existingActive) {
-      if (existingActive.projectId === projectId) {
-        throw new Error(`Worker is already actively assigned to "${project.projectName}"`);
-      }
-      // Overlapping prevention
-      throw new Error(`Worker is currently actively assigned to "${existingActive.project.projectName}". Please use the Transfer workflow with an effective transfer date.`);
+    if (employees.length !== targetIds.length) {
+      throw new Error("One or more selected workers could not be found");
     }
 
-    const assignment = await prisma.projectAssignment.create({
-      data: {
-        employeeId: targetEmployeeId,
-        projectId,
-        jobRole: targetJobRole || employee.trade,
-        workTeam: workTeam || employee.workTeam || "Main Team",
-        startDate: startDate ? new Date(startDate) : new Date(),
-        endDate: endDate ? new Date(endDate) : null,
-        status: "ACTIVE",
-        notes: notes || null,
-        assignedById: actorId,
-      },
-      include: { project: true, employee: true },
-    });
+    const empById = new Map(employees.map((e) => [e.id, e]));
 
-    // Sync employee table
-    await prisma.employee.update({
-      where: { id: targetEmployeeId },
-      data: {
-        assignedProjectId: projectId,
-        workTeam: workTeam || employee.workTeam,
+    const unavailable = employees.filter((e) => e.status !== "ACTIVE" || e.assignedProjectId !== null);
+    if (unavailable.length > 0) {
+      const names = unavailable.map((e) => `${e.fullName} (${e.employeeCode || e.status})`).join(", ");
+      throw new Error(`Selected worker(s) are no longer available for assignment: ${names}`);
+    }
+
+    if (existingActives.length > 0) {
+      const conflicts = existingActives
+        .map((a) => `${empById.get(a.employeeId)?.fullName || a.employeeId} → "${a.project?.projectName || "another project"}"`)
+        .join("; ");
+      throw new Error(`Active assignment conflict detected: ${conflicts}. Use Transfer instead.`);
+    }
+
+    const assignments = await prisma.$transaction(
+      async (tx) => {
+        // Optimistic concurrency guard: claim all selected unassigned active workers first
+        const claimed = await tx.employee.updateMany({
+          where: {
+            id: { in: targetIds },
+            assignedProjectId: null,
+            status: "ACTIVE",
+          },
+          data: {
+            assignedProjectId: projectId,
+            ...(workTeam ? { workTeam } : {}),
+          },
+        });
+
+        if (claimed.count !== targetIds.length) {
+          throw new Error("One or more selected workers are no longer available. Please refresh and try again.");
+        }
+
+        const assignmentRows = employees.map((emp) => ({
+          employeeId: emp.id,
+          projectId,
+          jobRole: targetJobRole || emp.trade,
+          workTeam: workTeam || emp.workTeam || "Main Team",
+          startDate: parsedStartDate,
+          endDate: parsedEndDate,
+          status: "ACTIVE",
+          notes: notes || null,
+          assignedById: actorId,
+        }));
+
+        await tx.projectAssignment.createMany({
+          data: assignmentRows,
+        });
+
+        const createdAssignments = await tx.projectAssignment.findMany({
+          where: {
+            employeeId: { in: targetIds },
+            projectId,
+            status: "ACTIVE",
+          },
+          include: { project: true, employee: true },
+        });
+
+        if (actorId && createdAssignments.length > 0) {
+          await tx.auditLog.create({
+            data: {
+              actorUserId: actorId,
+              action: targetIds.length > 1 ? "ASSIGN_WORKERS_BATCH" : "ASSIGN_WORKER_PROJECT",
+              entityType: "ProjectAssignment",
+              entityId: createdAssignments[0].id,
+              details: {
+                projectId,
+                count: createdAssignments.length,
+                employeeIds: targetIds,
+                jobRole: targetJobRole || null,
+              },
+            },
+          });
+        }
+
+        return createdAssignments;
       },
-    });
+      { maxWait: 10000, timeout: 20000 }
+    );
 
     try {
-      await prisma.auditLog.create({
-        data: {
-          actorUserId: actorId,
-          action: "ASSIGN_WORKER_PROJECT",
-          entityType: "ProjectAssignment",
-          entityId: assignment.id,
-          details: { employeeId: targetEmployeeId, projectId, jobRole: assignment.jobRole },
-        },
-      });
-
       await notificationService.createNotification({
-        title: "Worker Assigned to Project",
-        message: `${employee.fullName} (${employee.trade}) assigned to "${project.projectName}"`,
+        title: employees.length > 1 ? "Workers Assigned to Project" : "Worker Assigned to Project",
+        message:
+          employees.length > 1
+            ? `${employees.length} workers deployed to "${project.projectName}"`
+            : `${employees[0].fullName} (${employees[0].trade}) assigned to "${project.projectName}"`,
         type: "INFO",
         category: "WORKFORCE",
         link: "/hr/employees",
@@ -2695,7 +3232,9 @@ export const hrService = {
       console.warn("Assignment notification warning:", e.message);
     }
 
-    return assignment;
+    return targetIds.length === 1 && !Array.isArray(employeeIds) && !Array.isArray(workerIds)
+      ? assignments[0]
+      : { count: assignments.length, assignments };
   },
 
   async transferWorker({ employeeId, workerId, toProjectId, projectId, effectiveDate, jobRole, roleOnProject, newRole, workTeam, reason, notes }, actorId) {

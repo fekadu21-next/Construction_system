@@ -1,6 +1,17 @@
 import { verifyAccessToken } from "../utils/auth.js";
 import prisma from "../config/prisma.js";
 
+const AUTH_USER_CACHE_TTL_MS = 20 * 1000;
+const authUserCache = new Map();
+
+export function invalidateAuthCache(userId) {
+  if (userId) {
+    authUserCache.delete(userId);
+  } else {
+    authUserCache.clear();
+  }
+}
+
 export const authenticate = async (req, res, next) => {
   try {
     let token = null;
@@ -21,11 +32,23 @@ export const authenticate = async (req, res, next) => {
 
     const decoded = verifyAccessToken(token);
 
-    // Verify user is still active
-    const user = await prisma.user.findUnique({
-      where: { id: decoded.userId },
-      select: { isActive: true, role: { select: { name: true } } },
-    });
+    let user = null;
+    const cached = authUserCache.get(decoded.userId);
+    if (cached && cached.expiresAt > Date.now()) {
+      user = cached.user;
+    } else {
+      // Verify user is still active
+      user = await prisma.user.findUnique({
+        where: { id: decoded.userId },
+        select: { isActive: true, role: { select: { name: true } } },
+      });
+      if (user) {
+        authUserCache.set(decoded.userId, {
+          user,
+          expiresAt: Date.now() + AUTH_USER_CACHE_TTL_MS,
+        });
+      }
+    }
 
     if (!user || !user.isActive) {
       return res.status(401).json({

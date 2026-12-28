@@ -110,7 +110,6 @@ export const notificationService = {
         data: {
           recipientRole,
           recipientUserId: resolvedRecipientUserId,
-          projectId,
           title,
           message,
           type,

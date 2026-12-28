@@ -197,12 +197,18 @@ def analyze_cost_prediction(data):
     schedule_variance_days = int(round(elapsed_days - expected_elapsed))
     snapshot_month = max(1, min(8, int(np.ceil(p * 8.0))))
 
-    project_type = infer_project_type(
-        data.get("projectName", ""),
-        data.get("description", ""),
-        data.get("scopeSummary", ""),
+    project_type = (
+        str(data.get("projectType")).strip()
+        if data.get("projectType") and str(data.get("projectType")).strip()
+        else infer_project_type(
+            data.get("projectName", ""),
+            data.get("description", ""),
+            data.get("scopeSummary", ""),
+        )
     )
-    region, city = infer_region_and_city(data.get("location", ""))
+    inferred_region, inferred_city = infer_region_and_city(data.get("location", ""))
+    region = str(data.get("region")).strip() if data.get("region") and str(data.get("region")).strip() else inferred_region
+    city = str(data.get("city")).strip() if data.get("city") and str(data.get("city")).strip() else inferred_city
 
     artifact = load_cost_model()
     if artifact is not None:
@@ -361,6 +367,32 @@ def analyze_delay_risk(data):
 
 
 def main():
+    if "--worker" in sys.argv:
+        # Persistent NDJSON worker mode: load model once and serve requests in milliseconds
+        load_cost_model()
+        for raw_line in sys.stdin:
+            line = raw_line.strip()
+            if not line:
+                continue
+            req_id = None
+            try:
+                input_data = json.loads(line)
+                req_id = input_data.get("id")
+                action = input_data.get("action", "cost")
+                data = input_data.get("data", {})
+                if action == "cost":
+                    result = analyze_cost_prediction(data)
+                elif action == "delay":
+                    result = analyze_delay_risk(data)
+                else:
+                    result = {"status": "ERROR", "message": f"Unknown prediction action: {action}"}
+                sys.stdout.write(json.dumps({"id": req_id, "result": result}) + "\n")
+                sys.stdout.flush()
+            except Exception as e:
+                sys.stdout.write(json.dumps({"id": req_id, "result": {"status": "ERROR", "message": str(e)}}) + "\n")
+                sys.stdout.flush()
+        return
+
     try:
         input_data = json.loads(sys.stdin.read())
         action = input_data.get("action", "cost")

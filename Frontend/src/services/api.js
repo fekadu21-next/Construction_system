@@ -207,4 +207,75 @@ api.interceptors.response.use(
   }
 );
 
+// In-flight GET deduplication + Stale-While-Revalidate GET cache (auto-cleared on mutations)
+const _inflightGets = new Map();
+const _getCache = new Map();
+const GET_CACHE_FRESH_MS = 8_000;
+const GET_CACHE_TTL_MS = 45_000;
+
+function buildGetKey(url, config = {}) {
+  const params = config?.params;
+  let paramStr = "";
+  if (params && typeof params === "object") {
+    const entries = Object.entries(params)
+      .filter(([, v]) => v !== undefined && v !== null && v !== "")
+      .sort(([a], [b]) => a.localeCompare(b));
+    if (entries.length) paramStr = JSON.stringify(entries);
+  }
+  const token = localStorage.getItem("accessToken") || "";
+  return `${token.slice(-12)}|${url}|${paramStr}`;
+}
+
+function fetchAndCache(url, config, key) {
+  if (_inflightGets.has(key)) return _inflightGets.get(key);
+  const promise = rawGet(url, config)
+    .then((response) => {
+      _getCache.set(key, { at: Date.now(), response });
+      return response;
+    })
+    .finally(() => {
+      _inflightGets.delete(key);
+    });
+  _inflightGets.set(key, promise);
+  return promise;
+}
+
+const rawGet = api.get.bind(api);
+api.get = (url, config) => {
+  const shouldSkipCache =
+    !url ||
+    url.includes("/api/auth/") ||
+    url.includes("/notifications/stream") ||
+    config?.skipCache;
+
+  if (shouldSkipCache) {
+    return rawGet(url, config);
+  }
+
+  const key = buildGetKey(url, config);
+  const cached = _getCache.get(key);
+  if (cached) {
+    const age = Date.now() - cached.at;
+    if (age < GET_CACHE_FRESH_MS) {
+      return Promise.resolve(cached.response);
+    }
+    if (age < GET_CACHE_TTL_MS) {
+      // Return instant cached data while silently refreshing in background
+      fetchAndCache(url, config, key).catch(() => {});
+      return Promise.resolve(cached.response);
+    }
+  }
+
+  return fetchAndCache(url, config, key);
+};
+
+// Clear cached GET responses on any mutating request so data stays fresh
+for (const method of ["post", "put", "patch", "delete"]) {
+  const rawMethod = api[method].bind(api);
+  api[method] = (...args) => {
+    _getCache.clear();
+    return rawMethod(...args);
+  };
+}
+
 export default api;

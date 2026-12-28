@@ -53,9 +53,6 @@ export const NotificationProvider = ({ children }) => {
     window.addEventListener("auth:token-refreshed", onTokenRefreshed);
     return () => window.removeEventListener("auth:token-refreshed", onTokenRefreshed);
   }, []);
-
-  // Depend on userId (not the user object) so /api/auth/me or profile updates
-  // do not re-trigger notification fetches and SSE reconnections.
   const fetchNotifications = useCallback(async () => {
     if (!userId) return;
     try {

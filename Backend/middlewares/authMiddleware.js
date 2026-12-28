@@ -12,6 +12,8 @@ export function clearAuthCache(userId) {
   else authCache.clear();
 }
 
+export const invalidateAuthCache = clearAuthCache;
+
 export const authenticate = async (req, res, next) => {
   try {
     let token = null;

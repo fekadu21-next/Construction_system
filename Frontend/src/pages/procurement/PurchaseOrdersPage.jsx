@@ -22,6 +22,8 @@ import {
   ShieldCheck,
   ShoppingCart,
   Truck,
+  User,
+  UserCheck,
   Wallet,
   X,
 } from "lucide-react";
@@ -602,6 +604,8 @@ export default function PurchaseOrdersPage() {
 
   const renderMaterialCard = (order, index = 0) => {
     const receivedPercent = Math.min(100, Math.max(0, Number(order.receivedPercent || 0)));
+    const seName = order.materialRequest?.requestedBy?.fullName || order.project?.siteEngineer?.fullName;
+    const pmName = order.materialRequest?.reviewedBy?.fullName || order.project?.projectManager?.fullName;
     const metaItems = [
       { label: "Supplier", value: order.supplierName || "Supplier TBD", icon: Building2 },
       { label: "Project", value: order.project?.projectName || "Project", icon: MapPin },
@@ -649,6 +653,21 @@ export default function PurchaseOrdersPage() {
                 })}
               </div>
 
+              {(seName || pmName) && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {seName && (
+                    <span className="inline-flex items-center gap-1">
+                      <User className="h-3 w-3 text-[#2563eb]" /> SE: <strong className={isDark ? "text-slate-200" : "text-slate-700"}>{seName}</strong>
+                    </span>
+                  )}
+                  {pmName && (
+                    <span className="inline-flex items-center gap-1">
+                      <UserCheck className="h-3 w-3 text-[#16a34a]" /> PM: <strong className={isDark ? "text-slate-200" : "text-slate-700"}>{pmName}</strong>
+                    </span>
+                  )}
+                </div>
+              )}
+
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {(order.lines || []).slice(0, 3).map((line) => (
                   <span key={line.id} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
@@ -676,10 +695,10 @@ export default function PurchaseOrdersPage() {
           </div>
 
           <div className="w-full shrink-0 lg:w-60 lg:border-l lg:border-slate-100 lg:pl-5 dark:lg:border-slate-800">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total commitment</p>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total amount</p>
             <p className="mt-1 text-lg font-black tabular-nums tracking-tight text-slate-900 dark:text-white">{formatMoney(order.totalETB)}</p>
             <p className="mt-1 text-[11px] font-medium leading-relaxed text-slate-400">
-              Subtotal {formatMoney(order.subtotalETB)} · VAT {order.vatRatePercent}% ({formatMoney(order.vatAmountETB)})
+              {order.lines?.length || 0} item(s) ordered
             </p>
             <div className="mt-3">{renderOrderActions(order)}</div>
           </div>
@@ -694,6 +713,8 @@ export default function PurchaseOrdersPage() {
     const isRental = order.kind === "EQUIPMENT_RENTAL";
     const equipmentLabel = mainLine ? `${mainLine.quantity} × ${mainLine.itemName}` : order.equipmentRequest?.equipmentName || "Equipment";
     const periodLabel = `${formatDate(order.periodStartDate)} – ${formatDate(order.periodEndDate)}${terms.days ? ` (${terms.days}d)` : ""}`;
+    const seName = order.equipmentRequest?.requestedBy?.fullName || order.project?.siteEngineer?.fullName;
+    const pmName = order.equipmentRequest?.reviewedBy?.fullName || order.project?.projectManager?.fullName;
     const metaItems = [
       { label: "Equipment", value: equipmentLabel, icon: isRental ? Truck : Building2 },
       { label: "Project", value: order.project?.projectName || "Project", icon: MapPin },
@@ -737,6 +758,21 @@ export default function PurchaseOrdersPage() {
                 })}
               </div>
 
+              {(seName || pmName) && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {seName && (
+                    <span className="inline-flex items-center gap-1">
+                      <User className="h-3 w-3 text-[#2563eb]" /> SE: <strong className={isDark ? "text-slate-200" : "text-slate-700"}>{seName}</strong>
+                    </span>
+                  )}
+                  {pmName && (
+                    <span className="inline-flex items-center gap-1">
+                      <UserCheck className="h-3 w-3 text-[#16a34a]" /> PM: <strong className={isDark ? "text-slate-200" : "text-slate-700"}>{pmName}</strong>
+                    </span>
+                  )}
+                </div>
+              )}
+
               <div className="mt-3 flex flex-wrap gap-1.5">
                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
                   <FileText className="h-3 w-3 text-slate-400" />
@@ -762,10 +798,10 @@ export default function PurchaseOrdersPage() {
           </div>
 
           <div className="w-full shrink-0 lg:w-60 lg:border-l lg:border-slate-100 lg:pl-5 dark:lg:border-slate-800">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{isRental ? "Total commitment" : "Internal estimate"}</p>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{isRental ? "Total amount" : "Internal estimate"}</p>
             <p className="mt-1 text-lg font-black tabular-nums tracking-tight text-slate-900 dark:text-white">{formatMoney(order.totalETB)}</p>
             <p className="mt-1 text-[11px] font-medium leading-relaxed text-slate-400">
-              {isRental ? `Includes VAT ${formatMoney(order.vatAmountETB)}` : "No VAT — internal mobilization"}
+              {isRental ? "Supplier rental commitment" : "Internal mobilization"}
             </p>
             <div className="mt-3">{renderOrderActions(order)}</div>
           </div>
@@ -787,7 +823,7 @@ export default function PurchaseOrdersPage() {
         <div>
           <h1 className="text-2xl font-black tracking-tight">Purchase Orders</h1>
           <p className="text-xs font-medium text-slate-400 mt-1">
-            Supplier material POs (15% VAT), equipment rentals, and GM approval (&gt; ETB 500,000)
+            Supplier material POs, equipment rentals, and GM approval (&gt; ETB 500,000)
           </p>
         </div>
 
@@ -824,7 +860,7 @@ export default function PurchaseOrdersPage() {
           </button>
         </div>
         <p className="hidden items-center gap-2 text-[11px] font-medium text-slate-400 xl:inline-flex">
-          <Wallet className="h-4 w-4" /> Totals include 15% VAT on material POs and rentals.
+          <Wallet className="h-4 w-4" /> Orders above ETB 500,000 require GM approval before issue.
         </p>
       </div>
 
@@ -899,7 +935,7 @@ export default function PurchaseOrdersPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 dark:border-slate-800 sm:px-5">
               <div>
                 <h2 className="text-sm font-black tracking-tight">Material purchase orders</h2>
-                <p className="mt-0.5 text-[11px] font-medium text-slate-400">Supplier commitments with 15% VAT. Issuing creates deliveries and notifies site.</p>
+                <p className="mt-0.5 text-[11px] font-medium text-slate-400">Supplier commitments. Issuing creates deliveries and notifies site.</p>
               </div>
               <div className="flex items-center gap-2">
                 <span className="hidden rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-300 sm:inline-flex">{matOrders.length} shown</span>
@@ -1027,7 +1063,7 @@ export default function PurchaseOrdersPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 dark:border-slate-800 sm:px-5">
               <div>
                 <h2 className="text-sm font-black tracking-tight">Equipment orders &amp; rentals</h2>
-                <p className="mt-0.5 text-[11px] font-medium text-slate-400">Rentals include VAT; company mobilizations use internal daily cost only.</p>
+                <p className="mt-0.5 text-[11px] font-medium text-slate-400">Supplier rentals and company-owned fleet mobilizations.</p>
               </div>
               <div className="flex items-center gap-2">
                 <span className="hidden rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-300 sm:inline-flex">{eqOrders.length} shown</span>
@@ -1138,8 +1174,12 @@ function OrderDetailModal({ isDark, order, loading, isGm, saving, onClose, actio
   const isMaterial = order.kind === "MATERIAL_PO";
   const isRental = order.kind === "EQUIPMENT_RENTAL";
   const linkedRequestId = (isMaterial ? order.materialRequest?.id : order.equipmentRequest?.id) || "";
+  const seName = (isMaterial ? order.materialRequest?.requestedBy?.fullName : order.equipmentRequest?.requestedBy?.fullName) || order.project?.siteEngineer?.fullName;
+  const pmName = (isMaterial ? order.materialRequest?.reviewedBy?.fullName : order.equipmentRequest?.reviewedBy?.fullName) || order.project?.projectManager?.fullName;
   const detailItems = [
     { label: "Project", value: `${order.project?.projectName || "—"} (${order.project?.projectCode || "—"})` },
+    { label: "Site Engineer", value: seName || "—" },
+    { label: "Project Manager", value: pmName || "—" },
     { label: "Supplier", value: order.supplierName || (order.kind === "EQUIPMENT_COMPANY" ? "Internal fleet" : "TBD") },
     {
       label: "Linked request",
@@ -1196,7 +1236,7 @@ function OrderDetailModal({ isDark, order, loading, isGm, saving, onClose, actio
         )}
         {order.kind === "EQUIPMENT_COMPANY" && (
           <div className="rounded-2xl border border-cyan-200 bg-cyan-50 dark:bg-cyan-950/30 dark:border-cyan-900 px-4 py-3.5 text-[11px] font-semibold leading-relaxed text-cyan-700 dark:text-cyan-300">
-            Internal mobilization of company-owned fleet — no supplier payment or VAT. Internal estimate uses the recorded daily cost rate.
+            Internal mobilization of company-owned fleet — internal estimate uses the recorded daily cost rate.
           </div>
         )}
         {order.equipment && (
@@ -1241,9 +1281,7 @@ function OrderDetailModal({ isDark, order, loading, isGm, saving, onClose, actio
         </div>
 
         <div className={`rounded-2xl border px-4 py-3.5 text-xs font-semibold space-y-1.5 ${isDark ? "border-slate-800 bg-slate-900/50" : "border-slate-200/80 bg-slate-50/80"}`}>
-          <div className="flex justify-between"><span className="text-slate-400">Subtotal</span><span className="tabular-nums">{formatMoney(order.subtotalETB)}</span></div>
-          <div className="flex justify-between"><span className="text-slate-400">VAT ({order.vatRatePercent}%)</span><span className="tabular-nums">{formatMoney(order.vatAmountETB)}</span></div>
-          <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-black dark:border-slate-800"><span>Total commitment</span><span className="tabular-nums">{formatMoney(order.totalETB)}</span></div>
+          <div className="flex justify-between text-sm font-black"><span>Total amount</span><span className="tabular-nums">{formatMoney(order.totalETB)}</span></div>
           {order.requiresGmApproval && !["CANCELLED", "CLOSED"].includes(order.status) && (
             <p className="flex items-start gap-1.5 pt-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400"><ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Exceeds ETB 500,000 — General Manager approval is required before issue.</p>
           )}
@@ -1361,17 +1399,12 @@ function SupplierFields({ isDark, suppliers, supplierId, setSupplierId, supplier
   );
 }
 
-function TotalsPreview({ isDark, lines, vatRatePercent, kind }) {
-  const subtotal = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitRateETB) || 0), 0);
-  const vatRate = kind === "EQUIPMENT_COMPANY" ? 0 : Number(vatRatePercent) || 0;
-  const vat = (subtotal * vatRate) / 100;
-  const total = subtotal + vat;
+function TotalsPreview({ isDark, lines }) {
+  const total = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitRateETB) || 0), 0);
   const overThreshold = total > GM_THRESHOLD;
   return (
     <div className={`rounded-2xl border px-4 py-3.5 text-xs font-semibold space-y-1.5 ${isDark ? "border-slate-800 bg-slate-900/50" : "border-slate-200/80 bg-slate-50/80"} ${overThreshold ? "border-amber-300 dark:border-amber-800" : ""}`}>
-      <div className="flex justify-between"><span className="text-slate-400">Subtotal</span><span className="tabular-nums">{formatMoney(subtotal)}</span></div>
-      <div className="flex justify-between"><span className="text-slate-400">VAT ({vatRate}%)</span><span className="tabular-nums">{formatMoney(vat)}</span></div>
-      <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-black dark:border-slate-800"><span>Total</span><span className="tabular-nums">{formatMoney(total)}</span></div>
+      <div className="flex justify-between text-sm font-black"><span>Total amount</span><span className="tabular-nums">{formatMoney(total)}</span></div>
       {overThreshold && (
         <p className="flex items-start gap-1.5 pt-1 text-[11px] font-bold leading-relaxed text-amber-600 dark:text-amber-400">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Over ETB 500,000 — will be routed to the General Manager for approval before issue.
@@ -1394,7 +1427,6 @@ function CreateMaterialPOModal({ isDark, saving: savingProp, error, presetReques
     projectId: "",
     supplierId: "",
     supplierName: "",
-    vatRatePercent: 15,
     deliveryDate: "",
     notes: "",
     lines: [{ itemName: "", quantity: "", unit: "PCS", unitRateETB: "", description: "", materialRequestItemId: null }],
@@ -1437,7 +1469,9 @@ function CreateMaterialPOModal({ isDark, saving: savingProp, error, presetReques
               itemName: item.itemName,
               quantity: String(item.remainingQuantity),
               unit: item.unit || "PCS",
-              unitRateETB: item.estimatedUnitCost ? String(item.estimatedUnitCost) : "",
+              unitRateETB: (item.catalogueUnitPrice || item.effectiveUnitPrice || item.estimatedUnitCost)
+                ? String(item.catalogueUnitPrice || item.effectiveUnitPrice || item.estimatedUnitCost)
+                : "",
               description: "",
               materialRequestItemId: item.id,
             }));
@@ -1471,7 +1505,9 @@ function CreateMaterialPOModal({ isDark, saving: savingProp, error, presetReques
             itemName: item.itemName,
             quantity: String(item.remainingQuantity),
             unit: item.unit || "PCS",
-            unitRateETB: item.estimatedUnitCost ? String(item.estimatedUnitCost) : "",
+            unitRateETB: (item.catalogueUnitPrice || item.effectiveUnitPrice || item.estimatedUnitCost)
+              ? String(item.catalogueUnitPrice || item.effectiveUnitPrice || item.estimatedUnitCost)
+              : "",
             description: "",
             materialRequestItemId: item.id,
           }))
@@ -1596,16 +1632,10 @@ function CreateMaterialPOModal({ isDark, saving: savingProp, error, presetReques
           required
         />
 
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block">
-            <span className={labelClass}>Expected delivery</span>
-            <input type="date" value={form.deliveryDate} onChange={(e) => setForm((c) => ({ ...c, deliveryDate: e.target.value }))} className={inputClass} />
-          </label>
-          <label className="block">
-            <span className={labelClass}>VAT rate (%)</span>
-            <input type="number" min="0" step="any" value={form.vatRatePercent} onChange={(e) => setForm((c) => ({ ...c, vatRatePercent: e.target.value }))} className={inputClass} />
-          </label>
-        </div>
+        <label className="block">
+          <span className={labelClass}>Expected delivery</span>
+          <input type="date" value={form.deliveryDate} onChange={(e) => setForm((c) => ({ ...c, deliveryDate: e.target.value }))} className={inputClass} />
+        </label>
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
@@ -1647,7 +1677,7 @@ function CreateMaterialPOModal({ isDark, saving: savingProp, error, presetReques
           )}
         </div>
 
-        <TotalsPreview isDark={isDark} lines={form.lines} vatRatePercent={form.vatRatePercent} kind="MATERIAL_PO" />
+        <TotalsPreview isDark={isDark} lines={form.lines} />
 
         <label className="block">
           <span className={labelClass}>Notes</span>
@@ -1950,7 +1980,7 @@ function CreateEquipmentOrderModal({ isDark, presetRequestId, saving: savingProp
             {companyUnits.length === 0 && <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-1 block">No company-owned units are currently available/standby. Arrange a rental instead.</span>}
             {selectedUnit && (
               <span className="text-[11px] font-semibold text-slate-400 mt-1 block">
-                Internal estimate only — no supplier payment or VAT. {selectedUnit.internalCostPerDayETB ? `Recorded internal rate ${formatMoney(selectedUnit.internalCostPerDayETB)}/day.` : "No internal daily rate is recorded for this unit, so the estimate is ETB 0."}
+                Internal estimate only. {selectedUnit.internalCostPerDayETB ? `Recorded internal rate ${formatMoney(selectedUnit.internalCostPerDayETB)}/day.` : "No internal daily rate is recorded for this unit, so the estimate is ETB 0."}
               </span>
             )}
           </label>
@@ -1971,7 +2001,7 @@ function CreateEquipmentOrderModal({ isDark, presetRequestId, saving: savingProp
           </label>
         </div>
 
-        <TotalsPreview isDark={isDark} lines={previewLines} vatRatePercent={15} kind={form.orderKind} />
+        <TotalsPreview isDark={isDark} lines={previewLines} />
 
         <label className="block">
           <span className={labelClass}>Notes</span>

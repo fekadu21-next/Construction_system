@@ -258,6 +258,11 @@ export const projectService = {
     // Execute in transaction
     const primarySEId = validatedEngineers[0]?.id || null;
 
+    const resolvedLocation =
+      data.location?.trim() ||
+      [data.city?.trim(), data.region?.trim()].filter(Boolean).join(", ") ||
+      "Addis Ababa";
+
     const project = await prisma.project.create({
       data: {
         projectName: data.projectName.trim(),
@@ -298,6 +303,22 @@ export const projectService = {
     });
 
     // 1. Create PM Staff Assignment if assigned
+    const projTypeVal = data.projectType ? data.projectType.trim() : null;
+    const regionVal = data.region ? data.region.trim() : null;
+    const cityVal = data.city ? data.city.trim() : null;
+    if (projTypeVal !== null || regionVal !== null || cityVal !== null) {
+      await prisma.$executeRawUnsafe(
+        'UPDATE projects SET "projectType" = $1, region = $2, city = $3 WHERE id = $4',
+        projTypeVal,
+        regionVal,
+        cityVal,
+        project.id
+      );
+      project.projectType = projTypeVal;
+      project.region = regionVal;
+      project.city = cityVal;
+    }
+
     if (pmId) {
       await prisma.projectStaffAssignment.create({
         data: {
@@ -484,6 +505,22 @@ export const projectService = {
     }
 
     const updated = await projectRepository.update(id, updateData);
+
+    if (data.projectType !== undefined || data.region !== undefined || data.city !== undefined) {
+      const projTypeVal = data.projectType !== undefined ? (data.projectType ? data.projectType.trim() : null) : current.projectType ?? null;
+      const regionVal = data.region !== undefined ? (data.region ? data.region.trim() : null) : current.region ?? null;
+      const cityVal = data.city !== undefined ? (data.city ? data.city.trim() : null) : current.city ?? null;
+      await prisma.$executeRawUnsafe(
+        'UPDATE projects SET "projectType" = $1, region = $2, city = $3 WHERE id = $4',
+        projTypeVal,
+        regionVal,
+        cityVal,
+        id
+      );
+      updated.projectType = projTypeVal;
+      updated.region = regionVal;
+      updated.city = cityVal;
+    }
 
     // Synchronize site engineers if provided
     if (data.siteEngineerIds !== undefined && Array.isArray(data.siteEngineerIds)) {

@@ -84,7 +84,15 @@ async function notifyParties(parties, { title, message, type = "INFO", category 
 
 const MATERIAL_QUEUE_INCLUDE = {
   project: {
-    select: { id: true, projectName: true, projectCode: true, location: true, projectManagerId: true },
+    select: {
+      id: true,
+      projectName: true,
+      projectCode: true,
+      location: true,
+      projectManagerId: true,
+      projectManager: { select: { id: true, fullName: true, email: true } },
+      siteEngineer: { select: { id: true, fullName: true, email: true } },
+    },
   },
   requestedBy: { select: { id: true, fullName: true, email: true } },
   reviewedBy: { select: { id: true, fullName: true, email: true } },
@@ -162,8 +170,26 @@ async function enrichMaterialQueueRows(rows) {
 
 const SIV_INCLUDE = {
   material: { select: { id: true, code: true, name: true, unit: true, currentStock: true } },
-  project: { select: { id: true, projectName: true, projectCode: true, projectManagerId: true } },
-  materialRequest: { select: { id: true, requestNumber: true, requestedById: true, status: true } },
+  project: {
+    select: {
+      id: true,
+      projectName: true,
+      projectCode: true,
+      projectManagerId: true,
+      projectManager: { select: { id: true, fullName: true, email: true } },
+      siteEngineer: { select: { id: true, fullName: true, email: true } },
+    },
+  },
+  materialRequest: {
+    select: {
+      id: true,
+      requestNumber: true,
+      requestedById: true,
+      status: true,
+      requestedBy: { select: { id: true, fullName: true, email: true } },
+      reviewedBy: { select: { id: true, fullName: true, email: true } },
+    },
+  },
   createdBy: { select: { id: true, fullName: true } },
 };
 
@@ -190,17 +216,32 @@ function buildSivGroup(movements) {
     issuedBy: first.createdBy || null,
     createdAt: first.createdAt,
     updatedAt: ordered[ordered.length - 1].createdAt,
-    items: ordered.map((m) => ({
-      movementId: m.id,
-      materialId: m.materialId,
-      materialRequestItemId: m.materialRequestItemId || null,
-      code: m.material?.code || null,
-      materialName: m.material?.name || "Material",
-      unit: m.material?.unit || "",
-      quantity: toNumber(m.quantity),
-      stockNow: m.material ? toNumber(m.material.currentStock) : null,
-      binLocation: m.binLocation || null,
-    })),
+    items: ordered.map((m) => {
+      const qty = toNumber(m.quantity);
+      const unitPrice = toNumber(m.unitPrice) > 0 ? toNumber(m.unitPrice) : toNumber(m.material?.unitPrice);
+      const totalCost = toNumber(m.totalCost) > 0 ? toNumber(m.totalCost) : round2(qty * unitPrice);
+      return {
+        movementId: m.id,
+        materialId: m.materialId,
+        materialRequestItemId: m.materialRequestItemId || null,
+        code: m.material?.code || null,
+        materialName: m.material?.name || "Material",
+        unit: m.material?.unit || "",
+        quantity: qty,
+        unitPrice,
+        totalCost,
+        stockNow: m.material ? toNumber(m.material.currentStock) : null,
+        binLocation: m.binLocation || null,
+      };
+    }),
+    totalValueETB: round2(
+      ordered.reduce((sum, m) => {
+        const qty = toNumber(m.quantity);
+        const unitPrice = toNumber(m.unitPrice) > 0 ? toNumber(m.unitPrice) : toNumber(m.material?.unitPrice);
+        const totalCost = toNumber(m.totalCost) > 0 ? toNumber(m.totalCost) : round2(qty * unitPrice);
+        return sum + totalCost;
+      }, 0)
+    ),
   };
 }
 
@@ -563,7 +604,7 @@ export const issuanceService = {
     const [materials, issuedRows, returnedRows, consumptionRows, projects] = await Promise.all([
       prisma.material.findMany({
         where: { isActive: true },
-        select: { id: true, code: true, name: true, unit: true, currentStock: true, reorderLevel: true },
+        select: { id: true, code: true, name: true, unit: true, unitPrice: true, currentStock: true, reorderLevel: true },
       }),
       prisma.stockMovement.groupBy({
         by: ["materialId", "projectId"],
@@ -610,6 +651,7 @@ export const issuanceService = {
           materialName: material?.name || "Material",
           materialCode: material?.code || "",
           unit: material?.unit || "",
+          unitPrice: material ? toNumber(material.unitPrice) : 0,
           warehouseStock: material ? toNumber(material.currentStock) : null,
           reorderLevel: material ? toNumber(material.reorderLevel) : null,
           issued: 0,
@@ -646,6 +688,8 @@ export const issuanceService = {
 
     let usage = [...rows.values()].map((entry) => ({
       ...entry,
+      issuedValueETB: round2(entry.issued * (entry.unitPrice || 0)),
+      usedValueETB: round2(entry.used * (entry.unitPrice || 0)),
       atSite: round2(Math.max(0, entry.issued - entry.returnedToStore - entry.used - entry.wasted)),
       lowStock: entry.warehouseStock !== null && entry.reorderLevel !== null && entry.warehouseStock <= entry.reorderLevel,
       outOfStock: entry.warehouseStock !== null && entry.warehouseStock <= 0,
@@ -816,7 +860,17 @@ export const issuanceService = {
       ...eqStatsProjectFilter,
     };
     const include = {
-      project: { select: { id: true, projectName: true, projectCode: true, projectManagerId: true, siteEngineerId: true } },
+      project: {
+        select: {
+          id: true,
+          projectName: true,
+          projectCode: true,
+          projectManagerId: true,
+          siteEngineerId: true,
+          projectManager: { select: { id: true, fullName: true, email: true } },
+          siteEngineer: { select: { id: true, fullName: true, email: true } },
+        },
+      },
       supplier: { select: { id: true, name: true, code: true } },
       allocations: {
         where: { status: "ACTIVE" },
@@ -830,7 +884,14 @@ export const issuanceService = {
       requests: {
         orderBy: { createdAt: "desc" },
         take: 1,
-        select: { id: true, requestNumber: true, requestedById: true, status: true },
+        select: {
+          id: true,
+          requestNumber: true,
+          requestedById: true,
+          status: true,
+          requestedBy: { select: { id: true, fullName: true, email: true } },
+          reviewedBy: { select: { id: true, fullName: true, email: true } },
+        },
       },
       purchaseOrders: {
         orderBy: { createdAt: "desc" },

@@ -7,40 +7,70 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const pythonScriptPath = path.join(__dirname, "ai_engine.py");
 
+// Persistent Python worker so pandas/sklearn/joblib load ONCE (~10ms per prediction instead of ~2-3s)
+let _worker = null;
+let _workerBuffer = "";
+let _reqSeq = 0;
+const _pending = new Map();
+
+function getOrStartWorker() {
+  if (_worker && !_worker.killed && _worker.exitCode === null) return _worker;
+  try {
+    const py = spawn("python", [pythonScriptPath, "--worker"]);
+    _workerBuffer = "";
+    py.stdout.on("data", (chunk) => {
+      _workerBuffer += chunk.toString();
+      let idx;
+      while ((idx = _workerBuffer.indexOf("\n")) !== -1) {
+        const line = _workerBuffer.slice(0, idx).trim();
+        _workerBuffer = _workerBuffer.slice(idx + 1);
+        if (!line) continue;
+        try {
+          const msg = JSON.parse(line);
+          const resolver = _pending.get(msg.id);
+          if (resolver) {
+            _pending.delete(msg.id);
+            resolver(msg.result || null);
+          }
+        } catch {
+          // ignore malformed line
+        }
+      }
+    });
+    const cleanup = () => {
+      _worker = null;
+      for (const [, resolve] of _pending) resolve(null);
+      _pending.clear();
+    };
+    py.on("close", cleanup);
+    py.on("error", cleanup);
+    _worker = py;
+    return _worker;
+  } catch {
+    return null;
+  }
+}
+
 function runPythonEngine(action, data) {
   return new Promise((resolve) => {
+    const worker = getOrStartWorker();
+    if (!worker || !worker.stdin.writable) return resolve(null);
+    const id = ++_reqSeq;
+    const timer = setTimeout(() => {
+      if (_pending.has(id)) {
+        _pending.delete(id);
+        resolve(null);
+      }
+    }, 15000);
+    _pending.set(id, (res) => {
+      clearTimeout(timer);
+      resolve(res);
+    });
     try {
-      const py = spawn("python", [pythonScriptPath]);
-      let stdout = "";
-      let stderr = "";
-
-      py.stdout.on("data", (chunk) => {
-        stdout += chunk.toString();
-      });
-      py.stderr.on("data", (chunk) => {
-        stderr += chunk.toString();
-      });
-
-      py.on("close", (code) => {
-        if (code === 0 && stdout.trim()) {
-          try {
-            const parsed = JSON.parse(stdout.trim());
-            return resolve(parsed);
-          } catch (e) {
-            console.warn("Failed to parse Python output, fallback to JS analytics:", e.message);
-          }
-        }
-        // If python execution had issues, fallback to JS
-        resolve(null);
-      });
-
-      py.on("error", () => {
-        resolve(null);
-      });
-
-      py.stdin.write(JSON.stringify({ action, data }));
-      py.stdin.end();
+      worker.stdin.write(JSON.stringify({ id, action, data }) + "\n");
     } catch {
+      _pending.delete(id);
+      clearTimeout(timer);
       resolve(null);
     }
   });
@@ -68,6 +98,12 @@ export const aiService = {
     });
     if (!project) throw new Error("Project not found");
 
+    const extraMeta = await prisma.$queryRawUnsafe(
+      'SELECT "projectType", region, city FROM projects WHERE id = $1',
+      projectId
+    ).catch(() => []);
+    const projMeta = extraMeta?.[0] || {};
+
     const expenses = await prisma.projectExpense.findMany({
       where: { projectId, approvalStatus: { in: ["APPROVED", "POSTED"] } },
       select: { amount: true, category: true, expenseDate: true },
@@ -82,6 +118,9 @@ export const aiService = {
       projectName: project.projectName,
       description: project.description,
       scopeSummary: project.scopeSummary,
+      projectType: projMeta.projectType || null,
+      region: projMeta.region || null,
+      city: projMeta.city || null,
       location: project.location,
       startDate: project.startDate,
       endDate: project.endDate,
@@ -154,7 +193,9 @@ export const aiService = {
       tasks.length > 0
         ? Math.round((tasks.reduce((s, t) => s + Number(t.progressPercent || 0), 0) / tasks.length) * 10) / 10
         : 0;
-    const fingerprint = `${expenses.length}|${totalSpentRounded}|${avgProgRounded}`;
+    const startKey = project.startDate ? new Date(project.startDate).toISOString().slice(0, 10) : "";
+    const endKey = project.endDate ? new Date(project.endDate).toISOString().slice(0, 10) : "";
+    const fingerprint = `${expenses.length}|${totalSpentRounded}|${avgProgRounded}|${Number(project.budget || 0)}|${startKey}|${endKey}|${projMeta.projectType || ""}|${projMeta.region || ""}|${projMeta.city || ""}`;
 
     try {
       await prisma.aiPrediction.create({
@@ -350,32 +391,62 @@ export const aiService = {
   async getAllInsights() {
     const projects = await prisma.project.findMany({
       where: { archivedAt: null },
-      select: { id: true, projectName: true, projectCode: true, location: true, budget: true, status: true },
+      select: {
+        id: true,
+        projectName: true,
+        projectCode: true,
+        location: true,
+        budget: true,
+        startDate: true,
+        endDate: true,
+        status: true,
+      },
       orderBy: { createdAt: "desc" },
     });
 
+    if (!projects.length) return [];
+
+    const projectIds = projects.map((p) => p.id);
+    const [extraMetaRows, allExpenseAggs, taskProgressRows, recentPreds] = await Promise.all([
+      prisma.$queryRawUnsafe(
+        `SELECT id, "projectType", region, city FROM projects WHERE id = ANY($1::text[])`,
+        projectIds
+      ).catch(() => []),
+      prisma.projectExpense.groupBy({
+        by: ["projectId"],
+        where: { projectId: { in: projectIds }, approvalStatus: { in: ["APPROVED", "POSTED"] } },
+        _count: { id: true },
+        _sum: { amount: true },
+      }),
+      prisma.$queryRawUnsafe(
+        `SELECT "projectId", COALESCE(AVG("progressPercent"), 0) as "avgProgress" FROM tasks WHERE "projectId" = ANY($1::text[]) GROUP BY "projectId"`,
+        projectIds
+      ).catch(() => []),
+      prisma.aiPrediction.findMany({
+        where: { projectId: { in: projectIds }, predictionType: "COST_FORECAST" },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+
+    const metaById = new Map((extraMetaRows || []).map((r) => [r.id, r]));
+    const expById = new Map((allExpenseAggs || []).map((r) => [r.projectId, r]));
+    const progById = new Map((taskProgressRows || []).map((r) => [r.projectId, Number(r.avgProgress || 0)]));
+    const latestPredById = new Map();
+    for (const pred of recentPreds) {
+      if (!latestPredById.has(pred.projectId)) latestPredById.set(pred.projectId, pred);
+    }
+
     const insights = await Promise.all(
       projects.map(async (p) => {
-        const [latestCost, expenseAgg, taskAgg] = await Promise.all([
-          prisma.aiPrediction.findFirst({
-            where: { projectId: p.id, predictionType: "COST_FORECAST" },
-            orderBy: { createdAt: "desc" },
-          }),
-          prisma.projectExpense.aggregate({
-            where: { projectId: p.id, approvalStatus: { in: ["APPROVED", "POSTED"] } },
-            _count: { id: true },
-            _sum: { amount: true },
-          }),
-          prisma.$queryRawUnsafe(
-            `SELECT COALESCE(AVG("progressPercent"), 0) as "avgProgress" FROM tasks WHERE "projectId" = $1`,
-            p.id
-          ).catch(() => [{ avgProgress: 0 }]),
-        ]);
-
+        const latestCost = latestPredById.get(p.id) || null;
+        const expenseAgg = expById.get(p.id);
         const expCount = expenseAgg?._count?.id || 0;
         const totalSpentRounded = Math.round(Number(expenseAgg?._sum?.amount || 0) * 100) / 100;
-        const avgProgRounded = Math.round(Number(taskAgg?.[0]?.avgProgress || 0) * 10) / 10;
-        const liveFingerprint = `${expCount}|${totalSpentRounded}|${avgProgRounded}`;
+        const avgProgRounded = Math.round((progById.get(p.id) || 0) * 10) / 10;
+        const meta = metaById.get(p.id) || {};
+        const startKey = p.startDate ? new Date(p.startDate).toISOString().slice(0, 10) : "";
+        const endKey = p.endDate ? new Date(p.endDate).toISOString().slice(0, 10) : "";
+        const liveFingerprint = `${expCount}|${totalSpentRounded}|${avgProgRounded}|${Number(p.budget || 0)}|${startKey}|${endKey}|${meta.projectType || ""}|${meta.region || ""}|${meta.city || ""}`;
 
         const isStale =
           !latestCost ||

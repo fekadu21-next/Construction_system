@@ -33,6 +33,7 @@ export default function AccountantProcurementCostsPage() {
 
   // Filters & Pagination
   const [projectId, setProjectId] = useState("all");
+  const [sourceFilter, setSourceFilter] = useState("all");
   const [supplierFilter, setSupplierFilter] = useState("all");
   const [paymentStatus, setPaymentStatus] = useState("all");
   const [startDate, setStartDate] = useState("");
@@ -44,7 +45,7 @@ export default function AccountantProcurementCostsPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [projectId, supplierFilter, paymentStatus, startDate, endDate, search]);
+  }, [projectId, sourceFilter, supplierFilter, paymentStatus, startDate, endDate, search]);
 
   useEffect(() => {
     fetchProcurement();
@@ -80,7 +81,11 @@ export default function AccountantProcurementCostsPage() {
     }
   };
 
-  const filteredRecords = supplierFilter === "all" ? records : records.filter((r) => (r.supplier || "") === supplierFilter);
+  const filteredRecords = records.filter((r) => {
+    if (sourceFilter !== "all" && r.sourceType !== sourceFilter) return false;
+    if (supplierFilter !== "all" && (r.supplier || "") !== supplierFilter) return false;
+    return true;
+  });
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const paginated = filteredRecords.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
@@ -116,6 +121,9 @@ export default function AccountantProcurementCostsPage() {
             <Package className="h-4 w-4 text-indigo-500" />
           </div>
           <p className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 font-mono truncate">{fmtETB(summary.totalMaterialPurchases)}</p>
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+            PO Committed: {fmtETB(summary.poCommittedCosts || 0)} · Stock SIV: {fmtETB(summary.stockIssuedCosts || 0)}
+          </p>
         </div>
         <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
           <div className="flex items-center justify-between">
@@ -204,6 +212,22 @@ export default function AccountantProcurementCostsPage() {
             {projects.length > 1 && <option value="all">All Projects</option>}
             {projects.length === 0 && <option value="all">No Project Assigned</option>}
             {projects.map((p) => (<option key={p.id} value={p.id}>{p.projectName}</option>))}
+          </select>
+
+          <select
+            value={sourceFilter}
+            onChange={(e) => setSourceFilter(e.target.value)}
+            className={`px-3 py-1.5 rounded-xl border text-sm font-semibold ${
+              isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
+            }`}
+          >
+            <option value="all">All Sources</option>
+            <option value="PURCHASE_ORDER">Purchase Orders (PO)</option>
+            <option value="STOCK_ISSUANCE">Warehouse Stock Issues (SIV)</option>
+            <option value="MATERIAL_DELIVERY">Material Deliveries</option>
+            <option value="SUPPLIER_INVOICE">Supplier Invoices</option>
+            <option value="MATERIAL_EXPENSE">Direct Material Expenses</option>
+            <option value="MATERIAL_REQUEST">Material Requests (Est.)</option>
           </select>
 
           <select
@@ -352,6 +376,28 @@ export default function AccountantProcurementCostsPage() {
               <div><span className="text-xs text-slate-400 block">Purchase Date</span><span className="font-mono">{fmtShortDate(detailItem.purchaseDate)}</span></div>
               <div><span className="text-xs text-slate-400 block">Payment Status</span><span className="font-bold">{detailItem.paymentStatus}</span></div>
             </div>
+            {Array.isArray(detailItem.poLines) && detailItem.poLines.length > 0 && (
+              <div className={`rounded-xl border p-3 space-y-2 ${isDark ? "border-slate-800 bg-[#0a1628]" : "border-slate-200 bg-slate-50"}`}>
+                <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <span>PO Line Items</span>
+                  {detailItem.linkedRequest && <span>Req: {detailItem.linkedRequest}</span>}
+                </div>
+                <div className="space-y-1.5 max-h-44 overflow-y-auto text-xs">
+                  {detailItem.poLines.map((ln) => (
+                    <div key={ln.id} className="flex items-center justify-between gap-2 py-1 border-b last:border-b-0 border-slate-200/70 dark:border-slate-800">
+                      <span className="font-semibold truncate">{ln.itemName}</span>
+                      <span className="font-mono whitespace-nowrap text-slate-600 dark:text-slate-300">
+                        {ln.quantity} {ln.unit} × {fmtETB(ln.unitRateETB)} = <strong>{fmtETB(ln.lineTotalETB)}</strong>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-200 dark:border-slate-800">
+                  <span className="text-slate-500 font-semibold">Total PO Amount</span>
+                  <span className="font-mono font-bold text-blue-600 dark:text-cyan-400">{fmtETB(detailItem.totalAmount)}</span>
+                </div>
+              </div>
+            )}
             <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
               <button onClick={() => setDetailItem(null)} className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold cursor-pointer">Close</button>
             </div>

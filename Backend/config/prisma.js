@@ -13,15 +13,32 @@ if (!process.env.DATABASE_URL) {
 
 function getSanitizedDbUrl() {
   let url = process.env.DATABASE_URL || process.env.DIRECT_URL;
-  if (url) {
-    // Use Supabase transaction pooler (port 6543) with pgbouncer=true to avoid
-    // connection timeouts on port 5432.
+  if (!url) return url;
+  // Use Supabase transaction pooler (port 6543) with pgbouncer=true to avoid
+  // connection timeouts on port 5432.
+  if (url.includes("pooler.supabase.com:5432")) {
     url = url.replace("pooler.supabase.com:5432", "pooler.supabase.com:6543");
-    if (url.includes("pooler.supabase.com:6543") && !url.includes("pgbouncer=")) {
-      url += (url.includes("?") ? "&" : "?") + "pgbouncer=true";
+  }
+  if (url.includes("pooler.supabase.com:6543")) {
+    const sep = url.includes("?") ? "&" : "?";
+    if (!url.includes("pgbouncer=")) {
+      url += `${sep}pgbouncer=true`;
     }
     if (!url.includes("sslmode")) {
-      url += (url.includes("?") ? "&" : "?") + "sslmode=no-verify";
+      url += "&sslmode=no-verify";
+    }
+    if (/connection_limit=\d+/.test(url)) {
+      url = url.replace(/connection_limit=\d+/, "connection_limit=15");
+    } else {
+      url += "&connection_limit=15";
+    }
+    if (/pool_timeout=\d+/.test(url)) {
+      url = url.replace(/pool_timeout=\d+/, "pool_timeout=30");
+    } else {
+      url += "&pool_timeout=30";
+    }
+    if (!url.includes("connect_timeout=")) {
+      url += "&connect_timeout=30";
     }
   }
   return url;
@@ -119,6 +136,105 @@ if (!prisma.employees) prisma.employees = prisma.employee;
 if (!prisma.attendances) prisma.attendances = prisma.attendance;
 if (!prisma.notifications) prisma.notifications = prisma.notification;
 if (!prisma.materials) prisma.materials = prisma.material;
+
+// Idempotent startup column guard: only runs missing DDL sequentially after a single lightweight check
+if (!globalThis.__schemaColumnsEnsured) {
+  globalThis.__schemaColumnsEnsured = true;
+  (async () => {
+    try {
+      const checks = await client.$queryRawUnsafe(`
+        SELECT
+          EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'materials' AND column_name = 'unitPrice') AS has_mat_price,
+          EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'stock_movements' AND column_name = 'costCode') AS has_mv_cost_code,
+          EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'projects' AND column_name = 'city') AS has_proj_city,
+          EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'notifications' AND column_name = 'checkpoint') AS has_notif_checkpoint,
+          EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'purchase_orders') AS has_po_table,
+          EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'purchase_order_lines') AS has_po_lines_table
+      `);
+      const row = checks?.[0];
+      if (row?.has_mat_price && row?.has_mv_cost_code && row?.has_proj_city && row?.has_notif_checkpoint && row?.has_po_table && row?.has_po_lines_table) {
+        return;
+      }
+
+      const statements = [
+        'ALTER TABLE public.materials ADD COLUMN IF NOT EXISTS "unitPrice" DECIMAL(15, 2) NOT NULL DEFAULT 0.00',
+        'ALTER TABLE public.stock_movements ADD COLUMN IF NOT EXISTS "unitPrice" DECIMAL(15, 2)',
+        'ALTER TABLE public.stock_movements ADD COLUMN IF NOT EXISTS "totalCost" DECIMAL(15, 2)',
+        'ALTER TABLE public.stock_movements ADD COLUMN IF NOT EXISTS "sivNumber" TEXT',
+        'ALTER TABLE public.stock_movements ADD COLUMN IF NOT EXISTS "materialRequestId" TEXT',
+        'ALTER TABLE public.stock_movements ADD COLUMN IF NOT EXISTS "materialRequestItemId" TEXT',
+        'ALTER TABLE public.stock_movements ADD COLUMN IF NOT EXISTS "recipientName" TEXT',
+        'ALTER TABLE public.stock_movements ADD COLUMN IF NOT EXISTS "binLocation" TEXT',
+        'ALTER TABLE public.stock_movements ADD COLUMN IF NOT EXISTS "gatePassRef" TEXT',
+        'ALTER TABLE public.stock_movements ADD COLUMN IF NOT EXISTS "costCode" TEXT',
+        'ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS "projectType" TEXT',
+        'ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS "region" TEXT',
+        'ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS "city" TEXT',
+        'ALTER TABLE public.notifications ADD COLUMN IF NOT EXISTS "location" TEXT',
+        'ALTER TABLE public.notifications ADD COLUMN IF NOT EXISTS "ownership" TEXT',
+        'ALTER TABLE public.notifications ADD COLUMN IF NOT EXISTS "checkpoint" TEXT',
+        'CREATE INDEX IF NOT EXISTS "notifications_ownership_idx" ON public.notifications("ownership")',
+        'CREATE INDEX IF NOT EXISTS "notifications_checkpoint_idx" ON public.notifications("checkpoint")',
+        `ALTER TYPE "MovementType" ADD VALUE IF NOT EXISTS 'RETURN'`,
+        `ALTER TYPE "MovementType" ADD VALUE IF NOT EXISTS 'ADJUSTMENT'`,
+        `CREATE TABLE IF NOT EXISTS public.purchase_orders (
+          id TEXT PRIMARY KEY,
+          "orderNumber" TEXT UNIQUE NOT NULL,
+          kind TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'DRAFT',
+          "projectId" TEXT NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+          "supplierId" TEXT REFERENCES public.suppliers(id) ON DELETE SET NULL,
+          "supplierName" TEXT,
+          "materialRequestId" TEXT REFERENCES public.material_requests(id) ON DELETE SET NULL,
+          "equipmentRequestId" TEXT REFERENCES public.equipment_requests(id) ON DELETE SET NULL,
+          "equipmentId" TEXT REFERENCES public.equipment(id) ON DELETE SET NULL,
+          "subtotalETB" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+          "vatRatePercent" DECIMAL(6, 2) NOT NULL DEFAULT 15.00,
+          "vatAmountETB" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+          "totalETB" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+          "deliveryDate" TIMESTAMP(3),
+          "periodStartDate" TIMESTAMP(3),
+          "periodEndDate" TIMESTAMP(3),
+          notes TEXT,
+          terms JSONB DEFAULT '[]'::jsonb,
+          history JSONB DEFAULT '[]'::jsonb,
+          "requiresGmApproval" BOOLEAN NOT NULL DEFAULT false,
+          "gmDecision" TEXT,
+          "gmDecisionNotes" TEXT,
+          "gmApprovedById" TEXT,
+          "gmApprovedAt" TIMESTAMP(3),
+          "issuedById" TEXT,
+          "issuedAt" TIMESTAMP(3),
+          "closedById" TEXT,
+          "closedAt" TIMESTAMP(3),
+          "receivedAt" TIMESTAMP(3),
+          "createdById" TEXT REFERENCES public.users(id) ON DELETE SET NULL,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )`,
+        `CREATE TABLE IF NOT EXISTS public.purchase_order_lines (
+          id TEXT PRIMARY KEY,
+          "purchaseOrderId" TEXT NOT NULL REFERENCES public.purchase_orders(id) ON DELETE CASCADE,
+          "itemName" TEXT NOT NULL,
+          description TEXT,
+          quantity DECIMAL(12, 2) NOT NULL,
+          unit TEXT NOT NULL DEFAULT 'PCS',
+          "unitRateETB" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+          "lineTotalETB" DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+          "receivedQuantity" DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+          "materialRequestItemId" TEXT,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )`,
+      ];
+      for (const sql of statements) {
+        await client.$executeRawUnsafe(sql);
+      }
+    } catch (err) {
+      console.warn("Schema column guard warning:", err.message);
+    }
+  })();
+}
 
 export default prisma;
 

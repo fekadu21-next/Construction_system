@@ -37,12 +37,15 @@ export default function AccountantEquipmentOtherCostsPage() {
 
   const [projects, setProjects] = useState([]);
   const [equipmentList, setEquipmentList] = useState([]);
+  const [equipmentOrders, setEquipmentOrders] = useState([]);
   const [records, setRecords] = useState([]);
   const [summary, setSummary] = useState({
     totalEquipmentCosts: 0,
     rentalCosts: 0,
     maintenanceCosts: 0,
     otherExpenses: 0,
+    poEquipmentCommitments: 0,
+    activeDailyBurn: 0,
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -109,6 +112,7 @@ export default function AccountantEquipmentOtherCostsPage() {
         setRecords(res.data.records || []);
         setSummary(res.data.summary || {});
         setEquipmentList(res.data.equipmentList || []);
+        setEquipmentOrders(res.data.equipmentOrders || []);
       } else {
         setError(res.error || "Failed to load equipment & other costs");
       }
@@ -191,6 +195,9 @@ export default function AccountantEquipmentOtherCostsPage() {
             <Wrench className="h-4 w-4 text-blue-500" />
           </div>
           <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1.5 font-mono truncate">{fmtETB(summary.totalEquipmentCosts)}</p>
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+            PO Committed: {fmtETB(summary.poEquipmentCommitments || 0)}
+          </p>
         </div>
         <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
           <div className="flex items-center justify-between">
@@ -198,6 +205,9 @@ export default function AccountantEquipmentOtherCostsPage() {
             <Truck className="h-4 w-4 text-indigo-500" />
           </div>
           <p className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 font-mono truncate">{fmtETB(summary.rentalCosts)}</p>
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+            Active Fleet Burn: {fmtETB(summary.activeDailyBurn || 0)} / day
+          </p>
         </div>
         <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
           <div className="flex items-center justify-between">
@@ -401,6 +411,96 @@ export default function AccountantEquipmentOtherCostsPage() {
             <button type="button" disabled={safePage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-semibold flex items-center gap-1 disabled:opacity-40 cursor-pointer">
               Next <ChevronRight className="h-4 w-4" />
             </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Equipment POs & Assigned Fleet Rates by Project */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-3`}>
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <div className="flex items-center gap-2">
+              <Truck className="h-4 w-4 text-indigo-500" />
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Equipment Purchase Orders (Procurement)</h3>
+            </div>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{equipmentOrders.length} orders</span>
+          </div>
+          <div className={`overflow-x-auto rounded-xl border ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+            <table className="w-full text-left text-xs border-collapse">
+              <thead className={isDark ? "bg-[#0e1d35]" : "bg-slate-50"}>
+                <tr className={`border-b font-bold uppercase tracking-wider whitespace-nowrap ${isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-600"}`}>
+                  <th className="py-2 px-2.5">Order #</th>
+                  <th className="py-2 px-2.5">Project</th>
+                  <th className="py-2 px-2.5">Equipment / Supplier</th>
+                  <th className="py-2 px-2.5 text-right">Total (ETB)</th>
+                  <th className="py-2 px-2.5 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                {equipmentOrders.length === 0 ? (
+                  <tr><td colSpan="5" className="py-6 text-center text-slate-500">No equipment purchase orders found.</td></tr>
+                ) : (
+                  equipmentOrders.map((po) => (
+                    <tr key={po.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                      <td className="py-2 px-2.5 font-mono font-bold text-blue-600 dark:text-cyan-400 whitespace-nowrap">{po.orderNumber}</td>
+                      <td className="py-2 px-2.5 font-semibold max-w-[130px] truncate" title={po.projectName}>{po.projectName}</td>
+                      <td className="py-2 px-2.5 max-w-[170px] truncate" title={`${po.lines?.[0]?.itemName || ""} (${po.supplierName})`}>
+                        {po.lines?.[0]?.itemName || po.equipment?.name || "Equipment"} · <span className="text-slate-400">{po.supplierName}</span>
+                      </td>
+                      <td className="py-2 px-2.5 text-right font-mono font-bold whitespace-nowrap">{fmtETB(po.totalETB)}</td>
+                      <td className="py-2 px-2.5 text-center whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">{po.status}</span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-3`}>
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <div className="flex items-center gap-2">
+              <Wrench className="h-4 w-4 text-blue-500" />
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Assigned Fleet & Saved Daily Rates</h3>
+            </div>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{equipmentList.length} units</span>
+          </div>
+          <div className={`overflow-x-auto rounded-xl border ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+            <table className="w-full text-left text-xs border-collapse">
+              <thead className={isDark ? "bg-[#0e1d35]" : "bg-slate-50"}>
+                <tr className={`border-b font-bold uppercase tracking-wider whitespace-nowrap ${isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-600"}`}>
+                  <th className="py-2 px-2.5">Unit</th>
+                  <th className="py-2 px-2.5">Project</th>
+                  <th className="py-2 px-2.5">Ownership</th>
+                  <th className="py-2 px-2.5 text-right">Daily Rate</th>
+                  <th className="py-2 px-2.5 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                {equipmentList.length === 0 ? (
+                  <tr><td colSpan="5" className="py-6 text-center text-slate-500">No equipment units assigned to selected projects.</td></tr>
+                ) : (
+                  equipmentList.map((eq) => {
+                    const daily = eq.ownership === "RENTED" ? eq.rentalRateDailyETB : eq.internalCostPerDayETB;
+                    return (
+                      <tr key={eq.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                        <td className="py-2 px-2.5 font-semibold max-w-[160px] truncate" title={`${eq.code} - ${eq.name}`}>
+                          <span className="font-mono text-blue-600 dark:text-cyan-400">{eq.code}</span> {eq.name}
+                        </td>
+                        <td className="py-2 px-2.5 max-w-[120px] truncate" title={eq.project?.projectName || "Unassigned"}>{eq.project?.projectName || "Yard / Unassigned"}</td>
+                        <td className="py-2 px-2.5 whitespace-nowrap">{eq.ownership === "RENTED" ? "Rented" : "Company Owned"}</td>
+                        <td className="py-2 px-2.5 text-right font-mono font-bold whitespace-nowrap">{daily ? `${fmtETB(daily)}/d` : "—"}</td>
+                        <td className="py-2 px-2.5 text-center whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">{eq.status}</span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>

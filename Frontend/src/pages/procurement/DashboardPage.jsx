@@ -170,84 +170,89 @@ function OrderStatusDonut({ poStats, totalOrders, isDark }) {
   );
 }
 
+let _cachedProcDash = null;
+
 export default function ProcurementDashboardPage() {
   const { user } = useAuth();
   const { isDark } = useTheme();
   const navigate = useNavigate();
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!_cachedProcDash);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [showActionModal, setShowActionModal] = useState(false);
 
-  const [projects, setProjects] = useState([]);
-  const [matAwaiting, setMatAwaiting] = useState([]);
-  const [matAwaitStats, setMatAwaitStats] = useState({});
-  const [eqAwaiting, setEqAwaiting] = useState([]);
-  const [eqAwaitStats, setEqAwaitStats] = useState({});
-  const [matOrders, setMatOrders] = useState([]);
-  const [eqOrders, setEqOrders] = useState([]);
-  const [poStats, setPoStats] = useState({});
-  const [deliveries, setDeliveries] = useState([]);
-  const [grnStats, setGrnStats] = useState({});
-  const [edinStats, setEdinStats] = useState({});
-  const [readyToIssue, setReadyToIssue] = useState([]);
-  const [issuanceStats, setIssuanceStats] = useState({});
-  const [activeUnits, setActiveUnits] = useState([]);
-  const [activeStats, setActiveStats] = useState({});
-  const [dashStats, setDashStats] = useState(null);
-  const [repMat, setRepMat] = useState(null);
-  const [repEq, setRepEq] = useState(null);
-  const [supplierReport, setSupplierReport] = useState(null);
-  const [suppliersList, setSuppliersList] = useState([]);
-  const [unreadTotal, setUnreadTotal] = useState(0);
+  const [projects, setProjects] = useState(_cachedProcDash?.projects || []);
+  const [matAwaiting, setMatAwaiting] = useState(_cachedProcDash?.matAwaiting || []);
+  const [matAwaitStats, setMatAwaitStats] = useState(_cachedProcDash?.matAwaitStats || {});
+  const [eqAwaiting, setEqAwaiting] = useState(_cachedProcDash?.eqAwaiting || []);
+  const [eqAwaitStats, setEqAwaitStats] = useState(_cachedProcDash?.eqAwaitStats || {});
+  const [matOrders, setMatOrders] = useState(_cachedProcDash?.matOrders || []);
+  const [eqOrders, setEqOrders] = useState(_cachedProcDash?.eqOrders || []);
+  const [poStats, setPoStats] = useState(_cachedProcDash?.poStats || {});
+  const [deliveries, setDeliveries] = useState(_cachedProcDash?.deliveries || []);
+  const [grnStats, setGrnStats] = useState(_cachedProcDash?.grnStats || {});
+  const [edinStats, setEdinStats] = useState(_cachedProcDash?.edinStats || {});
+  const [readyToIssue, setReadyToIssue] = useState(_cachedProcDash?.readyToIssue || []);
+  const [issuanceStats, setIssuanceStats] = useState(_cachedProcDash?.issuanceStats || {});
+  const [activeUnits, setActiveUnits] = useState(_cachedProcDash?.activeUnits || []);
+  const [activeStats, setActiveStats] = useState(_cachedProcDash?.activeStats || {});
+  const [dashStats, setDashStats] = useState(_cachedProcDash?.dashStats || null);
+  const [repMat, setRepMat] = useState(_cachedProcDash?.repMat || null);
+  const [repEq, setRepEq] = useState(_cachedProcDash?.repEq || null);
+  const [supplierReport, setSupplierReport] = useState(_cachedProcDash?.supplierReport || null);
+  const [suppliersList, setSuppliersList] = useState(_cachedProcDash?.suppliersList || []);
+  const [unreadTotal, setUnreadTotal] = useState(_cachedProcDash?.unreadTotal || 0);
 
   const fetchMetrics = async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+    else if (!_cachedProcDash) setLoading(true);
     setError("");
 
     try {
-      const settled = await Promise.allSettled([
+      // Phase 1: Fast core operational data (small page limits for instant first paint)
+      const phase1 = await Promise.allSettled([
         reportsService.getMeta(),
-        procurementRequestService.listMaterialRequests({ queue: "awaiting", limit: 50 }),
-        procurementRequestService.listEquipmentRequests({ queue: "awaiting", limit: 50 }),
-        procurementPurchaseOrderService.listPurchaseOrders({ section: "materials", queue: "all", limit: 50 }),
-        procurementPurchaseOrderService.listPurchaseOrders({ section: "equipment", queue: "all", limit: 50 }),
-        goodsReceivingService.listMaterialDeliveries({ queue: "all", limit: 50 }),
-        goodsReceivingService.listEquipmentReceipts({ queue: "awaiting", limit: 50 }),
-        issuanceService.listMaterialQueue({ queue: "ready", limit: 50 }),
-        issuanceService.listActiveEquipment({ limit: 50 }),
+        procurementRequestService.listMaterialRequests({ queue: "awaiting", limit: 10 }),
+        procurementRequestService.listEquipmentRequests({ queue: "awaiting", limit: 10 }),
+        procurementPurchaseOrderService.listPurchaseOrders({ section: "materials", queue: "all", limit: 20 }),
+        procurementPurchaseOrderService.listPurchaseOrders({ section: "equipment", queue: "all", limit: 20 }),
+        goodsReceivingService.listMaterialDeliveries({ queue: "all", limit: 15 }),
+        goodsReceivingService.listEquipmentReceipts({ queue: "awaiting", limit: 1 }),
+        issuanceService.listMaterialQueue({ queue: "ready", limit: 10 }),
+        issuanceService.listActiveEquipment({ limit: 15 }),
         procurementService.getDashboardStats(),
-        reportsService.getMaterialReport({}),
-        reportsService.getEquipmentReport({}),
-        reportsService.getSupplierScorecard({}),
-        procurementService.getSuppliers({ limit: 100 }),
         notificationsApi.getNotifications({ section: "materials", limit: 1 }),
         notificationsApi.getNotifications({ section: "equipment", limit: 1 }),
       ]);
 
-      const pick = (idx) => {
-        const s = settled[idx];
-        return s.status === "fulfilled" && s.value?.success ? s.value.data : null;
+      const pick = (arr, idx) => {
+        const s = arr[idx];
+        return s?.status === "fulfilled" && s.value?.success ? s.value.data : null;
       };
 
-      const meta = pick(0);
-      if (meta) setProjects(meta.projects || []);
-      const matReq = pick(1);
+      const nextCache = { ...(_cachedProcDash || {}) };
+
+      const meta = pick(phase1, 0);
+      if (meta) { setProjects(meta.projects || []); nextCache.projects = meta.projects || []; }
+      const matReq = pick(phase1, 1);
       if (matReq) {
         setMatAwaiting(matReq.requests || []);
         setMatAwaitStats(matReq.stats || {});
+        nextCache.matAwaiting = matReq.requests || [];
+        nextCache.matAwaitStats = matReq.stats || {};
       }
-      const eqReq = pick(2);
+      const eqReq = pick(phase1, 2);
       if (eqReq) {
         setEqAwaiting(eqReq.requests || []);
         setEqAwaitStats(eqReq.stats || {});
+        nextCache.eqAwaiting = eqReq.requests || [];
+        nextCache.eqAwaitStats = eqReq.stats || {};
       }
-      const poMat = pick(3);
-      const poEq = pick(4);
-      if (poMat) setMatOrders(poMat.orders || []);
-      if (poEq) setEqOrders(poEq.orders || []);
+      const poMat = pick(phase1, 3);
+      const poEq = pick(phase1, 4);
+      if (poMat) { setMatOrders(poMat.orders || []); nextCache.matOrders = poMat.orders || []; }
+      if (poEq) { setEqOrders(poEq.orders || []); nextCache.eqOrders = poEq.orders || []; }
       if (poMat || poEq) {
         const a = poMat?.stats || {};
         const b = poEq?.stats || {};
@@ -256,48 +261,71 @@ export default function ProcurementDashboardPage() {
           merged[k] = (Number(a[k]) || 0) + (Number(b[k]) || 0);
         }
         setPoStats(merged);
+        nextCache.poStats = merged;
       }
-      const grn = pick(5);
+      const grn = pick(phase1, 5);
       if (grn) {
         setDeliveries(grn.deliveries || []);
         setGrnStats(grn.stats || {});
+        nextCache.deliveries = grn.deliveries || [];
+        nextCache.grnStats = grn.stats || {};
       }
-      const edin = pick(6);
-      if (edin) setEdinStats(edin.stats || {});
-      const iss = pick(7);
+      const edin = pick(phase1, 6);
+      if (edin) { setEdinStats(edin.stats || {}); nextCache.edinStats = edin.stats || {}; }
+      const iss = pick(phase1, 7);
       if (iss) {
         setReadyToIssue(iss.requests || []);
         setIssuanceStats(iss.stats || {});
+        nextCache.readyToIssue = iss.requests || [];
+        nextCache.issuanceStats = iss.stats || {};
       }
-      const active = pick(8);
+      const active = pick(phase1, 8);
       if (active) {
         setActiveUnits(active.units || []);
         setActiveStats(active.stats || {});
+        nextCache.activeUnits = active.units || [];
+        nextCache.activeStats = active.stats || {};
       }
-      const dash = pick(9);
-      if (dash) setDashStats(dash);
-      const rm = pick(10);
-      if (rm) setRepMat(rm);
-      const re = pick(11);
-      if (re) setRepEq(re);
-      const supRep = pick(12);
-      if (supRep) setSupplierReport(supRep);
-      const supList = pick(13);
+      const dash = pick(phase1, 9);
+      if (dash) { setDashStats(dash); nextCache.dashStats = dash; }
+
+      const unreadMat = pick(phase1, 10);
+      const unreadEq = pick(phase1, 11);
+      const unreadSum = (unreadMat?.unreadCount || 0) + (unreadEq?.unreadCount || 0);
+      setUnreadTotal(unreadSum);
+      nextCache.unreadTotal = unreadSum;
+
+      if (phase1.every((s) => s.status !== "fulfilled" || !s.value?.success) && !_cachedProcDash) {
+        setError("Failed to load procurement overview.");
+      }
+
+      // Render dashboard immediately after Phase 1!
+      setLoading(false);
+      setRefreshing(false);
+      _cachedProcDash = nextCache;
+
+      // Phase 2: Background secondary analytics (does not block initial dashboard paint)
+      const phase2 = await Promise.allSettled([
+        reportsService.getMaterialReport({}),
+        reportsService.getEquipmentReport({}),
+        reportsService.getSupplierScorecard({}),
+        procurementService.getSuppliers({ limit: 50 }),
+      ]);
+      const rm = pick(phase2, 0);
+      if (rm) { setRepMat(rm); nextCache.repMat = rm; }
+      const re = pick(phase2, 1);
+      if (re) { setRepEq(re); nextCache.repEq = re; }
+      const supRep = pick(phase2, 2);
+      if (supRep) { setSupplierReport(supRep); nextCache.supplierReport = supRep; }
+      const supList = pick(phase2, 3);
       if (supList) {
         const list = Array.isArray(supList) ? supList : supList.suppliers || supList.items || [];
         setSuppliersList(list);
+        nextCache.suppliersList = list;
       }
-
-      const unreadMat = pick(14);
-      const unreadEq = pick(15);
-      setUnreadTotal((unreadMat?.unreadCount || 0) + (unreadEq?.unreadCount || 0));
-
-      if (settled.every((s) => s.status !== "fulfilled" || !s.value?.success)) {
-        setError("Failed to load procurement overview.");
-      }
+      _cachedProcDash = nextCache;
     } catch {
-      setError("Failed to load procurement overview.");
-    } finally {
+      if (!_cachedProcDash) setError("Failed to load procurement overview.");
       setLoading(false);
       setRefreshing(false);
     }

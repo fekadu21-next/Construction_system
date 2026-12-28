@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, Suspense } from "react";
 import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -22,6 +22,30 @@ import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useLanguage } from "../../contexts/LanguageContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { useNotifications } from "../../contexts/NotificationContext.jsx";
+
+const GM_PREFETCH = {
+  "/general-manager/dashboard": () => import("../../pages/general-manager/DashboardPage.jsx"),
+  "/general-manager/notifications": () => import("../../pages/general-manager/NotificationsPage.jsx"),
+  "/general-manager/projects": () => import("../../pages/general-manager/ProjectsPage.jsx"),
+  "/general-manager/tasks": () => import("../../pages/general-manager/TasksPage.jsx"),
+  "/general-manager/users": () => import("../../pages/general-manager/UsersPage.jsx"),
+  "/general-manager/workforce": () => import("../../pages/general-manager/WorkforcePage.jsx"),
+  "/general-manager/inventory": () => import("../../pages/general-manager/InventoryPage.jsx"),
+  "/general-manager/equipment": () => import("../../pages/general-manager/EquipmentPage.jsx"),
+  "/general-manager/procurement": () => import("../../pages/general-manager/ProcurementPage.jsx"),
+  "/general-manager/finance": () => import("../../pages/general-manager/FinancePage.jsx"),
+  "/general-manager/ai-insights": () => import("../../pages/general-manager/AiInsightsPage.jsx"),
+  "/general-manager/reports": () => import("../../pages/general-manager/ReportsPage.jsx"),
+  "/general-manager/audit-logs": () => import("../../pages/general-manager/AuditLogsPage.jsx"),
+  "/general-manager/settings": () => import("../../pages/general-manager/SettingsPage.jsx"),
+  "/general-manager/profile": () => import("../../pages/general-manager/ProfilePage.jsx"),
+};
+const _gmPrefetched = new Set();
+function prefetchGmRoute(path) {
+  if (_gmPrefetched.has(path) || !GM_PREFETCH[path]) return;
+  _gmPrefetched.add(path);
+  GM_PREFETCH[path]().catch(() => _gmPrefetched.delete(path));
+}
 
 export default function GeneralManagerLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -233,6 +257,8 @@ export default function GeneralManagerLayout() {
               <NavLink
                 key={item.path}
                 to={item.path}
+                onMouseEnter={() => prefetchGmRoute(item.path)}
+                onFocus={() => prefetchGmRoute(item.path)}
                 onClick={() => setSidebarOpen(false)}
                 className={`flex items-center gap-4 px-4 py-3 rounded-xl text-[15px] font-semibold transition-all duration-150 group ${
                   isActive
@@ -520,7 +546,9 @@ export default function GeneralManagerLayout() {
 
         {/* Dynamic Outlet Page Content */}
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <Outlet />
+          <Suspense fallback={<div className="py-12 flex items-center justify-center text-xs font-semibold text-slate-400 animate-pulse">Loading...</div>}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

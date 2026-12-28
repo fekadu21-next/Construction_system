@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { lazy, Suspense } from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext.jsx";
 import { NotificationProvider } from "./contexts/NotificationContext.jsx";
@@ -11,41 +11,41 @@ import ResetPasswordPage from "./pages/auth/ResetPasswordPage.jsx";
 import VerifyEmailPage from "./pages/auth/VerifyEmailPage.jsx";
 
 
-// General Manager
+// General Manager (code-split)
 import GeneralManagerLayout from "./layouts/general-manager/GeneralManagerLayout.jsx";
 import ProcurementLayout from "./layouts/procurement/ProcurementLayout.jsx";
-import DashboardPage from "./pages/general-manager/DashboardPage.jsx";
-import UsersPage from "./pages/general-manager/UsersPage.jsx";
-import ProjectsPage from "./pages/general-manager/ProjectsPage.jsx";
-import CreateProjectPage from "./pages/general-manager/CreateProjectPage.jsx";
-import SettingsPage from "./pages/general-manager/SettingsPage.jsx";
-import PlaceholderPage from "./pages/general-manager/PlaceholderPage.jsx";
-import ProfilePage from "./pages/general-manager/ProfilePage.jsx";
-import GMWorkforcePage from "./pages/general-manager/WorkforcePage.jsx";
-import GMInventoryPage from "./pages/general-manager/InventoryPage.jsx";
-import GMEquipmentPage from "./pages/general-manager/EquipmentPage.jsx";
-import GMProcurementPage from "./pages/general-manager/ProcurementPage.jsx";
-import GMTasksPage from "./pages/general-manager/TasksPage.jsx";
-import GMFinancePage from "./pages/general-manager/FinancePage.jsx";
-import GMReportsPage from "./pages/general-manager/ReportsPage.jsx";
-import GMAiInsightsPage from "./pages/general-manager/AiInsightsPage.jsx";
-import GMAuditLogsPage from "./pages/general-manager/AuditLogsPage.jsx";
-import GMNotificationsPage from "./pages/general-manager/NotificationsPage.jsx";
+const DashboardPage = lazy(() => import("./pages/general-manager/DashboardPage.jsx"));
+const UsersPage = lazy(() => import("./pages/general-manager/UsersPage.jsx"));
+const ProjectsPage = lazy(() => import("./pages/general-manager/ProjectsPage.jsx"));
+const CreateProjectPage = lazy(() => import("./pages/general-manager/CreateProjectPage.jsx"));
+const SettingsPage = lazy(() => import("./pages/general-manager/SettingsPage.jsx"));
+const PlaceholderPage = lazy(() => import("./pages/general-manager/PlaceholderPage.jsx"));
+const ProfilePage = lazy(() => import("./pages/general-manager/ProfilePage.jsx"));
+const GMWorkforcePage = lazy(() => import("./pages/general-manager/WorkforcePage.jsx"));
+const GMInventoryPage = lazy(() => import("./pages/general-manager/InventoryPage.jsx"));
+const GMEquipmentPage = lazy(() => import("./pages/general-manager/EquipmentPage.jsx"));
+const GMProcurementPage = lazy(() => import("./pages/general-manager/ProcurementPage.jsx"));
+const GMTasksPage = lazy(() => import("./pages/general-manager/TasksPage.jsx"));
+const GMFinancePage = lazy(() => import("./pages/general-manager/FinancePage.jsx"));
+const GMReportsPage = lazy(() => import("./pages/general-manager/ReportsPage.jsx"));
+const GMAiInsightsPage = lazy(() => import("./pages/general-manager/AiInsightsPage.jsx"));
+const GMAuditLogsPage = lazy(() => import("./pages/general-manager/AuditLogsPage.jsx"));
+const GMNotificationsPage = lazy(() => import("./pages/general-manager/NotificationsPage.jsx"));
 
 // Auth & Roles
 import { ProtectedRoute, RoleProtectedRoute } from "./components/ProtectedRoute.jsx";
-import ProcurementDashboardPage from "./pages/procurement/DashboardPage.jsx";
-import ProcurementInventoryPage from "./pages/procurement/InventoryPage.jsx";
-import ProcurementEquipmentPage from "./pages/procurement/EquipmentPage.jsx";
-import ProcurementSuppliersPage from "./pages/procurement/SuppliersPage.jsx";
-import ProcurementProfilePage from "./pages/procurement/ProfilePage.jsx";
-import ProcurementSettingsPage from "./pages/procurement/SettingsPage.jsx";
-import ProcurementNotificationsPage from "./pages/procurement/NotificationsPage.jsx";
-import ProcurementMaterialIssuancePage from "./pages/procurement/MaterialIssuancePage.jsx";
-import ProcurementMaterialRequestsPage from "./pages/procurement/MaterialRequestsPage.jsx";
-import ProcurementPurchaseOrdersPage from "./pages/procurement/PurchaseOrdersPage.jsx";
-import ProcurementGoodsReceivingPage from "./pages/procurement/GoodsReceivingPage.jsx";
-import ProcurementReportsPage from "./pages/procurement/ReportsPage.jsx";
+const ProcurementDashboardPage = lazy(() => import("./pages/procurement/DashboardPage.jsx"));
+const ProcurementInventoryPage = lazy(() => import("./pages/procurement/InventoryPage.jsx"));
+const ProcurementEquipmentPage = lazy(() => import("./pages/procurement/EquipmentPage.jsx"));
+const ProcurementSuppliersPage = lazy(() => import("./pages/procurement/SuppliersPage.jsx"));
+const ProcurementProfilePage = lazy(() => import("./pages/procurement/ProfilePage.jsx"));
+const ProcurementSettingsPage = lazy(() => import("./pages/procurement/SettingsPage.jsx"));
+const ProcurementNotificationsPage = lazy(() => import("./pages/procurement/NotificationsPage.jsx"));
+const ProcurementMaterialIssuancePage = lazy(() => import("./pages/procurement/MaterialIssuancePage.jsx"));
+const ProcurementMaterialRequestsPage = lazy(() => import("./pages/procurement/MaterialRequestsPage.jsx"));
+const ProcurementPurchaseOrdersPage = lazy(() => import("./pages/procurement/PurchaseOrdersPage.jsx"));
+const ProcurementGoodsReceivingPage = lazy(() => import("./pages/procurement/GoodsReceivingPage.jsx"));
+const ProcurementReportsPage = lazy(() => import("./pages/procurement/ReportsPage.jsx"));
 import { useAuth } from "./contexts/AuthContext.jsx";
 import { USER_ROLES, getDashboardRoute } from "./constants/roles.js";
 
@@ -161,11 +161,11 @@ function AppRoutes() {
     <Suspense
       fallback={
         <div className="min-h-screen flex items-center justify-center">
-          <div className="text-gray-600">Loading...</div>
+          <div className="text-sm font-semibold text-slate-500">Loading workspace...</div>
         </div>
       }
     >
-      <Routes>
+    <Routes>
       <Route path="/login" element={user ? <Navigate to={resolveLandingRoute(user)} replace /> : <LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -363,7 +363,7 @@ function AppRoutes() {
 
       <Route path="/" element={<Navigate to={resolveLandingRoute(user)} replace />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
-    </Routes >
+    </Routes>
     </Suspense>
   );
 }

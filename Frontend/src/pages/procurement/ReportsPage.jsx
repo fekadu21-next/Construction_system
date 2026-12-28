@@ -1082,7 +1082,7 @@ export default function ReportsPage() {
                 rows={(mat?.velocity?.topIssued || []).slice(0, 6).map((r) => ({
                   label: r.name,
                   value: r.issuedQtyPeriod,
-                  display: formatQty(r.issuedQtyPeriod, r.unit),
+                  display: `${formatQty(r.issuedQtyPeriod, r.unit)}${r.issuedValueETB > 0 ? ` · ${formatCompact(r.issuedValueETB)}` : ""}`,
                 }))}
                 color={PALETTE.blue}
               />

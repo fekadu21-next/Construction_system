@@ -160,32 +160,30 @@ export const projectRepository = {
   },
 
   async getMetrics() {
-    const [
-      totalProjects,
-      inProgress,
-      completed,
-      unassigned,
-      planned,
-      onHold,
-      cancelled,
-    ] = await Promise.all([
-      prisma.project.count({ where: { archivedAt: null } }),
-      prisma.project.count({ where: { status: "IN_PROGRESS", archivedAt: null } }),
-      prisma.project.count({ where: { status: "COMPLETED", archivedAt: null } }),
+    const [grouped, unassigned] = await Promise.all([
+      prisma.project.groupBy({
+        by: ["status"],
+        where: { archivedAt: null },
+        _count: { id: true },
+      }),
       prisma.project.count({ where: { projectManagerId: null, archivedAt: null } }),
-      prisma.project.count({ where: { status: "PLANNED", archivedAt: null } }),
-      prisma.project.count({ where: { status: "ON_HOLD", archivedAt: null } }),
-      prisma.project.count({ where: { status: "CANCELLED", archivedAt: null } }),
     ]);
+
+    const byStatus = {};
+    let totalProjects = 0;
+    for (const row of grouped) {
+      byStatus[row.status] = row._count.id;
+      totalProjects += row._count.id;
+    }
 
     return {
       totalProjects,
-      inProgress,
-      completed,
+      inProgress: byStatus.IN_PROGRESS || 0,
+      completed: byStatus.COMPLETED || 0,
       unassigned,
-      planned,
-      onHold,
-      cancelled,
+      planned: byStatus.PLANNED || 0,
+      onHold: byStatus.ON_HOLD || 0,
+      cancelled: byStatus.CANCELLED || 0,
     };
   },
 };

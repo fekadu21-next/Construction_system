@@ -22,12 +22,12 @@ const URGENT_PRIORITIES = ["CRITICAL", "EMERGENCY", "HIGH"];
 const NOT_STARTED_PROCUREMENT = {
   AND: [
     { OR: [{ procurementStatus: "NOT_ORDERED" }, { procurementStatus: null }] },
-    { purchaseOrders: { none: { status: { notIn: ["CANCELLED", "CLOSED"] } } } },
+    { purchaseOrders: { none: { status: { not: "CANCELLED" } } } },
   ],
 };
 
 const NO_ACTIVE_EQ_ORDER = {
-  purchaseOrders: { none: { status: { notIn: ["CANCELLED", "CLOSED"] } } },
+  purchaseOrders: { none: { status: { not: "CANCELLED" } } },
 };
 
 const asHistory = (value) => (Array.isArray(value) ? value : []);
@@ -148,6 +148,8 @@ const MATERIAL_INCLUDE = {
       projectCode: true,
       location: true,
       projectManagerId: true,
+      projectManager: { select: { id: true, fullName: true, email: true } },
+      siteEngineer: { select: { id: true, fullName: true, email: true } },
     },
   },
   requestedBy: { select: { id: true, fullName: true, email: true } },
@@ -209,44 +211,58 @@ export function matchCatalogueMaterial(itemName, materials) {
 
 async function enrichMaterialRequests(rows) {
   const materials = await prisma.material.findMany({
-    select: { id: true, code: true, name: true, unit: true, currentStock: true },
+    select: { id: true, code: true, name: true, unit: true, unitPrice: true, currentStock: true },
   });
   const materialById = new Map(materials.map((material) => [material.id, material]));
 
   return rows.map((row) => {
     const issued = issuedByItem(row.approvalHistory);
+    const enrichedItems = row.items.map((item) => {
+      const approvedQuantity =
+        item.approvedQuantity === null ? toNumber(item.quantity) : toNumber(item.approvedQuantity);
+      const catalogueMaterial =
+        (item.materialId ? materialById.get(item.materialId) : null) ||
+        matchCatalogueMaterial(item.itemName, materials);
+      const stock = catalogueMaterial ? toNumber(catalogueMaterial.currentStock) : null;
+      const catalogueUnitPrice = catalogueMaterial ? toNumber(catalogueMaterial.unitPrice) : 0;
+      const effectiveUnitPrice = catalogueUnitPrice > 0 ? catalogueUnitPrice : toNumber(item.estimatedUnitCost);
+      const issuedQuantity = issued.get(item.id) || 0;
+      let coverage = "UNLINKED";
+      if (catalogueMaterial) {
+        if (stock >= approvedQuantity) coverage = "IN_STOCK";
+        else if (stock > 0) coverage = "PARTIAL";
+        else coverage = "TO_ORDER";
+      }
+      return {
+        ...item,
+        materialId: item.materialId || catalogueMaterial?.id || null,
+        quantity: toNumber(item.quantity),
+        approvedQuantity: item.approvedQuantity === null ? null : toNumber(item.approvedQuantity),
+        estimatedUnitCost:
+          item.estimatedUnitCost === null ? null : toNumber(item.estimatedUnitCost),
+        catalogueUnitPrice,
+        effectiveUnitPrice,
+        estimatedLineTotal: round2(approvedQuantity * effectiveUnitPrice),
+        stock,
+        stockCode: catalogueMaterial?.code || null,
+        stockName: catalogueMaterial?.name || null,
+        issuedQuantity,
+        remainingQuantity: round2(Math.max(0, approvedQuantity - issuedQuantity)),
+        coverage,
+      };
+    });
+    const catalogueEstimatedTotal = round2(
+      enrichedItems.reduce((sum, it) => sum + toNumber(it.estimatedLineTotal), 0)
+    );
     return {
       ...row,
-      totalEstimatedCost: row.totalEstimatedCost === null ? null : toNumber(row.totalEstimatedCost),
-      items: row.items.map((item) => {
-        const approvedQuantity =
-          item.approvedQuantity === null ? toNumber(item.quantity) : toNumber(item.approvedQuantity);
-        const catalogueMaterial =
-          (item.materialId ? materialById.get(item.materialId) : null) ||
-          matchCatalogueMaterial(item.itemName, materials);
-        const stock = catalogueMaterial ? toNumber(catalogueMaterial.currentStock) : null;
-        const issuedQuantity = issued.get(item.id) || 0;
-        let coverage = "UNLINKED";
-        if (catalogueMaterial) {
-          if (stock >= approvedQuantity) coverage = "IN_STOCK";
-          else if (stock > 0) coverage = "PARTIAL";
-          else coverage = "TO_ORDER";
-        }
-        return {
-          ...item,
-          materialId: item.materialId || catalogueMaterial?.id || null,
-          quantity: toNumber(item.quantity),
-          approvedQuantity: item.approvedQuantity === null ? null : toNumber(item.approvedQuantity),
-          estimatedUnitCost:
-            item.estimatedUnitCost === null ? null : toNumber(item.estimatedUnitCost),
-          stock,
-          stockCode: catalogueMaterial?.code || null,
-          stockName: catalogueMaterial?.name || null,
-          issuedQuantity,
-          remainingQuantity: round2(Math.max(0, approvedQuantity - issuedQuantity)),
-          coverage,
-        };
-      }),
+      totalEstimatedCost:
+        row.totalEstimatedCost !== null && toNumber(row.totalEstimatedCost) > 0
+          ? toNumber(row.totalEstimatedCost)
+          : catalogueEstimatedTotal > 0
+          ? catalogueEstimatedTotal
+          : null,
+      items: enrichedItems,
     };
   });
 }
@@ -269,6 +285,7 @@ const EQUIPMENT_INCLUDE = {
       location: true,
       projectManagerId: true,
       projectManager: { select: { id: true, fullName: true, email: true } },
+      siteEngineer: { select: { id: true, fullName: true, email: true } },
     },
   },
   requestedBy: { select: { id: true, fullName: true, email: true } },
@@ -392,8 +409,9 @@ export const procurementRequestService = {
     } else if (queueKey === "fulfilled") {
       where.status = "FULFILLED";
     } else if (queueKey === "urgent") {
-      where.status = { in: ["APPROVED", "PARTIALLY_APPROVED", "SENT_TO_PROCUREMENT", "PROCESSING"] };
+      where.status = { in: ["APPROVED", "PARTIALLY_APPROVED", "SENT_TO_PROCUREMENT"] };
       where.urgency = { in: URGENT_PRIORITIES };
+      Object.assign(where, NOT_STARTED_PROCUREMENT);
     } else {
       where.status = { in: [...APPROVED_STATUSES, "FULFILLED"] };
     }
@@ -661,16 +679,27 @@ export const procurementRequestService = {
           fail(400, `Insufficient warehouse stock for "${item.itemName}": ${toNumber(material.currentStock)} ${material.unit} available, ${quantity} requested to issue`);
         }
 
+        const unitPrice = toNumber(material.unitPrice) > 0 ? toNumber(material.unitPrice) : toNumber(item.estimatedUnitCost);
+        const totalCost = round2(quantity * unitPrice);
+
         await tx.material.update({
           where: { id: material.id },
           data: { currentStock: toNumber(material.currentStock) - quantity },
         });
+        if ((item.estimatedUnitCost === null || toNumber(item.estimatedUnitCost) === 0) && unitPrice > 0) {
+          await tx.materialRequestItem.update({
+            where: { id: item.id },
+            data: { estimatedUnitCost: unitPrice },
+          });
+        }
         const movement = await tx.stockMovement.create({
           data: {
             materialId: material.id,
             projectId: row.projectId,
             movementType: "ISSUANCE",
             quantity,
+            unitPrice,
+            totalCost,
             reference: sivNumber,
             sivNumber,
             materialRequestId: row.id,
@@ -689,6 +718,8 @@ export const procurementRequestService = {
           materialId: material.id,
           quantity,
           unit: item.unit,
+          unitPrice,
+          totalCost,
           movementId: movement.id,
           stockAfter: round2(toNumber(material.currentStock) - quantity),
         });
@@ -699,6 +730,7 @@ export const procurementRequestService = {
         const approvedQty = item.approvedQuantity === null ? toNumber(item.quantity) : toNumber(item.approvedQuantity);
         return (issuedSoFar.get(item.id) || 0) >= approvedQty;
       });
+      const totalIssuedCost = round2(movements.reduce((s, m) => s + toNumber(m.totalCost), 0));
 
       const history = [
         ...asHistory(row.approvalHistory),
@@ -709,18 +741,28 @@ export const procurementRequestService = {
           recipientName,
           binLocation,
           costCode,
-          items: movements.map(({ itemId, itemName, quantity, unit }) => ({ itemId, itemName, quantity, unit })),
+          totalIssuedCost,
+          items: movements.map(({ itemId, itemName, quantity, unit, unitPrice, totalCost }) => ({
+            itemId,
+            itemName,
+            quantity,
+            unit,
+            unitPrice,
+            totalCost,
+          })),
           notes: notes || null,
           at: new Date().toISOString(),
           by: officerId,
         },
       ];
 
+      const existingEst = toNumber(row.totalEstimatedCost);
       const updated = await tx.materialRequest.update({
         where: { id },
         data: {
           procurementStatus: "ISSUED_FROM_STOCK",
           status: fullyIssued ? "FULFILLED" : "PROCESSING",
+          ...(existingEst <= 0 && totalIssuedCost > 0 ? { totalEstimatedCost: totalIssuedCost } : {}),
           approvalHistory: history,
         },
       });
@@ -733,18 +775,20 @@ export const procurementRequestService = {
         binLocation,
         costCode,
         fullyIssued,
+        totalIssuedCost,
         items: movements,
         notes: notes || null,
       });
 
-      return { updated, movements, fullyIssued, sivNumber, gatePassRef, recipientName, binLocation, costCode, projectName: row.project?.projectName, projectId: row.project?.id || row.projectId || null, location: row.project?.location || null, projectManagerId: row.project?.projectManagerId, requestedById: row.requestedById, requestNumber: row.requestNumber };
+      return { updated, movements, fullyIssued, totalIssuedCost, sivNumber, gatePassRef, recipientName, binLocation, costCode, projectName: row.project?.projectName, projectId: row.project?.id || row.projectId || null, location: row.project?.location || null, projectManagerId: row.project?.projectManagerId, requestedById: row.requestedById, requestNumber: row.requestNumber };
     });
 
+    const valueSummary = result.totalIssuedCost > 0 ? ` — Total value: ETB ${result.totalIssuedCost.toLocaleString()}` : "";
     await notifyParties(
       { requestedById: result.requestedById, projectId: result.projectId, project: { projectManagerId: result.projectManagerId, id: result.projectId, location: result.location } },
       {
         title: `Materials issued from warehouse: ${result.requestNumber}`,
-        message: `Procurement issued ${result.movements.map((m) => `${m.quantity} ${m.unit} ${m.itemName}`).join(", ")} from warehouse stock for ${result.requestNumber} on ${result.projectName || "your project"} (SIV ${result.sivNumber}, gate pass ${result.gatePassRef}, received by ${result.recipientName})${result.fullyIssued ? ". This request is now fulfilled." : ". Remaining items are still being processed."}${notes ? ` Note: ${notes}` : ""}`,
+        message: `Procurement issued ${result.movements.map((m) => `${m.quantity} ${m.unit} ${m.itemName}`).join(", ")} from warehouse stock for ${result.requestNumber} on ${result.projectName || "your project"} (SIV ${result.sivNumber}, gate pass ${result.gatePassRef}, received by ${result.recipientName})${valueSummary}${result.fullyIssued ? ". This request is now fulfilled." : ". Remaining items are still being processed."}${notes ? ` Note: ${notes}` : ""}`,
         type: result.fullyIssued ? "SUCCESS" : "INFO",
         category: "MATERIAL_REQUESTS",
         seLink: "/site-engineer/material-tracking",
@@ -762,6 +806,7 @@ export const procurementRequestService = {
         binLocation: result.binLocation,
         costCode: result.costCode,
         fullyIssued: result.fullyIssued,
+        totalIssuedCost: result.totalIssuedCost,
         items: result.movements,
       },
     };

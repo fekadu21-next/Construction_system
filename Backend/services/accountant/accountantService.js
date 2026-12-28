@@ -774,9 +774,7 @@ export const accountantService = {
    */
   async getBudgetAdjustmentRequests({ projectId, status } = {}, userContext = {}) {
     const scope = await this.resolveAuthorizedProjectScope(userContext, projectId);
-    const reqWhere = {
-      approvalStatus: { in: ["SUBMITTED", "APPROVED"] },
-    };
+    const reqWhere = {};
     const projFilter = {};
     if (scope.scopedProjectIds !== null) {
       reqWhere.projectId = { in: scope.scopedProjectIds };

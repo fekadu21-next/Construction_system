@@ -324,6 +324,7 @@ export const notificationService = {
       }
     }
 
+    const scopeClause = scopeWhere({ role, userId });
     const where = { AND: [scopeClause, ...listFilters] };
 
     const unreadWhereParts = [...scopeFilters, { isRead: false }];

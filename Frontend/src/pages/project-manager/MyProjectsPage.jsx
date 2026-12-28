@@ -7,6 +7,7 @@ import { getProjectSiteEngineers } from "../../utils/pmHelpers.js";
 import ProjectStatusCards from "../../components/project-manager/projects/ProjectStatusCards.jsx";
 import ProjectsToolbar from "../../components/project-manager/projects/ProjectsToolbar.jsx";
 import ProjectsTable from "../../components/project-manager/projects/ProjectsTable.jsx";
+import ProjectsGrid from "../../components/project-manager/projects/ProjectsGrid.jsx";
 import ProjectDetailsModal from "../../components/project-manager/projects/ProjectDetailsModal.jsx";
 import RequestSiteEngineerModal from "../../components/project-manager/projects/RequestSiteEngineerModal.jsx";
 import SiteEngineerRequestsPanel from "../../components/project-manager/projects/SiteEngineerRequestsPanel.jsx";
@@ -23,6 +24,7 @@ export default function MyProjectsPage() {
 
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
+  const [view, setView] = useState("list");
 
   const [selectedProject, setSelectedProject] = useState(null);
   const [requestProject, setRequestProject] = useState(null);
@@ -306,6 +308,8 @@ export default function MyProjectsPage() {
         }}
         loading={loading}
         isDark={isDark}
+        view={view}
+        onViewToggle={setView}
       />
 
       {loading ? (
@@ -313,6 +317,14 @@ export default function MyProjectsPage() {
           <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
           <span className="text-xs font-semibold">Loading projects...</span>
         </div>
+      ) : view === "grid" ? (
+        <ProjectsGrid
+          projects={filteredProjects}
+          onView={setSelectedProject}
+          onRequestEngineer={handleOpenRequest}
+          onResetFilters={resetFilters}
+          isDark={isDark}
+        />
       ) : (
         <ProjectsTable
           projects={filteredProjects}

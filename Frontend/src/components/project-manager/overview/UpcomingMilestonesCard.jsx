@@ -1,6 +1,14 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, Calendar, Clock } from "lucide-react";
+import { ArrowRight, Calendar } from "lucide-react";
 import { formatDate } from "../../../utils/pmHelpers.js";
+
+const STATUS_STYLES = {
+  UPCOMING: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300",
+  IN_PROGRESS: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
+  ON_HOLD: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
+  COMPLETED: "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300",
+  DELAYED: "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300",
+};
 
 export default function UpcomingMilestonesCard({ milestones = [], isDark }) {
   return (
@@ -11,7 +19,7 @@ export default function UpcomingMilestonesCard({ milestones = [], isDark }) {
     >
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
-          <Clock className="w-4 h-4 text-blue-600 dark:text-cyan-400" />
+          <Calendar className="w-4 h-4 text-blue-600 dark:text-cyan-400" />
           <h2 className="text-base font-bold text-slate-900 dark:text-white">Upcoming Milestones</h2>
           <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-cyan-300">
             {milestones.length}
@@ -33,44 +41,82 @@ export default function UpcomingMilestonesCard({ milestones = [], isDark }) {
           <p className="text-xs text-slate-400 mt-0.5">All scheduled upcoming milestones are clear.</p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {milestones.map((milestone) => (
-            <div
-              key={milestone.id}
-              className={`p-4 rounded-xl border transition-all ${
-                isDark ? "bg-slate-900/60 border-slate-800" : "bg-slate-50/80 border-slate-200/70"
-              } hover:border-blue-500/40`}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-slate-900 dark:text-white">{milestone.milestoneName}</p>
-                  <p className="text-xs text-blue-600 dark:text-cyan-400 font-semibold mt-1">
-                    {milestone.projectName}
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Due: <span className="font-semibold">{formatDate(milestone.dueDate)}</span> • In charge:{" "}
-                    {milestone.assignedEngineer}
-                  </p>
-                </div>
-
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold shrink-0 bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
-                  Upcoming
-                </span>
-              </div>
-
-              <div className="mt-3 flex items-center gap-3">
-                <div className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-blue-600"
-                    style={{ width: `${milestone.progressPercent || 0}%` }}
-                  />
-                </div>
-                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400 shrink-0">
-                  {milestone.progressPercent || 0}%
-                </span>
-              </div>
-            </div>
-          ))}
+        <div
+          className={`rounded-xl border overflow-hidden ${
+            isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
+          }`}
+        >
+          <div className="overflow-x-auto [scrollbar-width:thin]">
+            <table className="w-full text-left text-sm min-w-full">
+              <thead
+                className={`text-[11px] font-bold uppercase tracking-wider ${
+                  isDark ? "bg-slate-900/60 text-slate-400" : "bg-slate-50 text-slate-500"
+                } border-b border-slate-200 dark:border-slate-800`}
+              >
+                <tr>
+                  <th className="px-4 py-3.5">Milestone</th>
+                  <th className="px-4 py-3.5">Project</th>
+                  <th className="px-4 py-3.5">Due</th>
+                  <th className="px-4 py-3.5">In charge</th>
+                  <th className="px-4 py-3.5">Progress</th>
+                  <th className="px-4 py-3.5">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {milestones.map((milestone) => {
+                  const statusLabel = milestone.status || "UPCOMING";
+                  const style = STATUS_STYLES[statusLabel] || STATUS_STYLES.UPCOMING;
+                  return (
+                    <tr
+                      key={milestone.id}
+                      className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                    >
+                      <td className="px-4 py-4 align-top">
+                        <p className="font-bold text-slate-900 dark:text-white line-clamp-1 max-w-[160px]">
+                          {milestone.milestoneName}
+                        </p>
+                      </td>
+                      <td className="px-4 py-4 align-top">
+                        <p className="text-xs text-blue-600 dark:text-cyan-400 font-semibold line-clamp-1 max-w-[150px]">
+                          {milestone.projectName}
+                        </p>
+                      </td>
+                      <td className="px-4 py-4 align-top whitespace-nowrap">
+                        <p className="text-xs font-semibold text-slate-900 dark:text-white">
+                          {formatDate(milestone.dueDate)}
+                        </p>
+                      </td>
+                      <td className="px-4 py-4 align-top">
+                        <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-1 max-w-[140px]">
+                          {milestone.assignedEngineer || "—"}
+                        </p>
+                      </td>
+                      <td className="px-4 py-4 align-top min-w-[140px]">
+                        <div className="flex items-center justify-between text-xs font-bold mb-1">
+                          <span className="text-slate-900 dark:text-white">
+                            {milestone.progressPercent || 0}%
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-blue-600"
+                            style={{ width: `${milestone.progressPercent || 0}%` }}
+                          />
+                        </div>
+                      </td>
+                      <td className="px-4 py-4 align-top">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${style}`}
+                        >
+                          {statusLabel.replace("_", " ")}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

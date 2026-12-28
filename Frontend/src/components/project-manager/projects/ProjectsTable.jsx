@@ -10,7 +10,7 @@ const STATUS_STYLES = {
   CANCELLED: "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
 };
 
-function StatusBadge({ status, scheduleStatus }) {
+export function StatusBadge({ status, scheduleStatus }) {
   const label = status || "UNKNOWN";
   const style = STATUS_STYLES[label] || STATUS_STYLES.CANCELLED;
   return (
@@ -25,7 +25,7 @@ function StatusBadge({ status, scheduleStatus }) {
   );
 }
 
-function EngineerList({ project }) {
+export function EngineerList({ project }) {
   const engineers = getProjectSiteEngineers(project);
 
   if (engineers.length === 0) {

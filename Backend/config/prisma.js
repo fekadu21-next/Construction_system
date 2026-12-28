@@ -7,12 +7,22 @@ import path from "node:path";
 // Ensure .env is loaded even if prisma.js is imported directly
 const configDir = path.dirname(fileURLToPath(import.meta.url));
 const envPath = path.resolve(configDir, "../.env");
-dotenv.config({ path: envPath, override: true });
+if (!process.env.DATABASE_URL) {
+  dotenv.config({ path: envPath });
+}
 
 function getSanitizedDbUrl() {
   let url = process.env.DATABASE_URL || process.env.DIRECT_URL;
-  if (url && url.includes("pooler.supabase.com:5432")) {
+  if (url) {
+    // Use Supabase transaction pooler (port 6543) with pgbouncer=true to avoid
+    // connection timeouts on port 5432.
     url = url.replace("pooler.supabase.com:5432", "pooler.supabase.com:6543");
+    if (url.includes("pooler.supabase.com:6543") && !url.includes("pgbouncer=")) {
+      url += (url.includes("?") ? "&" : "?") + "pgbouncer=true";
+    }
+    if (!url.includes("sslmode")) {
+      url += (url.includes("?") ? "&" : "?") + "sslmode=no-verify";
+    }
   }
   return url;
 }
@@ -27,6 +37,10 @@ const prismaClientSingleton = () => {
           },
         }
       : undefined,
+    transactionOptions: {
+      maxWait: 10000,
+      timeout: 25000,
+    },
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
   });
 };

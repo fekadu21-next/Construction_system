@@ -5,6 +5,8 @@ import {
   CheckCircle2,
   ClipboardList,
   Flag,
+  LayoutGrid,
+  List,
   Milestone,
   Plus,
   RefreshCw,
@@ -21,6 +23,7 @@ import {
   surfaceClass,
 } from "../../components/schedule/scheduleUi.jsx";
 import MilestonesTable from "../../components/project-manager/schedule/MilestonesTable.jsx";
+import MilestonesGrid from "../../components/project-manager/schedule/MilestonesGrid.jsx";
 import MilestoneFormModal from "../../components/project-manager/schedule/MilestoneFormModal.jsx";
 import MilestoneDetailModal from "../../components/project-manager/schedule/MilestoneDetailModal.jsx";
 import ConfirmDeleteModal from "../../components/project-manager/schedule/ConfirmDeleteModal.jsx";
@@ -61,6 +64,7 @@ export default function ScheduleMilestonesPage() {
   const [projectFilter, setProjectFilter] = useState(searchParams.get("projectId") || "ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
+  const [view, setView] = useState("list");
 
   const [milestoneForm, setMilestoneForm] = useState(null);
   const [detailMilestone, setDetailMilestone] = useState(null);
@@ -218,6 +222,33 @@ export default function ScheduleMilestonesPage() {
           >
             <Plus className="w-4 h-4" /> New milestone
           </button>
+          <button
+            type="button"
+            onClick={() => setView(view === "list" ? "grid" : "list")}
+            aria-pressed={view === "grid"}
+            title={`Switch to ${view === "list" ? "grid" : "list"} view`}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors ${
+              view === "grid"
+                ? isDark
+                  ? "border-blue-600 bg-blue-600 text-white"
+                  : "border-blue-200 bg-blue-100 text-blue-700"
+                : isDark
+                  ? "border-slate-700 text-slate-300 hover:bg-slate-700"
+                  : "border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+            }`}
+          >
+            {view === "grid" ? (
+              <>
+                <List className="w-3.5 h-3.5" />
+                <span>List</span>
+              </>
+            ) : (
+              <>
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Grid</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 
@@ -320,6 +351,18 @@ export default function ScheduleMilestonesPage() {
                   </button>
                 )
               }
+            />
+          ) : view === "grid" ? (
+            <MilestonesGrid
+              milestones={filteredMilestones}
+              isDark={isDark}
+              onView={setDetailMilestone}
+              onEdit={(milestone) => setMilestoneForm({ milestone })}
+              onDelete={(milestone) => {
+                setDeleteError("");
+                setDeleteTarget(milestone);
+              }}
+              onViewActivities={goToActivities}
             />
           ) : (
             <MilestonesTable

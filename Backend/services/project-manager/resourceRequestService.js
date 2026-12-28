@@ -369,7 +369,8 @@ export const pmResourceRequestService = {
                 trade: String(entry.item.resourceName || "GENERAL_LABORER")
                   .trim()
                   .toUpperCase()
-                  .replace(/\s+/g, "_"),
+                  .replace(/\s+/g, "_")
+                  .replace(/S$/, ""),
                 requestedQuantity: Math.max(1, Math.round(entry.item.requestedQuantity)),
                 approvedQuantity: Math.max(1, Math.round(entry.approvedQuantity)),
                 assignedQuantity: 0,

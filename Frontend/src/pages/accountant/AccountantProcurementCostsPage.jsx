@@ -283,6 +283,40 @@ export default function AccountantProcurementCostsPage() {
         </div>
       )}
 
+      {/* 4 Financial Summary Cards */}
+      {loading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {[1, 2, 3, 4].map((i) => (
+            <div
+              key={i}
+              className={`h-24 rounded-2xl border animate-pulse ${
+                isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"
+              }`}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <AccountantKpiCard label="Total Material Cost" value={fmtETB(summary.totalMaterialCost)} icon={Package} tone="blue" isDark={isDark} />
+          <AccountantKpiCard label="Material Purchases" value={fmtETB(summary.materialPurchases)} icon={ShoppingCart} tone="indigo" isDark={isDark} />
+          <AccountantKpiCard label="Material Consumption" value={fmtETB(summary.materialConsumption)} icon={Layers} tone="emerald" isDark={isDark} />
+          <AccountantKpiCard label="Pending Material Cost" value={fmtETB(summary.pendingMaterialCost)} icon={Clock} tone="amber" isDark={isDark} />
+        </div>
+      )}
+
+      {/* Registered Materials Summary */}
+      {!loading && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <AccountantKpiCard
+            label="Registered Materials"
+            value={Number(gmInventory.overview?.totalRegistered || 0).toLocaleString()}
+            icon={Package}
+            tone="blue"
+            isDark={isDark}
+          />
+        </div>
+      )}
+
       {/* Budget Integration Bar */}
       <div
         className={`p-4 sm:p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"

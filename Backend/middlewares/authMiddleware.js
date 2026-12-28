@@ -1,17 +1,6 @@
 import { verifyAccessToken } from "../utils/auth.js";
 import prisma from "../config/prisma.js";
 
-const AUTH_USER_CACHE_TTL_MS = 20 * 1000;
-const authUserCache = new Map();
-
-export function invalidateAuthCache(userId) {
-  if (userId) {
-    authUserCache.delete(userId);
-  } else {
-    authUserCache.clear();
-  }
-}
-
 // Short-lived in-process cache for the active-user check. A single page load fires
 // 10+ concurrent API requests; without this, every request (including the SSE
 // stream) performs a separate round-trip to the remote Supabase pooler.
@@ -45,21 +34,6 @@ export const authenticate = async (req, res, next) => {
 
     const decoded = verifyAccessToken(token);
 
-    let user = null;
-    const cached = authUserCache.get(decoded.userId);
-    if (cached && cached.expiresAt > Date.now()) {
-      user = cached.user;
-    } else {
-      // Verify user is still active
-      user = await prisma.user.findUnique({
-        where: { id: decoded.userId },
-        select: { isActive: true, role: { select: { name: true } } },
-      });
-      if (user) {
-        authUserCache.set(decoded.userId, {
-          user,
-          expiresAt: Date.now() + AUTH_USER_CACHE_TTL_MS,
-        });
     let user = authCache.get(decoded.userId);
     if (!user || user.expiresAt <= Date.now()) {
       const dbUser = await prisma.user.findUnique({

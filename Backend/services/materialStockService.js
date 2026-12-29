@@ -25,16 +25,17 @@ export const materialStockService = {
 
     const [poPrices, planPrices, cataloguePrices] = await Promise.all([
       prisma.$queryRaw`
-        SELECT DISTINCT ON (poi."materialId")
-               poi."materialId",
-               poi."unitPrice"
-        FROM purchase_order_items poi
+        SELECT DISTINCT ON (mri."materialId")
+               mri."materialId",
+               COALESCE(NULLIF(poi."unitRateETB", 0), NULLIF(mri."estimatedUnitCost", 0))::float AS "unitPrice"
+        FROM purchase_order_lines poi
         JOIN purchase_orders po ON po.id = poi."purchaseOrderId"
+        JOIN material_request_items mri ON mri.id = poi."materialRequestItemId"
         WHERE po."projectId" = ${projectId}
           AND po.status <> 'CANCELLED'
-          AND poi."materialId" IS NOT NULL
-          AND COALESCE(poi."unitPrice", 0) > 0
-        ORDER BY poi."materialId", po."createdAt" DESC
+          AND mri."materialId" IS NOT NULL
+          AND COALESCE(NULLIF(poi."unitRateETB", 0), NULLIF(mri."estimatedUnitCost", 0), 0) > 0
+        ORDER BY mri."materialId", po."createdAt" DESC
       `.catch(() => []),
       prisma.$queryRaw`
         SELECT "materialId", "estimatedUnitRate"

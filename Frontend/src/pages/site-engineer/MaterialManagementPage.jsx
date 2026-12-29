@@ -257,8 +257,11 @@ function RequestMaterialModal({ activities = [], initialActivityId, initialReque
     </div>
   );
 }
-function UsageModal({ materials, isDark, onClose, onSubmit }) {
-  const usable = materials.filter((item) => item.remaining > 0);
+function UsageModal({ activities = [], initialActivityId = "", materials: initialMaterials = [], isDark, onClose, onSubmit }) {
+  const [activityId, setActivityId] = useState(initialActivityId || activities[0]?.id || "");
+  const [activityMaterials, setActivityMaterials] = useState(initialMaterials);
+  const [loadingMats, setLoadingMats] = useState(false);
+  const usable = activityMaterials.filter((item) => item.remaining > 0);
   const [rows, setRows] = useState(() =>
     usable.map((item) => ({ materialId: item.materialId, used: "", damaged: "", returned: "" }))
   );
@@ -266,12 +269,33 @@ function UsageModal({ materials, isDark, onClose, onSubmit }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  const handleActivityChange = async (nextId) => {
+    setActivityId(nextId);
+    setError("");
+    if (!nextId) {
+      setActivityMaterials([]);
+      setRows([]);
+      return;
+    }
+    setLoadingMats(true);
+    const res = await siteEngineerService.getActivityMaterials(nextId);
+    setLoadingMats(false);
+    const nextMats = res.success ? res.data?.materials || [] : [];
+    setActivityMaterials(nextMats);
+    setRows(
+      nextMats
+        .filter((item) => item.remaining > 0)
+        .map((item) => ({ materialId: item.materialId, used: "", damaged: "", returned: "" }))
+    );
+  };
+
   const update = (materialId, field, value) =>
     setRows((prev) => prev.map((row) => (row.materialId === materialId ? { ...row, [field]: value } : row)));
 
   const submit = async (submitEvent) => {
     submitEvent.preventDefault();
     setError("");
+    if (!activityId) return setError("Select an activity.");
     const lines = rows
       .map((row) => ({
         materialId: row.materialId,
@@ -282,7 +306,7 @@ function UsageModal({ materials, isDark, onClose, onSubmit }) {
       .filter((line) => line.quantity > 0 || line.wastedQuantity > 0 || line.returnedQuantity > 0);
     if (lines.length === 0) return setError("Enter a used, damaged or returned quantity.");
     setSaving(true);
-    const result = await onSubmit({ items: lines, notes: note.trim() || undefined });
+    const result = await onSubmit(activityId, { items: lines, notes: note.trim() || undefined });
     setSaving(false);
     if (result.success) onClose();
     else setError(result.error || "Unable to record material usage.");
@@ -291,57 +315,78 @@ function UsageModal({ materials, isDark, onClose, onSubmit }) {
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={saving ? undefined : onClose} />
-      <form onSubmit={submit} className={`relative w-full max-w-2xl rounded-2xl border shadow-2xl ${isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-200 text-slate-900"}`}>
+      <form onSubmit={submit} className={`relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border shadow-2xl ${isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-200 text-slate-900"}`}>
         <header className={`px-5 py-4 border-b flex items-start justify-between ${isDark ? "border-slate-800" : "border-slate-200"}`}>
           <div>
             <h2 className="text-sm font-black tracking-tight">Record material usage</h2>
-            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">Used, damaged and returned quantities are checked against approved allocations.</p>
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">Select an activity and record used, damaged, or returned quantities.</p>
           </div>
           <button type="button" onClick={onClose} disabled={saving} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50" aria-label="Close">
             <X className="w-4 h-4" />
           </button>
         </header>
         <div className="p-5 space-y-3">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[620px] text-left text-xs">
-              <thead>
-                <tr className={`border-b ${isDark ? "border-slate-800" : "border-slate-200"}`}>
-                  <th className="py-2 px-2 text-[10px] font-black uppercase tracking-wide text-slate-400">Material</th>
-                  <th className="py-2 px-2 text-[10px] font-black uppercase tracking-wide text-slate-400">Remaining</th>
-                  <th className="py-2 px-2 text-[10px] font-black uppercase tracking-wide text-slate-400">Used</th>
-                  <th className="py-2 px-2 text-[10px] font-black uppercase tracking-wide text-slate-400">Damaged</th>
-                  <th className="py-2 px-2 text-[10px] font-black uppercase tracking-wide text-slate-400">Returned</th>
-                </tr>
-              </thead>
-              <tbody>
-                {usable.map((material) => {
-                  const row = rows.find((item) => item.materialId === material.materialId) || {};
-                  return (
-                    <tr key={material.materialId} className={`border-b ${isDark ? "border-slate-800/70" : "border-slate-100"}`}>
-                      <td className="py-2.5 px-2 font-bold">
-                        {material.materialName}
-                        <span className="ml-1 text-[10px] font-semibold text-slate-400">{material.unit}</span>
-                      </td>
-                      <td className="py-2.5 px-2 tabular-nums">{formatQty(material.remaining)}</td>
-                      {["used", "damaged", "returned"].map((field) => (
-                        <td key={field} className="py-2 px-1.5">
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={row[field] ?? ""}
-                            onChange={(event) => update(material.materialId, field, event.target.value)}
-                            className={`${inputClass(isDark)} !px-2 !py-1.5 tabular-nums`}
-                            placeholder="0"
-                          />
+          <label className="block">
+            <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Select Activity</span>
+            <select
+              value={activityId}
+              onChange={(event) => handleActivityChange(event.target.value)}
+              className={`${inputClass(isDark)} mt-1`}
+              disabled={saving}
+              required
+            >
+              <option value="">Select an activity…</option>
+              {activities.map((act) => (
+                <option key={act.id} value={act.id}>{act.title || act.name}</option>
+              ))}
+            </select>
+          </label>
+          {loadingMats ? (
+            <p className="text-xs text-slate-500 py-4 text-center">Loading activity materials…</p>
+          ) : usable.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4 text-center">No available allocated materials for this activity.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[620px] text-left text-xs">
+                <thead>
+                  <tr className={`border-b ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+                    <th className="py-2 px-2 text-[10px] font-black uppercase tracking-wide text-slate-400">Material</th>
+                    <th className="py-2 px-2 text-[10px] font-black uppercase tracking-wide text-slate-400">Remaining</th>
+                    <th className="py-2 px-2 text-[10px] font-black uppercase tracking-wide text-slate-400">Used</th>
+                    <th className="py-2 px-2 text-[10px] font-black uppercase tracking-wide text-slate-400">Damaged</th>
+                    <th className="py-2 px-2 text-[10px] font-black uppercase tracking-wide text-slate-400">Returned</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {usable.map((material) => {
+                    const row = rows.find((item) => item.materialId === material.materialId) || {};
+                    return (
+                      <tr key={material.materialId} className={`border-b ${isDark ? "border-slate-800/70" : "border-slate-100"}`}>
+                        <td className="py-2.5 px-2 font-bold">
+                          {material.materialName}
+                          <span className="ml-1 text-[10px] font-semibold text-slate-400">{material.unit}</span>
                         </td>
-                      ))}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        <td className="py-2.5 px-2 tabular-nums">{formatQty(material.remaining)}</td>
+                        {["used", "damaged", "returned"].map((field) => (
+                          <td key={field} className="py-2 px-1.5">
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={row[field] ?? ""}
+                              onChange={(event) => update(material.materialId, field, event.target.value)}
+                              className={`${inputClass(isDark)} !px-2 !py-1.5 tabular-nums`}
+                              placeholder="0"
+                            />
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
           <label className="block">
             <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Note</span>
             <input value={note} onChange={(event) => setNote(event.target.value)} className={`${inputClass(isDark)} mt-1`} placeholder="Work activity or location" />
@@ -358,7 +403,6 @@ function UsageModal({ materials, isDark, onClose, onSubmit }) {
     </div>
   );
 }
-
 function MaterialDetailModal({ material, history = [], currency = "ETB", isDark, onClose }) {
   const items = history.filter((h) => h.materialId === material.materialId);
   return (
@@ -1148,7 +1192,7 @@ export default function SEMaterialManagementPage() {
                   <h2 className="text-sm font-black tracking-tight">Material usage &amp; expenditure</h2>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Record consumption against this activity. Usage is validated against confirmed site stock and updates expenditure.</p>
                 </div>
-                <button onClick={openUsage} disabled={!materials.some((item) => item.remaining > 0)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50">
+                <button onClick={openUsage} disabled={activitiesForProject.length === 0} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50">
                   <Plus className="w-3.5 h-3.5" /> Record Usage
                 </button>
               </div>
@@ -1242,13 +1286,16 @@ export default function SEMaterialManagementPage() {
 
       {modal?.type === "usage" && (
         <UsageModal
+          activities={activitiesForProject}
+          initialActivityId={selectedActivityId}
           materials={materials}
           isDark={isDark}
           onClose={() => setModal(null)}
-          onSubmit={async (payload) => {
-            const result = await siteEngineerService.recordActivityMaterialUsage(selectedActivityId, payload);
+          onSubmit={async (targetActivityId, payload) => {
+            const result = await siteEngineerService.recordActivityMaterialUsage(targetActivityId, payload);
             if (result.success) {
-              const refreshed = await siteEngineerService.getActivityMaterials(selectedActivityId);
+              if (targetActivityId) setSelectedActivityId(targetActivityId);
+              const refreshed = await siteEngineerService.getActivityMaterials(targetActivityId || selectedActivityId);
               if (refreshed.success) setActivityData(refreshed.data);
               setNotice("Material usage recorded.");
               window.setTimeout(() => setNotice(""), 3500);

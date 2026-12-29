@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Loader2, Package, Plus, RefreshCw, X } from "lucide-react";
+import { Loader2, Package, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { siteEngineerService } from "../../../services/siteEngineerService.js";
 
 const tradeLabel = (value) =>
@@ -25,35 +25,49 @@ const inputClass = (isDark) =>
 
 function RequestWorkforceModal({ isDark, activities = [], planOptions = [], onClose, onSubmitted }) {
   const [activityId, setActivityId] = useState(activities[0]?.id || "");
-  const [trade, setTrade] = useState(planOptions[0]?.trade || "");
-  const [quantity, setQuantity] = useState("1");
+  const [rows, setRows] = useState([{ trade: planOptions[0]?.trade || "", quantity: "1" }]);
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const updateRow = (index, field, value) =>
+    setRows((prev) => prev.map((row, idx) => (idx === index ? { ...row, [field]: value } : row)));
+
+  const addRow = () =>
+    setRows((prev) => [...prev, { trade: planOptions[0]?.trade || "", quantity: "1" }]);
+
+  const removeRow = (index) =>
+    setRows((prev) => prev.filter((_, idx) => idx !== index));
 
   const submit = async (event) => {
     event.preventDefault();
     setError("");
     if (!activityId) return setError("Select an activity.");
-    if (!trade.trim()) return setError("Select a planned workforce type.");
-    const count = Number(quantity);
-    if (!Number.isInteger(count) || count <= 0) return setError("Number of workers must be a whole number greater than 0.");
+    const items = [];
+    for (const row of rows) {
+      const t = String(row.trade || "").trim();
+      const count = Number(row.quantity);
+      if (!t) return setError("Select a planned workforce type for every row.");
+      if (!Number.isInteger(count) || count <= 0) {
+        return setError("Number of workers must be a whole number greater than 0.");
+      }
+      items.push({
+        type: "WORKFORCE",
+        resourceId: t,
+        resourceName: t,
+        unit: "workers",
+        quantity: count,
+        requestedQuantity: count,
+      });
+    }
+    if (items.length === 0) return setError("Add at least one workforce item.");
     if (!notes.trim() || notes.trim().length < 3) {
       return setError("Enter at least 3 characters of notes / reason for this workforce request.");
     }
 
     setSaving(true);
     const res = await siteEngineerService.createActivityResourceRequest(activityId, {
-      items: [
-        {
-          type: "WORKFORCE",
-          resourceId: trade.trim(),
-          resourceName: trade.trim(),
-          unit: "workers",
-          quantity: count,
-          requestedQuantity: count,
-        },
-      ],
+      items,
       reason: notes.trim(),
     });
     setSaving(false);
@@ -71,7 +85,7 @@ function RequestWorkforceModal({ isDark, activities = [], planOptions = [], onCl
       <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={saving ? undefined : onClose} />
       <form
         onSubmit={submit}
-        className={`relative w-full max-w-md rounded-2xl border shadow-2xl p-5 ${
+        className={`relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border shadow-2xl p-5 ${
           isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-200 text-slate-900"
         }`}
       >
@@ -79,7 +93,7 @@ function RequestWorkforceModal({ isDark, activities = [], planOptions = [], onCl
           <div>
             <h2 className="text-sm font-black">Request Workforce</h2>
             <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-              Send a workforce request to your Project Manager.
+              Select an activity and add one or more planned workforce types.
             </p>
           </div>
           <button
@@ -111,41 +125,71 @@ function RequestWorkforceModal({ isDark, activities = [], planOptions = [], onCl
             </select>
           </label>
 
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block">
-              <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Workforce Type</span>
-              <select
-                value={trade}
-                onChange={(event) => setTrade(event.target.value)}
-                className={`mt-1 ${inputClass(isDark)}`}
-                disabled={saving}
-                required
+          <div className="space-y-2">
+            {rows.map((row, index) => (
+              <div
+                key={index}
+                className={`rounded-xl border p-3 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end ${
+                  isDark ? "border-slate-800" : "border-slate-200"
+                }`}
               >
-                <option value="">
-                  {planOptions.length ? "Select from plan…" : "No planned trades"}
-                </option>
-                {planOptions.map((opt) => (
-                  <option key={opt.id || opt.trade} value={opt.trade}>
-                    {tradeLabel(opt.trade)} ({opt.plannedWorkers} planned)
-                  </option>
-                ))}
-              </select>
-            </label>
+                <label className="sm:col-span-7 block">
+                  <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Workforce Type</span>
+                  <select
+                    value={row.trade}
+                    onChange={(event) => updateRow(index, "trade", event.target.value)}
+                    className={`mt-1 ${inputClass(isDark)}`}
+                    disabled={saving}
+                    required
+                  >
+                    <option value="">
+                      {planOptions.length ? "Select from plan…" : "No planned trades"}
+                    </option>
+                    {planOptions.map((opt) => (
+                      <option key={opt.id || opt.trade} value={opt.trade}>
+                        {tradeLabel(opt.trade)} ({opt.plannedWorkers} planned)
+                      </option>
+                    ))}
+                  </select>
+                </label>
 
-            <label className="block">
-              <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Number</span>
-              <input
-                type="number"
-                min="1"
-                step="1"
-                value={quantity}
-                onChange={(event) => setQuantity(event.target.value)}
-                className={`mt-1 ${inputClass(isDark)} tabular-nums`}
-                disabled={saving}
-                required
-              />
-            </label>
+                <label className="sm:col-span-3 block">
+                  <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Quantity</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={row.quantity}
+                    onChange={(event) => updateRow(index, "quantity", event.target.value)}
+                    className={`mt-1 ${inputClass(isDark)} tabular-nums`}
+                    disabled={saving}
+                    required
+                  />
+                </label>
+
+                <div className="sm:col-span-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => removeRow(index)}
+                    disabled={rows.length === 1 || saving}
+                    title="Delete row"
+                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-[11px] font-bold border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-40"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
+
+          <button
+            type="button"
+            onClick={addRow}
+            disabled={saving || planOptions.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Workforce
+          </button>
 
           <label className="block">
             <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Notes</span>

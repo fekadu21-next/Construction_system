@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardList,
+  Clock,
   Crown,
   Eye,
   Layers,
@@ -31,6 +32,7 @@ import {
 import ActivityFormModal from "../../components/project-manager/schedule/ActivityFormModal.jsx";
 import ActivityDrawer from "../../components/project-manager/schedule/ActivityDrawer.jsx";
 import ConfirmDeleteModal from "../../components/project-manager/schedule/ConfirmDeleteModal.jsx";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 
 const ACTIVITY_STATUS_OPTIONS = Object.keys(ACTIVITY_STATUS_STYLES);
 
@@ -232,6 +234,37 @@ export default function ActivitiesPage() {
           </button>
         </div>
       )}
+
+      <KpiGrid>
+        <KpiCard
+          icon={ClipboardList}
+          label="Total Activities"
+          value={activities.length}
+          hint="All sites"
+          tone="blue"
+        />
+        <KpiCard
+          icon={Clock}
+          label="In Progress"
+          value={activities.filter((a) => a.status === "IN_PROGRESS").length}
+          hint="Active"
+          tone="emerald"
+        />
+        <KpiCard
+          icon={AlertTriangle}
+          label="Pending Logs"
+          value={pendingReviewCount}
+          hint={pendingReviewCount > 0 ? "Needs review" : "Clear"}
+          tone={pendingReviewCount > 0 ? "amber" : "slate"}
+        />
+        <KpiCard
+          icon={CheckCircle2}
+          label="Completed"
+          value={activities.filter((a) => a.status === "COMPLETED").length}
+          hint="Verified"
+          tone="violet"
+        />
+      </KpiGrid>
 
       {pendingResourceRequests.length > 0 && (
         <div className="rounded-2xl border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/20 overflow-hidden">

@@ -214,6 +214,15 @@ api.interceptors.response.use(
           invalidateApiCache("/api/site-engineer");
           invalidateApiCache("/api/supervisor");
           invalidateApiCache("/api/accountant");
+        } else if (prefix === "/api/project-manager") {
+          invalidateApiCache("/api/site-engineer");
+          invalidateApiCache("/api/procurement");
+          invalidateApiCache("/api/hr");
+        } else if (prefix === "/api/site-engineer") {
+          invalidateApiCache("/api/project-manager");
+        } else if (prefix === "/api/procurement") {
+          invalidateApiCache("/api/project-manager");
+          invalidateApiCache("/api/site-engineer");
         } else if (prefix === "/api/supervisor") {
           invalidateApiCache("/api/hr");
           invalidateApiCache("/api/accountant");

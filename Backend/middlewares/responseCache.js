@@ -173,14 +173,51 @@ export function responseCache(arg1, arg2, arg3) {
   return createScopedResponseCache(arg1 || {});
 }
 
+export function invalidatePrefixForAllUsers(pathPrefix) {
+  if (!pathPrefix) {
+    clearResponseCache();
+    return;
+  }
+  const needle = `:GET:${pathPrefix}`;
+  for (const key of cache.keys()) {
+    if (key.includes(needle)) cache.delete(key);
+  }
+  for (const key of inFlight.keys()) {
+    if (key.includes(needle)) inFlight.delete(key);
+  }
+}
+
+function invalidateCrossModuleCaches(pathPrefix) {
+  invalidatePrefixForAllUsers(pathPrefix);
+  invalidatePrefixForAllUsers("/api/shared");
+  invalidatePrefixForAllUsers("/api/notifications");
+  if (pathPrefix === "/api/site-engineer") {
+    invalidatePrefixForAllUsers("/api/project-manager");
+  } else if (pathPrefix === "/api/project-manager") {
+    invalidatePrefixForAllUsers("/api/site-engineer");
+    invalidatePrefixForAllUsers("/api/procurement");
+    invalidatePrefixForAllUsers("/api/hr");
+  } else if (pathPrefix === "/api/procurement") {
+    invalidatePrefixForAllUsers("/api/project-manager");
+    invalidatePrefixForAllUsers("/api/site-engineer");
+  } else if (pathPrefix === "/api/hr" || pathPrefix === "/api/projects") {
+    invalidatePrefixForAllUsers("/api/project-manager");
+    invalidatePrefixForAllUsers("/api/site-engineer");
+  }
+}
+
 function globalResponseCache(req, res, next) {
   const userId = getUserId(req);
 
-  // Non-GET requests: invalidate related cache entries and pass through.
+  // Non-GET requests: invalidate related cache entries AFTER successful write.
   if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
     if (!req.path.startsWith("/api/auth/")) {
       const pathPrefix = getPathPrefix(req);
-      invalidateUserCache(userId, pathPrefix);
+      res.on("finish", () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          invalidateCrossModuleCaches(pathPrefix);
+        }
+      });
     }
     return next();
   }

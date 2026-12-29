@@ -91,8 +91,14 @@ function serializeActivity(activity, engineerId, today = todayDateOnly()) {
   const returnedLogsCount = myLogs.filter((log) => log.status === "RETURNED").length;
   const hasLogToday = myLogs.some((log) => formatDateOnly(log.workDate) === formatDateOnly(today));
 
+  const effectiveStatus =
+    Number(activity.progressPercent) >= 100 && !["COMPLETED", "CANCELLED"].includes(activity.status)
+      ? "COMPLETED"
+      : activity.status;
+
   return {
     ...activity,
+    status: effectiveStatus,
     plannedStartDate: formatDateOnly(activity.plannedStartDate),
     plannedEndDate: formatDateOnly(activity.plannedEndDate),
     plannedQuantity: activity.plannedQuantity != null ? Number(activity.plannedQuantity) : null,
@@ -103,7 +109,7 @@ function serializeActivity(activity, engineerId, today = todayDateOnly()) {
     dependenciesReady,
     isOverdue:
       isOverdue(activity.plannedEndDate) &&
-      !["COMPLETED", "CANCELLED"].includes(activity.status),
+      !["COMPLETED", "CANCELLED"].includes(effectiveStatus),
     myAcceptance: mine
       ? {
           id: mine.id,
@@ -120,14 +126,14 @@ function serializeActivity(activity, engineerId, today = todayDateOnly()) {
       Boolean(mine) &&
       mine.acceptanceStatus === "ACCEPTED" &&
       dependenciesReady &&
-      MANAGEABLE.includes(activity.status),
+      MANAGEABLE.includes(effectiveStatus),
     canStart:
       Boolean(mine?.isLead) &&
       dependenciesReady &&
-      ["ACCEPTED", "BLOCKED"].includes(activity.status),
+      ["ACCEPTED", "BLOCKED"].includes(effectiveStatus),
     canSubmit:
       Boolean(mine?.isLead) &&
-      activity.status === "IN_PROGRESS" &&
+      effectiveStatus === "IN_PROGRESS" &&
       pendingLogsCount === 0 &&
       Number(activity.progressPercent) >= 100,
   };

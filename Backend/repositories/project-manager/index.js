@@ -12,3 +12,4 @@ export { pmSiteEngineerRequestRepository } from "./siteEngineerRequestRepository
 export { pmEquipmentRepository } from "./equipmentRepository.js";
 
 export { pmActivityRepository } from "./activityRepository.js";
+export { pmReportRepository } from "./reportRepository.js";

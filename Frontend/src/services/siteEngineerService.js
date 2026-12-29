@@ -429,6 +429,7 @@ export const siteEngineerService = {
   async submitActivityMaterialRequest(activityId, payload) {
     try {
       const response = await api.post(`/api/site-engineer/activities/${activityId}/material-request`, payload);
+      invalidateEngineerCaches();
       return {
         success: true,
         data: response.data.data,
@@ -536,6 +537,7 @@ export const siteEngineerService = {
   async recordActivityMaterialUsage(activityId, payload) {
     try {
       const response = await api.post(`/api/site-engineer/activities/${activityId}/material-usage`, payload);
+      invalidateEngineerCaches();
       return {
         success: true,
         data: response.data.data,
@@ -586,6 +588,7 @@ export const siteEngineerService = {
   async cancelActivityMaterialRequest(requestId) {
     try {
       const response = await api.patch(`/api/site-engineer/activity-material-requests/${requestId}/cancel`);
+      invalidateEngineerCaches();
       return { success: true, data: response.data.data, message: response.data.message };
     } catch (error) {
       return {

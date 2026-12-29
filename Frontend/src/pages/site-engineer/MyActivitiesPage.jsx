@@ -41,12 +41,12 @@ import {
 } from "../../components/schedule/scheduleUi.jsx";
 
 const TABS = [
+  { key: "ALL", label: "All" },
   { key: "TODAY", label: "Today" },
   { key: "TO_ACCEPT", label: "To accept" },
   { key: "ACTIVE", label: "Active" },
   { key: "PENDING_REVIEW", label: "Pending review" },
   { key: "COMPLETED", label: "Completed" },
-  { key: "ALL", label: "All" },
 ];
 
 const siteToday = () => {
@@ -776,7 +776,7 @@ export default function MyActivitiesPage() {
   const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("TODAY");
+  const [tab, setTab] = useState("ALL");
   const [search, setSearch] = useState("");
   const [projectFilter, setProjectFilter] = useState(searchParams.get("projectId") || "ALL");
   const [toast, setToast] = useState("");

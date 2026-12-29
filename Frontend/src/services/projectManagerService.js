@@ -499,6 +499,50 @@ export const projectManagerService = {
   },
 
   /**
+   * Get report filter options (activities + default project date range)
+   * Calls: GET /api/project-manager/reports/options
+   */
+  async getReportOptions(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/reports/options", { params });
+      if (response.data?.success) {
+        return { success: true, data: response.data.data };
+      }
+      return {
+        success: false,
+        error: response.data?.message || "Unable to load report filter options.",
+      };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Unable to load report filter options.",
+      };
+    }
+  },
+
+  /**
+   * Generate a project report snapshot
+   * Calls: GET /api/project-manager/reports/generate
+   */
+  async generateProjectReport(params = {}) {
+    try {
+      const response = await api.get("/api/project-manager/reports/generate", { params });
+      if (response.data?.success) {
+        return { success: true, data: response.data.data };
+      }
+      return {
+        success: false,
+        error: response.data?.message || "Unable to generate the report.",
+      };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Unable to generate the report.",
+      };
+    }
+  },
+
+  /**
    * Get project tasks (Feature 1: Tasks & Assignments)
    * Calls: GET /api/project-manager/tasks
    */

@@ -174,6 +174,8 @@ router.post("/budget/other-expenses/:expenseId/reverse", pmBudgetController.reve
 
 // 12. Performance Reports & Analytics
 router.get("/reports", pmReportController.getReports);
+router.get("/reports/options", pmReportController.getReportOptions);
+router.get("/reports/generate", pmReportController.generateReport);
 
 // 13. Site Engineer Staffing Requests (to General Manager)
 router.get("/site-engineer-requests", pmSiteEngineerRequestController.getRequests);

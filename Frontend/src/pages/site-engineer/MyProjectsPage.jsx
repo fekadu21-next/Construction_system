@@ -4,7 +4,9 @@ import {
   ArrowRight,
   Building2,
   CalendarDays,
+  CheckCircle2,
   ClipboardList,
+  Clock,
   Eye,
   LayoutGrid,
   List,
@@ -12,11 +14,13 @@ import {
   MapPin,
   RefreshCw,
   Search,
+  TrendingUp,
   Users,
   X,
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import {
   ACTIVITY_STATUS_STYLES,
   ProgressBar,
@@ -262,6 +266,37 @@ export default function MyProjectsPage() {
           )}
         </button>
       </div>
+
+      <KpiGrid>
+        <KpiCard
+          icon={Building2}
+          label="Total Projects"
+          value={projects.length}
+          hint="Assigned"
+          tone="blue"
+        />
+        <KpiCard
+          icon={Clock}
+          label="In Progress"
+          value={projects.filter((p) => p.status === "IN_PROGRESS").length}
+          hint="Active sites"
+          tone="emerald"
+        />
+        <KpiCard
+          icon={CheckCircle2}
+          label="Completed"
+          value={projects.filter((p) => p.status === "COMPLETED").length}
+          hint="Finished"
+          tone="violet"
+        />
+        <KpiCard
+          icon={TrendingUp}
+          label="Avg Progress"
+          value={`${projects.length ? Math.round(projects.reduce((s, p) => s + projectProgress(p), 0) / projects.length) : 0}%`}
+          hint="Across sites"
+          tone="amber"
+        />
+      </KpiGrid>
 
       <div className={`p-4 rounded-2xl border space-y-3 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">

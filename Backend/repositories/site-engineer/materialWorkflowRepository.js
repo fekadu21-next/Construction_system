@@ -286,7 +286,7 @@ export const seMaterialWorkflowRepository = {
              d."documents",
              d."materialRequestId",
              d."purchaseOrderId",
-             po."poNumber",
+             po."orderNumber" AS "poNumber",
              COALESCE(poi."unitPrice", m."unitPrice", 0) AS "unitPrice",
              d."notes",
              d."discrepancyReason",
@@ -300,10 +300,15 @@ export const seMaterialWorkflowRepository = {
       LEFT JOIN materials m ON m.id = d."materialId"
       LEFT JOIN purchase_orders po ON po.id = d."purchaseOrderId"
       LEFT JOIN LATERAL (
-        SELECT "unitPrice"
-        FROM purchase_order_items
-        WHERE "purchaseOrderId" = d."purchaseOrderId"
-          AND "materialId" = d."materialId"
+        SELECT COALESCE(NULLIF(pol."unitRateETB", 0), NULLIF(mri."estimatedUnitCost", 0))::float AS "unitPrice"
+        FROM purchase_order_lines pol
+        LEFT JOIN material_request_items mri ON mri.id = pol."materialRequestItemId"
+        WHERE pol."purchaseOrderId" = d."purchaseOrderId"
+          AND (
+            (d."materialId" IS NOT NULL AND mri."materialId" = d."materialId")
+            OR LOWER(TRIM(pol."itemName")) = LOWER(TRIM(COALESCE(d."materialName", m.name, '')))
+          )
+        ORDER BY CASE WHEN mri."materialId" = d."materialId" THEN 0 ELSE 1 END
         LIMIT 1
       ) poi ON true
       WHERE d."projectId" IN (

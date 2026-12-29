@@ -90,8 +90,14 @@ function serializeActivity(activity) {
       : null,
   }));
 
+  const effectiveStatus =
+    Number(activity.progressPercent) >= 100 && !["COMPLETED", "CANCELLED"].includes(activity.status)
+      ? "COMPLETED"
+      : activity.status;
+
   return {
     ...activity,
+    status: effectiveStatus,
     plannedStartDate: formatDateOnly(activity.plannedStartDate),
     plannedEndDate: formatDateOnly(activity.plannedEndDate),
     plannedQuantity: activity.plannedQuantity != null ? Number(activity.plannedQuantity) : null,
@@ -102,7 +108,7 @@ function serializeActivity(activity) {
     dependenciesReady: dependencies.every((dep) => dep.dependsOnActivity?.status === "COMPLETED"),
     isOverdue:
       isOverdue(activity.plannedEndDate) &&
-      !["COMPLETED", "CANCELLED"].includes(activity.status),
+      !["COMPLETED", "CANCELLED"].includes(effectiveStatus),
     pendingLogsCount: Array.isArray(activity.workLogs)
       ? activity.workLogs.filter((l) => l.status === "PENDING_REVIEW").length
       : 0,
@@ -305,6 +311,35 @@ async function syncAssignees(tx, activityId, assigneeIds, leadAssigneeId, manage
   return created;
 }
 
+async function activateReadyDependents(tx, activityId) {
+  const dependents = await tx.activityDependency.findMany({
+    where: { dependsOnActivityId: activityId },
+    select: { activityId: true },
+  });
+  for (const dep of dependents) {
+    const target = await tx.activity.findUnique({
+      where: { id: dep.activityId },
+      select: {
+        id: true,
+        status: true,
+        dependencies: {
+          select: { dependsOnActivity: { select: { status: true } } },
+        },
+      },
+    });
+    if (!target) continue;
+    const allReady = (target.dependencies || []).every(
+      (d) => d.dependsOnActivity?.status === "COMPLETED"
+    );
+    if (!allReady) continue;
+    if (target.status === "DRAFT") {
+      await repo.updateActivityRecord(target.id, { status: "PENDING_ACCEPTANCE" }, tx);
+    } else if (target.status === "BLOCKED") {
+      await repo.updateActivityRecord(target.id, { status: "ACCEPTED", blockerReason: null }, tx);
+    }
+  }
+}
+
 async function recomputeActivity(tx, activityId) {
   const core = await repo.findActivityCore(activityId, tx);
   if (!core) return null;
@@ -316,10 +351,18 @@ async function recomputeActivity(tx, activityId) {
   });
 
   const data = { progressPercent: progress };
-  if (core.status === "ACCEPTED" && approvedLogs.length > 0) {
+  if (progress >= 100 && core.status !== "CANCELLED") {
+    data.status = "COMPLETED";
+    data.completedAt = core.completedAt || new Date();
+  } else if (core.status === "ACCEPTED" && approvedLogs.length > 0) {
     data.status = "IN_PROGRESS";
   }
   await repo.updateActivityRecord(activityId, data, tx);
+
+  if (data.status === "COMPLETED") {
+    await activateReadyDependents(tx, activityId);
+  }
+
   return { ...core, ...data };
 }
 
@@ -329,10 +372,14 @@ async function recomputeMilestone(tx, milestoneId) {
   const activities = await repo.findMilestoneActivities(milestoneId, tx);
   const derived = deriveMilestoneState(activities, milestone.dueDate);
   if (!derived) return;
-  await repo.updateMilestoneRecord(milestoneId, {
-    progressPercent: derived.progressPercent,
-    status: derived.status,
-  });
+  await repo.updateMilestoneRecord(
+    milestoneId,
+    {
+      progressPercent: derived.progressPercent,
+      status: derived.status,
+    },
+    tx
+  );
 }
 
 async function notifyUsers(userIds, payload) {
@@ -479,6 +526,16 @@ export const pmActivityService = {
   },
 
   async getActivities(managerId, query) {
+    // Sync any legacy 100% activities that are not yet marked COMPLETED
+    await prisma.activity.updateMany({
+      where: {
+        progressPercent: { gte: 100 },
+        status: { notIn: ["COMPLETED", "CANCELLED"] },
+        project: managerId ? { projectManagerId: managerId } : undefined,
+      },
+      data: { status: "COMPLETED", completedAt: new Date() },
+    });
+
     const activities = await repo.findActivities(managerId, query);
     const openCounts = await clarificationRepository.countOpenByActivityIds(
       activities.map((a) => a.id)
@@ -1062,6 +1119,7 @@ export const pmActivityService = {
         },
         tx
       );
+      await activateReadyDependents(tx, activityId);
       await recomputeMilestone(tx, activity.milestoneId);
       await repo.createEvent(
         {

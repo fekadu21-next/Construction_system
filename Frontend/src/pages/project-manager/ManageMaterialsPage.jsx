@@ -1,5 +1,17 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Boxes, ClipboardList, History, PackageSearch, RefreshCw, ShieldCheck, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Boxes,
+  ClipboardCheck,
+  ClipboardList,
+  History,
+  PackageSearch,
+  RefreshCw,
+  ShieldCheck,
+  Wallet,
+  X,
+} from "lucide-react";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
@@ -29,24 +41,6 @@ const inputClass = (isDark) =>
   `w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
     isDark ? "bg-[#0b172d] border-slate-700 text-slate-100 placeholder:text-slate-500" : "bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
   }`;
-
-function KpiCard({ isDark, label, value, hint, tone = "slate", prefix = "" }) {
-  const tones = {
-    slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
-    blue: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
-    amber: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
-    emerald: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
-  };
-  return (
-    <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
-      <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</p>
-      <div className="flex items-end justify-between gap-2 mt-1">
-        <p className="text-2xl font-black tabular-nums leading-none">{prefix}{value}</p>
-        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${tones[tone]}`}>{hint}</span>
-      </div>
-    </div>
-  );
-}
 
 function ConfirmRemoveModal({ isDark, line, busy, error, onClose, onConfirm }) {
   return (
@@ -336,7 +330,7 @@ export default function ManageMaterialsPage() {
       {loading ? (
         <PageLoadingSkeleton
           isDark={isDark}
-          kpiLabels={["Planned items", "Allocated to activities", "Pending requests", "Materials in stock"]}
+          kpiLabels={["Planned Materials", "Allocated Materials", "Pending Requests", "Material Budget"]}
           showTabs
           message="Loading materials..."
         />
@@ -357,25 +351,36 @@ export default function ManageMaterialsPage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <KpiCard isDark={isDark} label="Planned Materials" value={summary.planLines ?? 0} hint="Planned lines" tone="blue" />
-            <KpiCard isDark={isDark} label="Allocated Materials" value={summary.activityAllocations ?? 0} hint="Activity commitments" tone="emerald" />
+          <KpiGrid>
             <KpiCard
-              isDark={isDark}
+              label="Planned Materials"
+              value={summary.planLines ?? 0}
+              hint="Planned lines"
+              icon={ClipboardList}
+              tone="blue"
+            />
+            <KpiCard
+              label="Allocated Materials"
+              value={summary.activityAllocations ?? 0}
+              hint="Activity commitments"
+              icon={Boxes}
+              tone="emerald"
+            />
+            <KpiCard
               label="Pending Requests"
               value={actionableRequests.length}
               hint={actionableRequests.length > 0 ? "Awaiting review" : "None"}
+              icon={ClipboardCheck}
               tone={actionableRequests.length > 0 ? "amber" : "slate"}
             />
             <KpiCard
-              isDark={isDark}
               label="Material Budget"
               value={formatCurrency(summary.projectBudget, summary.currency || activeProject.currency)}
               hint="Project budget"
-              tone="slate"
-              prefix=""
+              icon={Wallet}
+              tone="violet"
             />
-          </div>
+          </KpiGrid>
 
           {(summary.unlinkedLines || 0) > 0 && (
             <div className={`rounded-xl border px-4 py-2.5 flex items-center gap-2 ${isDark ? "bg-amber-950/20 border-amber-900/60" : "bg-amber-50 border-amber-200"}`}>

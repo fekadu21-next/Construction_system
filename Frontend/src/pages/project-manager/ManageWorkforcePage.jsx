@@ -12,6 +12,7 @@ import {
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import WorkforcePlanTab from "../../components/project-manager/workforce/WorkforcePlanTab.jsx";
 import WorkforceAssignmentsTab from "../../components/project-manager/workforce/WorkforceAssignmentsTab.jsx";
 import WorkforceRequestsTab from "../../components/project-manager/workforce/WorkforceRequestsTab.jsx";
@@ -33,24 +34,6 @@ const tradeLabel = (value) =>
     .toLowerCase()
     .replace(/_/g, " ")
     .replace(/\b\w/g, (char) => char.toUpperCase());
-
-function KpiCard({ isDark, label, value, hint, tone = "slate" }) {
-  const tones = {
-    slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
-    blue: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
-    amber: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
-    emerald: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
-  };
-  return (
-    <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
-      <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</p>
-      <div className="flex items-end justify-between gap-2 mt-1">
-        <p className="text-2xl font-black tabular-nums leading-none">{value}</p>
-        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${tones[tone]}`}>{hint}</span>
-      </div>
-    </div>
-  );
-}
 
 export default function ManageWorkforcePage() {
   const { isDark } = useTheme();
@@ -360,7 +343,7 @@ export default function ManageWorkforcePage() {
       {loading ? (
         <PageLoadingSkeleton
           isDark={isDark}
-          kpiLabels={["Planned headcount", "Active workers", "Pending requests", "Assignments"]}
+          kpiLabels={["Planned Headcount", "Active Workers", "Pending Requests", "Assignments"]}
           showTabs
           message="Loading workforce..."
         />
@@ -381,18 +364,36 @@ export default function ManageWorkforcePage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <KpiCard isDark={isDark} label="Planned headcount" value={summary.plannedHeadcount ?? 0} hint="Trades" tone="blue" />
-            <KpiCard isDark={isDark} label="Active workers" value={summary.activeWorkers ?? 0} hint="Approved" tone="emerald" />
+          <KpiGrid>
             <KpiCard
-              isDark={isDark}
-              label="Pending requests"
+              label="Planned Headcount"
+              value={summary.plannedHeadcount ?? 0}
+              hint="Planned trades"
+              icon={Users}
+              tone="blue"
+            />
+            <KpiCard
+              label="Active Workers"
+              value={summary.activeWorkers ?? 0}
+              hint="Approved workforce"
+              icon={UserCheck}
+              tone="emerald"
+            />
+            <KpiCard
+              label="Pending Requests"
               value={pendingRequests.length}
-              hint={pendingRequests.length > 0 ? "Awaiting review" : "Clear"}
+              hint={pendingRequests.length > 0 ? "Awaiting review" : "All clear"}
+              icon={PackageSearch}
               tone={pendingRequests.length > 0 ? "amber" : "slate"}
             />
-            <KpiCard isDark={isDark} label="Assignments" value={assignments.length} hint="On site" tone="slate" />
-          </div>
+            <KpiCard
+              label="Assignments"
+              value={assignments.length}
+              hint="Workers on site"
+              icon={ClipboardList}
+              tone="slate"
+            />
+          </KpiGrid>
 
           <div className={`rounded-xl border px-4 py-2.5 flex items-center gap-2 ${isDark ? "bg-slate-900/60 border-slate-800" : "bg-slate-50 border-slate-200"}`}>
             <ShieldCheck className="w-4 h-4 text-slate-400 shrink-0" />

@@ -22,6 +22,7 @@ import {
 import { projectManagerService } from "../../services/projectManagerService.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import DelayPredictionCard from "../../components/ai/DelayPredictionCard.jsx";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 
 export default function AiInsightsPage() {
   const { isDark } = useTheme();
@@ -140,59 +141,36 @@ export default function AiInsightsPage() {
       </div>
 
       {/* Top Model Health & Summary Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div
-          className={`p-4 rounded-xl border ${
-            isDark ? "bg-[#0d1c33]/70 border-slate-800/80" : "bg-white border-slate-200 shadow-sm"
-          }`}
-        >
-          <div className="flex items-center justify-between text-slate-400 text-xs mb-1.5">
-            <span>Analyzed Projects</span>
-            <Layers className="w-4 h-4 text-blue-400" />
-          </div>
-          <div className="text-2xl font-bold">{summary.analyzedProjects || 0}</div>
-          <div className="text-xs text-slate-400 mt-1">Cross-project portfolio</div>
-        </div>
-
-        <div
-          className={`p-4 rounded-xl border ${
-            isDark ? "bg-[#0d1c33]/70 border-slate-800/80" : "bg-white border-slate-200 shadow-sm"
-          }`}
-        >
-          <div className="flex items-center justify-between text-slate-400 text-xs mb-1.5">
-            <span>Schedule Slippage Risk</span>
-            <ShieldAlert className="w-4 h-4 text-rose-400" />
-          </div>
-          <div className="text-2xl font-bold text-rose-400">{summary.highRiskCount || 0} Projects</div>
-          <div className="text-xs text-slate-400 mt-1">SPI velocity &lt; 0.80</div>
-        </div>
-
-        <div
-          className={`p-4 rounded-xl border ${
-            isDark ? "bg-[#0d1c33]/70 border-slate-800/80" : "bg-white border-slate-200 shadow-sm"
-          }`}
-        >
-          <div className="flex items-center justify-between text-slate-400 text-xs mb-1.5">
-            <span>On Track / Ahead</span>
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="text-2xl font-bold text-emerald-400">{summary.onTrackCount || 0} Projects</div>
-          <div className="text-xs text-slate-400 mt-1">Within schedule & budget</div>
-        </div>
-
-        <div
-          className={`p-4 rounded-xl border ${
-            isDark ? "bg-[#0d1c33]/70 border-slate-800/80" : "bg-white border-slate-200 shadow-sm"
-          }`}
-        >
-          <div className="flex items-center justify-between text-slate-400 text-xs mb-1.5">
-            <span>Statistical Confidence</span>
-            <Sparkles className="w-4 h-4 text-purple-400" />
-          </div>
-          <div className="text-2xl font-bold text-purple-400">{summary.averageConfidence || 88}%</div>
-          <div className="text-xs text-slate-400 mt-1">Empirical data calibration</div>
-        </div>
-      </div>
+      <KpiGrid>
+        <KpiCard
+          icon={Layers}
+          label="Analyzed Projects"
+          value={summary.analyzedProjects || 0}
+          hint="Cross-project portfolio"
+          tone="blue"
+        />
+        <KpiCard
+          icon={ShieldAlert}
+          label="Schedule Slippage Risk"
+          value={`${summary.highRiskCount || 0} projects`}
+          hint="SPI velocity < 0.80"
+          tone="rose"
+        />
+        <KpiCard
+          icon={ShieldCheck}
+          label="On Track / Ahead"
+          value={`${summary.onTrackCount || 0} projects`}
+          hint="Within schedule and budget"
+          tone="emerald"
+        />
+        <KpiCard
+          icon={Sparkles}
+          label="Statistical Confidence"
+          value={`${summary.averageConfidence || 88}%`}
+          hint="Empirical data calibration"
+          tone="violet"
+        />
+      </KpiGrid>
 
       {/* Main Insights List */}
       {selectedProjectId !== "ALL" && (

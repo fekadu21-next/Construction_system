@@ -16,6 +16,7 @@ import {
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 
 const TABS = [
   { key: "assigned", label: "Assigned Equipment", icon: Truck },
@@ -117,24 +118,6 @@ const inputClass = (isDark) =>
 
 const panelClass = (isDark) =>
   `rounded-2xl border overflow-hidden ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`;
-
-function KpiCard({ isDark, label, value, hint, tone = "slate" }) {
-  const tones = {
-    slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
-    blue: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
-    amber: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
-    emerald: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
-  };
-  return (
-    <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
-      <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</p>
-      <div className="flex items-end justify-between gap-2 mt-1">
-        <p className="text-2xl font-black tabular-nums leading-none">{value}</p>
-        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${tones[tone]}`}>{hint}</span>
-      </div>
-    </div>
-  );
-}
 
 function ModalShell({ isDark, title, subtitle, icon: Icon = Truck, onClose, disabled, children, maxWidth = "max-w-2xl" }) {
   return (
@@ -502,7 +485,7 @@ export default function SEEquipmentPage() {
     return (
       <PageLoadingSkeleton
         isDark={isDark}
-        kpiLabels={["Assigned equipment", "Available units", "Pending requests", "Usage hours"]}
+        kpiLabels={["Assigned Equipment", "Available Units", "Pending Requests", "Usage Hours"]}
         showTabs
         message="Loading equipment..."
       />
@@ -556,6 +539,39 @@ export default function SEEquipmentPage() {
         </div>
       </div>
 
+      {!error && project && (
+        <KpiGrid>
+          <KpiCard
+            icon={Truck}
+            label="Assigned Equipment"
+            value={summary.assigned}
+            hint={`${equipment.length} in fleet`}
+            tone="blue"
+          />
+          <KpiCard
+            icon={CheckCircle2}
+            label="Available Units"
+            value={summary.available}
+            hint="Ready to use"
+            tone="emerald"
+          />
+          <KpiCard
+            icon={Clock}
+            label="Pending Requests"
+            value={summary.pending}
+            hint={summary.pending ? "Awaiting PM" : "None pending"}
+            tone={summary.pending ? "amber" : "slate"}
+          />
+          <KpiCard
+            icon={History}
+            label="Usage Hours"
+            value={fmtNum(summary.hours)}
+            hint="Recorded usage"
+            tone="violet"
+          />
+        </KpiGrid>
+      )}
+
       {notice && (
         <div
           className={`rounded-xl border px-4 py-2.5 text-xs font-bold flex items-center justify-between gap-3 ${
@@ -588,13 +604,6 @@ export default function SEEquipmentPage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <KpiCard isDark={isDark} label="Assigned Equipment" value={summary.assigned} hint={`${equipment.length} fleet`} tone="blue" />
-            <KpiCard isDark={isDark} label="Available Units" value={summary.available} hint="Ready to use" tone="emerald" />
-            <KpiCard isDark={isDark} label="Pending Requests" value={summary.pending} hint={summary.pending ? "Awaiting PM" : "None"} tone={summary.pending ? "amber" : "slate"} />
-            <KpiCard isDark={isDark} label="Usage Hours" value={fmtNum(summary.hours)} hint="Recorded" tone="slate" />
-          </div>
-
           <div className="flex flex-wrap items-center gap-2">
             {TABS.map((item) => {
               const Icon = item.icon;

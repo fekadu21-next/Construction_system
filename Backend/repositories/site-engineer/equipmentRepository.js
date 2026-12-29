@@ -271,7 +271,7 @@ export const seEquipmentRepository = {
             "operatingHours" = COALESCE("operatingHours",0) + ${data.operatingHours || 0},
             "operatingCostTotal" = COALESCE("operatingCostTotal",0) + CASE WHEN ownership = 'RENTED' THEN 0 ELSE ${data.usageCost || 0} END,
             "rentalCostTotal" = CASE WHEN ownership = 'RENTED' THEN COALESCE("rentalCostTotal",0) + ${data.usageCost || 0} ELSE COALESCE("rentalCostTotal",0) END,
-            condition = COALESCE(${data.condition || null}, condition),
+            condition = COALESCE(${data.condition || null}::"EquipmentCondition", condition),
             status = CASE WHEN status IN ('ON_SITE','AVAILABLE','STANDBY') THEN 'ASSIGNED' ELSE status END,
             "assignedActivityId" = COALESCE(${data.activityId || null}, "assignedActivityId"),
             "assignedActivityName" = COALESCE(${data.activityName || null}, "assignedActivityName"),

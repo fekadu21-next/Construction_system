@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import {
   Badge,
   EmptyState,
@@ -80,28 +81,6 @@ const formatDateTime = (value) => {
     minute: "2-digit",
   });
 };
-
-function StatChip({ icon: Icon, caption, value, tone = "blue" }) {
-  const tones = {
-    blue: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900",
-    emerald:
-      "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900",
-    rose: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900",
-    amber:
-      "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900",
-    slate:
-      "bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-900/50 dark:text-slate-300 dark:border-slate-800",
-  };
-  return (
-    <div className={`rounded-xl border px-3 py-2.5 ${tones[tone]}`}>
-      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide opacity-80">
-        <Icon className="w-3.5 h-3.5" />
-        {caption}
-      </div>
-      <p className="text-lg font-black leading-tight mt-0.5 tabular-nums">{value}</p>
-    </div>
-  );
-}
 
 function ReviewHistoryTimeline({ history = [] }) {
   if (!history.length) {
@@ -1624,6 +1603,42 @@ export default function SiteDiaryPage() {
     );
   };
 
+  const reportDraftCount = reports.filter((r) => r.reviewStatus === "DRAFT").length;
+  const reportPendingCount = reports.filter((r) => r.reviewStatus === "SUBMITTED").length;
+  const reportApprovedCount = reports.filter((r) => r.reviewStatus === "APPROVED").length;
+  const reportReturnedCount = reports.filter((r) => r.reviewStatus === "RETURNED").length;
+  const kpiScope = tab === "DAILY" ? "daily logs" : tab === "WEEKLY" ? "weekly reports" : "monthly reports";
+  const kpiCards = [
+    {
+      icon: FileText,
+      label: "Drafts",
+      value: tab === "DAILY" ? draftCount : reportDraftCount,
+      hint: `Draft ${kpiScope}`,
+      tone: "slate",
+    },
+    {
+      icon: ClipboardCheck,
+      label: "Submitted",
+      value: tab === "DAILY" ? pendingCount : reportPendingCount,
+      hint: "Awaiting PM review",
+      tone: "amber",
+    },
+    {
+      icon: CheckCircle2,
+      label: "Approved",
+      value: tab === "DAILY" ? approvedCount : reportApprovedCount,
+      hint: "Reviewed and approved",
+      tone: "emerald",
+    },
+    {
+      icon: Undo2,
+      label: "Returned",
+      value: tab === "DAILY" ? returnedCount : reportReturnedCount,
+      hint: "Needs correction",
+      tone: "rose",
+    },
+  ];
+
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-16">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
@@ -1666,6 +1681,19 @@ export default function SiteDiaryPage() {
           )}
         </div>
       </div>
+
+      <KpiGrid>
+        {kpiCards.map((card) => (
+          <KpiCard
+            key={card.label}
+            icon={card.icon}
+            label={card.label}
+            value={card.value}
+            hint={card.hint}
+            tone={card.tone}
+          />
+        ))}
+      </KpiGrid>
 
       <div
         className={`inline-flex flex-wrap rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden ${
@@ -1728,13 +1756,6 @@ export default function SiteDiaryPage() {
                 </button>
               </div>
             )}
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <StatChip icon={FileText} caption="Drafts" value={draftCount} tone="slate" />
-              <StatChip icon={ClipboardCheck} caption="Submitted" value={pendingCount} tone="amber" />
-              <StatChip icon={CheckCircle2} caption="Approved" value={approvedCount} tone="emerald" />
-              <StatChip icon={Undo2} caption="Returned" value={returnedCount} tone="rose" />
-            </div>
 
             <div className={`${surfaceClass(isDark)} overflow-hidden`}>
               {renderFilters(false)}
@@ -1903,33 +1924,6 @@ export default function SiteDiaryPage() {
         )
       ) : (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <StatChip
-              icon={FileText}
-              caption="Drafts"
-              value={reports.filter((r) => r.reviewStatus === "DRAFT").length}
-              tone="slate"
-            />
-            <StatChip
-              icon={ClipboardCheck}
-              caption="Submitted"
-              value={reports.filter((r) => r.reviewStatus === "SUBMITTED").length}
-              tone="amber"
-            />
-            <StatChip
-              icon={CheckCircle2}
-              caption="Approved"
-              value={reports.filter((r) => r.reviewStatus === "APPROVED").length}
-              tone="emerald"
-            />
-            <StatChip
-              icon={Undo2}
-              caption="Returned"
-              value={reports.filter((r) => r.reviewStatus === "RETURNED").length}
-              tone="rose"
-            />
-          </div>
-
           <div className={`${surfaceClass(isDark)} overflow-hidden`}>
             {renderFilters(true)}
             <div className="p-3">

@@ -629,7 +629,7 @@ export const pmEquipmentRepository = {
             "operatingHours" = COALESCE("operatingHours",0) + ${data.operatingHours || 0},
             "operatingCostTotal" = COALESCE("operatingCostTotal",0) + CASE WHEN ownership = 'RENTED' THEN 0 ELSE ${data.usageCost || 0} END,
             "rentalCostTotal" = CASE WHEN ownership = 'RENTED' THEN COALESCE("rentalCostTotal",0) + ${data.usageCost || 0} ELSE COALESCE("rentalCostTotal",0) END,
-            condition = COALESCE(${data.condition || null}, condition),
+            condition = COALESCE(${data.condition || null}::"EquipmentCondition", condition),
             "updatedAt" = CURRENT_TIMESTAMP
         WHERE id = ${data.equipmentId}
       `;
@@ -780,6 +780,7 @@ export const pmEquipmentRepository = {
         e.id, e.code, e.name, e.model, e.category, e.ownership, e.status, e.condition,
         e."serialOrPlate", e."assignedActivityId", e."assignedActivityName",
         e."hourlyRate", e."rentalRateDailyETB", e."internalCostPerDayETB",
+        e."rentalCostTotal", e."operatingCostTotal",
         e."rentalStartDate", e."rentalEndDate", e."returnedAt",
         e."rentalTransportationCost", e."fuelPricePerLiter", e."currentHourMeter",
         COALESCE(e."operatingHours", 0)::numeric AS "equipmentOperatingHours",

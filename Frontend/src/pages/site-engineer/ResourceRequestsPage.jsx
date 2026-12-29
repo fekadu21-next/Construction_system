@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardList,
+  Clock,
   Layers,
   Loader2,
   Package,
@@ -17,6 +18,7 @@ import {
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 
 const RESOURCE_TYPES = [
   { key: "MATERIAL", label: "Material", icon: Package },
@@ -38,25 +40,6 @@ const STATUS_STYLES = {
 };
 
 const formatQty = (value) => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
-
-function KpiCard({ isDark, label, value, hint, tone = "slate" }) {
-  const tones = {
-    slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
-    blue: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
-    amber: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
-    emerald: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
-    rose: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
-  };
-  return (
-    <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
-      <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</p>
-      <div className="flex items-end justify-between gap-2 mt-1">
-        <p className="text-2xl font-black tabular-nums leading-none">{value}</p>
-        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${tones[tone]}`}>{hint}</span>
-      </div>
-    </div>
-  );
-}
 
 const optionsForType = (options, type) => {
   if (!options) return [];
@@ -280,17 +263,41 @@ export default function ResourceRequestsPage() {
       {loading ? (
         <PageLoadingSkeleton
           isDark={isDark}
-          kpiLabels={["Total requests", "Pending PM review", "Approved / Partial", "Rejected"]}
+          kpiLabels={["Total Requests", "Pending PM Review", "Approved / Partial", "Rejected"]}
           message="Loading activities & resource requests..."
         />
       ) : (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <KpiCard isDark={isDark} label="Total requests" value={summary.total} hint="Submitted" tone="blue" />
-            <KpiCard isDark={isDark} label="Pending PM review" value={summary.pending} hint="Awaiting decision" tone="amber" />
-            <KpiCard isDark={isDark} label="Approved / Partial" value={summary.approved} hint="Routed to HR & Procurement" tone="emerald" />
-            <KpiCard isDark={isDark} label="Rejected" value={summary.rejected} hint="Declined" tone="rose" />
-          </div>
+          <KpiGrid>
+            <KpiCard
+              icon={ClipboardList}
+              label="Total Requests"
+              value={summary.total}
+              hint="Submitted requests"
+              tone="blue"
+            />
+            <KpiCard
+              icon={Clock}
+              label="Pending PM Review"
+              value={summary.pending}
+              hint="Awaiting decision"
+              tone="amber"
+            />
+            <KpiCard
+              icon={CheckCircle2}
+              label="Approved / Partial"
+              value={summary.approved}
+              hint="Routed to HR and Procurement"
+              tone="emerald"
+            />
+            <KpiCard
+              icon={AlertTriangle}
+              label="Rejected"
+              value={summary.rejected}
+              hint="Declined requests"
+              tone="rose"
+            />
+          </KpiGrid>
 
           {error && (
             <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-2">

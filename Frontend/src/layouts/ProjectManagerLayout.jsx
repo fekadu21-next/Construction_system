@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, Suspense } from "react";
-import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Outlet, NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   Bell,
@@ -24,6 +24,7 @@ import {
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { useLanguage } from "../contexts/LanguageContext.jsx";
 import { useTheme } from "../contexts/ThemeContext.jsx";
+import { useNotifications } from "../contexts/NotificationContext.jsx";
 
 export default function ProjectManagerLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -32,6 +33,7 @@ export default function ProjectManagerLayout() {
   const { user, logout } = useAuth();
   const { t } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
+  const { unreadCount } = useNotifications();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -65,6 +67,9 @@ export default function ProjectManagerLayout() {
     { label: "Project Budget", path: "/project-manager/budget", icon: DollarSign },
     { label: "Reports & Analytics", path: "/project-manager/reports", icon: TrendingUp },
     { label: "AI Insights", path: "/project-manager/ai-insights", icon: BrainCircuit },
+    { label: "Notifications", path: "/project-manager/notifications", icon: Bell },
+    { label: "Settings", path: "/project-manager/settings", icon: Settings },
+    { label: "My Profile", path: "/project-manager/profile", icon: UserIcon },
   ];
 
   return (
@@ -117,7 +122,7 @@ export default function ProjectManagerLayout() {
         </div>
 
         {/* Scrollable Sidebar Nav List */}
-        <nav className="flex-1 min-h-0 px-3 py-2.5 overflow-y-auto space-y-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <nav className="flex-1 min-h-0 px-3 py-2.5 overflow-y-auto space-y-2.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
           {navItems.map((item) => {
             const isActive =
               location.pathname === item.path ||
@@ -197,16 +202,30 @@ export default function ProjectManagerLayout() {
                   {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
                 </button>
 
-                {/* Notifications indicator */}
-                <button
-                  type="button"
-                  className="relative p-2 rounded-xl text-slate-600 dark:text-slate-300 transition-colors"
+                {/* Settings shortcut */}
+                <Link
+                  to="/project-manager/settings"
+                  className="hidden sm:inline-flex p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 transition-colors"
+                  title="Settings"
+                  aria-label="Settings"
+                >
+                  <Settings className="w-4 h-4" />
+                </Link>
+
+                {/* Notifications */}
+                <Link
+                  to="/project-manager/notifications"
+                  className="relative p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 transition-colors"
                   title="Notifications"
                   aria-label="Notifications"
                 >
                   <Bell className="w-4 h-4" />
-                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900" />
-                </button>
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center ring-2 ring-white dark:ring-slate-900">
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  )}
+                </Link>
 
                 {/* PM Profile Dropdown */}
                 <div className="relative" ref={profileMenuRef}>
@@ -255,7 +274,7 @@ export default function ProjectManagerLayout() {
                           : "bg-white border-slate-200 text-slate-800 shadow-xl"
                       }`}
                     >
-                      <div className="px-1 space-y-0.5">
+                      <div className="px-1 space-y-1.5">
                         <NavLink
                           to="/project-manager/profile"
                           onClick={() => setProfileMenuOpen(false)}
@@ -267,6 +286,24 @@ export default function ProjectManagerLayout() {
                         >
                           <UserIcon className="w-4 h-4" />
                           <span>My Profile</span>
+                        </NavLink>
+
+                        <NavLink
+                          to="/project-manager/notifications"
+                          onClick={() => setProfileMenuOpen(false)}
+                          className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
+                            location.pathname === "/project-manager/notifications"
+                              ? "bg-blue-600 text-white"
+                              : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
+                          }`}
+                        >
+                          <Bell className="w-4 h-4" />
+                          <span>Notifications</span>
+                          {unreadCount > 0 && (
+                            <span className="ml-auto text-[10px] font-black px-1.5 py-0.5 rounded-full bg-rose-500 text-white">
+                              {unreadCount > 99 ? "99+" : unreadCount}
+                            </span>
+                          )}
                         </NavLink>
 
                         <NavLink

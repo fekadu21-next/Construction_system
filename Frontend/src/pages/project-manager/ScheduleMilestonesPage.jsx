@@ -22,6 +22,7 @@ import {
   label,
   surfaceClass,
 } from "../../components/schedule/scheduleUi.jsx";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import MilestonesTable from "../../components/project-manager/schedule/MilestonesTable.jsx";
 import MilestonesGrid from "../../components/project-manager/schedule/MilestonesGrid.jsx";
 import MilestoneFormModal from "../../components/project-manager/schedule/MilestoneFormModal.jsx";
@@ -29,25 +30,6 @@ import MilestoneDetailModal from "../../components/project-manager/schedule/Mile
 import ConfirmDeleteModal from "../../components/project-manager/schedule/ConfirmDeleteModal.jsx";
 
 const MILESTONE_STATUS_OPTIONS = Object.keys(MILESTONE_STATUS_STYLES);
-
-function StatCard({ icon: Icon, caption, value, hint, tone = "blue", isDark }) {
-  const tones = {
-    blue: "bg-blue-600",
-    emerald: "bg-emerald-600",
-    amber: "bg-amber-500",
-    rose: "bg-rose-600",
-  };
-  return (
-    <div className={`p-3.5 ${surfaceClass(isDark)}`}>
-      <div className={`h-8 w-8 rounded-lg ${tones[tone]} text-white flex items-center justify-center shadow-sm`}>
-        <Icon className="w-4 h-4" />
-      </div>
-      <p className="text-xl font-black text-slate-900 dark:text-white mt-2 leading-none tabular-nums">{value}</p>
-      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 mt-1">{caption}</p>
-      {hint && <p className="text-[10px] text-slate-400 mt-0.5 truncate">{hint}</p>}
-    </div>
-  );
-}
 
 export default function ScheduleMilestonesPage() {
   const { isDark } = useTheme();
@@ -252,6 +234,37 @@ export default function ScheduleMilestonesPage() {
         </div>
       </div>
 
+      <KpiGrid>
+        <KpiCard
+          icon={Milestone}
+          label="Milestones"
+          value={milestones.length}
+          hint={`${completed} completed`}
+          tone="blue"
+        />
+        <KpiCard
+          icon={CheckCircle2}
+          label="Upcoming"
+          value={upcoming}
+          hint="Not started yet"
+          tone="emerald"
+        />
+        <KpiCard
+          icon={Flag}
+          label="Behind Schedule"
+          value={behind}
+          hint="Needs attention"
+          tone="rose"
+        />
+        <KpiCard
+          icon={ClipboardList}
+          label="Activities"
+          value={milestones.reduce((total, milestone) => total + (milestone.activitiesCount || 0), 0)}
+          hint="Across all milestones"
+          tone="amber"
+        />
+      </KpiGrid>
+
       {loadError && (
         <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -261,20 +274,6 @@ export default function ScheduleMilestonesPage() {
           </button>
         </div>
       )}
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <StatCard isDark={isDark} icon={Milestone} caption="Milestones" value={milestones.length} hint={`${completed} completed`} tone="blue" />
-        <StatCard isDark={isDark} icon={CheckCircle2} caption="Upcoming" value={upcoming} hint="Not started yet" tone="emerald" />
-        <StatCard isDark={isDark} icon={Flag} caption="Behind schedule" value={behind} hint="Needs attention" tone="rose" />
-        <StatCard
-          isDark={isDark}
-          icon={ClipboardList}
-          caption="Activities"
-          value={milestones.reduce((total, milestone) => total + (milestone.activitiesCount || 0), 0)}
-          hint="Across all milestones"
-          tone="amber"
-        />
-      </div>
 
       <div className={`${surfaceClass(isDark)} overflow-hidden`}>
         <div className="flex flex-wrap items-center gap-2 p-3 border-b border-slate-200/70 dark:border-slate-800">

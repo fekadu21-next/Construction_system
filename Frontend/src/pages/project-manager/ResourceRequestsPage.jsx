@@ -4,6 +4,8 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ClipboardList,
+  Clock,
   Eye,
   Inbox,
   Layers,
@@ -18,6 +20,7 @@ import {
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 
 const TYPE_STYLES = {
   MATERIAL: {
@@ -56,25 +59,6 @@ function getRoutingDestinations(items = []) {
   if (hasProcurement) targets.push({ key: "PROCUREMENT", label: "Procurement Officer" });
   if (hasHr) targets.push({ key: "HR", label: "HR" });
   return targets;
-}
-
-function KpiCard({ isDark, label, value, hint, tone = "slate" }) {
-  const tones = {
-    slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
-    blue: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
-    amber: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
-    emerald: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
-    rose: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
-  };
-  return (
-    <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
-      <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</p>
-      <div className="flex items-end justify-between gap-2 mt-1">
-        <p className="text-2xl font-black tabular-nums leading-none">{value}</p>
-        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${tones[tone]}`}>{hint}</span>
-      </div>
-    </div>
-  );
 }
 
 function RequestStatusBadge({ status }) {
@@ -556,11 +540,42 @@ export default function ResourceRequestsPage() {
       {loading ? (
         <PageLoadingSkeleton
           isDark={isDark}
-          kpiLabels={["Total requests", "Pending review", "Approved", "Rejected"]}
+          kpiLabels={["Total Requests", "Pending Review", "Approved / Partial", "Rejected"]}
           message="Loading resource requests…"
         />
       ) : (
         <>
+          <KpiGrid>
+            <KpiCard
+              label="Total Requests"
+              value={summary.total}
+              hint="Submitted by Site Engineers"
+              icon={ClipboardList}
+              tone="blue"
+            />
+            <KpiCard
+              label="Pending Review"
+              value={summary.pending}
+              hint={summary.pending > 0 ? "Awaiting your decision" : "All caught up"}
+              icon={Clock}
+              tone={summary.pending > 0 ? "amber" : "slate"}
+            />
+            <KpiCard
+              label="Approved / Partial"
+              value={summary.approved}
+              hint="Sent to Procurement / HR"
+              icon={CheckCircle2}
+              tone="emerald"
+            />
+            <KpiCard
+              label="Rejected"
+              value={summary.rejected}
+              hint="Declined requests"
+              icon={AlertTriangle}
+              tone="rose"
+            />
+          </KpiGrid>
+
           <div
             className={`rounded-xl border p-4 flex flex-wrap items-center gap-3 ${
               isDark ? "bg-slate-900/60 border-slate-800" : "bg-slate-50 border-slate-200"
@@ -580,19 +595,6 @@ export default function ResourceRequestsPage() {
               <AlertTriangle className="w-4 h-4 shrink-0" /> {error}
             </div>
           )}
-
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <KpiCard isDark={isDark} label="Total requests" value={summary.total} hint="Submitted by Site Engineers" tone="blue" />
-            <KpiCard
-              isDark={isDark}
-              label="Pending review"
-              value={summary.pending}
-              hint={summary.pending > 0 ? "Awaiting your decision" : "All caught up"}
-              tone={summary.pending > 0 ? "amber" : "slate"}
-            />
-            <KpiCard isDark={isDark} label="Approved / Partial" value={summary.approved} hint="Sent to Procurement / HR" tone="emerald" />
-            <KpiCard isDark={isDark} label="Rejected" value={summary.rejected} hint="Declined" tone="rose" />
-          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className={`flex items-center gap-1 border-b overflow-x-auto ${isDark ? "border-slate-800" : "border-slate-200"}`}>

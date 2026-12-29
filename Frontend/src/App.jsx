@@ -107,6 +107,7 @@ const PMBudgetPage = lazy(() => import("./pages/project-manager/BudgetPage.jsx")
 const PMReportsAnalyticsPage = lazy(() => import("./pages/project-manager/ReportsAnalyticsPage.jsx"));
 const PMProfilePage = lazy(() => import("./pages/project-manager/ProfilePage.jsx"));
 const PMSettingsPage = lazy(() => import("./pages/project-manager/SettingsPage.jsx"));
+const PMNotificationsPage = lazy(() => import("./pages/project-manager/NotificationsPage.jsx"));
 const PMWorkforceOverviewPage = lazy(() => import("./pages/project-manager/ManageWorkforcePage.jsx"));
 const PMAiInsightsPage = lazy(() => import("./pages/project-manager/AiInsightsPage.jsx"));
 const PMResourceRequestsPage = lazy(() => import("./pages/project-manager/ResourceRequestsPage.jsx"));
@@ -121,30 +122,61 @@ const SEWorkforcePage = lazy(() => import("./pages/site-engineer/SEManageWorkfor
 const SEResourceRequestsPage = lazy(() => import("./pages/site-engineer/ResourceRequestsPage.jsx"));
 const SEEquipmentPage = lazy(() => import("./pages/site-engineer/EquipmentPage.jsx"));
 const SEProfilePage = lazy(() => import("./pages/site-engineer/ProfilePage.jsx"));
+const SENotificationsPage = lazy(() => import("./pages/site-engineer/NotificationsPage.jsx"));
+const SESettingsPage = lazy(() => import("./pages/site-engineer/SettingsPage.jsx"));
 
-const GM_LANDING_PAGES = [
-  "/general-manager/dashboard",
-  "/general-manager/notifications",
-  "/general-manager/projects",
-  "/general-manager/tasks",
-  "/general-manager/users",
-  "/general-manager/workforce",
-  "/general-manager/inventory",
-  "/general-manager/equipment",
-  "/general-manager/procurement",
-  "/general-manager/finance",
-  "/general-manager/reports",
-  "/general-manager/audit-logs",
-  "/general-manager/settings",
-  "/general-manager/profile",
-];
+const ROLE_LANDING_PAGES = {
+  GENERAL_MANAGER: [
+    "/general-manager/dashboard",
+    "/general-manager/notifications",
+    "/general-manager/projects",
+    "/general-manager/tasks",
+    "/general-manager/users",
+    "/general-manager/workforce",
+    "/general-manager/inventory",
+    "/general-manager/equipment",
+    "/general-manager/procurement",
+    "/general-manager/finance",
+    "/general-manager/reports",
+    "/general-manager/audit-logs",
+    "/general-manager/settings",
+    "/general-manager/profile",
+  ],
+  PROJECT_MANAGER: [
+    "/project-manager/dashboard",
+    "/project-manager/projects",
+    "/project-manager/schedule",
+    "/project-manager/activities",
+    "/project-manager/site-reports",
+    "/project-manager/materials",
+    "/project-manager/workforce",
+    "/project-manager/equipment",
+    "/project-manager/budget",
+    "/project-manager/reports",
+    "/project-manager/ai-insights",
+    "/project-manager/notifications",
+    "/project-manager/settings",
+    "/project-manager/profile",
+  ],
+  SITE_ENGINEER: [
+    "/site-engineer/dashboard",
+    "/site-engineer/projects",
+    "/site-engineer/activities",
+    "/site-engineer/site-diary",
+    "/site-engineer/material-tracking",
+    "/site-engineer/equipment",
+    "/site-engineer/workforce",
+    "/site-engineer/notifications",
+    "/site-engineer/settings",
+    "/site-engineer/profile",
+  ],
+};
 
 function resolveLandingRoute(user) {
   if (!user) return "/login";
-  if (user.role === USER_ROLES.GENERAL_MANAGER) {
-    const preferred = user.preferences?.defaultPage;
-    if (preferred && GM_LANDING_PAGES.includes(preferred)) return preferred;
-  }
+  const allowed = ROLE_LANDING_PAGES[user.role];
+  const preferred = user.preferences?.defaultPage;
+  if (preferred && allowed?.includes(preferred)) return preferred;
   return getDashboardRoute(user.role) || "/login";
 }
 
@@ -287,7 +319,7 @@ function AppRoutes() {
       >
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<PMDashboardPage />} />
-        <Route path="notifications" element={<Navigate to="dashboard" replace />} />
+        <Route path="notifications" element={<PMNotificationsPage />} />
         <Route path="projects" element={<PMMyProjectsPage />} />
         <Route path="schedule" element={<PMScheduleMilestonesPage />} />
         <Route path="activities" element={<PMActivitiesPage />} />
@@ -330,7 +362,8 @@ function AppRoutes() {
         <Route path="workforce" element={<SEWorkforcePage />} />
         <Route path="material-requests" element={<Navigate to="../material-tracking" replace />} />
         <Route path="resource-requests" element={<Navigate to="../material-tracking" replace />} />
-        <Route path="notifications" element={<Navigate to="dashboard" replace />} />
+        <Route path="notifications" element={<SENotificationsPage />} />
+        <Route path="settings" element={<SESettingsPage />} />
         <Route path="profile" element={<SEProfilePage />} />
       </Route>
 

@@ -28,6 +28,7 @@ import {
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import {
   ACTIVITY_STATUS_STYLES,
   LOG_STATUS_STYLES,
@@ -94,28 +95,6 @@ function matchesTab(activity, tab, today) {
     default:
       return true;
   }
-}
-
-function StatChip({ icon: Icon, labelText, value, tone }) {
-  const tones = {
-    blue: "text-blue-600 bg-blue-100 dark:bg-blue-950/60 dark:text-blue-300",
-    emerald: "text-emerald-600 bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300",
-    amber: "text-amber-600 bg-amber-100 dark:bg-amber-950/60 dark:text-amber-300",
-    rose: "text-rose-600 bg-rose-100 dark:bg-rose-950/60 dark:text-rose-300",
-  };
-  return (
-    <div className="flex items-center gap-2.5">
-      <div className={`h-9 w-9 rounded-xl flex items-center justify-center ${tones[tone]}`}>
-        <Icon className="w-4 h-4" />
-      </div>
-      <div>
-        <p className="text-lg font-black leading-none text-slate-900 dark:text-white">{value}</p>
-        <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 mt-0.5">
-          {labelText}
-        </p>
-      </div>
-    </div>
-  );
 }
 
 function PromptModal({ title, placeholder, submitLabel, onClose, onSubmit, isDark }) {
@@ -910,12 +889,36 @@ export default function MyActivitiesPage() {
         </button>
       </div>
 
-      <div className={`p-4 rounded-2xl border grid grid-cols-2 lg:grid-cols-4 gap-4 ${panelClass(isDark)}`}>
-        <StatChip icon={ClipboardList} labelText="Assigned" value={activities.length} tone="blue" />
-        <StatChip icon={ArrowRight} labelText="Active" value={activeCount} tone="emerald" />
-        <StatChip icon={Clock} labelText="To accept" value={awaitingCount} tone="amber" />
-        <StatChip icon={AlertTriangle} labelText="Needs attention" value={pendingCount} tone="rose" />
-      </div>
+      <KpiGrid>
+        <KpiCard
+          icon={ClipboardList}
+          label="Assigned"
+          value={activities.length}
+          hint="Assigned to you"
+          tone="blue"
+        />
+        <KpiCard
+          icon={ArrowRight}
+          label="Active"
+          value={activeCount}
+          hint="Currently in progress"
+          tone="emerald"
+        />
+        <KpiCard
+          icon={Clock}
+          label="To Accept"
+          value={awaitingCount}
+          hint="Awaiting your confirmation"
+          tone="amber"
+        />
+        <KpiCard
+          icon={AlertTriangle}
+          label="Needs Attention"
+          value={pendingCount}
+          hint="Pending review or returned"
+          tone="rose"
+        />
+      </KpiGrid>
 
       <div className={`p-4 rounded-2xl border space-y-3 ${panelClass(isDark)}`}>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">

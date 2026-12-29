@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import {
   Badge,
   EmptyState,
@@ -133,28 +134,6 @@ const logFeedback = (log) => {
   const reversed = [...(log.reviewHistory || [])].reverse();
   return reversed.find((entry) => entry.action === "RETURNED")?.notes || null;
 };
-
-function StatChip({ icon: Icon, caption, value, tone = "blue" }) {
-  const tones = {
-    blue: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900",
-    emerald:
-      "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900",
-    rose: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900",
-    amber:
-      "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900",
-    slate:
-      "bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-900/50 dark:text-slate-300 dark:border-slate-800",
-  };
-  return (
-    <div className={`rounded-xl border px-3 py-2.5 ${tones[tone]}`}>
-      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide opacity-80">
-        <Icon className="w-3.5 h-3.5" />
-        {caption}
-      </div>
-      <p className="text-lg font-black leading-tight mt-0.5 tabular-nums">{value}</p>
-    </div>
-  );
-}
 
 function ReviewHistoryTimeline({ history = [] }) {
   if (!history.length) {
@@ -1270,6 +1249,37 @@ export default function SiteReportsPage() {
         </button>
       </div>
 
+      <KpiGrid>
+        <KpiCard
+          icon={ClipboardCheck}
+          label="Awaiting Review"
+          value={awaitingCurrent}
+          hint="Awaiting your decision"
+          tone="amber"
+        />
+        <KpiCard
+          icon={CheckCircle2}
+          label="Approved"
+          value={currentStats.approved}
+          hint="Reviewed and approved"
+          tone="emerald"
+        />
+        <KpiCard
+          icon={Undo2}
+          label="Returned"
+          value={currentStats.returned}
+          hint="Sent back for changes"
+          tone="rose"
+        />
+        <KpiCard
+          icon={FileText}
+          label="Showing"
+          value={visibleCount}
+          hint="Match current filters"
+          tone="slate"
+        />
+      </KpiGrid>
+
       <div
         className={`inline-flex flex-wrap rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden ${
           isDark ? "bg-slate-900/60" : "bg-white"
@@ -1320,13 +1330,6 @@ export default function SiteReportsPage() {
           )}
         </div>
       )}
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <StatChip icon={ClipboardCheck} caption="Awaiting review" value={awaitingCurrent} tone="amber" />
-        <StatChip icon={CheckCircle2} caption="Approved" value={currentStats.approved} tone="emerald" />
-        <StatChip icon={Undo2} caption="Returned" value={currentStats.returned} tone="rose" />
-        <StatChip icon={FileText} caption="Showing" value={visibleCount} tone="slate" />
-      </div>
 
       <div className={`${surfaceClass(isDark)} overflow-hidden`}>
         {renderFilters()}

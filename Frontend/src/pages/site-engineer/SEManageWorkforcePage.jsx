@@ -10,6 +10,7 @@ import {
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import SEAssignedWorkersTab from "../../components/site-engineer/workforce/SEAssignedWorkersTab.jsx";
 import SEWorkforceRequestsTab from "../../components/site-engineer/workforce/SEWorkforceRequestsTab.jsx";
 import SEAttendanceTab from "../../components/site-engineer/workforce/SEAttendanceTab.jsx";
@@ -19,24 +20,6 @@ const TABS = [
   { key: "requests", label: "Requests", icon: PackageSearch },
   { key: "attendance", label: "Attendance", icon: Clock },
 ];
-
-function KpiCard({ isDark, label, value, hint, tone = "slate" }) {
-  const tones = {
-    slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
-    blue: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
-    amber: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
-    emerald: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
-  };
-  return (
-    <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
-      <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</p>
-      <div className="flex items-end justify-between gap-2 mt-1">
-        <p className="text-2xl font-black tabular-nums leading-none">{value}</p>
-        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${tones[tone]}`}>{hint}</span>
-      </div>
-    </div>
-  );
-}
 
 export default function SEManageWorkforcePage() {
   const { isDark } = useTheme();
@@ -211,7 +194,7 @@ export default function SEManageWorkforcePage() {
       {loading ? (
         <PageLoadingSkeleton
           isDark={isDark}
-          kpiLabels={["Assigned workers", "Pending requests", "Attendance records", "Projects"]}
+          kpiLabels={["Assigned Workers", "Pending Requests", "Attendance Records", "Projects"]}
           showTabs
           message="Loading workforce..."
         />
@@ -223,18 +206,36 @@ export default function SEManageWorkforcePage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <KpiCard isDark={isDark} label="Assigned workers" value={assignedWorkers.length} hint="On site" tone="emerald" />
+          <KpiGrid>
             <KpiCard
-              isDark={isDark}
-              label="Pending requests"
+              icon={UserCheck}
+              label="Assigned Workers"
+              value={assignedWorkers.length}
+              hint="Workers on site"
+              tone="emerald"
+            />
+            <KpiCard
+              icon={PackageSearch}
+              label="Pending Requests"
               value={pendingRequests.length}
-              hint={pendingRequests.length > 0 ? "Awaiting review" : "Clear"}
+              hint={pendingRequests.length > 0 ? "Awaiting review" : "All clear"}
               tone={pendingRequests.length > 0 ? "amber" : "slate"}
             />
-            <KpiCard isDark={isDark} label="Attendance records" value={attendance.length} hint="This project" tone="blue" />
-            <KpiCard isDark={isDark} label="Projects" value={projects.length} hint="Assigned" tone="slate" />
-          </div>
+            <KpiCard
+              icon={Clock}
+              label="Attendance Records"
+              value={attendance.length}
+              hint="For this project"
+              tone="blue"
+            />
+            <KpiCard
+              icon={Users}
+              label="Projects"
+              value={projects.length}
+              hint="Assigned projects"
+              tone="slate"
+            />
+          </KpiGrid>
 
           <div className={`rounded-xl border px-4 py-2.5 flex items-center gap-2 ${isDark ? "bg-slate-900/60 border-slate-800" : "bg-slate-50 border-slate-200"}`}>
             <ShieldCheck className="w-4 h-4 text-slate-400 shrink-0" />

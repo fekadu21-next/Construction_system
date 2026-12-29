@@ -78,11 +78,11 @@ export default function DashboardPage() {
           <div className="h-8 w-72 bg-slate-200 dark:bg-slate-700 rounded-lg mb-3" />
           <div className="h-4 w-96 bg-slate-200 dark:bg-slate-700 rounded-md" />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
           {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className={`p-6 rounded-2xl border h-24 ${
+              className={`h-full min-h-[126px] rounded-2xl border p-4 ${
                 isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
               }`}
             />

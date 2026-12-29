@@ -18,22 +18,15 @@ notificationEmitter.setMaxListeners(200);
 
 const hasReceiptsTable = () => Boolean(prisma.notificationRead);
 
-function scopeWhere({ role = null, userId = null }) {
-  return {
-    OR: [
-      { recipientRole: null, recipientUserId: null },
-      ...(role ? [{ recipientRole: role }] : []),
-      ...(userId ? [{ recipientUserId: userId }] : []),
-    ],
-  };
-}
-
-function isVisibleTo(notification, { role = null, userId = null }) {
+function isVisibleTo(notification, { role = null, userId = null, projectIds = null }) {
   if (!notification.recipientRole && !notification.recipientUserId) return true;
   if (notification.recipientUserId) {
     return Boolean(userId && notification.recipientUserId === userId);
   }
-  if (role && notification.recipientRole === role) return true;
+  if (role && notification.recipientRole === role) {
+    if (projectIds && notification.projectId) return projectIds.has(notification.projectId);
+    return true;
+  }
   return false;
 }
 
@@ -202,6 +195,34 @@ export const notificationService = {
       };
     }
 
+    if ((role === "PROJECT_MANAGER" || role === "SITE_ENGINEER") && userId) {
+      const roleConst = role;
+      const directField = roleConst === "PROJECT_MANAGER" ? "projectManagerId" : "siteEngineerId";
+      const [directProjects, staffAssignments] = await Promise.all([
+        prisma.project.findMany({
+          where: { [directField]: userId, archivedAt: null },
+          select: { id: true },
+        }),
+        prisma.projectStaffAssignment.findMany({
+          where: { userId, role: roleConst, status: "ACTIVE" },
+          select: { projectId: true },
+        }),
+      ]);
+      const scopedProjectIds = Array.from(
+        new Set([...directProjects.map((p) => p.id), ...staffAssignments.map((a) => a.projectId)])
+      );
+      return {
+        OR: [
+          { recipientRole: null, recipientUserId: null },
+          { recipientUserId: userId },
+          { recipientRole: roleConst, recipientUserId: null, projectId: null },
+          ...(scopedProjectIds.length > 0
+            ? [{ recipientRole: roleConst, recipientUserId: null, projectId: { in: scopedProjectIds } }]
+            : []),
+        ],
+      };
+    }
+
     return {
       OR: [
         { recipientRole: null, recipientUserId: null },
@@ -324,7 +345,7 @@ export const notificationService = {
       }
     }
 
-    const scopeClause = scopeWhere({ role, userId });
+    const scopeClause = await this.buildNotificationWhere({ role, userId });
     const where = { AND: [scopeClause, ...listFilters] };
 
     const unreadWhereParts = [...scopeFilters, { isRead: false }];
@@ -345,12 +366,12 @@ export const notificationService = {
         prisma.notification.count({ where: unreadWhere }),
         prisma.notification.groupBy({
           by: ["category"],
-          where: { AND: [scopeWhere({ role, userId }), ...scopeFilters] },
+          where: { AND: [scopeClause, ...scopeFilters] },
           _count: { _all: true },
         }),
         prisma.notification.groupBy({
           by: ["type"],
-          where: { AND: [scopeWhere({ role, userId }), ...scopeFilters] },
+          where: { AND: [scopeClause, ...scopeFilters] },
           _count: { _all: true },
         }),
       ])
@@ -510,19 +531,52 @@ export const notificationService = {
         preferencesLoaded = true;
       });
 
+    let scopedProjectIds = null;
+    let scopeLoaded = false;
+    const scopePromise = (async () => {
+      if ((userRole === "PROJECT_MANAGER" || userRole === "SITE_ENGINEER") && userId) {
+        const field = userRole === "PROJECT_MANAGER" ? "projectManagerId" : "siteEngineerId";
+        const [projects, assignments] = await Promise.all([
+          prisma.project.findMany({
+            where: { [field]: userId, archivedAt: null },
+            select: { id: true },
+          }),
+          prisma.projectStaffAssignment.findMany({
+            where: { userId, role: userRole, status: "ACTIVE" },
+            select: { projectId: true },
+          }),
+        ]);
+        scopedProjectIds = new Set([
+          ...projects.map((p) => p.id),
+          ...assignments.map((a) => a.projectId),
+        ]);
+      }
+      scopeLoaded = true;
+    })().catch(() => {
+      scopeLoaded = true;
+    });
+
     const listener = (notification) => {
       const handle = () => {
-        if (!isVisibleTo(notification, { role: userRole, userId })) return;
+        if (
+          !isVisibleTo(notification, {
+            role: userRole,
+            userId,
+            projectIds: scopedProjectIds,
+          })
+        ) {
+          return;
+        }
         if (preferencesLoaded && subscriberPreferences) {
           if (!isInAppAlertsEnabled(subscriberPreferences)) return;
           if (!isNotificationEnabled(subscriberPreferences, notification)) return;
         }
         res.write(`event: notification\ndata: ${JSON.stringify(notification)}\n\n`);
       };
-      if (preferencesLoaded) {
+      if (preferencesLoaded && scopeLoaded) {
         handle();
       } else {
-        void preferencesPromise.then(handle);
+        void Promise.all([preferencesPromise, scopePromise]).then(handle);
       }
     };
 

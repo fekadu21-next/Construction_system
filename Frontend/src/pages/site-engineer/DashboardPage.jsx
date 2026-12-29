@@ -17,6 +17,7 @@ import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import {
   ACTIVITY_STATUS_STYLES,
   LOG_STATUS_STYLES,
@@ -27,33 +28,6 @@ import {
   label,
   formatDate,
 } from "../../components/schedule/scheduleUi.jsx";
-
-function MetricCard({ icon: Icon, title, value, hint, tone, isDark }) {
-  const tones = {
-    blue: "from-blue-500/15 to-blue-500/5 text-blue-600 dark:text-blue-400 border-blue-200/70 dark:border-blue-900/60",
-    emerald:
-      "from-emerald-500/15 to-emerald-500/5 text-emerald-600 dark:text-emerald-400 border-emerald-200/70 dark:border-emerald-900/60",
-    amber:
-      "from-amber-500/15 to-amber-500/5 text-amber-600 dark:text-amber-400 border-amber-200/70 dark:border-amber-900/60",
-    rose: "from-rose-500/15 to-rose-500/5 text-rose-600 dark:text-rose-400 border-rose-200/70 dark:border-rose-900/60",
-  };
-  return (
-    <div
-      className={`p-4 rounded-2xl border bg-gradient-to-br ${tones[tone]} ${
-        isDark ? "bg-[#0d1c33]" : "bg-white shadow-xs"
-      }`}
-    >
-      <div className="flex items-center justify-between">
-        <div className={`h-9 w-9 rounded-xl bg-white/70 dark:bg-slate-900/60 flex items-center justify-center ${tones[tone].split(" ").find((c) => c.startsWith("text-"))}`}>
-          <Icon className="w-4 h-4" />
-        </div>
-        <span className="text-2xl font-black text-slate-900 dark:text-white tabular-nums">{value}</span>
-      </div>
-      <p className="mt-2.5 text-xs font-bold text-slate-700 dark:text-slate-200">{title}</p>
-      <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{hint}</p>
-    </div>
-  );
-}
 
 function ActivityRow({ activity, isDark }) {
   const dueSoon = activity.isOverdue;
@@ -207,7 +181,7 @@ export default function DashboardPage() {
       {loading ? (
         <PageLoadingSkeleton
           isDark={isDark}
-          kpiLabels={["Active activities", "Awaiting acceptance", "Logs needing attention", "Assigned projects"]}
+          kpiLabels={["Active Activities", "Awaiting Acceptance", "Logs Needing Attention", "Assigned Projects"]}
           message="Loading today's site picture..."
         />
       ) : error ? (
@@ -219,40 +193,36 @@ export default function DashboardPage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <MetricCard
+          <KpiGrid>
+            <KpiCard
               icon={HardHat}
-              title="Active activities"
+              label="Active Activities"
               value={metrics.activeActivities ?? 0}
               hint="Currently in progress"
               tone="emerald"
-              isDark={isDark}
             />
-            <MetricCard
+            <KpiCard
               icon={Clock}
-              title="Awaiting acceptance"
+              label="Awaiting Acceptance"
               value={metrics.awaitingAcceptance ?? 0}
               hint="Assignments to confirm"
               tone="amber"
-              isDark={isDark}
             />
-            <MetricCard
+            <KpiCard
               icon={ShieldAlert}
-              title="Logs needing attention"
+              label="Logs Needing Attention"
               value={(metrics.pendingReviewLogs ?? 0) + (metrics.returnedLogs ?? 0)}
               hint={`${metrics.returnedLogs ?? 0} returned by PM`}
               tone="rose"
-              isDark={isDark}
             />
-            <MetricCard
+            <KpiCard
               icon={Building2}
-              title="Assigned projects"
+              label="Assigned Projects"
               value={metrics.assignedProjects ?? 0}
               hint={`${metrics.overdue ?? 0} overdue activities`}
               tone="blue"
-              isDark={isDark}
             />
-          </div>
+          </KpiGrid>
 
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
             <div className={`xl:col-span-2 p-4 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>

@@ -144,25 +144,17 @@ export const ROLE_DEFAULT_PAGES = {
 };
 
 export function buildDefaultPreferences(roleName) {
+  const checkpointDefaults = PROCUREMENT_CHECKPOINT_KEYS.reduce((acc, key) => {
+    acc[key] = true;
+    return acc;
+  }, {});
+
   const notifications =
     roleName === "PROCUREMENT_OFFICER"
       ? {
           email: true,
           inAppAlerts: true,
-          lowStockMaterials: true,
-          outOfStockMaterials: true,
-          newApprovedMaterialRequests: true,
-          purchaseOrderApprovalsRejections: true,
-          upcomingOrOverdueDeliveries: true,
-          damagedOrMissingDeliveryItems: true,
-          deliveryReceivedOrPartiallyReceived: true,
-          materialRequestUpdates: true,
-          storeIssuanceReturns: true,
-          equipmentRequests: true,
-          equipmentDispatch: true,
-          equipmentReturns: true,
-          rentalExpiryReminders: true,
-          equipmentMaintenance: true,
+          ...checkpointDefaults,
         }
       : {
           email: true,
@@ -172,6 +164,9 @@ export function buildDefaultPreferences(roleName) {
           financeAlerts: true,
           workforceAlerts: true,
           incidentAlerts: true,
+          ...(roleName === "PROJECT_MANAGER" || roleName === "SITE_ENGINEER"
+            ? checkpointDefaults
+            : {}),
         };
 
   return {

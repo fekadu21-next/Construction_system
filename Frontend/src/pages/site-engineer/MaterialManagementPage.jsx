@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
+  Boxes,
+  ClipboardCheck,
   Eye,
   ClipboardList,
   History,
@@ -14,6 +16,7 @@ import {
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 
 const REQUEST_STATUS_STYLES = {
   PENDING: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
@@ -887,22 +890,8 @@ export default function SEMaterialManagementPage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="text-[10px] font-black uppercase tracking-wide text-slate-400">Activity</label>
-        <select
-          value={selectedActivityId}
-          onChange={(event) => setSelectedActivityId(event.target.value)}
-          disabled={activitiesForProject.length === 0}
-          className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 min-w-[240px] ${isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"}`}
-        >
-          {activitiesForProject.length === 0 ? <option value="">No activities</option> : activitiesForProject.map((activity) => (
-            <option key={activity.id} value={activity.id}>{activity.title || activity.activityDescription || activity.name || activity.id}</option>
-          ))}
-        </select>
-      </div>
-
       {loading ? (
-        <PageLoadingSkeleton isDark={isDark} kpiLabels={["Allocated", "Available", "Pending", "Used"]} message="Loading materials..." />
+        <PageLoadingSkeleton isDark={isDark} kpiLabels={["Allocated Materials", "Available Materials", "Pending Requests", "Materials Used"]} message="Loading materials..." />
       ) : error ? (
         <div className={`rounded-2xl border p-8 text-center ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
           <Package className="w-6 h-6 mx-auto text-slate-400" />
@@ -911,34 +900,56 @@ export default function SEMaterialManagementPage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
-              <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">Allocated Materials</p>
-              <p className="text-2xl font-black tabular-nums mt-1">{materials.length}</p>
-              <p className="text-[11px] font-semibold text-slate-500 mt-0.5">{formatQty(totalAllocated)} total approved</p>
-            </div>
-            <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
-              <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">Available Materials</p>
-              <p className="text-2xl font-black tabular-nums mt-1">{formatQty(totalAvailable)}</p>
-              <p className="text-[11px] font-semibold text-slate-500 mt-0.5">Remaining on this activity</p>
-            </div>
-            <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
-              <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">Pending Requests</p>
-              <p className="text-2xl font-black tabular-nums mt-1">{pendingRequests.length}</p>
-              <p className="text-[11px] font-semibold text-slate-500 mt-0.5">Awaiting Project Manager</p>
-            </div>
-            <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
-              <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">Materials Used</p>
-              <p className="text-2xl font-black tabular-nums mt-1">{formatQty(totalUsed)}</p>
-              <p className="text-[11px] font-semibold text-slate-500 mt-0.5">Recorded consumption</p>
-            </div>
-          </div>
+          <KpiGrid>
+            <KpiCard
+              icon={Package}
+              label="Allocated Materials"
+              value={materials.length}
+              hint={`${formatQty(totalAllocated)} total approved`}
+              tone="blue"
+            />
+            <KpiCard
+              icon={Boxes}
+              label="Available Materials"
+              value={formatQty(totalAvailable)}
+              hint="Remaining on this activity"
+              tone="emerald"
+            />
+            <KpiCard
+              icon={ClipboardCheck}
+              label="Pending Requests"
+              value={pendingRequests.length}
+              hint="Awaiting Project Manager"
+              tone={pendingRequests.length > 0 ? "amber" : "slate"}
+            />
+            <KpiCard
+              icon={History}
+              label="Materials Used"
+              value={formatQty(totalUsed)}
+              hint="Recorded consumption"
+              tone="violet"
+            />
+          </KpiGrid>
 
           {notice && (
             <div className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${isDark ? "bg-emerald-950/40 border-emerald-900 text-emerald-300" : "bg-emerald-50 border-emerald-200 text-emerald-800"}`}>
               {notice}
             </div>
           )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-[10px] font-black uppercase tracking-wide text-slate-400">Activity</label>
+            <select
+              value={selectedActivityId}
+              onChange={(event) => setSelectedActivityId(event.target.value)}
+              disabled={activitiesForProject.length === 0}
+              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 min-w-[240px] ${isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"}`}
+            >
+              {activitiesForProject.length === 0 ? <option value="">No activities</option> : activitiesForProject.map((activity) => (
+                <option key={activity.id} value={activity.id}>{activity.title || activity.activityDescription || activity.name || activity.id}</option>
+              ))}
+            </select>
+          </div>
 
           <div className={`flex items-center gap-1 border-b ${isDark ? "border-slate-800" : "border-slate-200"}`}>
             {tabs.map((item) => {

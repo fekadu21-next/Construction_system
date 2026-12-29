@@ -1,9 +1,26 @@
-import { seNotificationService } from "../../services/site-engineer/index.js";
+import { notificationService } from "../../services/notificationService.js";
+
+const SE_ROLE = "SITE_ENGINEER";
 
 export const seNotificationController = {
   async getNotifications(req, res, next) {
     try {
-      const result = await seNotificationService.getNotifications(req.userId, req.query);
+      const { limit, page, isRead, category, type, search, projectId, location, ownership, section, unreadOnly } =
+        req.query;
+      const result = await notificationService.getNotifications({
+        role: SE_ROLE,
+        userId: req.userId,
+        limit,
+        page,
+        isRead: unreadOnly === "true" && (isRead === undefined || isRead === "") ? "false" : isRead,
+        category,
+        type,
+        search,
+        projectId,
+        location,
+        ownership,
+        section,
+      });
       res.json({
         success: true,
         data: result,
@@ -15,7 +32,10 @@ export const seNotificationController = {
 
   async markAsRead(req, res, next) {
     try {
-      await seNotificationService.markAsRead(req.params.notificationId, req.userId);
+      await notificationService.markAsRead(req.params.notificationId, {
+        role: SE_ROLE,
+        userId: req.userId,
+      });
       res.json({
         success: true,
         message: "Notification marked as read.",
@@ -27,7 +47,7 @@ export const seNotificationController = {
 
   async markAllAsRead(req, res, next) {
     try {
-      await seNotificationService.markAllAsRead(req.userId);
+      await notificationService.markAllAsRead({ role: SE_ROLE, userId: req.userId });
       res.json({
         success: true,
         message: "All notifications marked as read.",

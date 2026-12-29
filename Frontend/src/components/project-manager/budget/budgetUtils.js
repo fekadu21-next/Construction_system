@@ -1,32 +1,57 @@
 export const CATEGORY_META = {
-  LABOR: { label: "Labor & Wages", color: "#6366f1" },
-  MATERIALS: { label: "Materials", color: "#3b82f6" },
+  MATERIAL: { label: "Material", color: "#3b82f6" },
   EQUIPMENT: { label: "Equipment", color: "#8b5cf6" },
-  TRANSPORTATION: { label: "Transportation", color: "#06b6d4" },
-  FUEL: { label: "Fuel", color: "#f59e0b" },
-  MAINTENANCE: { label: "Maintenance", color: "#f43f5e" },
-  UTILITIES: { label: "Utilities", color: "#10b981" },
-  OTHER: { label: "Other", color: "#64748b" },
+  WORKFORCE: { label: "Workforce", color: "#10b981" },
+  OTHER: { label: "Other", color: "#f59e0b" },
+  CONTINGENCY: { label: "Contingency", color: "#ec4899" },
 };
 
-const FALLBACK_META = { label: "Other", color: "#64748b" };
+const FALLBACK_META = { label: "Other", color: "#f59e0b" };
 
 const CATEGORY_ALIASES = {
-  OVERHEAD: "UTILITIES",
+  MATERIALS: "MATERIAL",
+  PROCUREMENT: "MATERIAL",
+  EQUIPMENT_RENTAL: "EQUIPMENT",
+  EQUIPMENT_PURCHASE: "EQUIPMENT",
+  EQUIPMENT_MAINTENANCE: "EQUIPMENT",
+  LABOR: "WORKFORCE",
+  LABOUR: "WORKFORCE",
+  WAGES: "WORKFORCE",
+  PAYROLL: "WORKFORCE",
+  SALARY: "WORKFORCE",
+  CONTINGENCY_RESERVE: "CONTINGENCY",
+  TRANSPORTATION: "OTHER",
+  UTILITIES: "OTHER",
+  OVERHEAD: "OTHER",
+  FUEL: "OTHER",
+  MAINTENANCE: "OTHER",
   SUBCONTRACTOR: "OTHER",
   SUBCONTRACTORS: "OTHER",
 };
 
-export function getCategoryMeta(key) {
+export function normalizeCategoryKey(key) {
   const normalized = String(key || "").trim().toUpperCase();
-  return CATEGORY_META[CATEGORY_ALIASES[normalized] || normalized] || FALLBACK_META;
+  return CATEGORY_ALIASES[normalized] || normalized;
+}
+
+export function getCategoryMeta(key) {
+  const normalized = normalizeCategoryKey(key);
+  return CATEGORY_META[normalized] || FALLBACK_META;
 }
 
 export function formatCurrency(value, currency = "ETB") {
-  return `${currency} ${Number(value || 0).toLocaleString(undefined, {
+  const amount = Number(value || 0);
+  return `${currency} ${amount.toLocaleString(undefined, {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   })}`;
+}
+
+export function formatNumber(value, digits = 0) {
+  return Number(value || 0).toLocaleString(undefined, {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: digits,
+  });
 }
 
 export function formatCompactCurrency(value, currency = "ETB") {
@@ -50,7 +75,9 @@ export function formatCompactCurrency(value, currency = "ETB") {
 export function formatDate(value) {
   if (!value) return "—";
   try {
-    return new Date(value).toLocaleDateString("en-US", {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
       year: "numeric",
@@ -60,28 +87,86 @@ export function formatDate(value) {
   }
 }
 
+export function formatDateTime(value) {
+  if (!value) return "—";
+  try {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  } catch {
+    return "—";
+  }
+}
+
+export function toDateInputValue(value) {
+  if (!value) return "";
+  try {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  } catch {
+    return "";
+  }
+}
+
 export function getUtilizationTone(utilization = 0) {
-  if (utilization > 100) {
-    return { label: "Over Budget", className: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300", bar: "bg-rose-500" };
+  const value = Number(utilization || 0);
+  if (value > 100) {
+    return {
+      label: "Over Budget",
+      className: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
+      bar: "bg-rose-500",
+    };
   }
-  if (utilization >= 85) {
-    return { label: "At Risk", className: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300", bar: "bg-amber-500" };
+  if (value >= 80) {
+    return {
+      label: "At Risk",
+      className: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
+      bar: "bg-amber-500",
+    };
   }
-  return { label: "On Track", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300", bar: "bg-emerald-500" };
+  return {
+    label: "On Track",
+    className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
+    bar: "bg-emerald-500",
+  };
 }
 
 export function getApprovalBadge(status) {
-  switch (status) {
+  switch (String(status || "").toUpperCase()) {
     case "APPROVED":
+    case "DELIVERED":
+    case "CONFIRMED":
       return "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300";
     case "SUBMITTED":
       return "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300";
     case "PENDING":
     case "PENDING_APPROVAL":
+    case "PARTIAL":
+    case "PARTIALLY_DELIVERED":
       return "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300";
     case "REJECTED":
+    case "REVERSED":
+    case "CANCELLED":
+    case "CANCELED":
       return "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300";
     default:
       return "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300";
   }
+}
+
+export function expenseTypeLabel(value) {
+  return String(value || "MISCELLANEOUS")
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }

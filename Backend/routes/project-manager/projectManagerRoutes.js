@@ -165,6 +165,12 @@ router.patch(
 // 10. Budget & Expenditure Ledger
 router.get("/budget", pmBudgetController.getBudget);
 router.post("/budget/allocations", pmBudgetController.saveAllocation);
+router.post("/budget/set", pmBudgetController.setBudget);
+router.post("/budget/adjust", pmBudgetController.adjustBudget);
+router.post("/budget/transfer-contingency", pmBudgetController.transferContingency);
+router.post("/budget/other-expenses", pmBudgetController.addOtherExpense);
+router.patch("/budget/other-expenses/:expenseId", pmBudgetController.editOtherExpense);
+router.post("/budget/other-expenses/:expenseId/reverse", pmBudgetController.reverseOtherExpense);
 
 // 12. Performance Reports & Analytics
 router.get("/reports", pmReportController.getReports);

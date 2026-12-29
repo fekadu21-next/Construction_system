@@ -16,11 +16,13 @@ import {
   Trash2,
   Truck,
   UserCheck,
+  Wallet,
   X,
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
+import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 
 const TABS = [
   { key: "plan", label: "Equipment Plan", icon: ClipboardList },
@@ -145,25 +147,6 @@ const inputClass = (isDark) =>
 
 const panelClass = (isDark) =>
   `rounded-2xl border overflow-hidden ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`;
-
-function KpiCard({ isDark, label, value, hint, tone = "slate" }) {
-  const tones = {
-    slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
-    blue: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
-    amber: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
-    emerald: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
-    rose: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
-  };
-  return (
-    <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
-      <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</p>
-      <div className="flex items-end justify-between gap-2 mt-1">
-        <p className="text-xl xl:text-2xl font-black tabular-nums leading-none break-all">{value}</p>
-        {hint ? <span className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${tones[tone]}`}>{hint}</span> : null}
-      </div>
-    </div>
-  );
-}
 
 function ModalShell({ isDark, title, subtitle, icon: Icon = Truck, onClose, disabled, children, maxWidth = "max-w-2xl" }) {
   return (
@@ -647,7 +630,7 @@ export default function ManageEquipmentPage() {
     return (
       <PageLoadingSkeleton
         isDark={isDark}
-        kpiLabels={["Equipment plans", "Assigned equipment", "Equipment requests", "Equipment budget"]}
+        kpiLabels={["Available Equipment", "Equipment in Use", "Actual Expenditure", "Remaining Budget"]}
         showTabs
         message="Loading equipment..."
       />
@@ -690,6 +673,39 @@ export default function ManageEquipmentPage() {
           </button>
         </div>
       </div>
+
+      {!error && project && (
+        <KpiGrid>
+          <KpiCard
+            label="Available Equipment"
+            value={fmtNum(costs?.kpis?.availableEquipment || 0)}
+            hint="Ready for assignment"
+            icon={Truck}
+            tone="blue"
+          />
+          <KpiCard
+            label="Equipment in Use"
+            value={fmtNum(costs?.kpis?.equipmentInUse || 0)}
+            hint="Currently assigned"
+            icon={UserCheck}
+            tone="emerald"
+          />
+          <KpiCard
+            label="Actual Expenditure"
+            value={fmtCurrency(costs?.kpis?.actualExpenditure || 0)}
+            hint={`Planned ${fmtCurrency(costs?.summary?.planned || 0)}`}
+            icon={DollarSign}
+            tone="amber"
+          />
+          <KpiCard
+            label="Remaining Budget"
+            value={fmtCurrency(costs?.kpis?.remainingBudget || 0)}
+            hint={`Budget ${fmtCurrency(costs?.kpis?.equipmentBudget || 0)}`}
+            icon={Wallet}
+            tone={(costs?.kpis?.remainingBudget || 0) < 0 ? "rose" : "emerald"}
+          />
+        </KpiGrid>
+      )}
 
       {notice && (
         <div
@@ -1096,42 +1112,34 @@ export default function ManageEquipmentPage() {
           {/* ------------------------------ Utilization & Costs tab ------------------------------ */}
           {tab === "costs" && (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
-                <KpiCard
-                  isDark={isDark}
-                  label="Available Equipment"
-                  value={fmtNum(costs?.kpis?.availableEquipment || 0)}
-                  hint="Ready"
-                  tone="blue"
-                />
-                <KpiCard
-                  isDark={isDark}
-                  label="Equipment in Use"
-                  value={fmtNum(costs?.kpis?.equipmentInUse || 0)}
-                  hint="Assigned"
-                  tone="emerald"
-                />
-                <KpiCard
-                  isDark={isDark}
-                  label="Rented Equipment"
-                  value={fmtNum(costs?.kpis?.rentedEquipment || 0)}
-                  hint="On rent"
-                  tone="amber"
-                />
-                <KpiCard
-                  isDark={isDark}
-                  label="Actual Expenditure"
-                  value={fmtCurrency(costs?.kpis?.actualExpenditure || 0)}
-                  hint={`Plan ${fmtCurrency(costs?.summary?.planned || 0)}`}
-                  tone="slate"
-                />
-                <KpiCard
-                  isDark={isDark}
-                  label="Remaining Budget"
-                  value={fmtCurrency(costs?.kpis?.remainingBudget || 0)}
-                  hint={`Budget ${fmtCurrency(costs?.kpis?.equipmentBudget || 0)}`}
-                  tone={(costs?.kpis?.remainingBudget || 0) < 0 ? "rose" : "emerald"}
-                />
+              <div
+                className={`flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-xl border px-4 py-2.5 text-[11px] font-semibold ${
+                  isDark
+                    ? "border-slate-800 bg-[#0d1c33] text-slate-300"
+                    : "border-slate-200 bg-white text-slate-600 shadow-xs"
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Truck className="h-3.5 w-3.5 text-amber-500" />
+                  Rented equipment:
+                  <strong className="font-black text-slate-900 dark:text-white">
+                    {fmtNum(costs?.kpis?.rentedEquipment || 0)}
+                  </strong>
+                </span>
+                <span className="text-slate-400">|</span>
+                <span>
+                  Planned cost:{" "}
+                  <strong className="font-black text-slate-900 dark:text-white">
+                    {fmtCurrency(costs?.summary?.planned || 0)}
+                  </strong>
+                </span>
+                <span className="text-slate-400">|</span>
+                <span>
+                  Equipment budget:{" "}
+                  <strong className="font-black text-slate-900 dark:text-white">
+                    {fmtCurrency(costs?.kpis?.equipmentBudget || 0)}
+                  </strong>
+                </span>
               </div>
 
               <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>

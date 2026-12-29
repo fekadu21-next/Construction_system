@@ -298,6 +298,191 @@ export const projectManagerService = {
   },
 
   /**
+   * Set the initial project budget (once per project)
+   * Calls: POST /api/project-manager/budget/set
+   */
+  async setProjectBudget({ projectId, totalBudget, allocations, description = "" }) {
+    try {
+      const response = await api.post("/api/project-manager/budget/set", {
+        projectId,
+        totalBudget,
+        allocations,
+        description,
+      });
+      if (response.data?.success) {
+        invalidatePmCaches();
+        return {
+          success: true,
+          message: response.data.message || "Budget set successfully.",
+          data: response.data.data,
+        };
+      }
+      return {
+        success: false,
+        error: response.data?.message || "Unable to set the project budget.",
+      };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Unable to set the project budget.",
+      };
+    }
+  },
+
+  /**
+   * Adjust an existing project budget (increase / decrease / reallocate)
+   * Calls: POST /api/project-manager/budget/adjust
+   */
+  async adjustProjectBudget({ projectId, mode, category, toCategory, amount, reason }) {
+    try {
+      const response = await api.post("/api/project-manager/budget/adjust", {
+        projectId,
+        mode,
+        category,
+        toCategory,
+        amount,
+        reason,
+      });
+      if (response.data?.success) {
+        invalidatePmCaches();
+        return {
+          success: true,
+          message: response.data.message || "Budget adjusted successfully.",
+          data: response.data.data,
+        };
+      }
+      return {
+        success: false,
+        error: response.data?.message || "Unable to adjust the project budget.",
+      };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Unable to adjust the project budget.",
+      };
+    }
+  },
+
+  /**
+   * Transfer funds from Contingency to another category
+   * Calls: POST /api/project-manager/budget/transfer-contingency
+   */
+  async transferBudgetContingency({ projectId, toCategory, amount, reason }) {
+    try {
+      const response = await api.post("/api/project-manager/budget/transfer-contingency", {
+        projectId,
+        toCategory,
+        amount,
+        reason,
+      });
+      if (response.data?.success) {
+        invalidatePmCaches();
+        return {
+          success: true,
+          message: response.data.message || "Contingency transferred successfully.",
+          data: response.data.data,
+        };
+      }
+      return {
+        success: false,
+        error: response.data?.message || "Unable to transfer contingency.",
+      };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Unable to transfer contingency.",
+      };
+    }
+  },
+
+  /**
+   * Add a manual Other expense
+   * Calls: POST /api/project-manager/budget/other-expenses
+   */
+  async addOtherExpense(payload) {
+    try {
+      const response = await api.post("/api/project-manager/budget/other-expenses", payload);
+      if (response.data?.success) {
+        invalidatePmCaches();
+        return {
+          success: true,
+          message: response.data.message || "Other expense recorded successfully.",
+          data: response.data.data,
+        };
+      }
+      return {
+        success: false,
+        error: response.data?.message || "Unable to record the expense.",
+      };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Unable to record the expense.",
+      };
+    }
+  },
+
+  /**
+   * Edit a manual Other expense
+   * Calls: PATCH /api/project-manager/budget/other-expenses/:expenseId
+   */
+  async editOtherExpense(expenseId, payload) {
+    try {
+      const response = await api.patch(
+        `/api/project-manager/budget/other-expenses/${expenseId}`,
+        payload
+      );
+      if (response.data?.success) {
+        invalidatePmCaches();
+        return {
+          success: true,
+          message: response.data.message || "Expense updated successfully.",
+          data: response.data.data,
+        };
+      }
+      return {
+        success: false,
+        error: response.data?.message || "Unable to update the expense.",
+      };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Unable to update the expense.",
+      };
+    }
+  },
+
+  /**
+   * Reverse a manual Other expense
+   * Calls: POST /api/project-manager/budget/other-expenses/:expenseId/reverse
+   */
+  async reverseOtherExpense(expenseId, reason) {
+    try {
+      const response = await api.post(
+        `/api/project-manager/budget/other-expenses/${expenseId}/reverse`,
+        { reason }
+      );
+      if (response.data?.success) {
+        invalidatePmCaches();
+        return {
+          success: true,
+          message: response.data.message || "Expense reversed successfully.",
+          data: response.data.data,
+        };
+      }
+      return {
+        success: false,
+        error: response.data?.message || "Unable to reverse the expense.",
+      };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Unable to reverse the expense.",
+      };
+    }
+  },
+
+  /**
    * Get reports and analytics summary
    * Calls: GET /api/project-manager/reports
    */

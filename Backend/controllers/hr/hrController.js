@@ -27,7 +27,26 @@ export const hrController = {
           p."projectCode",
           a.title AS "activityTitle",
           req_user."fullName" AS "requestedByName",
-          rev_user."fullName" AS "reviewedByName"
+          rev_user."fullName" AS "reviewedByName",
+          COALESCE((
+            SELECT SUM(wri."assignedQuantity")::int
+            FROM worker_requests wr
+            JOIN worker_request_items wri ON wri."workerRequestId" = wr.id
+            WHERE wr."projectId" = rr."projectId"
+              AND (wr.description LIKE '%' || rr."requestNumber" || '%' OR wr.justification LIKE '%' || rr."requestNumber" || '%')
+              AND UPPER(REPLACE(wri.trade, '_', ' ')) = UPPER(REGEXP_REPLACE(TRIM(i."resourceName"), 's$', '', 'i'))
+          ), 0) AS "wrAssignedQuantity",
+          COALESCE((
+            SELECT COUNT(*)::int
+            FROM project_assignments pa
+            WHERE pa."projectId" = rr."projectId"
+              AND pa.status = 'ACTIVE'
+              AND pa.notes LIKE '%' || rr."requestNumber" || '%'
+              AND (
+                UPPER(REPLACE(COALESCE(pa."jobRole", ''), '_', ' ')) = UPPER(TRIM(i."resourceName"))
+                OR UPPER(REGEXP_REPLACE(REPLACE(COALESCE(pa."jobRole", ''), '_', ' '), 's$', '', 'i')) = UPPER(REGEXP_REPLACE(TRIM(i."resourceName"), 's$', '', 'i'))
+              )
+          ), 0) AS "paAssignedQuantity"
         FROM resource_request_items i
         JOIN resource_requests rr ON rr.id = i."resourceRequestId"
         JOIN projects p ON p.id = rr."projectId"
@@ -43,11 +62,23 @@ export const hrController = {
       `;
       res.json({
         success: true,
-        data: rows.map((r) => ({
-          ...r,
-          requestedQuantity: Number(r.requestedQuantity || 0),
-          approvedQuantity: Number(r.approvedQuantity || 0),
-        })),
+        data: rows.map((r) => {
+          const approvedQty = Number(r.approvedQuantity || 0);
+          const assignedQty = Math.max(Number(r.wrAssignedQuantity || 0), Number(r.paAssignedQuantity || 0));
+          const hrStatus =
+            approvedQty > 0 && assignedQty >= approvedQty
+              ? "APPROVED"
+              : assignedQty > 0
+              ? "PARTIALLY_ASSIGNED"
+              : "PENDING";
+          return {
+            ...r,
+            requestedQuantity: Number(r.requestedQuantity || 0),
+            approvedQuantity: approvedQty,
+            assignedQuantity: assignedQty,
+            hrStatus,
+          };
+        }),
       });
     } catch (error) {
       console.error("Get HR approved resource requests error:", error);

@@ -101,7 +101,17 @@ export default function WorkforceRequestsTab({ isDark, requests, onDecision, onR
                           Review &amp; Send to HR <AlertTriangle className="w-3 h-3" />
                         </button>
                       ) : ["APPROVED", "PARTIALLY_APPROVED"].includes(request.status) ? (
-                        <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">Sent to HR</span>
+                        request.hrStatus === "APPROVED" ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+                            HR Approved ({request.hrAssignedCount}/{request.hrApprovedCount})
+                          </span>
+                        ) : request.hrStatus === "PARTIALLY_ASSIGNED" ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25">
+                            HR Partial ({request.hrAssignedCount}/{request.hrApprovedCount})
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400">Sent to HR (Pending)</span>
+                        )
                       ) : (
                         <span className="text-[11px] font-semibold text-slate-400">—</span>
                       )}

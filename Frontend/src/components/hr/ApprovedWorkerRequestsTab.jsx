@@ -276,7 +276,14 @@ export default function ApprovedWorkerRequestsTab({ onWorkersAssigned }) {
                   const badge = STATUS_BADGES[r.status] || STATUS_BADGES.APPROVED;
                   return (
                     <tr key={r.id} className={isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50"}>
-                      <td className="py-3 px-4 font-mono font-bold whitespace-nowrap">{r.requestNumber}</td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <div className="font-mono font-bold">{r.requestNumber}</div>
+                        {r.description && (
+                          <div className="text-[10px] text-slate-400 font-medium truncate max-w-[200px]" title={r.description}>
+                            {r.description}
+                          </div>
+                        )}
+                      </td>
                       <td className="py-3 px-4 font-semibold whitespace-nowrap">{r.project?.projectName}</td>
                       <td className="py-3 px-4 whitespace-nowrap">{r.siteEngineer?.fullName}</td>
                       <td className="py-3 px-3 text-right font-bold">{r.totalApproved}</td>

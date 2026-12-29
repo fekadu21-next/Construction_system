@@ -162,7 +162,7 @@ app.use(
   authenticate,
   responseCache({
     prefix: "/api/project-manager",
-    invalidatePrefixes: ["/api/site-engineer", "/api/supervisor", "/api/accountant", "/api/shared"],
+    invalidatePrefixes: ["/api/hr", "/api/site-engineer", "/api/supervisor", "/api/accountant", "/api/shared"],
   }),
   projectManagerRoutes
 );

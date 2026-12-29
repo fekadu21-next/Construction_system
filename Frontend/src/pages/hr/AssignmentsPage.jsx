@@ -84,7 +84,7 @@ const getRoleMeta = (role) =>
 
 export default function AssignmentsPage() {
   const { isDark } = useTheme();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // Active Section: "workers" | "system-users" | "accountants" | "requests"
   const [activeSection, setActiveSection] = useState(() =>
@@ -115,6 +115,7 @@ export default function AssignmentsPage() {
 
   // Worker Form States
   const [workerSearchInModal, setWorkerSearchInModal] = useState("");
+  const [activeRequestContext, setActiveRequestContext] = useState(null);
   const [createWorkerForm, setCreateWorkerForm] = useState({
     workerIds: [],
     projectId: "",
@@ -304,10 +305,10 @@ export default function AssignmentsPage() {
     }
   };
 
-  const loadWorkforceRequests = async () => {
+  const loadWorkforceRequests = async (forceRefresh = false) => {
     setReqLoading(true);
     try {
-      const res = await hrApi.getApprovedResourceRequests();
+      const res = await hrApi.getApprovedResourceRequests(forceRefresh);
       if (res.success) {
         setWorkforceRequests(res.data || []);
       }
@@ -319,15 +320,34 @@ export default function AssignmentsPage() {
   };
 
   const handleAssignFromRequest = (req) => {
+    const normalizedTradeSearch = String(req.resourceName || "")
+      .trim()
+      .replace(/s$/i, "");
+    setActiveRequestContext({
+      requestNumber: req.requestNumber,
+      resourceName: req.resourceName,
+      approvedQuantity: req.approvedQuantity,
+      projectName: req.projectName,
+      activityTitle: req.activityTitle,
+    });
+    setWorkerSearchInModal(normalizedTradeSearch);
     setCreateWorkerForm({
-      workerId: "",
+      workerIds: [],
       projectId: req.projectId || "",
       jobRole: req.resourceName || "",
-      workTeam: "Structure Crew",
+      workTeam: req.activityTitle || "Structure Crew",
       startDate: new Date().toISOString().split("T")[0],
       endDate: "",
       notes: `Approved request ${req.requestNumber}${req.activityTitle ? ` (${req.activityTitle})` : ""}`,
     });
+    if (searchParams.get("section") === "requests") {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("section");
+        return next;
+      }, { replace: true });
+    }
+    setActiveSection("workers");
     setAssignWorkerModal(true);
   };
 
@@ -406,13 +426,13 @@ export default function AssignmentsPage() {
      WORKER ASSIGNMENT HANDLERS
   ───────────────────────────────────────────────────────────── */
   const filteredAvailableWorkers = useMemo(() => {
-    const q = workerSearchInModal.trim().toLowerCase();
+    const q = workerSearchInModal.trim().toLowerCase().replace(/_/g, " ");
     if (!q) return unassignedWorkers;
     return unassignedWorkers.filter(
       (w) =>
         (w.fullName || "").toLowerCase().includes(q) ||
         (w.employeeCode || "").toLowerCase().includes(q) ||
-        (w.trade || "").toLowerCase().includes(q)
+        (w.trade || "").toLowerCase().replace(/_/g, " ").includes(q)
     );
   }, [unassignedWorkers, workerSearchInModal]);
 
@@ -456,7 +476,10 @@ export default function AssignmentsPage() {
       const res = await hrApi.assignWorker({
         employeeIds: createWorkerForm.workerIds,
         projectId: createWorkerForm.projectId,
+        jobRole: createWorkerForm.jobRole || undefined,
+        workTeam: createWorkerForm.workTeam || undefined,
         notes: createWorkerForm.notes || undefined,
+        requestNumber: activeRequestContext?.requestNumber || undefined,
       });
 
       if (res.success) {
@@ -469,6 +492,7 @@ export default function AssignmentsPage() {
           type: "success",
         });
         setAssignWorkerModal(false);
+        setActiveRequestContext(null);
         setWorkerSearchInModal("");
         setCreateWorkerForm({
           workerIds: [],
@@ -479,7 +503,7 @@ export default function AssignmentsPage() {
           endDate: "",
           notes: "",
         });
-        await Promise.all([loadWorkerAssignments(), loadAvailableWorkers()]);
+        await Promise.all([loadWorkerAssignments(), loadAvailableWorkers(), loadWorkforceRequests(true)]);
       } else {
         setStatusMsg({ text: res.error || "Failed to assign worker(s)", type: "error" });
       }
@@ -903,7 +927,19 @@ export default function AssignmentsPage() {
 
               <button
                 type="button"
-                onClick={() => setAssignWorkerModal(true)}
+                onClick={() => {
+                setActiveRequestContext(null);
+                setWorkerSearchInModal("");
+                if (searchParams.get("section") === "requests") {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("section");
+        return next;
+      }, { replace: true });
+    }
+    setActiveSection("workers");
+    setAssignWorkerModal(true);
+              }}
                 className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs sm:text-sm font-medium shadow-xs transition-all cursor-pointer"
               >
                 <UserPlus className="w-4 h-4" />
@@ -1060,7 +1096,7 @@ export default function AssignmentsPage() {
             </div>
             <button
               type="button"
-              onClick={loadWorkforceRequests}
+              onClick={() => loadWorkforceRequests(true)}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold ${
                 isDark ? "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700" : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
               }`}
@@ -1121,9 +1157,19 @@ export default function AssignmentsPage() {
                           <p className="text-[11px] text-slate-400">PM: {req.reviewedByName || "Project Manager"}</p>
                         </td>
                         <td className="py-3 px-4">
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
-                            {String(req.itemStatus || req.requestStatus || "APPROVED").replaceAll("_", " ")}
-                          </span>
+                          {req.hrStatus === "APPROVED" ? (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
+                              APPROVED
+                            </span>
+                          ) : req.hrStatus === "PARTIALLY_ASSIGNED" ? (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20">
+                              PARTIAL ({req.assignedQuantity}/{req.approvedQuantity})
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20">
+                              PENDING
+                            </span>
+                          )}
                           {req.reviewNotes && (
                             <p className="text-[10px] text-slate-400 mt-1 max-w-[160px] truncate">{req.reviewNotes}</p>
                           )}
@@ -1132,14 +1178,21 @@ export default function AssignmentsPage() {
                           {req.reviewedAt ? new Date(req.reviewedAt).toLocaleDateString() : "—"}
                         </td>
                         <td className="py-3 px-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleAssignFromRequest(req)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs"
-                          >
-                            <UserPlus className="w-3.5 h-3.5" />
-                            <span>Assign Worker</span>
-                          </button>
+                          {req.hrStatus === "APPROVED" ? (
+                            <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-xs font-bold">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Assigned</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleAssignFromRequest(req)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs"
+                            >
+                              <UserPlus className="w-3.5 h-3.5" />
+                              <span>Assign Worker</span>
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -1739,13 +1792,42 @@ export default function AssignmentsPage() {
                   <p className="text-xs text-slate-400">Select one or more available unassigned workers and deploy them to an active construction site</p>
                 </div>
               </div>
-              <button onClick={() => setAssignWorkerModal(false)} className="p-1.5 rounded-lg text-slate-400 hover:text-white">
+              <button
+                onClick={() => {
+                  setAssignWorkerModal(false);
+                  setActiveRequestContext(null);
+                }}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Form */}
             <form onSubmit={handleCreateWorkerAssignment} className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
+              {activeRequestContext && (
+                <div className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${
+                  isDark ? "bg-blue-500/10 border-blue-500/30 text-blue-300" : "bg-blue-50 border-blue-200 text-blue-800"
+                }`}>
+                  <div>
+                    <p className="font-bold">
+                      Fulfilling {activeRequestContext.requestNumber} · {activeRequestContext.resourceName} ({activeRequestContext.approvedQuantity} approved)
+                    </p>
+                    <p className="text-[11px] opacity-80">
+                      {activeRequestContext.projectName}{activeRequestContext.activityTitle ? ` · ${activeRequestContext.activityTitle}` : ""}
+                    </p>
+                  </div>
+                  {workerSearchInModal && (
+                    <button
+                      type="button"
+                      onClick={() => setWorkerSearchInModal("")}
+                      className="text-[11px] font-bold underline"
+                    >
+                      Show all available trades
+                    </button>
+                  )}
+                </div>
+              )}
               {/* 1. Multi-Select Available Workers */}
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">

@@ -441,9 +441,11 @@ export const hrApi = {
     }
   },
 
-  async getApprovedResourceRequests() {
+  async getApprovedResourceRequests(forceRefresh = false) {
     try {
-      const response = await api.get("/api/hr/resource-requests");
+      const response = await api.get("/api/hr/resource-requests", {
+        headers: forceRefresh ? { "X-Force-Refresh": "true" } : undefined,
+      });
       return { success: true, data: response.data.data || [] };
     } catch (err) {
       const message = err.response?.data?.message || "Failed to fetch approved workforce requests";

@@ -51,6 +51,83 @@ const itemStatus = (approved, requested) => {
 };
 
 
+export async function createWorkerRequestFromResourceRequest(
+  tx,
+  { request, workforceItems, status, managerId, reviewNotes }
+) {
+  if (!workforceItems || workforceItems.length === 0) return null;
+
+  let activityStart = null;
+  let activityEnd = null;
+  if (request.activityId) {
+    try {
+      const activityRows = await tx.$queryRaw`SELECT * FROM activities WHERE id = ${request.activityId} LIMIT 1`;
+      const activity = activityRows[0] || {};
+      activityStart =
+        activity.startDate || activity.plannedStartDate || activity.start_date || activity.plannedStart || null;
+      activityEnd =
+        activity.endDate || activity.plannedEndDate || activity.end_date || activity.plannedEnd || null;
+    } catch {
+      activityStart = null;
+      activityEnd = null;
+    }
+  }
+  const fallbackStart = new Date();
+  const fallbackEnd = new Date(Date.now() + 30 * 86400000);
+  const rawStart = activityStart ? new Date(activityStart) : fallbackStart;
+  const rawEnd = activityEnd ? new Date(activityEnd) : fallbackEnd;
+  const requiredStartDate = Number.isNaN(rawStart.getTime()) ? fallbackStart : rawStart;
+  const expectedEndDate = Number.isNaN(rawEnd.getTime()) ? fallbackEnd : rawEnd;
+
+  const wrNumber = `WR-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
+  const wrStatus = status === "PARTIALLY_APPROVED" ? "PARTIALLY_APPROVED" : "APPROVED";
+
+  return tx.workerRequest.create({
+    data: {
+      requestNumber: wrNumber,
+      projectId: request.projectId,
+      siteEngineerId: request.requestedById,
+      requestDate: request.createdAt ? new Date(request.createdAt) : new Date(),
+      priority: "NORMAL",
+      justification: request.reason || `Approved resource request ${request.requestNumber}`,
+      description: request.activityTitle
+        ? `Activity: ${request.activityTitle} (Ref: ${request.requestNumber})`
+        : `Ref: ${request.requestNumber}`,
+      notes: reviewNotes || null,
+      requiredStartDate,
+      expectedEndDate,
+      status: wrStatus,
+      items: {
+        create: workforceItems.map((entry) => ({
+          workerCategory: "DAILY_LABORER",
+          trade: String(entry.item.resourceName || "GENERAL_LABORER")
+            .trim()
+            .toUpperCase()
+            .replace(/\s+/g, "_")
+            .replace(/S$/, ""),
+          requestedQuantity: Math.max(1, Math.round(entry.item.requestedQuantity)),
+          approvedQuantity: Math.max(1, Math.round(entry.approvedQuantity)),
+          assignedQuantity: 0,
+          workTeam: request.activityTitle || null,
+          workShift: "DAY",
+          requiredStartDate,
+          expectedEndDate,
+        })),
+      },
+      approvals: {
+        create: [
+          {
+            projectManagerId: managerId,
+            decision: wrStatus,
+            comments: reviewNotes || null,
+          },
+        ],
+      },
+    },
+    select: { id: true, requestNumber: true },
+  });
+}
+
 export const pmResourceRequestService = {
   async getActivityRequests(managerId, activityId) {
     const rows = await prisma.$queryRaw`
@@ -317,6 +394,18 @@ export const pmResourceRequestService = {
         }
       }
 
+      const workforceItems = approvals.filter(
+        (entry) => entry.item.type === "WORKFORCE" && entry.approvedQuantity > 0
+      );
+
+      const createdWorkerRequest = await createWorkerRequestFromResourceRequest(tx, {
+        request,
+        workforceItems,
+        status,
+        managerId,
+        reviewNotes,
+      });
+
       await repo.updateRequest({
         requestId: request.id,
         status,
@@ -334,6 +423,7 @@ export const pmResourceRequestService = {
             status,
             reviewNotes: reviewNotes || null,
             materialRequest: materialRequest ? materialRequest.requestNumber : null,
+            workerRequest: createdWorkerRequest ? createdWorkerRequest.requestNumber : null,
             items: approvals.map((entry) => ({
               type: entry.item.type,
               resourceName: entry.item.resourceName,
@@ -404,7 +494,7 @@ export const pmResourceRequestService = {
             .join(", ")}.`,
           type: "INFO",
           category: "RESOURCE_REQUESTS",
-          link: "/hr/assignments?section=requests",
+          link: "/hr/workers?tab=approved-requests",
         });
       }
     } catch (error) {

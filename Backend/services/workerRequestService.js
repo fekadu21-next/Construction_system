@@ -560,10 +560,11 @@ export const workerRequestService = {
     }
 
     const activeItems = reqRecord.items.filter((i) => i.approvedQuantity > i.assignedQuantity);
+    const normTrade = (t) => String(t || "").trim().toUpperCase().replace(/\s+/g, "_").replace(/S$/, "");
     const allowedPairs = new Set(
-      activeItems.map((i) => `${i.workerCategory.toUpperCase()}::${i.trade.toUpperCase()}`)
+      activeItems.map((i) => `${i.workerCategory.toUpperCase()}::${normTrade(i.trade)}`)
     );
-    const allowedTrades = new Set(activeItems.map((i) => i.trade.toUpperCase()));
+    const allowedTrades = new Set(activeItems.map((i) => normTrade(i.trade)));
 
     const workers = await prisma.employee.findMany({
       where: {
@@ -594,7 +595,7 @@ export const workerRequestService = {
     return workers
       .map((w) => {
         const cat = normalizeCat(w.employmentType);
-        const tr = String(w.trade || "").toUpperCase();
+        const tr = normTrade(w.trade);
         const exactMatch = allowedPairs.has(`${cat}::${tr}`);
         const tradeMatch = allowedTrades.has(tr);
         return {

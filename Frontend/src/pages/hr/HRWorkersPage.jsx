@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import { hrApi } from "../../services/hr/hrApi.js";
 import { usersApi } from "../../services/general-manager/usersApi.js";
 import RegisterSystemUserModal from "../../components/hr/RegisterSystemUserModal.jsx";
@@ -256,8 +257,28 @@ export default function HRWorkersPage() {
   const { isDark } = useTheme();
   const { language } = useLanguage();
 
-  // Active Tab: "workers" (Physical Worker Records) | "system-users" (System Logins)
-  const [activeTab, setActiveTab] = useState("workers");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = ["workers", "system-users", "approved-requests"].includes(searchParams.get("tab"))
+    ? searchParams.get("tab")
+    : "workers";
+
+  // Active Tab: "workers" (Physical Worker Records) | "system-users" (System Logins) | "approved-requests"
+  const [activeTab, setActiveTabState] = useState(initialTab);
+  const setActiveTab = useCallback((tab) => {
+    setActiveTabState(tab);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("tab", tab);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
+  useEffect(() => {
+    const urlTab = searchParams.get("tab");
+    if (urlTab && ["workers", "system-users", "approved-requests"].includes(urlTab) && urlTab !== activeTab) {
+      setActiveTabState(urlTab);
+    }
+  }, [searchParams, activeTab]);
 
   // ── Worker Records State ──
   const [workers, setWorkers]         = useState([]);

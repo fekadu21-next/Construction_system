@@ -4,6 +4,7 @@ import { pmWorkforceRepository as repo } from "../../repositories/project-manage
 import { pmActivityRepository } from "../../repositories/project-manager/activityRepository.js";
 import { sumAllocatedFromNotes } from "./resourcePlanAllocation.js";
 import { notificationService } from "../notificationService.js";
+import { createWorkerRequestFromResourceRequest } from "./resourceRequestService.js";
 
 const fail = (statusCode, message) => {
   const error = new Error(message);
@@ -556,6 +557,39 @@ export const pmWorkforceService = {
     const requests = [];
     for (const row of rows) {
       const items = await repo.listResourceRequestItems(row.id);
+      const wfItems = items.filter((it) => String(it.type).toUpperCase() === "WORKFORCE");
+      const hrApprovedCount = wfItems.reduce((s, it) => s + Number(it.approvedQuantity || 0), 0);
+
+      let hrAssignedCount = 0;
+      if (["APPROVED", "PARTIALLY_APPROVED"].includes(row.status) && hrApprovedCount > 0) {
+        const wr = await prisma.workerRequest.findFirst({
+          where: {
+            projectId: row.projectId,
+            OR: [
+              { description: { contains: row.requestNumber } },
+              { justification: { contains: row.requestNumber } },
+            ],
+          },
+          include: { items: true },
+        });
+        const wrAssigned = wr ? wr.items.reduce((s, it) => s + Number(it.assignedQuantity || 0), 0) : 0;
+        const paAssigned = await prisma.projectAssignment.count({
+          where: {
+            projectId: row.projectId,
+            status: "ACTIVE",
+            notes: { contains: row.requestNumber },
+          },
+        });
+        hrAssignedCount = Math.max(wrAssigned, paAssigned);
+      }
+
+      const hrStatus =
+        hrApprovedCount > 0 && hrAssignedCount >= hrApprovedCount
+          ? "APPROVED"
+          : hrAssignedCount > 0
+          ? "PARTIALLY_ASSIGNED"
+          : "PENDING";
+
       requests.push({
         id: row.id,
         requestNumber: row.requestNumber,
@@ -566,6 +600,9 @@ export const pmWorkforceService = {
         requestedByName: row.requestedByName || "Site Engineer",
         reason: row.reason || "",
         status: row.status,
+        hrStatus,
+        hrAssignedCount,
+        hrApprovedCount,
         startDate: row.startDate || null,
         endDate: row.endDate || null,
         priority: row.priority || "NORMAL",
@@ -610,15 +647,11 @@ export const pmWorkforceService = {
     const dbItems = await repo.listResourceRequestItems(requestId);
 
     const approvedSummary = [];
+    const approvedWorkforceItems = [];
     await prisma.$transaction(async (tx) => {
       const locked = await repo.findResourceRequest(requestId, tx);
       if (!locked) fail(404, "Resource request not found");
       if (locked.status !== "PENDING") fail(409, "This request has already been reviewed");
-
-      await repo.markResourceRequestReviewed(
-        { requestId, status: verdict, reviewerId: managerId, reviewNotes: note },
-        tx
-      );
 
       if (itemList.length > 0) {
         const prepared = itemList
@@ -640,6 +673,7 @@ export const pmWorkforceService = {
                   : "APPROVED";
             if (approvedQty > 0 && String(dbItem.type).toUpperCase() === "WORKFORCE") {
               approvedSummary.push(`${approvedQty} ${dbItem.resourceName}`);
+              approvedWorkforceItems.push({ item: dbItem, approvedQuantity: approvedQty });
             }
             return {
               id: item.id,
@@ -648,12 +682,16 @@ export const pmWorkforceService = {
             };
           })
           .filter(Boolean);
+        if (verdict !== "REJECTED" && prepared.every((p) => p.approvedQuantity <= 0)) {
+          fail(400, "Approve at least one worker, or reject the request.");
+        }
         await repo.markResourceRequestItemsReviewed(requestId, prepared, tx);
       } else if (verdict !== "REJECTED") {
         const prepared = dbItems.map((dbItem) => {
           const requestedQty = Number(dbItem.requestedQuantity || 0);
           if (requestedQty > 0 && String(dbItem.type).toUpperCase() === "WORKFORCE") {
             approvedSummary.push(`${requestedQty} ${dbItem.resourceName}`);
+            approvedWorkforceItems.push({ item: dbItem, approvedQuantity: requestedQty });
           }
           return {
             id: dbItem.id,
@@ -664,6 +702,21 @@ export const pmWorkforceService = {
         if (prepared.length > 0) {
           await repo.markResourceRequestItemsReviewed(requestId, prepared, tx);
         }
+      }
+
+      await repo.markResourceRequestReviewed(
+        { requestId, status: verdict, reviewerId: managerId, reviewNotes: note },
+        tx
+      );
+
+      if (verdict !== "REJECTED" && approvedWorkforceItems.length > 0) {
+        await createWorkerRequestFromResourceRequest(tx, {
+          request,
+          workforceItems: approvedWorkforceItems,
+          status: verdict,
+          managerId,
+          reviewNotes: note,
+        });
       }
     });
 
@@ -684,7 +737,7 @@ export const pmWorkforceService = {
         message: `${request.requestNumber} for "${request.activityTitle || request.projectName}" was approved by PM and needs workers: ${approvedSummary.join(", ")}.`,
         type: "INFO",
         category: "RESOURCE_REQUESTS",
-        link: "/hr/assignments?section=requests",
+        link: "/hr/workers?tab=approved-requests",
       });
     }
 

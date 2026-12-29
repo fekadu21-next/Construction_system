@@ -10,13 +10,31 @@ export default function WorkforceRequestDecisionModal({ isDark, request, saving,
   const [decision, setDecision] = useState("APPROVED");
   const [notes, setNotes] = useState(request?.reviewNotes || "");
   const [quantities, setQuantities] = useState(() =>
-    Object.fromEntries((request?.items || []).map((item) => [item.id, String(item.approvedQuantity ?? item.requestedQuantity ?? 0)]))
+    Object.fromEntries(
+      (request?.items || []).map((item) => {
+        const isPending = request?.status === "PENDING";
+        const initial =
+          !isPending && item.approvedQuantity !== null && item.approvedQuantity !== undefined && Number(item.approvedQuantity) > 0
+            ? item.approvedQuantity
+            : item.requestedQuantity ?? 0;
+        return [item.id, String(initial)];
+      })
+    )
   );
+  const [localError, setLocalError] = useState("");
 
   const submit = () => {
+    setLocalError("");
+    if (decision !== "REJECTED") {
+      const totalApproved = (request?.items || []).reduce((sum, item) => sum + Number(quantities[item.id] || 0), 0);
+      if (totalApproved <= 0) {
+        setLocalError("Approve at least one worker, or select Reject instead.");
+        return;
+      }
+    }
     const items = (request?.items || []).map((item) => ({
       id: item.id,
-      approvedQuantity: Number(quantities[item.id] || 0),
+      approvedQuantity: decision === "REJECTED" ? 0 : Number(quantities[item.id] || 0),
       status: decision === "REJECTED" ? "REJECTED" : "APPROVED",
     }));
     onSubmit(decision, items, notes.trim());
@@ -140,7 +158,7 @@ export default function WorkforceRequestDecisionModal({ isDark, request, saving,
             />
           </label>
 
-          {error && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">{error}</p>}
+          {(localError || error) && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">{localError || error}</p>}
         </div>
 
         <footer className={`px-5 py-4 border-t flex flex-wrap items-center justify-end gap-2 ${isDark ? "border-slate-800" : "border-slate-200"}`}>

@@ -3096,7 +3096,7 @@ export const hrService = {
   },
 
   async assignWorkerToProject(
-    { employeeId, workerId, employeeIds, workerIds, projectId, jobRole, roleOnProject, workTeam, startDate, endDate, notes },
+    { employeeId, workerId, employeeIds, workerIds, projectId, jobRole, roleOnProject, workTeam, startDate, endDate, notes, requestNumber },
     actorId
   ) {
     const rawIds = Array.isArray(employeeIds)
@@ -3217,6 +3217,59 @@ export const hrService = {
       { maxWait: 10000, timeout: 20000 }
     );
 
+    const extractedRef =
+      (requestNumber && String(requestNumber).trim()) ||
+      (notes && String(notes).match(/RR-\d{4}-\d+/)?.[0]) ||
+      null;
+
+    let linkedWorkerRequest = null;
+    if (extractedRef) {
+      const wr = await prisma.workerRequest.findFirst({
+        where: {
+          projectId,
+          OR: [
+            { description: { contains: extractedRef } },
+            { justification: { contains: extractedRef } },
+          ],
+        },
+        include: { items: true },
+      });
+      if (wr) {
+        const normalizedTarget = targetJobRole.toUpperCase().replace(/\s+/g, "_").replace(/S$/, "");
+        const matchedItem =
+          wr.items.find((it) => it.trade === normalizedTarget && it.assignedQuantity < it.approvedQuantity) ||
+          wr.items.find((it) => it.assignedQuantity < it.approvedQuantity) ||
+          wr.items[0];
+        if (matchedItem) {
+          const newAssigned = Math.min(matchedItem.approvedQuantity, matchedItem.assignedQuantity + employees.length);
+          await prisma.workerRequestItem.update({
+            where: { id: matchedItem.id },
+            data: { assignedQuantity: newAssigned },
+          });
+          await prisma.projectAssignment.updateMany({
+            where: { id: { in: assignments.map((a) => a.id) } },
+            data: { workerRequestItemId: matchedItem.id },
+          });
+          const refreshedItems = await prisma.workerRequestItem.findMany({
+            where: { workerRequestId: wr.id },
+          });
+          const totalApproved = refreshedItems.reduce((s, i) => s + i.approvedQuantity, 0);
+          const totalAssigned = refreshedItems.reduce((s, i) => s + i.assignedQuantity, 0);
+          const nextWrStatus =
+            totalAssigned >= totalApproved && totalApproved > 0
+              ? "FULFILLED"
+              : totalAssigned > 0
+              ? "PARTIALLY_FULFILLED"
+              : wr.status;
+          linkedWorkerRequest = await prisma.workerRequest.update({
+            where: { id: wr.id },
+            data: { status: nextWrStatus },
+            select: { id: true, requestNumber: true, status: true, siteEngineerId: true },
+          });
+        }
+      }
+    }
+
     try {
       await notificationService.createNotification({
         title: employees.length > 1 ? "Workers Assigned to Project" : "Worker Assigned to Project",
@@ -3228,6 +3281,29 @@ export const hrService = {
         category: "WORKFORCE",
         link: "/hr/employees",
       });
+
+      if (extractedRef) {
+        const isFulfilled = linkedWorkerRequest?.status === "FULFILLED";
+        const notifyTargets = [
+          project.projectManagerId,
+          linkedWorkerRequest?.siteEngineerId,
+        ].filter(Boolean);
+        await Promise.all(
+          [...new Set(notifyTargets)].map((uid) =>
+            notificationService.createNotification({
+              userId: uid,
+              projectId,
+              title: isFulfilled
+                ? `Workforce Request Approved & Assigned (${extractedRef})`
+                : `HR Assigned Workers (${extractedRef})`,
+              message: `${employees.length} worker(s) assigned to "${project.projectName}" for ${extractedRef}. Status: ${isFulfilled ? "APPROVED" : "PARTIALLY ASSIGNED"}.`,
+              type: isFulfilled ? "SUCCESS" : "INFO",
+              category: "WORKFORCE",
+              link: uid === project.projectManagerId ? "/project-manager/workforce" : "/site-engineer/workforce",
+            }).catch(() => null)
+          )
+        );
+      }
     } catch (e) {
       console.warn("Assignment notification warning:", e.message);
     }

@@ -7,7 +7,7 @@ const TRADE_OPTIONS = [
 ];
 
 const inputClass = (isDark) =>
-  `w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+  `w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark ? "bg-[#091426] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-900"
   }`;
 
@@ -116,7 +116,7 @@ export default function WorkforceAssignmentModal({
                     onClose();
                     onRequestFromHr(form.activityId);
                   }}
-                  className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 dark:text-cyan-400 hover:underline"
+                  className="inline-flex items-center gap-1 text-[10px] font-bold text-teal-600 dark:text-cyan-400 hover:underline"
                 >
                   <UserPlus className="w-3 h-3" /> Request additional from HR
                 </button>
@@ -130,11 +130,11 @@ export default function WorkforceAssignmentModal({
               disabled={mode === "edit"}
             >
               <option value="">
-                {employees.length ? "Select a worker on this project…" : "No workers assigned to this project yet"}
+                {employees.length ? "Select a worker on this projectâ€¦" : "No workers assigned to this project yet"}
               </option>
               {employees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
-                  {emp.fullName} ({emp.employeeCode}) · {emp.trade}
+                  {emp.fullName} ({emp.employeeCode}) Â· {emp.trade}
                 </option>
               ))}
             </select>
@@ -196,7 +196,7 @@ export default function WorkforceAssignmentModal({
               rows={2}
               value={form.notes}
               onChange={(event) => setForm((c) => ({ ...c, notes: event.target.value }))}
-              className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+              className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${
                 isDark ? "bg-[#091426] border-slate-700" : "bg-white border-slate-300"
               }`}
               placeholder="Assignment notes."
@@ -218,9 +218,9 @@ export default function WorkforceAssignmentModal({
           <button
             type="submit"
             disabled={saving}
-            className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
+            className="px-4 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60"
           >
-            {saving ? "Saving…" : mode === "add" ? "Assign" : "Save changes"}
+            {saving ? "Savingâ€¦" : mode === "add" ? "Assign" : "Save changes"}
           </button>
         </div>
       </form>

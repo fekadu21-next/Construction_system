@@ -5,7 +5,7 @@ import { projectManagerService } from "../../../services/projectManagerService.j
 const STATUS_STYLES = {
   PENDING: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
   PARTIALLY_APPROVED:
-    "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900",
+    "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900",
   APPROVED: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
   REJECTED: "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-900",
   CHANGES_REQUESTED:
@@ -19,13 +19,13 @@ const ACTIONABLE = new Set(["PENDING", "PARTIALLY_APPROVED", "CHANGES_REQUESTED"
 const formatQty = (value) => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 const formatDate = (value) => {
-  if (!value) return "—";
+  if (!value) return "â€”";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return Number.isNaN(date.getTime()) ? "â€”" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 };
 
 const inputClass = (isDark) =>
-  `w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+  `w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-900"
   }`;
 
@@ -67,7 +67,7 @@ function ReviewModal({ request, isDark, saving, error, onClose, onSubmit }) {
           <div>
             <h2 className="text-sm font-black tracking-tight">Review material request</h2>
             <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-              {request.requestNumber} · {request.activityTitle || request.projectName || "Project"} · {request.requestedByName || "Site Engineer"}
+              {request.requestNumber} Â· {request.activityTitle || request.projectName || "Project"} Â· {request.requestedByName || "Site Engineer"}
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={saving} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50" aria-label="Close">
@@ -133,7 +133,7 @@ function ReviewModal({ request, isDark, saving, error, onClose, onSubmit }) {
                       />
                     </td>
                     <td className="py-2.5 px-2 tabular-nums text-emerald-700 dark:text-emerald-300">
-                      {item.approvedQuantity === null || item.approvedQuantity === undefined ? "—" : `${formatQty(item.approvedQuantity)} ${item.unit}`}
+                      {item.approvedQuantity === null || item.approvedQuantity === undefined ? "â€”" : `${formatQty(item.approvedQuantity)} ${item.unit}`}
                     </td>
                   </tr>
                 ))}
@@ -161,10 +161,10 @@ function ReviewModal({ request, isDark, saving, error, onClose, onSubmit }) {
             Cancel
           </button>
           <button type="button" onClick={() => submit("REJECTED")} disabled={saving} className="px-4 py-2 rounded-lg text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-60">
-            {saving ? "Saving…" : "Reject request"}
+            {saving ? "Savingâ€¦" : "Reject request"}
           </button>
-          <button type="button" onClick={() => submit("APPROVED")} disabled={saving} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60">
-            <CheckCircle2 className="w-3.5 h-3.5" /> {saving ? "Saving…" : isPartial ? "Partially Approve & Forward" : "Approve & Forward to Procurement"}
+          <button type="button" onClick={() => submit("APPROVED")} disabled={saving} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60">
+            <CheckCircle2 className="w-3.5 h-3.5" /> {saving ? "Savingâ€¦" : isPartial ? "Partially Approve & Forward" : "Approve & Forward to Procurement"}
           </button>
         </footer>
       </div>
@@ -283,7 +283,7 @@ export default function MaterialRequestsTab({ isDark, projectId, requests, onRef
                     <td className="px-3 py-3 text-xs font-semibold">
                       <p className="max-w-[220px] truncate">{request.activityTitle || "Project request"}</p>
                     </td>
-                    <td className="px-3 py-3 text-xs font-semibold">{request.requestedByName || "—"}</td>
+                    <td className="px-3 py-3 text-xs font-semibold">{request.requestedByName || "â€”"}</td>
                     <td className="px-3 py-3 text-xs">
                       <p className="font-bold tabular-nums">{request.items?.length || 0}</p>
                       <p className="text-[10px] text-slate-400">
@@ -300,14 +300,14 @@ export default function MaterialRequestsTab({ isDark, projectId, requests, onRef
                       {ACTIONABLE.has(request.status) ? (
                         <button
                           onClick={() => openReview(request)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-blue-600 text-white hover:bg-blue-700"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-teal-600 text-white hover:bg-teal-700"
                         >
                           Review <AlertTriangle className="w-3 h-3" />
                         </button>
                       ) : ["APPROVED", "PARTIALLY_APPROVED"].includes(request.status) ? (
                         <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">Forwarded</span>
                       ) : (
-                        <span className="text-[11px] font-semibold text-slate-400">—</span>
+                        <span className="text-[11px] font-semibold text-slate-400">â€”</span>
                       )}
                     </td>
                   </tr>

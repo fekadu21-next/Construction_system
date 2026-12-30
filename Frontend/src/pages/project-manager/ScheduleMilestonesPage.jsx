@@ -175,7 +175,7 @@ export default function ScheduleMilestonesPage() {
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               Project Schedule
             </h1>
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
+            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300 border border-teal-200 dark:border-teal-900">
               Milestones
             </span>
           </div>
@@ -189,7 +189,7 @@ export default function ScheduleMilestonesPage() {
             onClick={() => navigate("/project-manager/activities")}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-xs hover:bg-slate-50 dark:hover:bg-slate-700"
           >
-            <ClipboardList className="w-4 h-4 text-indigo-500" /> All activities
+            <ClipboardList className="w-4 h-4 text-teal-500" /> All activities
           </button>
           <button
             onClick={() => load({ force: true })}
@@ -200,7 +200,7 @@ export default function ScheduleMilestonesPage() {
           </button>
           <button
             onClick={() => setMilestoneForm({ presetProjectId: projectFilter !== "ALL" ? projectFilter : "" })}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 shadow-sm shadow-blue-600/30"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 shadow-sm shadow-teal-600/30"
           >
             <Plus className="w-4 h-4" /> New milestone
           </button>
@@ -212,8 +212,8 @@ export default function ScheduleMilestonesPage() {
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors ${
               view === "grid"
                 ? isDark
-                  ? "border-blue-600 bg-blue-600 text-white"
-                  : "border-blue-200 bg-blue-100 text-blue-700"
+                  ? "border-teal-600 bg-teal-600 text-white"
+                  : "border-teal-200 bg-teal-100 text-teal-700"
                 : isDark
                   ? "border-slate-700 text-slate-300 hover:bg-slate-700"
                   : "border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
@@ -282,7 +282,7 @@ export default function ScheduleMilestonesPage() {
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search milestones or projects…"
+              placeholder="Search milestones or projectsâ€¦"
               className={`${fieldClass(isDark)} !pl-8 !py-1.5 text-xs`}
             />
           </div>
@@ -295,7 +295,7 @@ export default function ScheduleMilestonesPage() {
             <option value="ALL">All projects</option>
             {projects.map((project) => (
               <option key={project.id} value={project.id}>
-                {project.projectCode ? `${project.projectCode} · ` : ""}
+                {project.projectCode ? `${project.projectCode} Â· ` : ""}
                 {project.projectName}
               </option>
             ))}
@@ -327,8 +327,8 @@ export default function ScheduleMilestonesPage() {
         <div className="p-3">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-20 text-slate-500">
-              <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-2" />
-              <span className="text-xs font-semibold">Loading milestones…</span>
+              <div className="w-7 h-7 border-2 border-teal-600 border-t-transparent rounded-full animate-spin mb-2" />
+              <span className="text-xs font-semibold">Loading milestonesâ€¦</span>
             </div>
           ) : filteredMilestones.length === 0 ? (
             <EmptyState
@@ -344,7 +344,7 @@ export default function ScheduleMilestonesPage() {
                 !hasFilters && (
                   <button
                     onClick={() => setMilestoneForm({ presetProjectId: "" })}
-                    className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-blue-600 text-white hover:bg-blue-700"
+                    className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-teal-600 text-white hover:bg-teal-700"
                   >
                     <Plus className="w-3.5 h-3.5" /> New milestone
                   </button>
@@ -413,7 +413,7 @@ export default function ScheduleMilestonesPage() {
         <ConfirmDeleteModal
           isDark={isDark}
           title="Delete milestone"
-          description={`Delete “${deleteTarget.milestoneName}”? Milestones with activities must have those activities removed first.`}
+          description={`Delete â€œ${deleteTarget.milestoneName}â€? Milestones with activities must have those activities removed first.`}
           confirmLabel="Delete milestone"
           busy={deleting}
           error={deleteError}

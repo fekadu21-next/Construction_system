@@ -27,7 +27,7 @@ const TYPE_STYLES = {
     label: "Material",
     route: "Procurement Officer",
     icon: Package,
-    bg: "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900",
+    bg: "bg-teal-100 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900",
   },
   WORKFORCE: {
     label: "Workforce",
@@ -39,13 +39,13 @@ const TYPE_STYLES = {
     label: "Equipment",
     route: "Procurement Officer",
     icon: Truck,
-    bg: "bg-violet-100 text-violet-700 border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-900",
+    bg: "bg-teal-100 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900",
   },
 };
 
 const STATUS_STYLES = {
   PENDING: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
-  PARTIALLY_APPROVED: "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900",
+  PARTIALLY_APPROVED: "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900",
   APPROVED: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
   REJECTED: "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-900",
 };
@@ -76,7 +76,7 @@ function RequestStatusBadge({ status }) {
 
 function RoutingBadges({ items = [] }) {
   const targets = getRoutingDestinations(items);
-  if (targets.length === 0) return <span className="text-[11px] text-slate-400">—</span>;
+  if (targets.length === 0) return <span className="text-[11px] text-slate-400">â€”</span>;
   return (
     <div className="flex flex-wrap gap-1">
       {targets.map((target) => (
@@ -85,7 +85,7 @@ function RoutingBadges({ items = [] }) {
           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
             target.key === "HR"
               ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-900"
-              : "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-900"
+              : "bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-900"
           }`}
         >
           <ArrowRight className="w-2.5 h-2.5" />
@@ -180,7 +180,7 @@ function ReviewFormModal({ isDark, request, busy, error, onClose, onSave }) {
               <RequestStatusBadge status={request.status} />
             </div>
             <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1">
-              {request.requestNumber} · {request.projectName} · {request.activityTitle || "Activity"}
+              {request.requestNumber} Â· {request.projectName} Â· {request.activityTitle || "Activity"}
             </p>
             <p className="text-[11px] text-slate-400 mt-0.5">
               Requested by <span className="font-bold text-slate-600 dark:text-slate-300">{request.requestedByName || "Site Engineer"}</span>
@@ -201,12 +201,12 @@ function ReviewFormModal({ isDark, request, busy, error, onClose, onSave }) {
           {/* Reason */}
           <div className={`rounded-xl border p-3 ${isDark ? "bg-slate-900/50 border-slate-800" : "bg-slate-50 border-slate-200"}`}>
             <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">Site Engineer Justification</p>
-            <p className="text-xs font-semibold mt-1 text-slate-700 dark:text-slate-200">{request.reason || "—"}</p>
+            <p className="text-xs font-semibold mt-1 text-slate-700 dark:text-slate-200">{request.reason || "â€”"}</p>
           </div>
 
           {/* Routing destination banner */}
-          <div className={`rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2 ${isDark ? "bg-blue-950/20 border-blue-900/50" : "bg-blue-50/70 border-blue-200"}`}>
-            <span className="text-[11px] font-bold text-blue-700 dark:text-blue-300">
+          <div className={`rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2 ${isDark ? "bg-teal-950/20 border-teal-900/50" : "bg-teal-50/70 border-teal-200"}`}>
+            <span className="text-[11px] font-bold text-teal-700 dark:text-teal-300">
               {isPending ? "On approval, items route automatically to:" : "Routing destination:"}
             </span>
             <RoutingBadges items={request.items} />
@@ -219,7 +219,7 @@ function ReviewFormModal({ isDark, request, busy, error, onClose, onSave }) {
             </p>
             <div className={`rounded-xl border divide-y ${isDark ? "border-slate-800 divide-slate-800" : "border-slate-200 divide-slate-200"}`}>
               {(request.items || []).map((item) => {
-                const style = TYPE_STYLES[item.type] || { label: item.type, route: "—", icon: Layers, bg: "" };
+                const style = TYPE_STYLES[item.type] || { label: item.type, route: "â€”", icon: Layers, bg: "" };
                 const Icon = style.icon;
                 return (
                   <div key={item.id} className="p-3 flex flex-wrap items-center justify-between gap-3">
@@ -233,14 +233,14 @@ function ReviewFormModal({ isDark, request, busy, error, onClose, onSave }) {
                           {item.resourceName}
                         </span>
                         <span className="text-[10px] font-semibold text-slate-400">
-                          → {style.route}
+                          â†’ {style.route}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                         Requested: <strong>{formatQty(item.requestedQuantity)} {item.unit}</strong>
                         {!isPending && item.approvedQuantity !== null && (
                           <>
-                            {" · "}Approved:{" "}
+                            {" Â· "}Approved:{" "}
                             <strong className="text-emerald-600 dark:text-emerald-400">
                               {formatQty(item.approvedQuantity)} {item.unit}
                             </strong>
@@ -262,7 +262,7 @@ function ReviewFormModal({ isDark, request, busy, error, onClose, onSave }) {
                             setQuantities((prev) => ({ ...prev, [item.id]: e.target.value }))
                           }
                           disabled={busy}
-                          className={`w-24 rounded-lg border px-2.5 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                          className={`w-24 rounded-lg border px-2.5 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
                             isDark ? "bg-[#091426] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-900"
                           }`}
                         />
@@ -332,7 +332,7 @@ function ReviewFormModal({ isDark, request, busy, error, onClose, onSave }) {
                       : "Optional note for Site Engineer / Procurement / HR"
                   }
                   disabled={busy}
-                  className={`mt-1 w-full rounded-xl border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                  className={`mt-1 w-full rounded-xl border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${
                     isDark ? "bg-[#091426] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"
                   } ${decision === "REJECTED" ? "border-rose-500/70" : ""}`}
                 />
@@ -479,7 +479,7 @@ export default function ResourceRequestsPage() {
       notify(
         "success",
         payload.decision === "APPROVED"
-          ? `${request.requestNumber} approved — sent to ${targets.join(" and ") || "fulfillment"}.`
+          ? `${request.requestNumber} approved â€” sent to ${targets.join(" and ") || "fulfillment"}.`
           : `${request.requestNumber} rejected. Site Engineer notified.`
       );
       if (updated) {
@@ -541,7 +541,7 @@ export default function ResourceRequestsPage() {
         <PageLoadingSkeleton
           isDark={isDark}
           kpiLabels={["Total Requests", "Pending Review", "Approved / Partial", "Rejected"]}
-          message="Loading resource requests…"
+          message="Loading resource requestsâ€¦"
         />
       ) : (
         <>
@@ -581,12 +581,12 @@ export default function ResourceRequestsPage() {
               isDark ? "bg-slate-900/60 border-slate-800" : "bg-slate-50 border-slate-200"
             }`}
           >
-            <Inbox className="w-4 h-4 text-blue-500 shrink-0" />
+            <Inbox className="w-4 h-4 text-teal-500 shrink-0" />
             <span className="text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
               Routing after approval:
             </span>
             <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-              Material &amp; Equipment → <strong>Procurement Officer</strong> · Workforce → <strong>HR Manager</strong>
+              Material &amp; Equipment â†’ <strong>Procurement Officer</strong> Â· Workforce â†’ <strong>HR Manager</strong>
             </span>
           </div>
 
@@ -604,7 +604,7 @@ export default function ResourceRequestsPage() {
                   onClick={() => setStatusFilter(status)}
                   className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold border-b-2 -mb-px whitespace-nowrap transition-colors ${
                     statusFilter === status
-                      ? "border-blue-600 text-blue-700 dark:text-blue-300"
+                      ? "border-teal-600 text-teal-700 dark:text-teal-300"
                       : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                   }`}
                 >
@@ -621,7 +621,7 @@ export default function ResourceRequestsPage() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search requests..."
-                  className={`pl-8 pr-3 py-1.5 rounded-lg border text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                  className={`pl-8 pr-3 py-1.5 rounded-lg border text-xs font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${
                     isDark ? "bg-slate-900/70 border-slate-700 text-slate-100" : "bg-white border-slate-200 text-slate-800"
                   }`}
                 />
@@ -634,7 +634,7 @@ export default function ResourceRequestsPage() {
                     onClick={() => setTypeFilter(filter.key)}
                     className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
                       typeFilter === filter.key
-                        ? "bg-blue-600 text-white border-blue-600"
+                        ? "bg-teal-600 text-white border-teal-600"
                         : isDark
                         ? "border-slate-700 text-slate-300 hover:bg-slate-800"
                         : "border-slate-200 text-slate-600 hover:bg-slate-50"
@@ -684,7 +684,7 @@ export default function ResourceRequestsPage() {
                           </td>
                           <td className="px-4 py-3 align-top">
                             <p className="text-xs font-bold">{request.projectName}</p>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{request.activityTitle || "—"}</p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{request.activityTitle || "â€”"}</p>
                           </td>
                           <td className="px-4 py-3 align-top">
                             <div className="flex flex-wrap gap-1.5">
@@ -701,7 +701,7 @@ export default function ResourceRequestsPage() {
                                     <Icon className="w-3 h-3" />
                                     {item.resourceName}
                                     <span className="opacity-75">
-                                      ×{formatQty(item.requestedQuantity)} {item.unit}
+                                      Ã—{formatQty(item.requestedQuantity)} {item.unit}
                                     </span>
                                     {item.approvedQuantity !== null && request.status !== "PENDING" && (
                                       <span className="ml-0.5 text-emerald-700 dark:text-emerald-300">
@@ -720,7 +720,7 @@ export default function ResourceRequestsPage() {
                             <RequestStatusBadge status={request.status} />
                           </td>
                           <td className="px-4 py-3 align-top text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                            {request.createdAt ? new Date(request.createdAt).toLocaleDateString() : "—"}
+                            {request.createdAt ? new Date(request.createdAt).toLocaleDateString() : "â€”"}
                           </td>
                           <td className="px-4 py-3 align-top text-right">
                             <button
@@ -728,7 +728,7 @@ export default function ResourceRequestsPage() {
                               disabled={reviewingId === request.id}
                               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
                                 isPending
-                                  ? "bg-blue-600 text-white hover:bg-blue-700"
+                                  ? "bg-teal-600 text-white hover:bg-teal-700"
                                   : isDark
                                   ? "border border-slate-700 text-slate-300 hover:bg-slate-800"
                                   : "border border-slate-200 text-slate-700 hover:bg-slate-50"

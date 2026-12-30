@@ -69,14 +69,14 @@ const fmtNum = (value) => Number(value || 0).toLocaleString(undefined, { maximum
 const fmtCurrency = (value) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency: "ETB", maximumFractionDigits: 2 }).format(Number(value || 0));
 const fmtDate = (value) => {
-  if (!value) return "—";
+  if (!value) return "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return Number.isNaN(date.getTime()) ? "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 };
 const fmtDateTime = (value) => {
-  if (!value) return "—";
+  if (!value) return "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â" : date.toLocaleString();
 };
 
 const labelize = (value) =>
@@ -86,7 +86,7 @@ const labelize = (value) =>
     .replace(/\b\w/g, (c) => c.toUpperCase());
 
 const ownershipLabel = (value) =>
-  ({ COMPANY_OWNED: "Company-owned", RENTED: "Rented", ANY: "Any ownership" }[String(value || "").toUpperCase()] || value || "—");
+  ({ COMPANY_OWNED: "Company-owned", RENTED: "Rented", ANY: "Any ownership" }[String(value || "").toUpperCase()] || value || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â");
 
 const computeEstimatedCost = ({ plannedQuantity, duration, durationUnit, estimatedRate, rateUnit }) => {
   const qty = Number(plannedQuantity) || 0;
@@ -108,9 +108,9 @@ const workflowTone = (status) => {
       return "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300";
     case "Partially Approved":
     case "Delivered":
-      return "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300";
+      return "bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300";
     case "Procurement Processing":
-      return "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300";
+      return "bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300";
     case "In Use":
       return "bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300";
     case "Returned":
@@ -126,7 +126,7 @@ const workflowTone = (status) => {
 const utilizationTone = (status) => {
   switch (String(status || "").toUpperCase()) {
     case "AVAILABLE":
-      return "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300";
+      return "bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300";
     case "IN_USE":
       return "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300";
     case "MAINTENANCE":
@@ -139,7 +139,7 @@ const utilizationTone = (status) => {
 };
 
 const inputClass = (isDark) =>
-  `w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+  `w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark
       ? "bg-[#0b172d] border-slate-700 text-slate-100 placeholder:text-slate-500"
       : "bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
@@ -159,7 +159,7 @@ function ModalShell({ isDark, title, subtitle, icon: Icon = Truck, onClose, disa
       >
         <header className={`px-5 py-4 border-b flex items-center justify-between gap-3 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="h-9 w-9 shrink-0 rounded-xl bg-blue-600/10 text-blue-600 flex items-center justify-center">
+            <span className="h-9 w-9 shrink-0 rounded-xl bg-teal-600/10 text-teal-600 flex items-center justify-center">
               <Icon className="w-4 h-4" />
             </span>
             <div className="min-w-0">
@@ -197,7 +197,7 @@ function ReadOnly({ label, value }) {
   return (
     <div className="rounded-lg border px-3 py-2 border-slate-200 dark:border-slate-700">
       <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</p>
-      <p className="text-sm font-bold mt-0.5 break-words whitespace-pre-wrap">{value === null || value === undefined || value === "" ? "—" : value}</p>
+      <p className="text-sm font-bold mt-0.5 break-words whitespace-pre-wrap">{value === null || value === undefined || value === "" ? "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â" : value}</p>
     </div>
   );
 }
@@ -624,7 +624,7 @@ export default function ManageEquipmentPage() {
     );
   };
 
-  const activityName = (id, fallback = "") => activities.find((a) => a.id === id)?.title || fallback || "—";
+  const activityName = (id, fallback = "") => activities.find((a) => a.id === id)?.title || fallback || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â";
 
   if (loading && !workspace) {
     return (
@@ -651,7 +651,7 @@ export default function ManageEquipmentPage() {
             <select
               value={selectedProjectId || project?.id || ""}
               onChange={(event) => handleProjectChange(event.target.value)}
-              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
                 isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"
               }`}
             >
@@ -727,7 +727,7 @@ export default function ManageEquipmentPage() {
           <AlertTriangle className="w-6 h-6 mx-auto text-rose-500" />
           <p className="text-sm font-bold mt-2">Unable to load equipment</p>
           <p className="text-xs font-semibold text-slate-500 mt-1">{error}</p>
-          <button onClick={refresh} className="mt-3 text-xs font-bold text-blue-600">
+          <button onClick={refresh} className="mt-3 text-xs font-bold text-teal-600">
             Try again
           </button>
         </div>
@@ -750,7 +750,7 @@ export default function ManageEquipmentPage() {
                   onClick={() => setTab(item.key)}
                   className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black border transition ${
                     active
-                      ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                      ? "bg-teal-600 text-white border-teal-600 shadow-sm"
                       : isDark
                         ? "bg-[#0d1c33] border-slate-800 text-slate-300 hover:bg-slate-800"
                         : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
@@ -777,7 +777,7 @@ export default function ManageEquipmentPage() {
                 <button
                   type="button"
                   onClick={() => openPlanForm(null)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black bg-blue-600 text-white hover:bg-blue-700"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black bg-teal-600 text-white hover:bg-teal-700"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add Equipment
                 </button>
@@ -799,7 +799,7 @@ export default function ManageEquipmentPage() {
                     {planItems.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="px-4 py-10 text-center text-slate-500 font-semibold">
-                          No planned equipment yet. Use “Add Equipment” to create the project equipment plan.
+                          No planned equipment yet. Use ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“Add EquipmentÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â to create the project equipment plan.
                         </td>
                       </tr>
                     ) : (
@@ -814,8 +814,8 @@ export default function ManageEquipmentPage() {
                               <p className="font-black">{plan.name}</p>
                               <p className="text-[10px] font-semibold text-slate-500">
                                 {labelize(plan.category)}
-                                {plan.activityId ? ` · ${activityName(plan.activityId, plan.activityName)}` : ""}
-                                {archived ? " · Archived" : ""}
+                                {plan.activityId ? ` ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${activityName(plan.activityId, plan.activityName)}` : ""}
+                                {archived ? " ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· Archived" : ""}
                               </p>
                             </td>
                             <td className={tdClass}>
@@ -823,7 +823,7 @@ export default function ManageEquipmentPage() {
                                 className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
                                   plan.ownership === "RENTED"
                                     ? "bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300"
-                                    : "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                                    : "bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300"
                                 }`}
                               >
                                 {ownershipLabel(plan.ownership)}
@@ -847,7 +847,7 @@ export default function ManageEquipmentPage() {
                                 <button
                                   type="button"
                                   onClick={() => openPlanForm(plan)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-900 text-[11px] font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-teal-200 dark:border-teal-900 text-[11px] font-bold text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40"
                                 >
                                   <Pencil className="w-3 h-3" /> Edit plan
                                 </button>
@@ -896,7 +896,7 @@ export default function ManageEquipmentPage() {
                   onClick={() => openAssignForm(null)}
                   disabled={availableEquipment.length === 0}
                   title={availableEquipment.length === 0 ? "No available equipment to assign" : undefined}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-50"
                 >
                   <Plus className="w-3.5 h-3.5" /> Assign Equipment
                 </button>
@@ -928,12 +928,12 @@ export default function ManageEquipmentPage() {
                             <td className={tdClass}>
                               <p className="font-black">{allocation.equipmentName || "Equipment"}</p>
                               <p className="text-[10px] font-semibold text-slate-500">
-                                {allocation.equipmentCode || ""} · {ownershipLabel(allocation.ownership)}
-                                {allocation.category ? ` · ${labelize(allocation.category)}` : ""}
+                                {allocation.equipmentCode || ""} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {ownershipLabel(allocation.ownership)}
+                                {allocation.category ? ` ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${labelize(allocation.category)}` : ""}
                               </p>
                             </td>
                             <td className={tdClass}>
-                              <p className="font-semibold">{allocation.activityTitle || "—"}</p>
+                              <p className="font-semibold">{allocation.activityTitle || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"}</p>
                               {allocation.recipientName ? (
                                 <p className="text-[10px] font-semibold text-slate-500">Recipient: {allocation.recipientName}</p>
                               ) : null}
@@ -945,7 +945,7 @@ export default function ManageEquipmentPage() {
                               ) : null}
                             </td>
                             <td className={`${tdClass} font-semibold`}>
-                              {fmtDate(allocation.startDate)} – {fmtDate(allocation.endDate)}
+                              {fmtDate(allocation.startDate)} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ {fmtDate(allocation.endDate)}
                             </td>
                             <td className={tdClass}>
                               <span
@@ -972,7 +972,7 @@ export default function ManageEquipmentPage() {
                                     <button
                                       type="button"
                                       onClick={() => openAssignForm(allocation)}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-900 text-[11px] font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-teal-200 dark:border-teal-900 text-[11px] font-bold text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40"
                                     >
                                       <Pencil className="w-3 h-3" /> Edit
                                     </button>
@@ -1037,18 +1037,18 @@ export default function ManageEquipmentPage() {
                             <td className={tdClass}>
                               <p className="font-black">{allocated?.name || req.equipmentName}</p>
                               <p className="text-[10px] font-semibold text-slate-500">
-                                {req.requestNumber} · {ownershipLabel(req.ownershipPreference)}
-                                {allocated?.ownership && allocated.ownership !== req.ownershipPreference ? ` → ${ownershipLabel(allocated.ownership)}` : ""}
+                                {req.requestNumber} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {ownershipLabel(req.ownershipPreference)}
+                                {allocated?.ownership && allocated.ownership !== req.ownershipPreference ? ` ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ ${ownershipLabel(allocated.ownership)}` : ""}
                               </p>
                             </td>
                             <td className={tdClass}>
-                              <p className="font-semibold">{req.relatedActivityName || "—"}</p>
+                              <p className="font-semibold">{req.relatedActivityName || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"}</p>
                               {req.requestedBy?.fullName ? (
                                 <p className="text-[10px] font-semibold text-slate-500">By {req.requestedBy.fullName}</p>
                               ) : null}
                             </td>
                             <td className={`${tdClass} text-right font-black tabular-nums`}>{fmtNum(req.quantity)}</td>
-                            <td className={`${tdClass} text-right font-black tabular-nums`}>{req.approvedQuantity ? fmtNum(req.approvedQuantity) : "—"}</td>
+                            <td className={`${tdClass} text-right font-black tabular-nums`}>{req.approvedQuantity ? fmtNum(req.approvedQuantity) : "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"}</td>
                             <td className={tdClass}>
                               <span
                                 className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
@@ -1063,7 +1063,7 @@ export default function ManageEquipmentPage() {
                               </span>
                             </td>
                             <td className={`${tdClass} font-semibold`}>
-                              {fmtDate(req.startDate)} – {fmtDate(req.endDate)}
+                              {fmtDate(req.startDate)} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ {fmtDate(req.endDate)}
                             </td>
                             <td className={tdClass}>
                               <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${workflowTone(status)}`}>{status}</span>
@@ -1077,7 +1077,7 @@ export default function ManageEquipmentPage() {
                                   <button
                                     type="button"
                                     onClick={() => openReviewModal(req)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 text-white text-[11px] font-black hover:bg-blue-700"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-600 text-white text-[11px] font-black hover:bg-teal-700"
                                   >
                                     <CheckCircle2 className="w-3 h-3" /> Review
                                   </button>
@@ -1206,7 +1206,7 @@ export default function ManageEquipmentPage() {
                   <button
                     type="button"
                     onClick={() => setCostFilters({ ownership: "ALL", activityId: "ALL", status: "ALL", dateFrom: "", dateTo: "" })}
-                    className="shrink-0 text-[11px] font-black text-blue-600 dark:text-blue-400 hover:underline"
+                    className="shrink-0 text-[11px] font-black text-teal-600 dark:text-teal-400 hover:underline"
                   >
                     Clear filters
                   </button>
@@ -1240,16 +1240,16 @@ export default function ManageEquipmentPage() {
                           <td className={tdClass}>
                             <p className="font-black">{row.name}</p>
                             <p className="text-[10px] font-semibold text-slate-500">
-                              {row.code} {row.model ? `· ${row.model}` : ""} · {labelize(row.category)}
+                              {row.code} {row.model ? `ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${row.model}` : ""} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {labelize(row.category)}
                             </p>
                           </td>
                           <td className={tdClass}>{ownershipLabel(row.ownership)}</td>
-                          <td className={tdClass}>{row.activityTitle || activityName(row.activityId) || "—"}</td>
+                          <td className={tdClass}>{row.activityTitle || activityName(row.activityId) || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"}</td>
                           <td className={`${tdClass} text-right font-black tabular-nums`}>{fmtNum(row.operatingHours)} h</td>
                           <td className={`${tdClass} font-semibold`}>
                             {row.ownership === "RENTED"
-                              ? `${fmtDate(row.rentalStartDate)} – ${fmtDate(row.rentalEndDate)}`
-                              : "—"}
+                              ? `${fmtDate(row.rentalStartDate)} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ ${fmtDate(row.rentalEndDate)}`
+                              : "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"}
                           </td>
                           <td className={`${tdClass} text-right font-black tabular-nums`}>{fmtCurrency(row.actualCost)}</td>
                           <td className={tdClass}>
@@ -1446,8 +1446,8 @@ export default function ManageEquipmentPage() {
               <button type="button" onClick={closeModal} disabled={saving} className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700">
                 Cancel
               </button>
-              <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-black bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60">
-                {saving ? "Saving…" : modal.plan ? "Save Plan" : "Add Equipment"}
+              <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-black bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60">
+                {saving ? "SavingÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦" : modal.plan ? "Save Plan" : "Add Equipment"}
               </button>
             </div>
           </form>
@@ -1510,8 +1510,8 @@ export default function ManageEquipmentPage() {
                         matched.map((a) => (
                           <tr key={a.id}>
                             <td className="px-3 py-2 font-semibold">{a.equipmentName} ({a.equipmentCode})</td>
-                            <td className="px-3 py-2 font-semibold">{a.activityTitle || "—"}</td>
-                            <td className="px-3 py-2 font-semibold">{fmtDate(a.startDate)} – {fmtDate(a.endDate)}</td>
+                            <td className="px-3 py-2 font-semibold">{a.activityTitle || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"}</td>
+                            <td className="px-3 py-2 font-semibold">{fmtDate(a.startDate)} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ {fmtDate(a.endDate)}</td>
                             <td className="px-3 py-2 text-right font-black tabular-nums">{fmtNum(a.remainingQuantity ?? a.quantity)}</td>
                           </tr>
                         ))
@@ -1560,7 +1560,7 @@ export default function ManageEquipmentPage() {
                       <option value="">Select equipment</option>
                       {options.map((item) => (
                         <option key={item.id} value={item.id}>
-                          {item.name} ({item.code}) — {ownershipLabel(item.ownership)} — Available {fmtNum(item.availableQuantity)}
+                          {item.name} ({item.code}) ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â {ownershipLabel(item.ownership)} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Available {fmtNum(item.availableQuantity)}
                         </option>
                       ))}
                     </select>
@@ -1630,8 +1630,8 @@ export default function ManageEquipmentPage() {
                 <button type="button" onClick={closeModal} disabled={saving} className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700">
                   Cancel
                 </button>
-                <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-black bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60">
-                  {saving ? "Saving…" : modal.allocation ? "Save Assignment" : "Assign Equipment"}
+                <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-black bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60">
+                  {saving ? "SavingÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦" : modal.allocation ? "Save Assignment" : "Assign Equipment"}
                 </button>
               </div>
             </form>
@@ -1645,27 +1645,27 @@ export default function ManageEquipmentPage() {
           isDark={isDark}
           icon={Truck}
           title="Assignment Details"
-          subtitle={`${modal.allocation.equipmentName || "Equipment"} · ${modal.allocation.activityTitle || "Activity"}`}
+          subtitle={`${modal.allocation.equipmentName || "Equipment"} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${modal.allocation.activityTitle || "Activity"}`}
           onClose={closeModal}
           maxWidth="max-w-2xl"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <ReadOnly label="Equipment" value={`${modal.allocation.equipmentName || "—"}${modal.allocation.equipmentCode ? ` (${modal.allocation.equipmentCode})` : ""}`} />
+            <ReadOnly label="Equipment" value={`${modal.allocation.equipmentName || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"}${modal.allocation.equipmentCode ? ` (${modal.allocation.equipmentCode})` : ""}`} />
             <ReadOnly label="Ownership type" value={ownershipLabel(modal.allocation.ownership)} />
-            <ReadOnly label="Activity" value={modal.allocation.activityTitle || "—"} />
+            <ReadOnly label="Activity" value={modal.allocation.activityTitle || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
             <ReadOnly label="Assigned quantity" value={fmtNum(modal.allocation.quantity)} />
             <ReadOnly label="Returned quantity" value={fmtNum(modal.allocation.returnedQuantity)} />
             <ReadOnly label="Remaining quantity" value={fmtNum(modal.allocation.remainingQuantity)} />
             <ReadOnly label="Start date" value={fmtDate(modal.allocation.startDate)} />
             <ReadOnly label="End date" value={fmtDate(modal.allocation.endDate)} />
             <ReadOnly label="Status" value={labelize(modal.allocation.status)} />
-            <ReadOnly label="Handover condition" value={labelize(modal.allocation.handoverCondition || "—")} />
-            <ReadOnly label="Handover notes" value={modal.allocation.handoverNotes || "—"} />
-            <ReadOnly label="Dispatch / Gate pass" value={[modal.allocation.dispatchRef, modal.allocation.gatePassRef].filter(Boolean).join(" · ") || "—"} />
-            <ReadOnly label="Recipient" value={modal.allocation.recipientName || "—"} />
+            <ReadOnly label="Handover condition" value={labelize(modal.allocation.handoverCondition || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â")} />
+            <ReadOnly label="Handover notes" value={modal.allocation.handoverNotes || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
+            <ReadOnly label="Dispatch / Gate pass" value={[modal.allocation.dispatchRef, modal.allocation.gatePassRef].filter(Boolean).join(" ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ") || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
+            <ReadOnly label="Recipient" value={modal.allocation.recipientName || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
             <ReadOnly label="Return date" value={fmtDate(modal.allocation.returnDate)} />
-            <ReadOnly label="Return condition" value={labelize(modal.allocation.returnCondition || "—")} />
-            <ReadOnly label="Return report" value={modal.allocation.returnReport || "—"} />
+            <ReadOnly label="Return condition" value={labelize(modal.allocation.returnCondition || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â")} />
+            <ReadOnly label="Return report" value={modal.allocation.returnReport || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
           </div>
         </ModalShell>
       )}
@@ -1676,7 +1676,7 @@ export default function ManageEquipmentPage() {
           isDark={isDark}
           icon={RotateCcw}
           title="Release Equipment Assignment"
-          subtitle={`${modal.allocation.equipmentName || "Equipment"} · ${modal.allocation.activityTitle || "Activity"}`}
+          subtitle={`${modal.allocation.equipmentName || "Equipment"} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${modal.allocation.activityTitle || "Activity"}`}
           onClose={closeModal}
           disabled={saving}
         >
@@ -1730,7 +1730,7 @@ export default function ManageEquipmentPage() {
                 Cancel
               </button>
               <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-black bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-60">
-                {saving ? "Saving…" : "Release Assignment"}
+                {saving ? "SavingÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦" : "Release Assignment"}
               </button>
             </div>
           </form>
@@ -1747,7 +1747,7 @@ export default function ManageEquipmentPage() {
             isDark={isDark}
             icon={CheckCircle2}
             title="Review Equipment Request"
-            subtitle={`${req.requestNumber} · ${req.equipmentName}`}
+            subtitle={`${req.requestNumber} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${req.equipmentName}`}
             onClose={closeModal}
             disabled={saving}
             maxWidth="max-w-4xl"
@@ -1757,7 +1757,7 @@ export default function ManageEquipmentPage() {
                 <ReadOnly label="Request ID" value={req.requestNumber} />
                 <ReadOnly label="Equipment" value={req.equipmentName} />
                 <ReadOnly label="Ownership requested" value={ownershipLabel(req.ownershipPreference)} />
-                <ReadOnly label="Related activity" value={req.relatedActivityName || "—"} />
+                <ReadOnly label="Related activity" value={req.relatedActivityName || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
                 <ReadOnly label="Requested quantity" value={fmtNum(requestedQty)} />
                 <ReadOnly label="Priority" value={labelize(req.priority || "NORMAL")} />
                 <ReadOnly label="Required start date" value={fmtDate(req.startDate)} />
@@ -1766,7 +1766,7 @@ export default function ManageEquipmentPage() {
                 <ReadOnly label="Submitted" value={fmtDate(req.createdAt)} />
                 <ReadOnly label="Status" value={req.workflowStatus || "Requested"} />
               </div>
-              <ReadOnly label="Reason for request" value={req.justification || "—"} />
+              <ReadOnly label="Reason for request" value={req.justification || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
 
               <div>
                 <p className="text-[10px] font-black uppercase tracking-wide text-slate-400 mb-2">Available equipment on this project</p>
@@ -1792,7 +1792,7 @@ export default function ManageEquipmentPage() {
                           <tr key={item.id}>
                             <td className="px-3 py-2 font-semibold">{item.name} ({item.code})</td>
                             <td className="px-3 py-2 font-semibold">{ownershipLabel(item.ownership)}</td>
-                            <td className="px-3 py-2 font-semibold">{item.activityTitle || "—"}</td>
+                            <td className="px-3 py-2 font-semibold">{item.activityTitle || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"}</td>
                             <td className="px-3 py-2 text-right font-black tabular-nums">{fmtNum(item.availableQuantity)}</td>
                           </tr>
                         ))
@@ -1883,7 +1883,7 @@ export default function ManageEquipmentPage() {
             isDark={isDark}
             icon={FileText}
             title="Equipment Request Details"
-            subtitle={`${req.requestNumber} · ${req.equipmentName}`}
+            subtitle={`${req.requestNumber} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${req.equipmentName}`}
             onClose={closeModal}
             maxWidth="max-w-4xl"
           >
@@ -1892,39 +1892,39 @@ export default function ManageEquipmentPage() {
                 <ReadOnly label="Request ID" value={req.requestNumber} />
                 <ReadOnly label="Equipment" value={req.equipmentName} />
                 <ReadOnly label="Ownership requested" value={ownershipLabel(req.ownershipPreference)} />
-                <ReadOnly label="Related activity" value={req.relatedActivityName || "—"} />
+                <ReadOnly label="Related activity" value={req.relatedActivityName || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
                 <ReadOnly label="Requested quantity" value={fmtNum(req.quantity)} />
-                <ReadOnly label="Approved quantity" value={req.approvedQuantity ? fmtNum(req.approvedQuantity) : "—"} />
-                <ReadOnly label="Delivered quantity" value={req.deliveredQuantity ? fmtNum(req.deliveredQuantity) : "—"} />
+                <ReadOnly label="Approved quantity" value={req.approvedQuantity ? fmtNum(req.approvedQuantity) : "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
+                <ReadOnly label="Delivered quantity" value={req.deliveredQuantity ? fmtNum(req.deliveredQuantity) : "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
                 <ReadOnly label="Received quantity" value={fmtNum(req.receivedQuantity)} />
-                <ReadOnly label="Required dates" value={`${fmtDate(req.startDate)} – ${fmtDate(req.endDate)}`} />
+                <ReadOnly label="Required dates" value={`${fmtDate(req.startDate)} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ ${fmtDate(req.endDate)}`} />
                 <ReadOnly label="Priority" value={labelize(req.priority || "NORMAL")} />
                 <ReadOnly label="Status" value={req.workflowStatus} />
                 <ReadOnly label="Delivery date" value={fmtDate(req.deliveryDate)} />
-                <ReadOnly label="Delivered equipment" value={allocated.name ? `${allocated.name} (${allocated.code}) · ${ownershipLabel(allocated.ownership || req.ownershipPreference)}` : "Not yet allocated by Procurement"} />
-                <ReadOnly label="Supplier" value={allocated.supplierName || "—"} />
+                <ReadOnly label="Delivered equipment" value={allocated.name ? `${allocated.name} (${allocated.code}) ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${ownershipLabel(allocated.ownership || req.ownershipPreference)}` : "Not yet allocated by Procurement"} />
+                <ReadOnly label="Supplier" value={allocated.supplierName || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
                 <ReadOnly label="Rental rate & period" value={
                   allocated.ownership === "RENTED" || req.rentalRate
-                    ? `${req.rentalRate ? `${fmtCurrency(req.rentalRate)} / ${labelize(req.rentalRateUnit || "DAY")}` : allocated.rentalRateDailyETB ? `${fmtCurrency(allocated.rentalRateDailyETB)} / day` : allocated.hourlyRate ? `${fmtCurrency(allocated.hourlyRate)} / hour` : "—"} · ${fmtDate(req.rentalStartDate || allocated.rentalStartDate)} – ${fmtDate(req.rentalEndDate || allocated.rentalEndDate)}`
-                    : "—"
+                    ? `${req.rentalRate ? `${fmtCurrency(req.rentalRate)} / ${labelize(req.rentalRateUnit || "DAY")}` : allocated.rentalRateDailyETB ? `${fmtCurrency(allocated.rentalRateDailyETB)} / day` : allocated.hourlyRate ? `${fmtCurrency(allocated.hourlyRate)} / hour` : "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${fmtDate(req.rentalStartDate || allocated.rentalStartDate)} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ ${fmtDate(req.rentalEndDate || allocated.rentalEndDate)}`
+                    : "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"
                 } />
               </div>
-              <ReadOnly label="Reason for request" value={req.justification || "—"} />
+              <ReadOnly label="Reason for request" value={req.justification || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
               {req.reviewNotes && <ReadOnly label="PM decision reason" value={req.reviewNotes} />}
               {(req.receiptReport || req.receivedAt) && (
                 <div className="space-y-3">
                   <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">Site Engineer receipt report</p>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <ReadOnly label="Received quantity" value={`${fmtNum(req.receivedQuantity)} / ${fmtNum(req.approvedQuantity || req.quantity)}`} />
-                    <ReadOnly label="Condition" value={labelize(req.receiptCondition || "—")} />
+                    <ReadOnly label="Condition" value={labelize(req.receiptCondition || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â")} />
                     <ReadOnly label="Received at" value={fmtDateTime(req.receivedAt)} />
                   </div>
-                  <ReadOnly label="Receipt report" value={req.receiptReport || "—"} />
+                  <ReadOnly label="Receipt report" value={req.receiptReport || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
                   {req.discrepancyReport && <ReadOnly label="Discrepancy report" value={req.discrepancyReport} />}
                   {req.receiptPhotoUrl && (
                     <div>
                       <p className="text-[10px] font-black uppercase tracking-wide text-slate-400 mb-1">Photo</p>
-                      <a href={req.receiptPhotoUrl} target="_blank" rel="noreferrer" className="text-xs font-bold text-blue-600 break-all underline">
+                      <a href={req.receiptPhotoUrl} target="_blank" rel="noreferrer" className="text-xs font-bold text-teal-600 break-all underline">
                         {req.receiptPhotoUrl}
                       </a>
                     </div>
@@ -1951,7 +1951,7 @@ export default function ManageEquipmentPage() {
           isDark={isDark}
           icon={History}
           title="Request History"
-          subtitle={`${modal.request.requestNumber} · ${modal.request.equipmentName}`}
+          subtitle={`${modal.request.requestNumber} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${modal.request.equipmentName}`}
           onClose={closeModal}
           maxWidth="max-w-2xl"
         >
@@ -1976,8 +1976,8 @@ export default function ManageEquipmentPage() {
                   ) : null}
                   {entry.receivedQuantity ? (
                     <p className="mt-1 font-semibold text-slate-500">
-                      Received {fmtNum(entry.receivedQuantity)}{entry.totalReceived ? ` (total ${fmtNum(entry.totalReceived)})` : ""}{entry.condition ? ` · ${labelize(entry.condition)}` : ""}
-                      {entry.receiptReport ? ` · ${entry.receiptReport}` : ""}
+                      Received {fmtNum(entry.receivedQuantity)}{entry.totalReceived ? ` (total ${fmtNum(entry.totalReceived)})` : ""}{entry.condition ? ` ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${labelize(entry.condition)}` : ""}
+                      {entry.receiptReport ? ` ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${entry.receiptReport}` : ""}
                     </p>
                   ) : null}
                   {entry.discrepancyReport ? (
@@ -2032,12 +2032,12 @@ export default function ManageEquipmentPage() {
                       logs.map((log) => (
                         <tr key={log.id}>
                           <td className="px-3 py-2 font-semibold">{fmtDate(log.activityDate)}</td>
-                          <td className="px-3 py-2 font-semibold">{log.activityName || "—"}</td>
-                          <td className="px-3 py-2 font-semibold">{log.startTime && log.endTime ? `${log.startTime}–${log.endTime}` : "—"}</td>
+                          <td className="px-3 py-2 font-semibold">{log.activityName || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"}</td>
+                          <td className="px-3 py-2 font-semibold">{log.startTime && log.endTime ? `${log.startTime}ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ${log.endTime}` : "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"}</td>
                           <td className="px-3 py-2 text-right font-black tabular-nums">{fmtNum(log.operatingHours)}</td>
                           <td className="px-3 py-2 text-right font-black tabular-nums">{fmtNum(log.quantityUsed ?? 1)}</td>
                           <td className="px-3 py-2 text-right font-black tabular-nums">{fmtCurrency(log.usageCost)}</td>
-                          <td className="px-3 py-2 font-semibold">{labelize(log.condition || "—")}</td>
+                          <td className="px-3 py-2 font-semibold">{labelize(log.condition || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â")}</td>
                         </tr>
                       ))
                     )}
@@ -2068,7 +2068,7 @@ export default function ManageEquipmentPage() {
                 receipts.map((receipt) => (
                   <div key={receipt.id} className={`rounded-xl border p-4 space-y-3 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-black">{receipt.requestNumber} · {receipt.equipmentName}</p>
+                      <p className="text-xs font-black">{receipt.requestNumber} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {receipt.equipmentName}</p>
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${workflowTone(receipt.status === "PARTIALLY_RECEIVED" ? "Delivered" : receipt.status === "CONFIRMED" ? "Confirmed" : receipt.status === "IN_USE" ? "In Use" : receipt.status === "RETURNED" ? "Returned" : receipt.status === "DELIVERED" ? "Delivered" : receipt.status === "REJECTED" ? "Rejected" : receipt.status === "CANCELLED" ? "Cancelled" : "Procurement Processing")}`}>
                         {labelize(receipt.status)}
                       </span>
@@ -2079,15 +2079,15 @@ export default function ManageEquipmentPage() {
                       <ReadOnly label="Received quantity" value={fmtNum(receipt.receivedQuantity)} />
                       <ReadOnly label="Delivery date" value={fmtDate(receipt.deliveryDate)} />
                       <ReadOnly label="Received at" value={fmtDateTime(receipt.receivedAt)} />
-                      <ReadOnly label="Condition" value={labelize(receipt.receiptCondition || "—")} />
-                      <ReadOnly label="Activity" value={receipt.activityTitle || "—"} />
-                      <ReadOnly label="Rental rate" value={receipt.rentalRate ? `${fmtCurrency(receipt.rentalRate)} / ${labelize(receipt.rentalRateUnit || "DAY")}` : "—"} />
-                      <ReadOnly label="Rental period" value={`${fmtDate(receipt.rentalStartDate)} – ${fmtDate(receipt.rentalEndDate)}`} />
+                      <ReadOnly label="Condition" value={labelize(receipt.receiptCondition || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â")} />
+                      <ReadOnly label="Activity" value={receipt.activityTitle || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
+                      <ReadOnly label="Rental rate" value={receipt.rentalRate ? `${fmtCurrency(receipt.rentalRate)} / ${labelize(receipt.rentalRateUnit || "DAY")}` : "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
+                      <ReadOnly label="Rental period" value={`${fmtDate(receipt.rentalStartDate)} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ ${fmtDate(receipt.rentalEndDate)}`} />
                     </div>
-                    <ReadOnly label="Receipt report" value={receipt.receiptReport || "—"} />
+                    <ReadOnly label="Receipt report" value={receipt.receiptReport || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
                     {receipt.discrepancyReport && <ReadOnly label="Discrepancy report" value={receipt.discrepancyReport} />}
                     {receipt.receiptPhotoUrl && (
-                      <a href={receipt.receiptPhotoUrl} target="_blank" rel="noreferrer" className="text-xs font-bold text-blue-600 break-all underline">
+                      <a href={receipt.receiptPhotoUrl} target="_blank" rel="noreferrer" className="text-xs font-bold text-teal-600 break-all underline">
                         {receipt.receiptPhotoUrl}
                       </a>
                     )}
@@ -2121,8 +2121,8 @@ export default function ManageEquipmentPage() {
               <ReadOnly label="Status" value={labelize(row.status)} />
               <ReadOnly label="Rental start" value={fmtDate(row.rentalStartDate)} />
               <ReadOnly label="Rental end" value={fmtDate(row.rentalEndDate)} />
-              <ReadOnly label="Rental period" value={periodDays ? `${periodDays} day(s)` : "—"} />
-              <ReadOnly label="Agreed rate" value={dailyRate ? `${fmtCurrency(dailyRate)} / ${rateLabel}` : "—"} />
+              <ReadOnly label="Rental period" value={periodDays ? `${periodDays} day(s)` : "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
+              <ReadOnly label="Agreed rate" value={dailyRate ? `${fmtCurrency(dailyRate)} / ${rateLabel}` : "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"} />
               <ReadOnly label="Rental charges recorded" value={fmtCurrency(row.rentalCost)} />
               <ReadOnly label="Transportation cost" value={fmtCurrency(row.transportationCost)} />
               <ReadOnly label="Operating cost" value={fmtCurrency(row.operatingCost)} />
@@ -2184,13 +2184,13 @@ export default function ManageEquipmentPage() {
                         logs.map((log) => (
                           <tr key={log.id}>
                             <td className="px-3 py-2 font-semibold">{fmtDate(log.activityDate)}</td>
-                            <td className="px-3 py-2 font-semibold">{log.activityName || "—"}</td>
+                            <td className="px-3 py-2 font-semibold">{log.activityName || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"}</td>
                             <td className="px-3 py-2 text-right font-black tabular-nums">{fmtNum(log.operatingHours)}</td>
                             <td className="px-3 py-2 font-semibold">
-                              {log.rateApplied ? `${fmtCurrency(log.rateApplied)} / ${labelize(log.rateUnitApplied || "HOUR")}` : "—"}
+                              {log.rateApplied ? `${fmtCurrency(log.rateApplied)} / ${labelize(log.rateUnitApplied || "HOUR")}` : "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"}
                             </td>
                             <td className="px-3 py-2 text-right font-black tabular-nums">{fmtCurrency(log.usageCost)}</td>
-                            <td className="px-3 py-2 font-semibold max-w-[220px]">{log.remarks || "—"}</td>
+                            <td className="px-3 py-2 font-semibold max-w-[220px]">{log.remarks || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â"}</td>
                           </tr>
                         ))
                       )}

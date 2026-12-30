@@ -162,13 +162,22 @@ export const seEquipmentService = {
       };
     }
 
-    const [equipmentRows, historyRows, allocationRows, activityRows] = await Promise.all([
+    const [equipmentRows, historyRows, allocationRows, activityRows, planItemsRows] = await Promise.all([
       repo.findProjectEquipment(project.id),
       repo.findProjectHistory(project.id, 60),
       repo.findProjectAllocations(project.id),
       repo.findProjectActivities(project.id),
+      pmRepo.findPlanItemsDetailed(project.id),
     ]);
     const allocations = allocationRows.map(mapAllocation);
+    const planItems = (planItemsRows || []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      category: row.category,
+      ownership: row.ownership,
+      plannedQuantity: Number(row.plannedQuantity || 0),
+      estimatedCost: Number(row.estimatedCost || 0),
+    }));
 
     const equipment = equipmentRows.map((row) => {
       const item = mapEquipment(row);
@@ -205,6 +214,7 @@ export const seEquipmentService = {
       },
       equipment,
       allocations,
+      planItems,
       activities: activityRows.map((a) => ({
         id: a.id,
         title: a.title,

@@ -38,7 +38,7 @@ const formatCurrency = (value, currency = "ETB") => {
 };
 
 const inputClass = (isDark) =>
-  `w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+  `w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark ? "bg-[#0b172d] border-slate-700 text-slate-100 placeholder:text-slate-500" : "bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
   }`;
 
@@ -80,7 +80,7 @@ function ConfirmRemoveModal({ isDark, line, busy, error, onClose, onConfirm }) {
             disabled={busy}
             className="px-4 py-2 rounded-lg text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-60"
           >
-            {busy ? "Removing…" : "Remove"}
+            {busy ? "RemovingÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦" : "Remove"}
           </button>
         </div>
       </div>
@@ -300,7 +300,7 @@ export default function ManageMaterialsPage() {
                 setSelectedProjectId(event.target.value);
                 setTab("planning");
               }}
-              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
                 isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"
               }`}
             >
@@ -339,7 +339,7 @@ export default function ManageMaterialsPage() {
           <PackageSearch className="w-6 h-6 mx-auto text-slate-400" />
           <p className="text-sm font-bold mt-2">Unable to load materials</p>
           <p className="text-xs font-semibold text-slate-500 mt-1">{error}</p>
-          <button onClick={() => setRefreshKey((key) => key + 1)} className="mt-3 text-xs font-bold text-blue-600">
+          <button onClick={() => setRefreshKey((key) => key + 1)} className="mt-3 text-xs font-bold text-teal-600">
             Try again
           </button>
         </div>
@@ -400,18 +400,21 @@ export default function ManageMaterialsPage() {
             </p>
           </div>
 
-          <div className={`flex items-center gap-1 border-b ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+          <div className="flex flex-wrap items-center gap-2">
             {TABS.map((item) => {
               const Icon = item.icon;
               const active = tab === item.key;
               return (
                 <button
                   key={item.key}
+                  type="button"
                   onClick={() => setTab(item.key)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold border-b-2 -mb-px ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black border transition ${
                     active
-                      ? "border-blue-600 text-blue-700 dark:text-blue-300"
-                      : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                      ? "bg-teal-600 text-white border-teal-600 shadow-sm"
+                      : isDark
+                        ? "bg-[#0d1c33] border-slate-800 text-slate-300 hover:bg-slate-800"
+                        : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -548,10 +551,10 @@ export default function ManageMaterialsPage() {
               <label className="block">
                 <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Planned material</span>
                 <select value={allocateMaterialId} onChange={(event) => setAllocateMaterialId(event.target.value)} className={`${inputClass(isDark)} mt-1`} disabled={allocateSaving}>
-                  <option value="">Select a material…</option>
+                  <option value="">Select a materialÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦</option>
                   {planOptions.map((option) => (
                     <option key={option.planItemId || option.materialId} value={option.materialId}>
-                      {option.materialName} · {Number(option.availableToAllocate).toLocaleString()} {option.unit} available
+                      {option.materialName} Ãƒâ€šÃ‚Â· {Number(option.availableToAllocate).toLocaleString()} {option.unit} available
                     </option>
                   ))}
                 </select>
@@ -566,8 +569,8 @@ export default function ManageMaterialsPage() {
               <button type="button" onClick={() => !allocateSaving && setAllocateModal(false)} className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50">
                 Cancel
               </button>
-              <button type="submit" disabled={allocateSaving} className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60">
-                {allocateSaving ? "Allocating…" : "Allocate"}
+              <button type="submit" disabled={allocateSaving} className="px-4 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60">
+                {allocateSaving ? "AllocatingÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦" : "Allocate"}
               </button>
             </footer>
           </form>

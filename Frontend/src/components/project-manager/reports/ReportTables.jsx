@@ -83,7 +83,7 @@ function ReportTable({
     <div>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
         <div className="flex items-center gap-2 min-w-0">
-          <Table2 className="w-4 h-4 text-blue-500 shrink-0" />
+          <Table2 className="w-4 h-4 text-teal-500 shrink-0" />
           <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
             {table.title || "Details"}
           </h2>
@@ -101,7 +101,7 @@ function ReportTable({
               onChange={(event) => handleSearch(event.target.value)}
               placeholder="Search details..."
               aria-label={`Search ${table.title || "details"}`}
-              className={`w-full pl-9 pr-3 py-2 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
+              className={`w-full pl-9 pr-3 py-2 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
                 isDark
                   ? "bg-slate-900/80 border-slate-700 text-slate-100 placeholder:text-slate-500"
                   : "bg-white border-slate-200 text-slate-800 placeholder:text-slate-400 shadow-xs"
@@ -234,7 +234,7 @@ function ReportTable({
           ) : (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-4">
               <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                Showing {rangeStart}–{rangeEnd} of {filtered.length}{" "}
+                Showing {rangeStart}ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“{rangeEnd} of {filtered.length}{" "}
                 {filtered.length === 1 ? "entry" : "entries"}
                 {search.trim() ? ` (filtered from ${rows.length})` : ""}
               </p>

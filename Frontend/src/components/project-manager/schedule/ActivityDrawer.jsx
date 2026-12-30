@@ -20,7 +20,7 @@ import {
 
 const CLARIFICATION_STATUS_STYLES = {
   OPEN: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
-  ANSWERED: "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900",
+  ANSWERED: "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900",
   RESOLVED: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
 };
 
@@ -97,12 +97,12 @@ export default function ActivityDrawer({
       >
         {loading && !activity ? (
           <div className="flex-1 flex items-center justify-center py-20">
-            <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+            <div className="w-7 h-7 border-2 border-teal-600 border-t-transparent rounded-full animate-spin" />
           </div>
         ) : !activity ? (
           <div className="flex-1 flex flex-col items-center justify-center gap-3 py-20">
             <p className="text-sm font-bold text-slate-500">Activity not found.</p>
-            <button onClick={() => load(true)} className="text-xs font-bold text-blue-600">
+            <button onClick={() => load(true)} className="text-xs font-bold text-teal-600">
               Retry
             </button>
           </div>
@@ -111,14 +111,14 @@ export default function ActivityDrawer({
             <header
               className={`relative px-5 sm:px-6 py-4 border-b shrink-0 overflow-hidden ${
                 isDark
-                  ? "border-slate-800 bg-gradient-to-r from-blue-950/80 via-[#0d1c33] to-[#0b172d]"
-                  : "border-slate-200 bg-gradient-to-r from-blue-50/90 via-white to-white"
+                  ? "border-slate-800 bg-gradient-to-r from-teal-950/80 via-[#0d1c33] to-[#0b172d]"
+                  : "border-slate-200 bg-gradient-to-r from-teal-50/90 via-white to-white"
               }`}
             >
-              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-600 via-cyan-500 to-indigo-500" />
+              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-teal-600 via-cyan-500 to-teal-500" />
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.15em] text-blue-600 dark:text-cyan-400 mb-1.5">
+                  <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.15em] text-teal-600 dark:text-cyan-400 mb-1.5">
                     <ClipboardList className="w-3.5 h-3.5" /> View Activity
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
@@ -137,7 +137,7 @@ export default function ActivityDrawer({
                   </h2>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-1">
                     {activity.project?.projectCode && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-blue-100/90 dark:bg-blue-500/15 text-blue-700 dark:text-cyan-300 font-mono text-[10px]">
+                      <span className="px-1.5 py-0.5 rounded-md bg-teal-100/90 dark:bg-teal-500/15 text-teal-700 dark:text-cyan-300 font-mono text-[10px]">
                         {activity.project.projectCode}
                       </span>
                     )}
@@ -171,7 +171,7 @@ export default function ActivityDrawer({
                     Planned Dates
                   </p>
                   <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">
-                    {formatDate(activity.plannedStartDate)} → {formatDate(activity.plannedEndDate)}
+                    {formatDate(activity.plannedStartDate)} â†’ {formatDate(activity.plannedEndDate)}
                   </p>
                 </div>
                 <div>
@@ -194,7 +194,7 @@ export default function ActivityDrawer({
                     Milestone
                   </p>
                   <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
-                    {activity.milestone?.milestoneName || "—"}
+                    {activity.milestone?.milestoneName || "â€”"}
                   </p>
                 </div>
                 <div>
@@ -237,7 +237,7 @@ export default function ActivityDrawer({
                 }`}
               >
                 <h3 className="text-xs font-black uppercase tracking-wide text-slate-400 flex items-center gap-1.5 mb-2.5">
-                  <Users className="w-3.5 h-3.5 text-blue-500" /> Assigned Site Engineers
+                  <Users className="w-3.5 h-3.5 text-teal-500" /> Assigned Site Engineers
                 </h3>
                 {(activity.assignees || []).length === 0 ? (
                   <p className="text-xs text-slate-500">No site engineer assigned.</p>
@@ -272,10 +272,10 @@ export default function ActivityDrawer({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                   <h3 className="text-xs font-black uppercase tracking-wide text-slate-400 flex items-center gap-1.5">
-                    <MessageSquare className="w-3.5 h-3.5 text-blue-500" /> Clarification Requests
+                    <MessageSquare className="w-3.5 h-3.5 text-teal-500" /> Clarification Requests
                   </h3>
                   {openClarifications.length > 0 && (
-                    <Badge className="bg-indigo-600 text-white border-indigo-600">
+                    <Badge className="bg-teal-600 text-white border-teal-600">
                       {openClarifications.length} open
                     </Badge>
                   )}
@@ -328,7 +328,7 @@ export default function ActivityDrawer({
                               href={item.attachmentUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-cyan-400 hover:underline"
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-600 dark:text-cyan-400 hover:underline"
                             >
                               <Paperclip className="w-3 h-3" /> {item.attachmentUrl}
                             </a>
@@ -339,14 +339,14 @@ export default function ActivityDrawer({
                               className={`rounded-lg border p-2.5 text-xs ${
                                 isDark
                                   ? "bg-slate-900/60 border-slate-800"
-                                  : "bg-blue-50/60 border-blue-200/80"
+                                  : "bg-teal-50/60 border-teal-200/80"
                               }`}
                             >
-                              <p className="text-[10px] font-black uppercase tracking-wide text-blue-600 dark:text-cyan-400">
+                              <p className="text-[10px] font-black uppercase tracking-wide text-teal-600 dark:text-cyan-400">
                                 PM Reply
-                                {item.respondedByName ? ` · ${item.respondedByName}` : ""}
+                                {item.respondedByName ? ` Â· ${item.respondedByName}` : ""}
                                 {item.respondedAt
-                                  ? ` · ${new Date(item.respondedAt).toLocaleString()}`
+                                  ? ` Â· ${new Date(item.respondedAt).toLocaleString()}`
                                   : ""}
                               </p>
                               <p className="mt-1 text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
@@ -372,7 +372,7 @@ export default function ActivityDrawer({
                                     : "Write your reply to the Site Engineer..."
                                 }
                                 disabled={busy}
-                                className={`flex-1 min-w-[200px] rounded-xl border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                                className={`flex-1 min-w-[200px] rounded-xl border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${
                                   isDark
                                     ? "bg-[#091426] border-slate-700 text-slate-100"
                                     : "bg-white border-slate-300 text-slate-900"
@@ -382,7 +382,7 @@ export default function ActivityDrawer({
                                 type="button"
                                 onClick={() => handleReplyClarification(item)}
                                 disabled={busy || !String(replyDrafts[item.id] || "").trim()}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50"
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white disabled:opacity-50"
                               >
                                 <Send className="w-3.5 h-3.5" /> Reply
                               </button>

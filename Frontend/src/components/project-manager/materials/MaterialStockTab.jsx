@@ -8,10 +8,10 @@ const money = (value, currency = "ETB") =>
   `${Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${currency}`;
 
 const formatDate = (value) => {
-  if (!value) return "—";
+  if (!value) return "â€”";
   const date = new Date(value);
   return Number.isNaN(date.getTime())
-    ? "—"
+    ? "â€”"
     : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 };
 
@@ -60,7 +60,7 @@ function MaterialDetailModal({
           <div>
             <h2 className="text-sm font-black tracking-tight">{row.materialName}</h2>
             <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-              {row.materialCode || "Material"} · {row.unit}
+              {row.materialCode || "Material"} Â· {row.unit}
             </p>
           </div>
           <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close">
@@ -72,7 +72,7 @@ function MaterialDetailModal({
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
             <div className={`rounded-xl border p-2.5 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
               <p className="text-[10px] uppercase font-bold text-slate-500">Planned</p>
-              <p className="font-black">{planLine ? qty(planLine.plannedQuantity, row.unit) : "—"}</p>
+              <p className="font-black">{planLine ? qty(planLine.plannedQuantity, row.unit) : "â€”"}</p>
             </div>
             <div className={`rounded-xl border p-2.5 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
               <p className="text-[10px] uppercase font-bold text-slate-500">Allocated</p>
@@ -95,16 +95,16 @@ function MaterialDetailModal({
           <div className={`rounded-xl border p-3 grid grid-cols-1 sm:grid-cols-3 gap-2 ${isDark ? "border-slate-800 bg-slate-900/40" : "border-slate-200 bg-slate-50"}`}>
             <div>
               <p className="text-[10px] uppercase font-bold text-slate-500">Procurement unit price</p>
-              <p className="font-black mt-0.5">{row.unitPrice > 0 ? money(row.unitPrice, currency) : "—"}</p>
+              <p className="font-black mt-0.5">{row.unitPrice > 0 ? money(row.unitPrice, currency) : "â€”"}</p>
             </div>
             <div>
               <p className="text-[10px] uppercase font-bold text-slate-500">Total received cost</p>
-              <p className="font-black mt-0.5">{row.receivedCost > 0 ? money(row.receivedCost, currency) : "—"}</p>
+              <p className="font-black mt-0.5">{row.receivedCost > 0 ? money(row.receivedCost, currency) : "â€”"}</p>
             </div>
             <div>
               <p className="text-[10px] uppercase font-bold text-slate-500">Actual usage cost</p>
-              <p className="font-black mt-0.5 text-blue-600 dark:text-cyan-400">
-                {row.usageCost > 0 ? money(row.usageCost, currency) : "—"}
+              <p className="font-black mt-0.5 text-teal-600 dark:text-cyan-400">
+                {row.usageCost > 0 ? money(row.usageCost, currency) : "â€”"}
               </p>
             </div>
           </div>
@@ -119,7 +119,7 @@ function MaterialDetailModal({
                   <div key={u.activityTitle} className={`flex items-center justify-between rounded-lg border px-3 py-2 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
                     <span className="font-bold">{u.activityTitle}</span>
                     <span className="tabular-nums font-semibold">
-                      {qty(u.used, row.unit)} {u.cost > 0 ? `· ${money(u.cost, currency)}` : ""}
+                      {qty(u.used, row.unit)} {u.cost > 0 ? `Â· ${money(u.cost, currency)}` : ""}
                     </span>
                   </div>
                 ))}
@@ -136,8 +136,8 @@ function MaterialDetailModal({
                 {matHistory.map((h) => (
                   <div key={h.id} className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
                     <div>
-                      <p className="font-bold">{h.type} · {qty(h.quantity, h.unit)}</p>
-                      <p className="text-[10px] text-slate-500">{h.activityTitle || h.source || "—"} · {h.recordedBy || "System"}</p>
+                      <p className="font-bold">{h.type} Â· {qty(h.quantity, h.unit)}</p>
+                      <p className="text-[10px] text-slate-500">{h.activityTitle || h.source || "â€”"} Â· {h.recordedBy || "System"}</p>
                     </div>
                     <span className="text-[10px] font-semibold text-slate-400">{formatDate(h.date)}</span>
                   </div>
@@ -196,7 +196,7 @@ export default function MaterialStockTab({
     return [...set];
   }, [activities, history]);
 
-  const selectClass = `rounded-lg border px-2.5 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+  const selectClass = `rounded-lg border px-2.5 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark ? "bg-[#091426] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-900"
   }`;
 
@@ -209,7 +209,7 @@ export default function MaterialStockTab({
         </div>
         <div className={`rounded-2xl border p-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
           <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">Actual material expenditure</p>
-          <p className="text-lg font-black tabular-nums mt-1 text-blue-600 dark:text-cyan-400">
+          <p className="text-lg font-black tabular-nums mt-1 text-teal-600 dark:text-cyan-400">
             {money(actualExpenditure, currency)}
           </p>
         </div>
@@ -234,7 +234,7 @@ export default function MaterialStockTab({
       >
         <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
         <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
-          Available stock = Confirmed received quantity − Used quantity. Usage cost = Used quantity × Recorded unit cost. Remaining budget updates automatically when the Site Engineer records usage.
+          Available stock = Confirmed received quantity âˆ’ Used quantity. Usage cost = Used quantity Ã— Recorded unit cost. Remaining budget updates automatically when the Site Engineer records usage.
         </p>
       </div>
 
@@ -277,7 +277,7 @@ export default function MaterialStockTab({
                       <td className="px-5 py-3">
                         <p className="text-xs font-bold">{row.materialName}</p>
                         <p className={`text-[10px] font-semibold ${mutedText}`}>
-                          {row.materialCode || "—"} · {row.unit}
+                          {row.materialCode || "â€”"} Â· {row.unit}
                         </p>
                       </td>
                       <td className="px-3 py-3 text-right text-xs font-semibold tabular-nums">{qty(row.received, row.unit)}</td>
@@ -360,17 +360,17 @@ export default function MaterialStockTab({
               <tbody>
                 {usageRows.map((row) => (
                   <tr key={row.id} className={`border-b last:border-0 ${isDark ? "border-slate-800/70" : "border-slate-100"}`}>
-                    <td className="px-5 py-3 text-xs font-bold">{row.activityTitle || "—"}</td>
+                    <td className="px-5 py-3 text-xs font-bold">{row.activityTitle || "â€”"}</td>
                     <td className="px-3 py-3 text-xs font-semibold">
                       {row.materialName}
                       <span className={`ml-1 text-[10px] ${mutedText}`}>{row.unit}</span>
                     </td>
                     <td className="px-3 py-3 text-right text-xs font-semibold tabular-nums">{qty(row.quantity)}</td>
                     <td className="px-3 py-3 text-right text-xs tabular-nums">
-                      {Number(row.unitPrice || 0) > 0 ? money(row.unitPrice, currency) : "—"}
+                      {Number(row.unitPrice || 0) > 0 ? money(row.unitPrice, currency) : "â€”"}
                     </td>
                     <td className="px-3 py-3 text-right text-xs font-bold tabular-nums">
-                      {Number(row.cost || 0) > 0 ? money(row.cost, currency) : "—"}
+                      {Number(row.cost || 0) > 0 ? money(row.cost, currency) : "â€”"}
                     </td>
                     <td className={`px-5 py-3 text-right text-[11px] font-semibold ${mutedText} whitespace-nowrap`}>
                       {formatDate(row.date)}

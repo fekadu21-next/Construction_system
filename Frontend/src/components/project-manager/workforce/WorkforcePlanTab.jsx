@@ -18,7 +18,7 @@ export default function WorkforcePlanTab({ isDark, planItems, onAdd, onEdit, onR
         </div>
         <button
           onClick={onAdd}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 shrink-0"
         >
           <Plus className="w-3.5 h-3.5" /> Add trade
         </button>
@@ -61,9 +61,9 @@ export default function WorkforcePlanTab({ isDark, planItems, onAdd, onEdit, onR
                       {line.gap > 0 ? `${line.gap} open` : "Covered"}
                     </span>
                   </td>
-                  <td className="px-3 py-3 text-xs font-semibold tabular-nums">{line.estimatedDailyRate ?? "—"}</td>
+                  <td className="px-3 py-3 text-xs font-semibold tabular-nums">{line.estimatedDailyRate ?? "â€”"}</td>
                   <td className="px-3 py-3 text-xs font-semibold">
-                    {line.startDate || line.endDate ? `${line.startDate || "—"} → ${line.endDate || "—"}` : "—"}
+                    {line.startDate || line.endDate ? `${line.startDate || "â€”"} â†’ ${line.endDate || "â€”"}` : "â€”"}
                   </td>
                   <td className="px-3 py-3 text-xs font-semibold">{line.status || "PLANNED"}</td>
                   <td className="px-5 py-3">

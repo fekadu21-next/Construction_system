@@ -2,21 +2,21 @@ import { Link } from "react-router-dom";
 
 const CARD_TONES = {
   slate: "from-slate-500/12 to-slate-500/5 border-slate-200/80 dark:border-slate-800",
-  blue: "from-blue-500/15 to-blue-500/5 border-blue-200/70 dark:border-blue-900/60",
+  blue: "from-teal-500/15 to-teal-500/5 border-teal-200/70 dark:border-teal-900/60",
   emerald: "from-emerald-500/15 to-emerald-500/5 border-emerald-200/70 dark:border-emerald-900/60",
   amber: "from-amber-500/15 to-amber-500/5 border-amber-200/70 dark:border-amber-900/60",
   rose: "from-rose-500/15 to-rose-500/5 border-rose-200/70 dark:border-rose-900/60",
-  violet: "from-violet-500/15 to-violet-500/5 border-violet-200/70 dark:border-violet-900/60",
+  violet: "from-teal-500/15 to-teal-500/5 border-teal-200/70 dark:border-teal-900/60",
   cyan: "from-cyan-500/15 to-cyan-500/5 border-cyan-200/70 dark:border-cyan-900/60",
 };
 
 const ICON_TONES = {
   slate: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
-  blue: "bg-blue-500/15 text-blue-600 dark:text-blue-300",
+  blue: "bg-teal-500/15 text-teal-600 dark:text-teal-300",
   emerald: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
   amber: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
   rose: "bg-rose-500/15 text-rose-600 dark:text-rose-300",
-  violet: "bg-violet-500/15 text-violet-600 dark:text-violet-300",
+  violet: "bg-teal-500/15 text-teal-600 dark:text-teal-300",
   cyan: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-300",
 };
 
@@ -48,7 +48,7 @@ export function KpiCard({
 
   const baseClass = `group relative flex h-full min-h-[126px] w-full flex-col rounded-2xl border bg-white dark:bg-[#0d1c33] bg-gradient-to-br p-4 text-left transition-all duration-200 ${cardTone} ${
     interactive
-      ? "cursor-pointer hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+      ? "cursor-pointer hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40"
       : "shadow-xs"
   }`;
 

@@ -62,7 +62,7 @@ export default function BudgetExpenseTable({
     });
   }, [expenses, search, category, startDate, endDate]);
 
-  const inputClass = `rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
+  const inputClass = `rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark
       ? "bg-slate-900/80 border-slate-700 text-slate-100 placeholder:text-slate-500"
       : "bg-white border-slate-200 text-slate-700 placeholder:text-slate-400 shadow-xs"
@@ -76,7 +76,7 @@ export default function BudgetExpenseTable({
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2">
-          <ReceiptText className="w-4 h-4 text-blue-500" />
+          <ReceiptText className="w-4 h-4 text-teal-500" />
           <h2 className="text-sm font-bold text-slate-900 dark:text-white">Expenses</h2>
           <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
             {filtered.length === total ? `${total}` : `${filtered.length} of ${total}`}{" "}
@@ -144,7 +144,7 @@ export default function BudgetExpenseTable({
               setStartDate("");
               setEndDate("");
             }}
-            className="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
+            className="text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline"
           >
             Clear filters
           </button>
@@ -196,7 +196,7 @@ export default function BudgetExpenseTable({
                     }`}
                   >
                     <td className="px-4 py-3 whitespace-nowrap font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      {expense.expenseId || "—"}
+                      {expense.expenseId || "â€”"}
                     </td>
                     <td className="px-4 py-3 max-w-[260px]">
                       <span
@@ -205,9 +205,9 @@ export default function BudgetExpenseTable({
                             ? "line-through text-slate-500 dark:text-slate-400"
                             : "text-slate-800 dark:text-slate-100"
                         }`}
-                        title={expense.name || expense.description || "—"}
+                        title={expense.name || expense.description || "â€”"}
                       >
-                        {expense.name || expense.description || "—"}
+                        {expense.name || expense.description || "â€”"}
                       </span>
                       {expense.notes && (
                         <span
@@ -228,7 +228,7 @@ export default function BudgetExpenseTable({
                       </span>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-600 dark:text-slate-300 max-w-[160px] truncate">
-                      {expense.relatedActivity || "—"}
+                      {expense.relatedActivity || "â€”"}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-right text-xs font-bold tabular-nums text-slate-900 dark:text-white">
                       {formatCurrency(expense.amount, expense.currency || currency)}
@@ -273,7 +273,7 @@ export default function BudgetExpenseTable({
                             type="button"
                             onClick={() => onEdit?.(expense)}
                             title="Edit expense"
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 dark:text-blue-300 dark:bg-blue-950/50 dark:hover:bg-blue-900/50"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold text-teal-600 bg-teal-50 hover:bg-teal-100 dark:text-teal-300 dark:bg-teal-950/50 dark:hover:bg-teal-900/50"
                           >
                             <Pencil className="w-3 h-3" />
                             Edit

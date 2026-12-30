@@ -60,7 +60,7 @@ export default function BudgetAllocationModal({
             <span
               className={`h-10 w-10 rounded-xl flex items-center justify-center text-white shadow-sm ${
                 isReallocation
-                  ? "bg-gradient-to-tr from-indigo-600 to-blue-500 shadow-indigo-600/30"
+                  ? "bg-gradient-to-tr from-teal-600 to-teal-500 shadow-teal-600/30"
                   : "bg-gradient-to-tr from-emerald-600 to-teal-500 shadow-emerald-600/30"
               }`}
             >
@@ -72,7 +72,7 @@ export default function BudgetAllocationModal({
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {project?.name || project?.projectName || "Project"}
-                {project?.code || project?.projectCode ? ` · ${project.code || project.projectCode}` : ""}
+                {project?.code || project?.projectCode ? ` Â· ${project.code || project.projectCode}` : ""}
               </p>
             </div>
           </div>
@@ -110,7 +110,7 @@ export default function BudgetAllocationModal({
                     value={amounts[key]}
                     onChange={(event) => handleAmountChange(key, event.target.value)}
                     placeholder="0"
-                    className={`w-full pl-12 pr-3 py-2 rounded-xl border text-sm font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                    className={`w-full pl-12 pr-3 py-2 rounded-xl border text-sm font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
                       isDark
                         ? "bg-slate-900/80 border-slate-700 text-white placeholder-slate-600"
                         : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400"
@@ -134,7 +134,7 @@ export default function BudgetAllocationModal({
                   ? "e.g. additional materials for the foundation review"
                   : "e.g. baseline allocation approved for site mobilisation"
               }
-              className={`w-full p-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
+              className={`w-full p-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
                 isDark
                   ? "bg-slate-900/80 border-slate-700 text-white placeholder-slate-600"
                   : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400"
@@ -154,7 +154,7 @@ export default function BudgetAllocationModal({
                   <strong className="text-slate-700 dark:text-slate-200">
                     {formatCurrency(currentTotal, currency)}
                   </strong>
-                  {" · "}Actual spend:{" "}
+                  {" Â· "}Actual spend:{" "}
                   <strong className="text-slate-700 dark:text-slate-200">
                     {formatCurrency(actualExpenses, currency)}
                   </strong>
@@ -195,7 +195,7 @@ export default function BudgetAllocationModal({
             className={`px-5 py-2 rounded-xl text-white text-xs font-bold shadow-sm transition-all ${
               canSubmit
                 ? isReallocation
-                  ? "bg-indigo-600 hover:bg-indigo-700"
+                  ? "bg-teal-600 hover:bg-teal-700"
                   : "bg-emerald-600 hover:bg-emerald-700"
                 : "bg-slate-400 dark:bg-slate-700 cursor-not-allowed"
             }`}

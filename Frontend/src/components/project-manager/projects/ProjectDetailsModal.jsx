@@ -2,7 +2,7 @@ import { Calendar, Crown, Mail, MapPin, Phone, UserPlus, X } from "lucide-react"
 import { formatCurrency, formatDate, getProjectSiteEngineers } from "../../../utils/pmHelpers.js";
 
 const STATUS_STYLES = {
-  PLANNED: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300",
+  PLANNED: "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300",
   IN_PROGRESS: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
   ON_HOLD: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
   COMPLETED: "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300",
@@ -35,7 +35,7 @@ export default function ProjectDetailsModal({ project, requests = [], onClose, o
           <div className="min-w-0">
             <h3 className="text-lg font-bold leading-snug">{project.projectName}</h3>
             <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-              <span className="font-mono text-xs px-2 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-cyan-300 font-bold">
+              <span className="font-mono text-xs px-2 py-0.5 rounded bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-cyan-300 font-bold">
                 {project.projectCode}
               </span>
               <span className="text-xs text-slate-500 flex items-center gap-1">
@@ -72,7 +72,7 @@ export default function ProjectDetailsModal({ project, requests = [], onClose, o
             <span className="text-slate-400 font-bold uppercase">Timeline</span>
             <p className="font-bold text-sm text-slate-700 dark:text-slate-200 mt-1 flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-slate-400" />
-              {formatDate(project.startDate)} — {formatDate(project.expectedEndDate || project.endDate)}
+              {formatDate(project.startDate)} â€” {formatDate(project.expectedEndDate || project.endDate)}
             </p>
           </div>
         </div>
@@ -111,7 +111,7 @@ export default function ProjectDetailsModal({ project, requests = [], onClose, o
                     className={`w-10 h-10 rounded-full text-white font-bold flex items-center justify-center text-sm shrink-0 ${
                       eng.isLead
                         ? "bg-gradient-to-tr from-amber-500 to-orange-600"
-                        : "bg-gradient-to-tr from-blue-600 to-indigo-600"
+                        : "bg-gradient-to-tr from-teal-600 to-teal-600"
                     }`}
                   >
                     {eng.avatar}
@@ -136,7 +136,7 @@ export default function ProjectDetailsModal({ project, requests = [], onClose, o
                           {eng.email}
                         </span>
                       )}
-                      {eng.phone && eng.phone !== "—" && (
+                      {eng.phone && eng.phone !== "â€”" && (
                         <span className="inline-flex items-center gap-1">
                           <Phone className="w-3 h-3" />
                           {eng.phone}
@@ -151,9 +151,9 @@ export default function ProjectDetailsModal({ project, requests = [], onClose, o
         </div>
 
         <div className="grid grid-cols-2 gap-3 text-xs">
-          <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20">
-            <span className="text-blue-600 dark:text-blue-400 font-bold uppercase">Planned Budget</span>
-            <p className="font-black text-sm text-blue-700 dark:text-blue-300 mt-1">
+          <div className="p-3 rounded-xl bg-teal-500/10 border border-teal-500/20">
+            <span className="text-teal-600 dark:text-teal-400 font-bold uppercase">Planned Budget</span>
+            <p className="font-black text-sm text-teal-700 dark:text-teal-300 mt-1">
               {formatCurrency(project.plannedBudget)}
             </p>
           </div>
@@ -191,7 +191,7 @@ export default function ProjectDetailsModal({ project, requests = [], onClose, o
                     </span>
                   </div>
                   <p className="mt-1 text-slate-700 dark:text-slate-300">
-                    <strong>{req.numberOfEngineers}</strong> engineer(s) • Skills: {req.requiredSkills}
+                    <strong>{req.numberOfEngineers}</strong> engineer(s) â€¢ Skills: {req.requiredSkills}
                   </p>
                   <p className="text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">{req.reason}</p>
                   {req.reviewNotes && (
@@ -209,7 +209,7 @@ export default function ProjectDetailsModal({ project, requests = [], onClose, o
           <button
             type="button"
             onClick={() => onRequestEngineer(project)}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-md inline-flex items-center gap-1.5"
+            className="px-4 py-2 rounded-xl bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 text-white font-bold text-xs shadow-md inline-flex items-center gap-1.5"
           >
             <UserPlus className="w-3.5 h-3.5" />
             <span>Request Additional Site Engineer</span>

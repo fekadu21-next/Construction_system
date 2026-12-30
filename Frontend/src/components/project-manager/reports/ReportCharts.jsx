@@ -31,7 +31,7 @@ function EmptyChart({ text }) {
   );
 }
 
-function ChartHeader({ icon: Icon, title, iconClass = "text-blue-500", children }) {
+function ChartHeader({ icon: Icon, title, iconClass = "text-teal-500", children }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
       <div className="flex items-center gap-2 min-w-0">
@@ -234,7 +234,7 @@ function LineChart({ chart, currency }) {
                       className="stroke-white dark:stroke-[#0d1c33]"
                       strokeWidth="1.5"
                     >
-                      <title>{`${formatBucketLabel(point.label, false)} — ${
+                      <title>{`${formatBucketLabel(point.label, false)} Ã¢â‚¬â€ ${
                         item.name
                       }: ${formatChartValue(value, chart.unit, currency)}`}</title>
                     </circle>
@@ -316,7 +316,7 @@ function GroupedBarsChart({ chart, currency }) {
               height: `${heightPct}%`,
               backgroundColor: seriesItem.color,
             }}
-            title={`${point.label} — ${seriesItem.name}: ${formatChartValue(
+            title={`${point.label} Ã¢â‚¬â€ ${seriesItem.name}: ${formatChartValue(
               numeric,
               chart.unit,
               currency,
@@ -413,7 +413,7 @@ function BarsChart({ chart, currency }) {
                       title={`${formatBucketLabel(
                         point.label,
                         dense
-                      )} — ${formatChartValue(numeric, chart.unit, currency)}`}
+                      )} Ã¢â‚¬â€ ${formatChartValue(numeric, chart.unit, currency)}`}
                     />
                   ) : null}
                 </div>
@@ -471,7 +471,7 @@ function DonutChart({ chart, currency }) {
 
   return (
     <div>
-      <ChartHeader icon={PieChart} title={chart.title} iconClass="text-violet-500" />
+      <ChartHeader icon={PieChart} title={chart.title} iconClass="text-teal-500" />
       <div className="flex flex-col sm:flex-row sm:items-center gap-5">
         <div className="relative w-36 h-36 shrink-0 mx-auto sm:mx-0">
           <svg viewBox="0 0 160 160" className="w-full h-full -rotate-90">
@@ -571,7 +571,7 @@ function PercentBarsChart({ chart }) {
                   {item.label}
                 </span>
                 <span className="text-[11px] font-bold tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
-                  {hasValue ? `${formatReportNumber(value, 1)}%` : "—"}
+                  {hasValue ? `${formatReportNumber(value, 1)}%` : "Ã¢â‚¬â€"}
                 </span>
               </div>
               <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">

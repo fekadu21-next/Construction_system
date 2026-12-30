@@ -97,7 +97,7 @@ export default function ProjectManagerLayout() {
         {/* Top Branding Header with PM badge */}
         <div className="px-4 py-3.5 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-blue-600 via-cyan-500 to-indigo-500 flex items-center justify-center shadow-md shadow-blue-500/25 shrink-0">
+            <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-teal-600 via-cyan-500 to-teal-600 flex items-center justify-center shadow-md shadow-teal-500/25 shrink-0">
               <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path
                   strokeLinecap="round"
@@ -110,11 +110,11 @@ export default function ProjectManagerLayout() {
             <div className="min-w-0">
               <h1 className="text-base font-black tracking-tight text-white flex items-center gap-1.5 leading-tight">
                 BuildManage
-                <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.2 rounded-full bg-blue-500/20 text-cyan-300 border border-blue-400/30">
+                <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.2 rounded-full bg-teal-600/20 text-cyan-300 border border-teal-600/30">
                   PM
                 </span>
               </h1>
-              <p className="text-[10px] text-blue-200/70 truncate leading-none mt-0.5">
+              <p className="text-[10px] text-white/70 truncate leading-none mt-0.5">
                 Construction System
               </p>
             </div>
@@ -136,8 +136,8 @@ export default function ProjectManagerLayout() {
                 onClick={() => setSidebarOpen(false)}
                 className={`flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold transition-all duration-150 ${
                   isActive
-                    ? "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-sm shadow-blue-600/30 font-bold"
-                    : "text-blue-100/80 hover:bg-white/10 hover:text-white"
+                    ? "bg-gradient-to-r from-teal-600 to-teal-500 text-white shadow-sm shadow-teal-600/30 font-bold"
+                    : "text-white hover:bg-white/10"
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -231,7 +231,7 @@ export default function ProjectManagerLayout() {
                 <div className="relative" ref={profileMenuRef}>
                   <button
                     onClick={() => setProfileMenuOpen(!profileMenuOpen)}
-                    className="flex items-center gap-2.5 py-1.5 px-3 rounded-xl border transition-all duration-150 bg-slate-100/90 hover:bg-slate-200/80 text-slate-800 dark:bg-slate-800/90 dark:hover:bg-slate-700/80 dark:text-slate-100 border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                    className="flex items-center gap-2.5 py-1.5 px-3 rounded-xl border transition-all duration-150 bg-slate-100/90 hover:bg-slate-200/80 text-slate-800 dark:bg-slate-800/90 dark:hover:bg-slate-700/80 dark:text-slate-100 border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
                     aria-label="User profile menu"
                   >
                     <div className="relative shrink-0">
@@ -239,10 +239,10 @@ export default function ProjectManagerLayout() {
                         <img
                           src={user.profilePhotoUrl}
                           alt={user.fullName || "Project Manager"}
-                          className="h-8 w-8 rounded-full object-cover ring-2 ring-blue-500/40"
+                          className="h-8 w-8 rounded-full object-cover ring-2 ring-teal-500/40"
                         />
                       ) : (
-                        <div className="h-8 w-8 rounded-full bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-500 text-white font-black flex items-center justify-center text-sm shadow-sm ring-2 ring-blue-500/40">
+                        <div className="h-8 w-8 rounded-full bg-gradient-to-tr from-teal-600 via-teal-600 to-cyan-500 text-white font-black flex items-center justify-center text-sm shadow-sm ring-2 ring-teal-500/40">
                           {user?.fullName?.charAt(0).toUpperCase() || "P"}
                         </div>
                       )}
@@ -253,7 +253,7 @@ export default function ProjectManagerLayout() {
                       <span className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-tight">
                         {user?.fullName || "Dawit T. (Project Manager)"}
                       </span>
-                      <span className="text-[10px] font-semibold text-blue-600 dark:text-cyan-400 leading-none mt-0.5">
+                      <span className="text-[10px] font-semibold text-teal-600 dark:text-teal-400 leading-none mt-0.5">
                         Project Manager
                       </span>
                     </div>
@@ -280,7 +280,7 @@ export default function ProjectManagerLayout() {
                           onClick={() => setProfileMenuOpen(false)}
                           className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
                             location.pathname === "/project-manager/profile"
-                              ? "bg-blue-600 text-white"
+                              ? "bg-teal-600 text-white"
                               : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
                           }`}
                         >
@@ -293,7 +293,7 @@ export default function ProjectManagerLayout() {
                           onClick={() => setProfileMenuOpen(false)}
                           className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
                             location.pathname === "/project-manager/notifications"
-                              ? "bg-blue-600 text-white"
+                              ? "bg-teal-600 text-white"
                               : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
                           }`}
                         >
@@ -311,7 +311,7 @@ export default function ProjectManagerLayout() {
                           onClick={() => setProfileMenuOpen(false)}
                           className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
                             location.pathname === "/project-manager/settings"
-                              ? "bg-blue-600 text-white"
+                              ? "bg-teal-600 text-white"
                               : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
                           }`}
                         >

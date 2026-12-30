@@ -66,7 +66,7 @@ export default function ReportsHeader({
             onChange={(event) => onSelectProject(event.target.value)}
             disabled={!hasProjects}
             aria-label="Select project"
-            className={`appearance-none w-full sm:w-72 pl-9 pr-8 py-2.5 rounded-xl border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:opacity-60 ${
+            className={`appearance-none w-full sm:w-72 pl-9 pr-8 py-2.5 rounded-xl border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500/30 disabled:opacity-60 ${
               isDark
                 ? "bg-slate-900/80 border-slate-700 text-white"
                 : "bg-white border-slate-200 text-slate-800 shadow-xs"
@@ -75,7 +75,7 @@ export default function ReportsHeader({
             {hasProjects ? (
               projects.map((project) => (
                 <option key={project.id} value={project.id}>
-                  {project.projectName || project.name} —{" "}
+                  {project.projectName || project.name} Ã¢â‚¬â€{" "}
                   {project.projectCode || project.code || ""}
                 </option>
               ))

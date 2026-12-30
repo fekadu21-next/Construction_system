@@ -91,13 +91,13 @@ export default function AiInsightsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-teal-600 via-teal-600 to-purple-600 flex items-center justify-center text-white shadow-lg shadow-teal-500/25">
               <BrainCircuit className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-bold tracking-tight">AI Insights & Predictive Risk</h1>
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/30 uppercase tracking-wider">
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-400 border border-teal-500/30 uppercase tracking-wider">
                   Live Engine
                 </span>
               </div>
@@ -134,7 +134,7 @@ export default function AiInsightsPage() {
                 : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50 shadow-xs"
             }`}
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-blue-400" : ""}`} />
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-teal-400" : ""}`} />
             Re-Analyze
           </button>
         </div>
@@ -194,7 +194,7 @@ export default function AiInsightsPage() {
 
       {loading ? (
         <div className="p-16 flex flex-col items-center justify-center gap-3">
-          <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
+          <Loader2 className="w-8 h-8 text-teal-500 animate-spin" />
           <p className="text-sm text-slate-400">Computing empirical delay models and cost forecasts...</p>
         </div>
       ) : activeInsights.length === 0 ? (
@@ -203,7 +203,7 @@ export default function AiInsightsPage() {
             isDark ? "bg-[#0d1c33]/40 border-slate-800" : "bg-white border-slate-200"
           }`}
         >
-          <div className="h-12 w-12 rounded-xl bg-blue-500/10 text-blue-400 mx-auto flex items-center justify-center mb-3">
+          <div className="h-12 w-12 rounded-xl bg-teal-500/10 text-teal-400 mx-auto flex items-center justify-center mb-3">
             <BrainCircuit className="w-6 h-6" />
           </div>
           <h3 className="text-lg font-semibold mb-1">No Project Insights Found</h3>
@@ -229,7 +229,7 @@ export default function AiInsightsPage() {
                 <div>
                   <div className="flex items-center gap-2.5">
                     <h3 className="font-bold text-lg text-slate-100">{insight.projectName}</h3>
-                    <span className="text-xs font-mono text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded-md border border-blue-500/20">
+                    <span className="text-xs font-mono text-teal-400 bg-teal-500/10 px-2 py-0.5 rounded-md border border-teal-500/20">
                       {insight.projectCode}
                     </span>
                   </div>
@@ -316,7 +316,7 @@ export default function AiInsightsPage() {
                         }`}
                       >
                         <span className="text-xs text-slate-400 block mb-1">Recorded Expenditure</span>
-                        <span className="text-xl font-bold font-mono text-blue-400">
+                        <span className="text-xl font-bold font-mono text-teal-400">
                           {Number(insight.currentMetrics?.totalSpent || 0).toLocaleString()}{" "}
                           <span className="text-xs">{insight.currentMetrics?.currency}</span>
                         </span>
@@ -337,7 +337,7 @@ export default function AiInsightsPage() {
                         }`}
                       >
                         <div className="flex items-center gap-3">
-                          <div className="h-8 w-8 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0">
+                          <div className="h-8 w-8 rounded-lg bg-teal-500/10 text-teal-400 flex items-center justify-center shrink-0">
                             <Sparkles className="w-4 h-4" />
                           </div>
                           <div>
@@ -361,7 +361,7 @@ export default function AiInsightsPage() {
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <Clock className="w-4 h-4 text-blue-400" />
+                          <Clock className="w-4 h-4 text-teal-400" />
                           <h4 className="font-bold text-sm">Schedule Velocity & Delay Forecast</h4>
                         </div>
                         <span
@@ -407,7 +407,7 @@ export default function AiInsightsPage() {
                                 ? "text-amber-400"
                                 : insight.delayPrediction?.spi >= 1
                                 ? "text-emerald-400"
-                                : "text-blue-400"
+                                : "text-teal-400"
                             }`}
                           >
                             {insight.delayPrediction?.spi}
@@ -426,7 +426,7 @@ export default function AiInsightsPage() {
                         </div>
                         <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden flex">
                           <div
-                            className="h-full bg-blue-500 rounded-l-full"
+                            className="h-full bg-teal-500 rounded-l-full"
                             style={{ width: `${insight.delayPrediction?.actualProgress}%` }}
                           />
                         </div>
@@ -586,7 +586,7 @@ export default function AiInsightsPage() {
                                   ? "bg-rose-500/20 text-rose-400"
                                   : rec.priority === "MEDIUM"
                                   ? "bg-amber-500/20 text-amber-400"
-                                  : "bg-blue-500/20 text-blue-400"
+                                  : "bg-teal-500/20 text-teal-400"
                               }`}
                             >
                               {rec.priority}

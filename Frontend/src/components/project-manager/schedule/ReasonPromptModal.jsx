@@ -5,7 +5,7 @@ export default function ReasonPromptModal({
   isDark,
   title,
   description,
-  placeholder = "Write your notes…",
+  placeholder = "Write your notesâ€¦",
   confirmLabel = "Confirm",
   required = true,
   tone = "blue",
@@ -31,7 +31,7 @@ export default function ReasonPromptModal({
       ? "bg-rose-600 hover:bg-rose-700"
       : tone === "emerald"
       ? "bg-emerald-600 hover:bg-emerald-700"
-      : "bg-blue-600 hover:bg-blue-700";
+      : "bg-teal-600 hover:bg-teal-700";
 
   return (
     <Modal
@@ -53,7 +53,7 @@ export default function ReasonPromptModal({
             disabled={submitting}
             className={`px-4 py-2 rounded-xl text-xs font-bold text-white disabled:opacity-60 ${confirmClass}`}
           >
-            {submitting ? "Please wait…" : confirmLabel}
+            {submitting ? "Please waitâ€¦" : confirmLabel}
           </button>
         </>
       }

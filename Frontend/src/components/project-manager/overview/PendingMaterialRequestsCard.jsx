@@ -5,7 +5,7 @@ import { formatCurrency, formatDate } from "../../../utils/pmHelpers.js";
 const URGENCY_STYLES = {
   Critical: "bg-rose-500 text-white",
   High: "bg-amber-500 text-white",
-  Medium: "bg-blue-500 text-white",
+  Medium: "bg-teal-500 text-white",
   Low: "bg-slate-500 text-white",
 };
 
@@ -20,7 +20,7 @@ export default function PendingMaterialRequestsCard({ requests = [], isDark }) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
         <div>
           <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Package className="w-5 h-5 text-blue-600 dark:text-cyan-400" />
+            <Package className="w-5 h-5 text-teal-600 dark:text-cyan-400" />
             <span>Pending Material Requests</span>
             <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
               {requests.length}
@@ -33,7 +33,7 @@ export default function PendingMaterialRequestsCard({ requests = [], isDark }) {
 
         <Link
           to="/project-manager/materials"
-          className="text-xs sm:text-sm font-bold text-blue-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
+          className="text-xs sm:text-sm font-bold text-teal-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
         >
           <span>Manage Materials</span>
           <ArrowRight className="w-3.5 h-3.5" />
@@ -102,7 +102,7 @@ export default function PendingMaterialRequestsCard({ requests = [], isDark }) {
                       </td>
                       <td className="px-4 py-4 align-top">
                         <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-1 max-w-[140px]">
-                          {req.requestingEngineer || req.requestingSiteEngineer || req.siteEngineer || "—"}
+                          {req.requestingEngineer || req.requestingSiteEngineer || req.siteEngineer || "â€”"}
                         </p>
                       </td>
                       <td className="px-4 py-4 align-top whitespace-nowrap">

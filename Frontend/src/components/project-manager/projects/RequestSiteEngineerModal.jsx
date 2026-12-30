@@ -28,7 +28,7 @@ export default function RequestSiteEngineerModal({ project, onClose, onSubmit, s
     onSubmit({ numberOfEngineers: count, requiredSkills: requiredSkills.trim(), reason: reason.trim() });
   };
 
-  const inputClass = `w-full p-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
+  const inputClass = `w-full p-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark
       ? "bg-slate-900/80 border-slate-700 text-white placeholder-slate-500"
       : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400"
@@ -45,11 +45,11 @@ export default function RequestSiteEngineerModal({ project, onClose, onSubmit, s
         <div className="flex items-start justify-between border-b pb-3 border-slate-200 dark:border-slate-800">
           <div>
             <h3 className="text-base font-bold flex items-center gap-2">
-              <UserPlus className="w-5 h-5 text-blue-500" />
+              <UserPlus className="w-5 h-5 text-teal-500" />
               <span>Request Additional Site Engineer</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              {project.projectName} • {project.projectCode}
+              {project.projectName} â€¢ {project.projectCode}
             </p>
           </div>
           <button
@@ -127,7 +127,7 @@ export default function RequestSiteEngineerModal({ project, onClose, onSubmit, s
           <button
             type="submit"
             disabled={submitting}
-            className={`px-5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-md inline-flex items-center gap-1.5 ${
+            className={`px-5 py-2 rounded-xl bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 text-white font-bold text-xs shadow-md inline-flex items-center gap-1.5 ${
               submitting ? "opacity-60 cursor-not-allowed" : ""
             }`}
           >

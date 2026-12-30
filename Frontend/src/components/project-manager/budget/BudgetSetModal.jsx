@@ -64,7 +64,7 @@ export default function BudgetSetModal({
   };
 
   const labelClass = "block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5";
-  const inputClass = `w-full rounded-xl border px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
+  const inputClass = `w-full rounded-xl border px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark
       ? "bg-slate-900/80 border-slate-700 text-white placeholder:text-slate-500"
       : "bg-white border-slate-200 text-slate-800 placeholder:text-slate-400"

@@ -52,7 +52,7 @@ export default function BudgetContingencyModal({
   };
 
   const labelClass = "block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5";
-  const inputClass = `w-full rounded-xl border px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-violet-500/30 ${
+  const inputClass = `w-full rounded-xl border px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark
       ? "bg-slate-900/80 border-slate-700 text-white placeholder:text-slate-500"
       : "bg-white border-slate-200 text-slate-800 placeholder:text-slate-400"
@@ -67,7 +67,7 @@ export default function BudgetContingencyModal({
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-violet-500/15 text-violet-600 dark:text-violet-300 flex items-center justify-center">
+            <div className="h-8 w-8 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-300 flex items-center justify-center">
               <ArrowRightLeft className="w-4 h-4" />
             </div>
             <div>
@@ -111,7 +111,7 @@ export default function BudgetContingencyModal({
             >
               {DESTINATIONS.map((key) => (
                 <option key={key} value={key}>
-                  {CATEGORY_META[key].label} — current {formatCurrency(allocations[key] || 0, currency)}
+                  {CATEGORY_META[key].label} â€” current {formatCurrency(allocations[key] || 0, currency)}
                 </option>
               ))}
             </select>
@@ -191,7 +191,7 @@ export default function BudgetContingencyModal({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 shadow-sm shadow-violet-600/25 disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-teal-600 to-purple-600 hover:from-teal-700 hover:to-purple-700 shadow-sm shadow-teal-600/25 disabled:opacity-50"
             >
               {saving ? "Transferring..." : "Transfer Funds"}
             </button>

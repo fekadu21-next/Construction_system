@@ -20,7 +20,7 @@ const PERIODS = ["DAILY", "WEEKLY", "MONTHLY"];
 
 function StatChip({ icon: Icon, value, caption, tone = "blue" }) {
   const tones = {
-    blue: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900",
+    blue: "bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-900",
     emerald:
       "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900",
     rose: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900",
@@ -116,7 +116,7 @@ export default function WorkReportsPanel({
                   }}
                   className={`px-3 py-1.5 text-[11px] font-bold ${
                     periodType === period
-                      ? "bg-blue-600 text-white"
+                      ? "bg-teal-600 text-white"
                       : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                   }`}
                 >
@@ -138,7 +138,7 @@ export default function WorkReportsPanel({
               <option value="">All projects</option>
               {projects.map((project) => (
                 <option key={project.id} value={project.id}>
-                  {project.projectCode ? `${project.projectCode} · ` : ""}
+                  {project.projectCode ? `${project.projectCode} Â· ` : ""}
                   {project.projectName}
                 </option>
               ))}
@@ -156,7 +156,7 @@ export default function WorkReportsPanel({
               className={`${fieldClass(isDark)} !w-auto !py-1.5 text-xs`}
               aria-label="From date"
             />
-            <span className="text-xs text-slate-400">→</span>
+            <span className="text-xs text-slate-400">â†’</span>
             <input
               type="date"
               value={to}
@@ -209,8 +209,8 @@ export default function WorkReportsPanel({
             caption="Quantity"
             value={
               totals.quantityByUnit.length
-                ? totals.quantityByUnit.map((item) => `${item.total} ${item.unit}`).join(" · ")
-                : "—"
+                ? totals.quantityByUnit.map((item) => `${item.total} ${item.unit}`).join(" Â· ")
+                : "â€”"
             }
             tone="amber"
           />
@@ -220,7 +220,7 @@ export default function WorkReportsPanel({
 
       {loading ? (
         <div className="flex items-center justify-center py-12 text-slate-500">
-          <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+          <div className="w-6 h-6 border-2 border-teal-600 border-t-transparent rounded-full animate-spin" />
         </div>
       ) : reports.length === 0 ? (
         <EmptyState
@@ -242,7 +242,7 @@ export default function WorkReportsPanel({
                     )}
                   </h4>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-                    {formatDate(report.periodStart)} → {formatDate(report.periodEnd)} · {report.activityCount} activities ·{" "}
+                    {formatDate(report.periodStart)} â†’ {formatDate(report.periodEnd)} Â· {report.activityCount} activities Â·{" "}
                     {report.workersTotal} workers
                   </p>
                 </div>
@@ -299,7 +299,7 @@ export default function WorkReportsPanel({
                         </td>
                         {showEngineer && (
                           <td className="py-1.5 pr-3 text-slate-600 dark:text-slate-300">
-                            {entry.engineer?.fullName || "—"}
+                            {entry.engineer?.fullName || "â€”"}
                           </td>
                         )}
                         <td className="py-1.5 pr-3 text-right font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
@@ -311,7 +311,7 @@ export default function WorkReportsPanel({
                         <td className="py-1.5 text-slate-500 dark:text-slate-400">
                           <p>{entry.description}</p>
                           {entry.problemsDelays && (
-                            <p className="text-rose-500 font-semibold mt-0.5">⚠ {entry.problemsDelays}</p>
+                            <p className="text-rose-500 font-semibold mt-0.5">âš  {entry.problemsDelays}</p>
                           )}
                         </td>
                       </tr>

@@ -5,9 +5,9 @@ const tradeLabel = (value) =>
   String(value || "").toLowerCase().replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
 
 const formatDate = (value) => {
-  if (!value) return "—";
+  if (!value) return "â€”";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
+  return Number.isNaN(date.getTime()) ? "â€”" : date.toLocaleDateString();
 };
 
 export default function WorkforceAssignmentsTab({
@@ -55,7 +55,7 @@ export default function WorkforceAssignmentsTab({
           <select
             value={selectedActivityId}
             onChange={(event) => setSelectedActivityId(event.target.value)}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+            className={`rounded-lg border px-3 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
               isDark ? "bg-[#091426] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-900"
             }`}
           >
@@ -72,14 +72,14 @@ export default function WorkforceAssignmentsTab({
           <button
             type="button"
             onClick={() => onRequestFromHr?.(selectedActivityId)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-indigo-300 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-teal-300 dark:border-teal-800 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 shrink-0"
           >
             <UserPlus className="w-3.5 h-3.5" /> Request worker from HR
           </button>
           <button
             type="button"
             onClick={() => onAdd?.(selectedActivityId, "")}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 shrink-0"
           >
             <Plus className="w-3.5 h-3.5" /> Assign worker
           </button>
@@ -95,12 +95,12 @@ export default function WorkforceAssignmentsTab({
         <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-200/70 dark:border-slate-800">
           <div>
             <h2 className="text-sm font-black tracking-tight flex items-center gap-1.5">
-              <Users className="w-4 h-4 text-blue-500" />
+              <Users className="w-4 h-4 text-teal-500" />
               Available workers on project ({employees.length})
             </h2>
             <p className={`text-[11px] font-semibold ${mutedText}`}>
               {selectedActivity
-                ? `Active workers on this project — assign directly to "${selectedActivity.title}" or request more from HR.`
+                ? `Active workers on this project â€” assign directly to "${selectedActivity.title}" or request more from HR.`
                 : "Active workers registered on this project."}
             </p>
           </div>
@@ -140,16 +140,16 @@ export default function WorkforceAssignmentsTab({
                         <p className={`text-[10px] font-mono ${mutedText}`}>{emp.employeeCode}</p>
                       </td>
                       <td className="px-3 py-2.5 text-xs font-semibold">{tradeLabel(emp.trade)}</td>
-                      <td className="px-3 py-2.5 text-xs font-semibold">{emp.phone || "—"}</td>
+                      <td className="px-3 py-2.5 text-xs font-semibold">{emp.phone || "â€”"}</td>
                       <td className="px-3 py-2.5 text-right text-xs font-semibold tabular-nums">
-                        {emp.dailyRate ? `${emp.dailyRate} ${emp.currency || "ETB"}` : "—"}
+                        {emp.dailyRate ? `${emp.dailyRate} ${emp.currency || "ETB"}` : "â€”"}
                       </td>
                       <td className="px-3 py-2.5">
                         <span
                           className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
                             alreadyAssigned
                               ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                              : "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                              : "bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300"
                           }`}
                         >
                           {alreadyAssigned ? "Assigned" : "Available"}
@@ -160,7 +160,7 @@ export default function WorkforceAssignmentsTab({
                           type="button"
                           onClick={() => onAdd?.(selectedActivityId, emp.id)}
                           disabled={alreadyAssigned}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-40"
                         >
                           <Plus className="w-3 h-3" />
                           {selectedActivity ? "Assign to activity" : "Assign"}
@@ -228,10 +228,10 @@ export default function WorkforceAssignmentsTab({
                       {row.activityTitle || "Project-level"}
                     </td>
                     <td className="px-3 py-3 text-xs font-semibold">
-                      {formatDate(row.startDate)} → {formatDate(row.endDate)}
+                      {formatDate(row.startDate)} â†’ {formatDate(row.endDate)}
                     </td>
                     <td className="px-3 py-3 text-right text-xs font-semibold tabular-nums">
-                      {row.dailyRate ? `${row.dailyRate} ETB` : "—"}
+                      {row.dailyRate ? `${row.dailyRate} ETB` : "â€”"}
                     </td>
                     <td className="px-5 py-3">
                       <div className="flex items-center justify-end gap-1">

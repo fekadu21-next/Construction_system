@@ -2,7 +2,7 @@ import { useState } from "react";
 import { X } from "lucide-react";
 
 const inputClass = (isDark) =>
-  `w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+  `w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark ? "bg-[#091426] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-900"
   }`;
 
@@ -48,7 +48,7 @@ export default function WorkforceRequestDecisionModal({ isDark, request, saving,
           <div>
             <h2 className="text-sm font-black tracking-tight">Review workforce request</h2>
             <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-              {request.requestNumber} · {request.activityTitle || request.projectName || "Project"} · {request.requestedByName || "Site Engineer"}
+              {request.requestNumber} Â· {request.activityTitle || request.projectName || "Project"} Â· {request.requestedByName || "Site Engineer"}
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={saving} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50">
@@ -68,7 +68,7 @@ export default function WorkforceRequestDecisionModal({ isDark, request, saving,
             </div>
             <div className={`rounded-xl border p-2 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
               <p className="text-[10px] uppercase font-bold text-slate-500">Requested</p>
-              <p className="font-black">{request.createdAt ? new Date(request.createdAt).toLocaleDateString() : "—"}</p>
+              <p className="font-black">{request.createdAt ? new Date(request.createdAt).toLocaleDateString() : "â€”"}</p>
             </div>
             <div className={`rounded-xl border p-2 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
               <p className="text-[10px] uppercase font-bold text-slate-500">Items</p>
@@ -111,7 +111,7 @@ export default function WorkforceRequestDecisionModal({ isDark, request, saving,
                       />
                     </td>
                     <td className="py-2.5 px-2 tabular-nums text-emerald-700 dark:text-emerald-300">
-                      {item.approvedQuantity === null || item.approvedQuantity === undefined ? "—" : item.approvedQuantity}
+                      {item.approvedQuantity === null || item.approvedQuantity === undefined ? "â€”" : item.approvedQuantity}
                     </td>
                   </tr>
                 ))}
@@ -129,7 +129,7 @@ export default function WorkforceRequestDecisionModal({ isDark, request, saving,
               const colorClass = option.color === "emerald"
                 ? "bg-emerald-600 border-emerald-600"
                 : option.color === "blue"
-                ? "bg-blue-600 border-blue-600"
+                ? "bg-teal-600 border-teal-600"
                 : "bg-rose-600 border-rose-600";
               return (
                 <button
@@ -169,9 +169,9 @@ export default function WorkforceRequestDecisionModal({ isDark, request, saving,
             type="button"
             onClick={submit}
             disabled={saving || (decision === "REJECTED" && notes.trim().length < 3)}
-            className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
+            className="px-4 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60"
           >
-            {saving ? "Saving…" : decision === "REJECTED" ? "Reject Request" : "Approve & Send to HR"}
+            {saving ? "Savingâ€¦" : decision === "REJECTED" ? "Reject Request" : "Approve & Send to HR"}
           </button>
         </footer>
       </div>

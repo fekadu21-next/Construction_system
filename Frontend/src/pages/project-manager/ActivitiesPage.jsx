@@ -194,7 +194,7 @@ export default function ActivitiesPage() {
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               Activities
             </h1>
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900">
+            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300 border border-teal-200 dark:border-teal-900">
               {activities.length} total
             </span>
           </div>
@@ -218,7 +218,7 @@ export default function ActivitiesPage() {
                 presetMilestoneId: milestoneFilter || "",
               })
             }
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 shadow-sm shadow-blue-600/30"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 shadow-sm shadow-teal-600/30"
           >
             <Plus className="w-4 h-4" /> New activity
           </button>
@@ -267,31 +267,31 @@ export default function ActivitiesPage() {
       </KpiGrid>
 
       {pendingResourceRequests.length > 0 && (
-        <div className="rounded-2xl border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/20 overflow-hidden">
-          <div className="flex items-center gap-2 px-3.5 py-2.5 border-b border-blue-200/70 dark:border-blue-900/70">
-            <Layers className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-            <p className="text-[11px] font-bold text-blue-800 dark:text-blue-200">
+        <div className="rounded-2xl border border-teal-200 dark:border-teal-900 bg-teal-50/70 dark:bg-teal-950/20 overflow-hidden">
+          <div className="flex items-center gap-2 px-3.5 py-2.5 border-b border-teal-200/70 dark:border-teal-900/70">
+            <Layers className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+            <p className="text-[11px] font-bold text-teal-800 dark:text-teal-200">
               {pendingResourceRequests.length} resource request
               {pendingResourceRequests.length > 1 ? "s" : ""} awaiting your review.
             </p>
           </div>
-          <div className="divide-y divide-blue-200/60 dark:divide-blue-900/60">
+          <div className="divide-y divide-teal-200/60 dark:divide-teal-900/60">
             {pendingResourceRequests.map((request) => {
               const types = [...new Set((request.items || []).map((item) => RESOURCE_TYPE_LABELS[item.type] || item.type))];
               return (
                 <div key={request.id} className="flex flex-wrap items-center gap-2 px-3.5 py-2.5">
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate">
-                      {request.requestNumber} · {request.activityTitle || "Activity"}
+                      {request.requestNumber} Â· {request.activityTitle || "Activity"}
                     </p>
                     <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                      {request.requestedByName} · {types.join(", ")} ·{" "}
+                      {request.requestedByName} Â· {types.join(", ")} Â·{" "}
                       {request.createdAt ? new Date(request.createdAt).toLocaleDateString() : ""}
                     </p>
                   </div>
                   <button
                     onClick={() => openActivity(request.activityId, "materials")}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 text-white text-[10px] font-bold hover:bg-blue-700"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-600 text-white text-[10px] font-bold hover:bg-teal-700"
                   >
                     Review
                   </button>
@@ -313,9 +313,9 @@ export default function ActivitiesPage() {
             </div>
           )}
           {clarificationCount > 0 && (
-            <div className="rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50 dark:bg-indigo-950/30 px-3.5 py-2.5 flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-              <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+            <div className="rounded-xl border border-teal-200 dark:border-teal-900 bg-teal-50 dark:bg-teal-950/30 px-3.5 py-2.5 flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+              <p className="text-[11px] font-semibold text-teal-700 dark:text-teal-300">
                 {clarificationCount} clarification request{clarificationCount > 1 ? "s" : ""} need a response.
               </p>
             </div>
@@ -330,7 +330,7 @@ export default function ActivitiesPage() {
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search activities, projects or milestones…"
+              placeholder="Search activities, projects or milestonesâ€¦"
               className={`${fieldClass(isDark)} !pl-8 !py-1.5 text-xs`}
             />
           </div>
@@ -346,7 +346,7 @@ export default function ActivitiesPage() {
             <option value="ALL">All projects</option>
             {projects.map((project) => (
               <option key={project.id} value={project.id}>
-                {project.projectCode ? `${project.projectCode} · ` : ""}
+                {project.projectCode ? `${project.projectCode} Â· ` : ""}
                 {project.projectName}
               </option>
             ))}
@@ -404,8 +404,8 @@ export default function ActivitiesPage() {
         <div className="p-3">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-20 text-slate-500">
-              <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-2" />
-              <span className="text-xs font-semibold">Loading activities…</span>
+              <div className="w-7 h-7 border-2 border-teal-600 border-t-transparent rounded-full animate-spin mb-2" />
+              <span className="text-xs font-semibold">Loading activitiesâ€¦</span>
             </div>
           ) : filteredActivities.length === 0 ? (
             <EmptyState
@@ -421,7 +421,7 @@ export default function ActivitiesPage() {
                 !hasFilters && (
                   <button
                     onClick={() => setActivityForm({ presetProjectId: "", presetMilestoneId: "" })}
-                    className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-blue-600 text-white hover:bg-blue-700"
+                    className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-teal-600 text-white hover:bg-teal-700"
                   >
                     <Plus className="w-3.5 h-3.5" /> New activity
                   </button>
@@ -465,7 +465,7 @@ export default function ActivitiesPage() {
                               </span>
                             )}
                             {clarify > 0 && (
-                              <span className="px-1.5 py-0.2 rounded-full bg-indigo-600 text-white text-[9px] font-black">
+                              <span className="px-1.5 py-0.2 rounded-full bg-teal-600 text-white text-[9px] font-black">
                                 {clarify} Q
                               </span>
                             )}
@@ -501,7 +501,7 @@ export default function ActivitiesPage() {
                                   {assignee.isLead ? (
                                     <Crown className="w-3 h-3 text-amber-500 shrink-0" />
                                   ) : (
-                                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0 ml-0.5" />
+                                    <span className="w-1.5 h-1.5 rounded-full bg-teal-500 shrink-0 ml-0.5" />
                                   )}
                                   <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate max-w-[160px]">
                                     {assignee.siteEngineer.fullName}
@@ -516,7 +516,7 @@ export default function ActivitiesPage() {
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
                           <p className="text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                            {formatDate(activity.plannedStartDate)} → {formatDate(activity.plannedEndDate)}
+                            {formatDate(activity.plannedStartDate)} â†’ {formatDate(activity.plannedEndDate)}
                           </p>
                           {activity.isOverdue && (
                             <p className="text-[10px] font-bold text-rose-500">Overdue</p>
@@ -563,7 +563,7 @@ export default function ActivitiesPage() {
                                   event.stopPropagation();
                                   setActivityForm({ activity });
                                 }}
-                                className="p-1.5 rounded-lg text-blue-600 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                                className="p-1.5 rounded-lg text-teal-600 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40"
                                 title="Edit activity"
                               >
                                 <Pencil className="w-4 h-4" />
@@ -629,7 +629,7 @@ export default function ActivitiesPage() {
         <ConfirmDeleteModal
           isDark={isDark}
           title="Delete activity"
-          description={`Delete “${deleteTarget.title}”? Activities with dependencies, approved work logs, or completed status cannot be deleted. Consider cancelling instead.`}
+          description={`Delete â€œ${deleteTarget.title}â€? Activities with dependencies, approved work logs, or completed status cannot be deleted. Consider cancelling instead.`}
           confirmLabel="Delete activity"
           busy={deleting}
           error={deleteError}

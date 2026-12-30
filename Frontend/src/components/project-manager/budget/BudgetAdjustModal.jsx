@@ -116,7 +116,7 @@ export default function BudgetAdjustModal({
   };
 
   const labelClass = "block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5";
-  const inputClass = `w-full rounded-xl border px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
+  const inputClass = `w-full rounded-xl border px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark
       ? "bg-slate-900/80 border-slate-700 text-white placeholder:text-slate-500"
       : "bg-white border-slate-200 text-slate-800 placeholder:text-slate-400"
@@ -136,7 +136,7 @@ export default function BudgetAdjustModal({
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-300 flex items-center justify-center">
+            <div className="h-8 w-8 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-300 flex items-center justify-center">
               <SlidersHorizontal className="w-4 h-4" />
             </div>
             <div>
@@ -168,7 +168,7 @@ export default function BudgetAdjustModal({
                   title={hint}
                   className={`flex flex-col items-center gap-1 rounded-xl border px-2 py-2.5 text-xs font-bold transition-colors ${
                     active
-                      ? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-700"
+                      ? "border-teal-500 bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-700"
                       : isDark
                       ? "border-slate-700 text-slate-400 hover:bg-slate-800"
                       : "border-slate-200 text-slate-500 hover:bg-slate-50"
@@ -335,7 +335,7 @@ export default function BudgetAdjustModal({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-sm shadow-blue-600/25 disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-700 hover:to-teal-700 shadow-sm shadow-teal-600/25 disabled:opacity-50"
             >
               {saving ? "Saving..." : "Apply Adjustment"}
             </button>

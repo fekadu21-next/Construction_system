@@ -27,9 +27,9 @@ export default function SiteEngineerRequestsPanel({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
         <div>
           <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <ClipboardList className="w-5 h-5 text-blue-600 dark:text-cyan-400" />
+            <ClipboardList className="w-5 h-5 text-teal-600 dark:text-cyan-400" />
             <span>Site Engineer Requests</span>
-            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-cyan-300">
+            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-cyan-300">
               {counts.ALL || 0}
             </span>
           </h2>
@@ -46,7 +46,7 @@ export default function SiteEngineerRequestsPanel({
               onClick={() => onStatusChange(tab)}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
                 statusFilter === tab
-                  ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-600/30"
+                  ? "bg-gradient-to-r from-teal-600 to-teal-600 text-white shadow-sm shadow-teal-600/30"
                   : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
               }`}
             >
@@ -58,7 +58,7 @@ export default function SiteEngineerRequestsPanel({
 
       {loading ? (
         <div className="text-center py-10 text-slate-500">
-          <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+          <div className="w-6 h-6 border-2 border-teal-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
           <span className="text-xs font-semibold">Loading requests...</span>
         </div>
       ) : requests.length === 0 ? (
@@ -71,7 +71,7 @@ export default function SiteEngineerRequestsPanel({
           <button
             type="button"
             onClick={onRequestEngineer}
-            className="mt-3 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-sm inline-flex items-center gap-1.5"
+            className="mt-3 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 text-white text-xs font-bold shadow-sm inline-flex items-center gap-1.5"
           >
             <UserPlus className="w-3.5 h-3.5" />
             New Request
@@ -113,7 +113,7 @@ export default function SiteEngineerRequestsPanel({
                     )}
                   </td>
                   <td className="px-4 py-3 align-top text-center">
-                    <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-cyan-300 text-xs font-black">
+                    <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-cyan-300 text-xs font-black">
                       {req.numberOfEngineers}
                     </span>
                   </td>
@@ -147,7 +147,7 @@ export default function SiteEngineerRequestsPanel({
                         </p>
                         <p className="text-[10px] text-slate-400 mt-0.5">
                           {req.reviewedByName || "General Manager"}
-                          {req.reviewedAt ? ` • ${formatDate(req.reviewedAt)}` : ""}
+                          {req.reviewedAt ? ` â€¢ ${formatDate(req.reviewedAt)}` : ""}
                         </p>
                       </div>
                     ) : (

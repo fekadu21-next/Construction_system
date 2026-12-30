@@ -5,7 +5,7 @@ import ResourceRequestsReview from "./ResourceRequestsReview.jsx";
 
 const STATUS_STYLES = {
   PENDING: "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800",
-  PARTIALLY_APPROVED: "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800",
+  PARTIALLY_APPROVED: "bg-teal-100 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800",
   CHANGES_REQUESTED: "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800",
   APPROVED: "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800",
   REJECTED: "bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800",
@@ -149,7 +149,7 @@ export default function ActivityMaterialsPanel({ isDark, activityId, notify, onC
   if (loading) {
     return (
       <div className="flex items-center justify-center py-10">
-        <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+        <div className="w-6 h-6 border-2 border-teal-600 border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -165,7 +165,7 @@ export default function ActivityMaterialsPanel({ isDark, activityId, notify, onC
   const { materials = [], planOptions = [], requests = [] } = data;
   const allocatable = planOptions.filter((option) => option.availableToAllocate > 0);
   const mutedText = isDark ? "text-slate-400" : "text-slate-500";
-  const inputClass = `rounded-lg border px-2.5 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+  const inputClass = `rounded-lg border px-2.5 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-900"
   }`;
 
@@ -173,7 +173,7 @@ export default function ActivityMaterialsPanel({ isDark, activityId, notify, onC
     <div className="space-y-4">
       <Panel isDark={isDark}>
         <div className="flex items-center gap-2 mb-3">
-          <Layers className="w-4 h-4 text-blue-600" />
+          <Layers className="w-4 h-4 text-teal-600" />
           <h3 className="text-xs font-black uppercase tracking-wide text-slate-400">Resource requests</h3>
         </div>
         <ResourceRequestsReview
@@ -189,7 +189,7 @@ export default function ActivityMaterialsPanel({ isDark, activityId, notify, onC
 
       <Panel isDark={isDark}>
         <div className="flex items-center gap-2 mb-3">
-          <Package className="w-4 h-4 text-blue-600" />
+          <Package className="w-4 h-4 text-teal-600" />
           <h3 className="text-xs font-black uppercase tracking-wide text-slate-400">Allocate from project plan</h3>
         </div>
         {allocatable.length === 0 ? (
@@ -206,10 +206,10 @@ export default function ActivityMaterialsPanel({ isDark, activityId, notify, onC
                 className={`${inputClass} w-full`}
                 disabled={busy}
               >
-                <option value="">Select material…</option>
+                <option value="">Select materialâ€¦</option>
                 {allocatable.map((option) => (
                   <option key={option.materialId} value={option.materialId}>
-                    {option.materialName} — {num(option.availableToAllocate)} {option.unit} available
+                    {option.materialName} â€” {num(option.availableToAllocate)} {option.unit} available
                   </option>
                 ))}
               </select>
@@ -230,7 +230,7 @@ export default function ActivityMaterialsPanel({ isDark, activityId, notify, onC
             <button
               onClick={allocate}
               disabled={busy}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60"
             >
               <Plus className="w-3.5 h-3.5" /> Allocate
             </button>
@@ -329,7 +329,7 @@ export default function ActivityMaterialsPanel({ isDark, activityId, notify, onC
                       <p className="text-xs font-black">{request.requestNumber}</p>
                       <p className={`text-[10px] font-semibold ${mutedText}`}>
                         {request.requestedByName || "Site Engineer"}
-                        {request.urgency ? ` · ${request.urgency}` : ""}
+                        {request.urgency ? ` Â· ${request.urgency}` : ""}
                       </p>
                     </div>
                     <span
@@ -351,7 +351,7 @@ export default function ActivityMaterialsPanel({ isDark, activityId, notify, onC
                         <p className="flex-1 min-w-0 text-[11px] font-bold truncate">
                           {item.itemName}
                           <span className={`ml-1 font-semibold ${mutedText}`}>
-                            · requested {num(item.quantity)} {item.unit}
+                            Â· requested {num(item.quantity)} {item.unit}
                           </span>
                         </p>
                         {decidable ? (
@@ -382,7 +382,7 @@ export default function ActivityMaterialsPanel({ isDark, activityId, notify, onC
                           </label>
                         ) : (
                           <span className="text-[10px] font-bold tabular-nums shrink-0">
-                            approved {item.approvedQuantity === null ? "—" : num(item.approvedQuantity)}
+                            approved {item.approvedQuantity === null ? "â€”" : num(item.approvedQuantity)}
                           </span>
                         )}
                       </div>

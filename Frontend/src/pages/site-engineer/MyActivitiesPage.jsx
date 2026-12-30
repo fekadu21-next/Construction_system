@@ -60,7 +60,7 @@ const siteToday = () => {
 };
 
 const inputClass = (isDark) =>
-  `w-full px-3 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 ${
+  `w-full px-3 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40 ${
     isDark
       ? "bg-slate-800/70 border-slate-700 text-slate-100 placeholder:text-slate-500"
       : "bg-white border-slate-200 text-slate-900 placeholder:text-slate-400"
@@ -138,7 +138,7 @@ function PromptModal({ title, placeholder, submitLabel, onClose, onSubmit, isDar
           <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
             Cancel
           </button>
-          <button type="submit" disabled={saving} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold disabled:opacity-60">
+          <button type="submit" disabled={saving} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold disabled:opacity-60">
             {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             {submitLabel}
           </button>
@@ -159,7 +159,7 @@ const CLARIFICATION_TOPICS = [
 
 const CLARIFICATION_STATUS_STYLES = {
   OPEN: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
-  ANSWERED: "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900",
+  ANSWERED: "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900",
   RESOLVED: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
 };
 
@@ -202,7 +202,7 @@ function RequestClarificationModal({ activity, engineerName, onClose, onSubmitte
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white">Request clarification</h2>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              {activity.project?.projectCode ? `${activity.project.projectCode} · ` : ""}
+              {activity.project?.projectCode ? `${activity.project.projectCode} Ã‚Â· ` : ""}
               {activity.title}
             </p>
           </div>
@@ -261,7 +261,7 @@ function RequestClarificationModal({ activity, engineerName, onClose, onSubmitte
           <button type="button" onClick={onClose} disabled={saving} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
             Cancel
           </button>
-          <button type="submit" disabled={saving} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold disabled:opacity-60">
+          <button type="submit" disabled={saving} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold disabled:opacity-60">
             {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             Submit clarification
           </button>
@@ -331,14 +331,14 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
         <header
           className={`relative shrink-0 overflow-hidden border-b ${
             isDark
-              ? "border-slate-800 bg-gradient-to-r from-blue-950/80 via-[#0d1c33] to-[#0b172d]"
-              : "border-slate-200 bg-gradient-to-r from-blue-50/90 via-white to-white"
+              ? "border-slate-800 bg-gradient-to-r from-teal-950/80 via-[#0d1c33] to-[#0b172d]"
+              : "border-slate-200 bg-gradient-to-r from-teal-50/90 via-white to-white"
           }`}
         >
-          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-600 via-cyan-500 to-indigo-500" />
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-teal-600 via-cyan-500 to-teal-500" />
           <div className="px-5 sm:px-6 py-4 flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.15em] text-blue-600 dark:text-cyan-400 mb-1.5">
+              <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.15em] text-teal-600 dark:text-cyan-400 mb-1.5">
                 <ClipboardList className="w-3.5 h-3.5" /> Activity details
               </div>
               <h2 className="text-lg sm:text-xl font-black tracking-tight text-slate-900 dark:text-white leading-snug">
@@ -346,7 +346,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
               </h2>
               {activity && (
                 <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-1">
-                  <span className="px-1.5 py-0.5 rounded-md bg-blue-100/90 dark:bg-blue-500/15 text-blue-700 dark:text-cyan-300 font-mono text-[10px]">
+                  <span className="px-1.5 py-0.5 rounded-md bg-teal-100/90 dark:bg-teal-500/15 text-teal-700 dark:text-cyan-300 font-mono text-[10px]">
                     {activity.project?.projectCode}
                   </span>
                   <span className="truncate">{activity.project?.projectName}</span>
@@ -359,7 +359,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                   <Badge className={ACTIVITY_STATUS_STYLES[activity.status]}>{label(activity.status)}</Badge>
                   <Badge className={PRIORITY_STYLES[activity.priority]}>{activity.priority} priority</Badge>
                   {activity.myAcceptance?.isLead && (
-                    <Badge className="bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800">
+                    <Badge className="bg-teal-100 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800">
                       Lead engineer
                     </Badge>
                   )}
@@ -385,7 +385,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
             <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
               <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Schedule</p>
               <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
-                {formatDate(activity.plannedStartDate)} → {formatDate(activity.plannedEndDate)}
+                {formatDate(activity.plannedStartDate)} Ã¢â€ â€™ {formatDate(activity.plannedEndDate)}
               </p>
             </div>
             <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
@@ -401,15 +401,15 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
               <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Role &amp; Team</p>
               <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
                 {activity.myAcceptance?.isLead ? "Lead Engineer" : "Site Engineer"}
-                {activity.teamSize ? ` · ${activity.teamSize} on team` : ""}
+                {activity.teamSize ? ` Ã‚Â· ${activity.teamSize} on team` : ""}
               </p>
             </div>
             <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
               <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">My work logs</p>
               <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">
                 {loading && !Array.isArray(activity.workLogs)
-                  ? "Syncing…"
-                  : `${myLogs.length} logged${activity.pendingLogsCount ? ` · ${activity.pendingLogsCount} pending` : ""}`}
+                  ? "SyncingÃ¢â‚¬Â¦"
+                  : `${myLogs.length} logged${activity.pendingLogsCount ? ` Ã‚Â· ${activity.pendingLogsCount} pending` : ""}`}
               </p>
             </div>
           </div>
@@ -451,7 +451,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                   <div className={`rounded-xl border p-3.5 ${softCard}`}>
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Progress</p>
-                      <span className="text-sm font-black text-blue-600 dark:text-cyan-400">
+                      <span className="text-sm font-black text-teal-600 dark:text-cyan-400">
                         {activity.progressPercent ?? 0}%
                       </span>
                     </div>
@@ -466,7 +466,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                       <CalendarDays className="w-3 h-3" /> Planned dates
                     </p>
                     <p className={`text-xs font-black mt-1.5 ${activity.isOverdue ? "text-rose-600" : "text-slate-800 dark:text-slate-100"}`}>
-                      {formatDate(activity.plannedStartDate)} → {formatDate(activity.plannedEndDate)}
+                      {formatDate(activity.plannedStartDate)} Ã¢â€ â€™ {formatDate(activity.plannedEndDate)}
                     </p>
                   </div>
                   <div className={`rounded-xl border p-3.5 ${softCard}`}>
@@ -480,7 +480,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                       <Layers className="w-3 h-3" /> Milestone
                     </p>
                     <p className="text-sm font-black text-slate-800 dark:text-slate-100 mt-1.5 truncate" title={activity.milestone?.milestoneName}>
-                      {activity.milestone?.milestoneName || "—"}
+                      {activity.milestone?.milestoneName || "Ã¢â‚¬â€"}
                     </p>
                   </div>
                 </div>
@@ -502,7 +502,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                         onClick={() => setClarifyOpen(true)}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800"
                       >
-                        <MessageSquare className="w-4 h-4 text-indigo-500" /> Request clarification
+                        <MessageSquare className="w-4 h-4 text-teal-500" /> Request clarification
                       </button>
                     </>
                   )}
@@ -513,7 +513,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                         <button
                           onClick={() => runAction("start", () => siteEngineerService.startActivity(activity.id))}
                           disabled={actionLoading === "start"}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-sm shadow-blue-600/20 disabled:opacity-60"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-sm shadow-teal-600/20 disabled:opacity-60"
                         >
                           <ArrowRight className="w-4 h-4" /> Start work
                         </button>
@@ -522,7 +522,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                         onClick={() => setClarifyOpen(true)}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800"
                       >
-                        <MessageSquare className="w-4 h-4 text-indigo-500" /> Request clarification
+                        <MessageSquare className="w-4 h-4 text-teal-500" /> Request clarification
                       </button>
                     </>
                   )}
@@ -531,7 +531,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                     <>
                       <Link
                         to={`/site-engineer/site-diary?activityId=${activity.id}&log=1`}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm shadow-indigo-600/20"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-sm shadow-teal-600/20"
                       >
                         <BookOpen className="w-4 h-4" /> Open Site Diary
                       </Link>
@@ -539,7 +539,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                         onClick={() => setClarifyOpen(true)}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800"
                       >
-                        <MessageSquare className="w-4 h-4 text-indigo-500" /> Request clarification
+                        <MessageSquare className="w-4 h-4 text-teal-500" /> Request clarification
                       </button>
                     </>
                   )}
@@ -585,7 +585,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 text-xs">
                   <div className={`p-4 rounded-2xl border ${softCard}`}>
                     <p className="font-black uppercase tracking-wider text-[10px] text-slate-400 mb-2.5 flex items-center gap-1.5">
-                      <Layers className="w-3.5 h-3.5 text-blue-500" /> Dependencies
+                      <Layers className="w-3.5 h-3.5 text-teal-500" /> Dependencies
                     </p>
                     {activity.dependencies.length === 0 ? (
                       <p className="text-slate-500">No prerequisites for this activity.</p>
@@ -606,7 +606,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                   </div>
                   <div className={`p-4 rounded-2xl border ${softCard}`}>
                     <p className="font-black uppercase tracking-wider text-[10px] text-slate-400 mb-2.5 flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-indigo-500" /> Site team
+                      <Users className="w-3.5 h-3.5 text-teal-500" /> Site team
                     </p>
                     <ul className="space-y-2">
                       {activity.assignees.map((assignee) => (
@@ -614,7 +614,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                           <span className="truncate text-slate-700 dark:text-slate-300 font-semibold">
                             {assignee.siteEngineer?.fullName}
                             {assignee.isLead && (
-                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[9px] font-black uppercase">
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 text-[9px] font-black uppercase">
                                 Lead
                               </span>
                             )}
@@ -638,9 +638,9 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                 <div className={`p-4 rounded-2xl border space-y-3 text-xs ${softCard}`}>
                   <div className="flex items-center justify-between gap-2">
                     <p className="font-black uppercase tracking-wider text-[10px] text-slate-400 flex items-center gap-1.5">
-                      <MessageSquare className="w-3.5 h-3.5 text-indigo-500" /> Clarifications ({(activity.clarifications || []).length})
+                      <MessageSquare className="w-3.5 h-3.5 text-teal-500" /> Clarifications ({(activity.clarifications || []).length})
                     </p>
-                    <span className="text-[10px] font-semibold text-slate-400">Open → Answered → Resolved</span>
+                    <span className="text-[10px] font-semibold text-slate-400">Open Ã¢â€ â€™ Answered Ã¢â€ â€™ Resolved</span>
                   </div>
                   {(activity.clarifications || []).length === 0 ? (
                     <p className="text-slate-500">No clarification requests submitted for this activity.</p>
@@ -666,14 +666,14 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                           </div>
                           <p className="text-slate-800 dark:text-slate-100 whitespace-pre-wrap">{item.question}</p>
                           {item.attachmentUrl && (
-                            <a href={item.attachmentUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-cyan-400 hover:underline">
+                            <a href={item.attachmentUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-600 dark:text-cyan-400 hover:underline">
                               <Paperclip className="w-3 h-3" /> {item.attachmentUrl}
                             </a>
                           )}
                           {item.response && (
-                            <div className={`rounded-lg border p-2.5 ${isDark ? "bg-slate-900/60 border-slate-800" : "bg-blue-50/70 border-blue-200/70"}`}>
-                              <p className="text-[10px] font-black uppercase text-blue-600 dark:text-cyan-400">
-                                PM Reply {item.respondedByName ? `· ${item.respondedByName}` : ""}
+                            <div className={`rounded-lg border p-2.5 ${isDark ? "bg-slate-900/60 border-slate-800" : "bg-teal-50/70 border-teal-200/70"}`}>
+                              <p className="text-[10px] font-black uppercase text-teal-600 dark:text-cyan-400">
+                                PM Reply {item.respondedByName ? `Ã‚Â· ${item.respondedByName}` : ""}
                               </p>
                               <p className="mt-1 text-slate-700 dark:text-slate-200 whitespace-pre-wrap">{item.response}</p>
                             </div>
@@ -709,7 +709,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                 {showHistory && (
                   <div className={`p-4 rounded-2xl border space-y-2.5 text-xs ${softCard}`}>
                     <p className="font-black uppercase tracking-wider text-[10px] text-slate-400 flex items-center gap-1.5">
-                      <History className="w-3.5 h-3.5 text-blue-500" /> Activity History
+                      <History className="w-3.5 h-3.5 text-teal-500" /> Activity History
                     </p>
                     {!(activity.events || []).length ? (
                       <p className="text-slate-500">No activity history recorded yet.</p>
@@ -720,7 +720,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                             <div>
                               <p className="font-semibold text-slate-700 dark:text-slate-200">{ev.message}</p>
                               <p className="text-[10px] text-slate-400">
-                                {ev.actor?.fullName ? `${ev.actor.fullName} · ` : ""}{label(ev.eventType)}
+                                {ev.actor?.fullName ? `${ev.actor.fullName} Ã‚Â· ` : ""}{label(ev.eventType)}
                               </p>
                             </div>
                             <span className="text-[10px] text-slate-400 whitespace-nowrap">{formatDate(ev.createdAt)}</span>
@@ -929,7 +929,7 @@ export default function MyActivitiesPage() {
                 onClick={() => setTab(tabDef.key)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
                   tab === tabDef.key
-                    ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-600/30"
+                    ? "bg-gradient-to-r from-teal-600 to-teal-600 text-white shadow-sm shadow-teal-600/30"
                     : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                 }`}
               >
@@ -946,7 +946,7 @@ export default function MyActivitiesPage() {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search activity, project..."
-                className={`w-56 pl-8 pr-3 py-1.5 text-xs rounded-xl border focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                className={`w-56 pl-8 pr-3 py-1.5 text-xs rounded-xl border focus:outline-none focus:ring-1 focus:ring-teal-500 ${
                   isDark
                     ? "bg-slate-800 border-slate-700 text-slate-100"
                     : "bg-slate-50 border-slate-200 text-slate-800"
@@ -957,7 +957,7 @@ export default function MyActivitiesPage() {
             <select
               value={projectFilter}
               onChange={(event) => setProjectFilter(event.target.value)}
-              className={`px-3 py-1.5 text-xs rounded-xl border focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+              className={`px-3 py-1.5 text-xs rounded-xl border focus:outline-none focus:ring-1 focus:ring-teal-500 ${
                 isDark
                   ? "bg-slate-800 border-slate-700 text-slate-100"
                   : "bg-slate-50 border-slate-200 text-slate-800"
@@ -1013,11 +1013,11 @@ export default function MyActivitiesPage() {
                     <td className="py-3 px-2">
                       <p className="font-bold text-slate-800 dark:text-slate-100 line-clamp-1">{activity.title}</p>
                       <p className="text-[10px] text-slate-500 mt-0.5">
-                        {activity.project.projectCode} · {activity.project.projectName}
+                        {activity.project.projectCode} Ã‚Â· {activity.project.projectName}
                       </p>
                     </td>
                     <td className="py-3 px-2 text-slate-600 dark:text-slate-300">
-                      <span className="line-clamp-1">{activity.milestone?.milestoneName || "—"}</span>
+                      <span className="line-clamp-1">{activity.milestone?.milestoneName || "Ã¢â‚¬â€"}</span>
                     </td>
                     <td className="py-3 px-2 text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       <span className={activity.isOverdue ? "text-rose-600 font-semibold" : ""}>
@@ -1052,7 +1052,7 @@ export default function MyActivitiesPage() {
                         {activity.pendingLogsCount === 0 &&
                           activity.returnedLogsCount === 0 &&
                           !(activity.hasLogToday && activity.canLog) && (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-slate-400">Ã¢â‚¬â€</span>
                           )}
                       </div>
                     </td>
@@ -1073,7 +1073,7 @@ export default function MyActivitiesPage() {
                           <Link
                             to={`/site-engineer/site-diary?activityId=${activity.id}&log=1`}
                             onClick={(event) => event.stopPropagation()}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold whitespace-nowrap"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-[11px] font-bold whitespace-nowrap"
                           >
                             <Plus className="w-3 h-3" /> Log
                           </Link>
@@ -1081,7 +1081,7 @@ export default function MyActivitiesPage() {
                         <Link
                           to={`/site-engineer/material-tracking?activityId=${activity.id}`}
                           onClick={(event) => event.stopPropagation()}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-[11px] font-bold whitespace-nowrap"
                         >
                           <Package className="w-3 h-3" /> Request
                         </Link>

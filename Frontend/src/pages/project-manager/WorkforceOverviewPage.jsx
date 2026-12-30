@@ -52,15 +52,15 @@ const tradeLabel = (value) =>
     .replace(/\b\w/g, (char) => char.toUpperCase());
 
 const formatDate = (value) => {
-  if (!value) return "—";
+  if (!value) return "â€”";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
+  return Number.isNaN(date.getTime()) ? "â€”" : date.toLocaleDateString();
 };
 
 function KpiCard({ isDark, label, value, hint, tone = "slate" }) {
   const tones = {
     slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
-    blue: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
+    blue: "bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300",
     amber: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
     emerald: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
   };
@@ -115,7 +115,7 @@ function PlanModal({ isDark, mode, line, onClose, onSave, saving, error }) {
               list="pm-workforce-trades"
               value={form.trade}
               onChange={(event) => setForm((current) => ({ ...current, trade: event.target.value }))}
-              className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+              className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
                 isDark ? "bg-[#091426] border-slate-700" : "bg-white border-slate-300"
               }`}
               placeholder="MASON"
@@ -136,7 +136,7 @@ function PlanModal({ isDark, mode, line, onClose, onSave, saving, error }) {
               max="10000"
               value={form.plannedWorkers}
               onChange={(event) => setForm((current) => ({ ...current, plannedWorkers: event.target.value }))}
-              className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+              className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
                 isDark ? "bg-[#091426] border-slate-700" : "bg-white border-slate-300"
               }`}
               required
@@ -149,7 +149,7 @@ function PlanModal({ isDark, mode, line, onClose, onSave, saving, error }) {
               rows={3}
               value={form.notes}
               onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))}
-              className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+              className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${
                 isDark ? "bg-[#091426] border-slate-700" : "bg-white border-slate-300"
               }`}
               placeholder="Shift coverage, experience level or timing."
@@ -171,9 +171,9 @@ function PlanModal({ isDark, mode, line, onClose, onSave, saving, error }) {
           <button
             type="submit"
             disabled={saving}
-            className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
+            className="px-4 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60"
           >
-            {saving ? "Saving…" : mode === "add" ? "Add plan" : "Save changes"}
+            {saving ? "Savingâ€¦" : mode === "add" ? "Add plan" : "Save changes"}
           </button>
         </div>
       </form>
@@ -203,7 +203,7 @@ function DecisionModal({ isDark, registration, onClose, onDecide, busy, error })
           <div>
             <h2 className="text-sm font-black">Review workforce registration</h2>
             <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-              {registration.fullName} · {tradeLabel(registration.trade)}
+              {registration.fullName} Â· {tradeLabel(registration.trade)}
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={busy} className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
@@ -213,7 +213,7 @@ function DecisionModal({ isDark, registration, onClose, onDecide, busy, error })
 
         <div className={`rounded-xl border px-3 py-2.5 mt-4 text-[11px] font-semibold ${isDark ? "bg-slate-900/60 border-slate-800" : "bg-slate-50 border-slate-200"}`}>
           <p><span className="text-slate-400">Registration:</span> {registration.registrationNumber}</p>
-          <p><span className="text-slate-400">Phone:</span> {registration.phone || "—"}</p>
+          <p><span className="text-slate-400">Phone:</span> {registration.phone || "â€”"}</p>
           <p><span className="text-slate-400">Daily rate:</span> {registration.dailyRate ? `${registration.dailyRate} ETB` : "Not set"}</p>
           {registration.notes && <p className="mt-1 text-slate-500 dark:text-slate-400">{registration.notes}</p>}
         </div>
@@ -252,7 +252,7 @@ function DecisionModal({ isDark, registration, onClose, onDecide, busy, error })
             rows={3}
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
-            className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+            className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${
               isDark ? "bg-[#091426] border-slate-700" : "bg-white border-slate-300"
             }`}
             placeholder={decision === "REJECTED" ? "Explain what the Site Engineer should fix." : "Optional note for the Site Engineer."}
@@ -277,7 +277,7 @@ function DecisionModal({ isDark, registration, onClose, onDecide, busy, error })
               decision === "APPROVED" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-rose-600 hover:bg-rose-700"
             }`}
           >
-            {busy ? "Saving…" : decision === "APPROVED" ? "Approve" : "Reject"}
+            {busy ? "Savingâ€¦" : decision === "APPROVED" ? "Approve" : "Reject"}
           </button>
         </div>
       </form>
@@ -431,7 +431,7 @@ export default function WorkforceOverviewPage() {
                 setSelectedProjectId(event.target.value);
                 setTab("planning");
               }}
-              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
                 isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"
               }`}
             >
@@ -470,7 +470,7 @@ export default function WorkforceOverviewPage() {
           <AlertTriangle className="w-6 h-6 mx-auto text-amber-500" />
           <p className="text-sm font-bold mt-2">Unable to load workforce</p>
           <p className="text-xs font-semibold text-slate-500 mt-1">{error}</p>
-          <button onClick={() => setRefreshKey((key) => key + 1)} className="mt-3 text-xs font-bold text-blue-600">
+          <button onClick={() => setRefreshKey((key) => key + 1)} className="mt-3 text-xs font-bold text-teal-600">
             Try again
           </button>
         </div>
@@ -513,7 +513,7 @@ export default function WorkforceOverviewPage() {
                   onClick={() => setTab(item.key)}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold border-b-2 -mb-px ${
                     active
-                      ? "border-blue-600 text-blue-700 dark:text-blue-300"
+                      ? "border-teal-600 text-teal-700 dark:text-teal-300"
                       : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                   }`}
                 >
@@ -540,7 +540,7 @@ export default function WorkforceOverviewPage() {
                 </div>
                 <button
                   onClick={openAdd}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-700"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-teal-600 text-white text-xs font-bold hover:bg-teal-700"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add trade
                 </button>
@@ -559,7 +559,7 @@ export default function WorkforceOverviewPage() {
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-black">{tradeLabel(line.trade)}</p>
                         <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                          {line.assignedWorkers} approved · {line.gap > 0 ? `${line.gap} open` : line.gap < 0 ? `${Math.abs(line.gap)} over plan` : "fully covered"}
+                          {line.assignedWorkers} approved Â· {line.gap > 0 ? `${line.gap} open` : line.gap < 0 ? `${Math.abs(line.gap)} over plan` : "fully covered"}
                         </p>
                         {line.notes && <p className="text-[11px] text-slate-400 mt-0.5">{line.notes}</p>}
                       </div>
@@ -622,7 +622,7 @@ export default function WorkforceOverviewPage() {
                           <StatusBadge status={registration.status} />
                         </div>
                         <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-                          {tradeLabel(registration.trade)} · {registration.registrationNumber}
+                          {tradeLabel(registration.trade)} Â· {registration.registrationNumber}
                         </p>
                         <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                           <span className="inline-flex items-center gap-1"><Phone className="w-3 h-3" /> {registration.phone || "No phone"}</span>
@@ -637,7 +637,7 @@ export default function WorkforceOverviewPage() {
                             setDecisionError("");
                             setDecisionModal(registration);
                           }}
-                          className="px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-700"
+                          className="px-3 py-2 rounded-lg bg-teal-600 text-white text-xs font-bold hover:bg-teal-700"
                         >
                           Review
                         </button>
@@ -686,12 +686,12 @@ export default function WorkforceOverviewPage() {
                             </td>
                             <td className="px-4 py-3 font-semibold">{tradeLabel(registration.trade)}</td>
                             <td className="px-4 py-3"><StatusBadge status={registration.status} /></td>
-                            <td className="px-4 py-3 font-mono text-[11px]">{registration.employeeCode || "—"}</td>
+                            <td className="px-4 py-3 font-mono text-[11px]">{registration.employeeCode || "â€”"}</td>
                             <td className="px-4 py-3 text-slate-500 dark:text-slate-400">
                               {formatDate(registration.reviewedAt)}
-                              {registration.reviewedByName ? ` · ${registration.reviewedByName}` : ""}
+                              {registration.reviewedByName ? ` Â· ${registration.reviewedByName}` : ""}
                             </td>
-                            <td className="px-4 py-3 text-slate-500 dark:text-slate-400">{registration.reviewNotes || "—"}</td>
+                            <td className="px-4 py-3 text-slate-500 dark:text-slate-400">{registration.reviewNotes || "â€”"}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -734,7 +734,7 @@ export default function WorkforceOverviewPage() {
                             </td>
                             <td className="px-4 py-3 font-semibold">{tradeLabel(employee.trade)}</td>
                             <td className="px-4 py-3 text-slate-500 dark:text-slate-400">{employee.phone}</td>
-                            <td className="px-4 py-3 font-semibold">{employee.dailyRate ? `${employee.dailyRate} ${employee.currency}` : "—"}</td>
+                            <td className="px-4 py-3 font-semibold">{employee.dailyRate ? `${employee.dailyRate} ${employee.currency}` : "â€”"}</td>
                             <td className="px-4 py-3">
                               <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 text-[10px] font-black">
                                 {employee.status}

@@ -48,18 +48,18 @@ export default function BudgetCategoryChart({ categories = [], currency = "ETB",
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex items-center gap-2">
-          <BarChart3 className="w-4 h-4 text-blue-500" />
+          <BarChart3 className="w-4 h-4 text-teal-500" />
           <h2 className="text-sm font-bold text-slate-900 dark:text-white">
             Allocated, Actual &amp; Remaining by Category
           </h2>
         </div>
         <div className="flex items-center gap-3 text-[10px] font-semibold text-slate-500 dark:text-slate-400 flex-wrap justify-end">
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-blue-500" />
+            <span className="w-2.5 h-2.5 rounded-sm bg-teal-500" />
             Allocated
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-violet-600" />
+            <span className="w-2.5 h-2.5 rounded-sm bg-teal-600" />
             Actual
           </span>
           <span className="flex items-center gap-1.5">
@@ -96,19 +96,19 @@ export default function BudgetCategoryChart({ categories = [], currency = "ETB",
                   <div className="flex items-end justify-center gap-1 w-full h-48">
                     <div className="flex flex-col items-center justify-end h-full w-1/3 max-w-[26px]">
                       {allocated > 0 && (
-                        <span className="text-[9px] font-bold text-blue-500 dark:text-blue-300 mb-1 tabular-nums whitespace-nowrap">
+                        <span className="text-[9px] font-bold text-teal-500 dark:text-teal-300 mb-1 tabular-nums whitespace-nowrap">
                           {formatCompactCurrency(allocated, currency)}
                         </span>
                       )}
                       <div
-                        className="w-full rounded-t-md bg-blue-500 transition-all duration-300"
+                        className="w-full rounded-t-md bg-teal-500 transition-all duration-300"
                         style={{ height: `${Math.max(allocatedPct, allocated > 0 ? 3 : 0)}%` }}
                         title={`${row.category} allocated: ${formatCurrency(allocated, currency)}`}
                       />
                     </div>
                     <div className="flex flex-col items-center justify-end h-full w-1/3 max-w-[26px]">
                       {actual > 0 && (
-                        <span className="text-[9px] font-bold text-violet-600 dark:text-violet-300 mb-1 tabular-nums whitespace-nowrap">
+                        <span className="text-[9px] font-bold text-teal-600 dark:text-teal-300 mb-1 tabular-nums whitespace-nowrap">
                           {formatCompactCurrency(actual, currency)}
                         </span>
                       )}

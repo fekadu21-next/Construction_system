@@ -209,7 +209,7 @@ export default function MyProjectsPage() {
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 animate-in fade-in slide-in-from-bottom-3 duration-200">
           <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 text-white shadow-2xl border border-slate-700 text-sm font-medium">
-            <span className="text-emerald-400 font-bold">✓</span>
+            <span className="text-emerald-400 font-bold">âœ“</span>
             <span>{toastMessage}</span>
           </div>
         </div>
@@ -221,7 +221,7 @@ export default function MyProjectsPage() {
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               My Projects
             </h1>
-            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-cyan-300 border border-blue-200 dark:border-blue-800">
+            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-cyan-300 border border-teal-200 dark:border-teal-800">
               {filteredProjects.length} of {projects.length} Projects
             </span>
           </div>
@@ -234,14 +234,14 @@ export default function MyProjectsPage() {
           to="/project-manager/dashboard"
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-xs hover:bg-slate-50 dark:hover:bg-slate-700"
         >
-          <span>← Back to Overview</span>
+          <span>â† Back to Overview</span>
         </Link>
       </div>
 
       {staleAt && (
         <div className="p-4 rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-3 text-sm">
           <span className="text-xs font-semibold">
-            Offline — showing the last saved projects from{" "}
+            Offline â€” showing the last saved projects from{" "}
             {new Date(staleAt).toLocaleString()}. Changes may be out of date.
           </span>
           <button
@@ -275,10 +275,10 @@ export default function MyProjectsPage() {
       >
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Building2 className="w-5 h-5 text-blue-600 dark:text-cyan-400" />
+            <Building2 className="w-5 h-5 text-teal-600 dark:text-cyan-400" />
             <span>Projects by Status</span>
             {statusFilter !== "ALL" && (
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-cyan-300">
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-cyan-300">
                 Filtered: {statusFilter.replace("_", " ")}
               </span>
             )}
@@ -314,7 +314,7 @@ export default function MyProjectsPage() {
 
       {loading ? (
         <div className="text-center py-16 text-slate-500">
-          <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+          <div className="w-7 h-7 border-2 border-teal-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
           <span className="text-xs font-semibold">Loading projects...</span>
         </div>
       ) : view === "grid" ? (

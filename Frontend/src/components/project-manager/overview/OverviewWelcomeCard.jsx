@@ -10,7 +10,7 @@ export default function OverviewWelcomeCard({ isDark }) {
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-500/10 text-blue-600 dark:text-cyan-400 border border-blue-500/20 mb-1">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-teal-500/10 text-teal-600 dark:text-cyan-400 border border-teal-500/20 mb-1">
             <Building2 className="w-3.5 h-3.5" />
             <span>Project Management Operations</span>
           </div>
@@ -25,7 +25,7 @@ export default function OverviewWelcomeCard({ isDark }) {
         <div className="flex items-center gap-3 shrink-0">
           <Link
             to="/project-manager/projects"
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs uppercase tracking-wider shadow-md shadow-blue-500/25 transition-all hover:scale-[1.02]"
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 text-white font-bold text-xs uppercase tracking-wider shadow-md shadow-teal-500/25 transition-all hover:scale-[1.02]"
           >
             <BarChart3 className="w-4 h-4" />
             <span>View My Projects</span>

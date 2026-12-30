@@ -28,7 +28,7 @@ export default function ReportFilters({
   validationError = "",
   isDark,
 }) {
-  const inputBase = `w-full rounded-xl border px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:opacity-60 ${
+  const inputBase = `w-full rounded-xl border px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500/30 disabled:opacity-60 ${
     isDark
       ? "bg-slate-900/80 border-slate-700 text-slate-100"
       : "bg-white border-slate-200 text-slate-800 shadow-xs"
@@ -47,7 +47,7 @@ export default function ReportFilters({
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
         <div className="flex items-center gap-2">
-          <Filter className="w-4 h-4 text-blue-500" />
+          <Filter className="w-4 h-4 text-teal-500" />
           <h2 className="text-sm font-bold text-slate-900 dark:text-white">
             Report Filters
           </h2>

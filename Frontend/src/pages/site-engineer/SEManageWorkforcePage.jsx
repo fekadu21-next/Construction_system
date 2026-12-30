@@ -164,7 +164,7 @@ export default function SEManageWorkforcePage() {
                 setSelectedProjectId(event.target.value);
                 setTab("workers");
               }}
-              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
                 isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"
               }`}
             >
@@ -245,7 +245,7 @@ export default function SEManageWorkforcePage() {
             </p>
           </div>
 
-          <div className={`flex items-center gap-1 border-b ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+          <div className="flex flex-wrap items-center gap-2">
             {TABS.map((item) => {
               const Icon = item.icon;
               const active = tab === item.key;
@@ -253,17 +253,20 @@ export default function SEManageWorkforcePage() {
               return (
                 <button
                   key={item.key}
+                  type="button"
                   onClick={() => setTab(item.key)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold border-b-2 -mb-px ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black border transition ${
                     active
-                      ? "border-blue-600 text-blue-700 dark:text-blue-300"
-                      : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                      ? "bg-teal-600 text-white border-teal-600 shadow-sm"
+                      : isDark
+                        ? "bg-[#0d1c33] border-slate-800 text-slate-300 hover:bg-slate-800"
+                        : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
                   {item.label}
                   {count > 0 && (
-                    <span className="ml-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[9px] font-black">
+                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${active ? "bg-white/20" : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"}`}>
                       {count}
                     </span>
                   )}

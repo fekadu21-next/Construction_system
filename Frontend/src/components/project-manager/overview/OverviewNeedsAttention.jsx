@@ -29,7 +29,7 @@ export default function OverviewNeedsAttention({
       count: pendingMaterialRequests,
       to: "/project-manager/materials",
       icon: Package,
-      tone: "text-blue-600 dark:text-blue-400 bg-blue-500/10",
+      tone: "text-teal-600 dark:text-teal-400 bg-teal-500/10",
     },
   ];
 

@@ -73,9 +73,9 @@ const statusBadgeClass = (status) => {
 };
 
 const formatDateTime = (value) => {
-  if (!value) return "—";
+  if (!value) return "â€”";
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) return "â€”";
   return date.toLocaleString("en-GB", {
     day: "2-digit",
     month: "short",
@@ -152,7 +152,7 @@ function ReviewHistoryTimeline({ history = [] }) {
                 ? "bg-rose-500"
                 : entry.action === "APPROVED"
                 ? "bg-emerald-500"
-                : "bg-blue-500"
+                : "bg-teal-500"
             }`}
           />
           <div className="min-w-0 flex-1">
@@ -161,7 +161,7 @@ function ReviewHistoryTimeline({ history = [] }) {
                 {statusLabel(entry.action)}
               </span>
               <span className="text-[10px] text-slate-400">
-                {entry.actorName || entry.actor?.fullName || "System"} ·{" "}
+                {entry.actorName || entry.actor?.fullName || "System"} Â·{" "}
                 {formatDateTime(entry.createdAt)}
               </span>
             </div>
@@ -201,7 +201,7 @@ function ApproveReportModal({ kind, item, isDark, busy, error, onCancel, onConfi
     <Modal
       isDark={isDark}
       title="Approve Report"
-      subtitle={`${title} · ${item?.siteEngineer?.fullName || "Site Engineer"}`}
+      subtitle={`${title} Â· ${item?.siteEngineer?.fullName || "Site Engineer"}`}
       onClose={busy ? () => {} : onCancel}
       maxWidth="max-w-lg"
       footer={
@@ -280,13 +280,13 @@ function ReportDetailModal({
 
   const periodText = isDaily
     ? formatDate(item.workDate)
-    : `${formatDate(item.periodStart)} → ${formatDate(item.periodEnd)}`;
+    : `${formatDate(item.periodStart)} â†’ ${formatDate(item.periodEnd)}`;
 
   return (
     <Modal
       isDark={isDark}
       title={isDaily ? "View Daily Log" : `View ${item.reportType === "MONTHLY" ? "Monthly" : "Weekly"} Report`}
-      subtitle={`${engineerName} · ${periodText}`}
+      subtitle={`${engineerName} Â· ${periodText}`}
       onClose={onClose}
       maxWidth="max-w-3xl"
       footer={
@@ -326,7 +326,7 @@ function ReportDetailModal({
           <Badge className="bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
             {periodText}
           </Badge>
-          <Badge className="bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900">
+          <Badge className="bg-teal-100 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900">
             {hasQuantity
               ? `${Number(item.quantityCompleted)} ${item.quantityUnit || item.activity?.quantityUnit || ""}`
               : `${progress}% progress`}
@@ -361,7 +361,7 @@ function ReportDetailModal({
               Project &amp; Activity
             </p>
             <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-1">
-              {item.project?.projectCode ? `${item.project.projectCode} · ` : ""}
+              {item.project?.projectCode ? `${item.project.projectCode} Â· ` : ""}
               {item.project?.projectName || "Project"}
             </p>
             <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
@@ -393,7 +393,7 @@ function ReportDetailModal({
             {isDaily ? "Work performed" : "Work performed / summary"}
           </p>
           <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200 mt-1 whitespace-pre-wrap">
-            {isDaily ? item.description || "—" : item.workCompleted || "—"}
+            {isDaily ? item.description || "â€”" : item.workCompleted || "â€”"}
           </p>
         </div>
 
@@ -442,10 +442,10 @@ function ReportDetailModal({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                      {formatDate(entry.workDate)} · {entry.activityTitle || "Activity"}
+                      {formatDate(entry.workDate)} Â· {entry.activityTitle || "Activity"}
                     </p>
                     {entry.reportedPercent !== null && entry.reportedPercent !== undefined && (
-                      <span className="text-[10px] font-bold text-blue-600 dark:text-blue-300">
+                      <span className="text-[10px] font-bold text-teal-600 dark:text-teal-300">
                         {entry.reportedPercent}%
                       </span>
                     )}
@@ -476,7 +476,7 @@ function ReportDetailModal({
                   href={url}
                   target="_blank"
                   rel="noreferrer"
-                  className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-blue-600 dark:text-blue-300 hover:underline"
+                  className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-teal-600 dark:text-teal-300 hover:underline"
                 >
                   Attachment {index + 1}
                 </a>
@@ -832,7 +832,7 @@ export default function SiteReportsPage() {
           title={title}
           className={`p-2 text-xs font-bold ${
             viewMode === mode
-              ? "bg-blue-600 text-white"
+              ? "bg-teal-600 text-white"
               : "text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
           }`}
         >
@@ -849,7 +849,7 @@ export default function SiteReportsPage() {
         <input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search activities, engineers, notes…"
+          placeholder="Search activities, engineers, notesâ€¦"
           className={`${fieldClass(isDark)} !pl-8 !py-1.5 text-xs`}
         />
       </div>
@@ -861,7 +861,7 @@ export default function SiteReportsPage() {
         <option value="ALL">All projects</option>
         {projects.map((project) => (
           <option key={project.id} value={project.id}>
-            {project.projectCode ? `${project.projectCode} · ` : ""}
+            {project.projectCode ? `${project.projectCode} Â· ` : ""}
             {project.projectName}
           </option>
         ))}
@@ -909,7 +909,7 @@ export default function SiteReportsPage() {
           className={`${fieldClass(isDark)} !w-auto !py-1.5 text-xs`}
           aria-label="From date"
         />
-        <span className="text-xs text-slate-400">→</span>
+        <span className="text-xs text-slate-400">â†’</span>
         <input
           type="date"
           value={to}
@@ -1023,7 +1023,7 @@ export default function SiteReportsPage() {
                     {log.activity?.title || "Activity"}
                   </p>
                   <p className="text-[10px] text-slate-400 truncate">
-                    {log.project?.projectCode ? `${log.project.projectCode} · ` : ""}
+                    {log.project?.projectCode ? `${log.project.projectCode} Â· ` : ""}
                     {log.project?.projectName}
                   </p>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
@@ -1034,7 +1034,7 @@ export default function SiteReportsPage() {
                   {log.reportedPercent !== null && log.reportedPercent !== undefined ? (
                     <ProgressBar value={percent} />
                   ) : (
-                    <span className="text-[11px] font-bold text-slate-500">—</span>
+                    <span className="text-[11px] font-bold text-slate-500">â€”</span>
                   )}
                   {hasQuantity && (
                     <p className="text-[10px] text-slate-500 mt-0.5">
@@ -1081,7 +1081,7 @@ export default function SiteReportsPage() {
               >
                 <td className="py-2.5 px-3 whitespace-nowrap">
                   <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                    {formatDate(report.periodStart)} → {formatDate(report.periodEnd)}
+                    {formatDate(report.periodStart)} â†’ {formatDate(report.periodEnd)}
                   </p>
                   <p className="text-[10px] text-slate-400">
                     {entries.length} approved log{entries.length === 1 ? "" : "s"}
@@ -1100,7 +1100,7 @@ export default function SiteReportsPage() {
                     <p className="text-[10px] text-slate-400">+{titles.length - 2} more activities</p>
                   )}
                   <p className="text-[10px] text-slate-400 truncate">
-                    {report.project?.projectCode ? `${report.project.projectCode} · ` : ""}
+                    {report.project?.projectCode ? `${report.project.projectCode} Â· ` : ""}
                     {report.project?.projectName}
                   </p>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
@@ -1142,7 +1142,7 @@ export default function SiteReportsPage() {
                   {log.activity?.title || "Daily work log"}
                 </p>
                 <p className="text-[10px] text-slate-400 truncate">
-                  {log.project?.projectName} · {formatDate(log.workDate)}
+                  {log.project?.projectName} Â· {formatDate(log.workDate)}
                 </p>
               </div>
               <Badge className={statusBadgeClass(status)}>{statusLabel(status)}</Badge>
@@ -1200,7 +1200,7 @@ export default function SiteReportsPage() {
                     : report.reportTitle || `${tab === "MONTHLY" ? "Monthly" : "Weekly"} report`}
                 </p>
                 <p className="text-[10px] text-slate-400 truncate">
-                  {formatDate(report.periodStart)} → {formatDate(report.periodEnd)}
+                  {formatDate(report.periodStart)} â†’ {formatDate(report.periodEnd)}
                 </p>
               </div>
               <Badge className={statusBadgeClass(status)}>{statusLabel(status)}</Badge>
@@ -1299,7 +1299,7 @@ export default function SiteReportsPage() {
               }}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold ${
                 active
-                  ? "bg-blue-600 text-white"
+                  ? "bg-teal-600 text-white"
                   : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
               }`}
             >
@@ -1343,7 +1343,7 @@ export default function SiteReportsPage() {
             <div className="flex flex-col items-center justify-center py-20 text-slate-500">
               <Loader2 className="w-5 h-5 animate-spin mb-2" />
               <span className="text-xs font-semibold">
-                Loading {tab === "DAILY" ? "daily logs" : "reports"}…
+                Loading {tab === "DAILY" ? "daily logs" : "reports"}â€¦
               </span>
             </div>
           ) : visibleCount === 0 ? (
@@ -1408,12 +1408,12 @@ export default function SiteReportsPage() {
         <ReasonPromptModal
           isDark={isDark}
           title="Return Report"
-          description={`${returning.kind === "DAILY" ? "Daily log" : "Report"} · ${
+          description={`${returning.kind === "DAILY" ? "Daily log" : "Report"} Â· ${
             returning.item?.activity?.title ||
             returning.item?.reportTitle ||
             returning.item?.project?.projectName ||
             "Site report"
-          } · ${returning.item?.siteEngineer?.fullName || "Site Engineer"}`}
+          } Â· ${returning.item?.siteEngineer?.fullName || "Site Engineer"}`}
           placeholder="Explain what the Site Engineer needs to correct"
           confirmLabel="Return to Engineer"
           tone="rose"

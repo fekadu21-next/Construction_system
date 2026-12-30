@@ -3,9 +3,9 @@ import { formatCurrency, formatDateTime } from "./budgetUtils.js";
 
 const ACTION_TONES = {
   INITIAL_BUDGET: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
-  INCREASE: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
+  INCREASE: "bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300",
   DECREASE: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
-  REALLOCATE: "bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300",
+  REALLOCATE: "bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300",
   CONTINGENCY_TRANSFER: "bg-pink-100 text-pink-700 dark:bg-pink-950/60 dark:text-pink-300",
   LEGACY_ALLOCATION: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
   BUDGET_ADJUSTMENT: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
@@ -20,7 +20,7 @@ export default function BudgetHistoryTable({ history = [], currency = "ETB", isD
     >
       <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2">
-          <History className="w-4 h-4 text-violet-500" />
+          <History className="w-4 h-4 text-teal-500" />
           <h2 className="text-sm font-bold text-slate-900 dark:text-white">Budget History</h2>
         </div>
         <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -88,7 +88,7 @@ export default function BudgetHistoryTable({ history = [], currency = "ETB", isD
                       className="block truncate text-xs text-slate-600 dark:text-slate-300"
                       title={entry.reason || ""}
                     >
-                      {entry.reason || "—"}
+                      {entry.reason || "â€”"}
                     </span>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-xs font-semibold text-slate-600 dark:text-slate-300">

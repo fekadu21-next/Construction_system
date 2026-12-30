@@ -5,16 +5,16 @@ import { projectManagerService } from "../../../services/projectManagerService.j
 const STATUS_STYLES = {
   PENDING: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
   PARTIALLY_APPROVED:
-    "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900",
+    "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900",
   APPROVED:
     "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
   REJECTED: "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-900",
 };
 
 const TYPE_STYLES = {
-  MATERIAL: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
+  MATERIAL: "bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300",
   WORKFORCE: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
-  EQUIPMENT: "bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300",
+  EQUIPMENT: "bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300",
 };
 
 const formatQty = (value) => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -149,7 +149,7 @@ export default function ResourceRequestsReview({ activityId, isDark, notify, onC
                 </p>
                 <p className={`text-[10px] font-semibold ${isDark ? "text-slate-400" : "text-slate-500"}`}>
                   {request.requestedByName || "Site Engineer"}
-                  {request.createdAt ? ` · ${new Date(request.createdAt).toLocaleDateString()}` : ""}
+                  {request.createdAt ? ` Â· ${new Date(request.createdAt).toLocaleDateString()}` : ""}
                 </p>
               </div>
               <span
@@ -174,7 +174,7 @@ export default function ResourceRequestsReview({ activityId, isDark, notify, onC
                   <p className="flex-1 min-w-0 text-[11px] font-bold truncate text-slate-700 dark:text-slate-200">
                     {item.resourceName}
                     <span className={`ml-1 font-semibold ${isDark ? "text-slate-400" : "text-slate-500"}`}>
-                      · requested {formatQty(item.requestedQuantity)} {item.unit}
+                      Â· requested {formatQty(item.requestedQuantity)} {item.unit}
                     </span>
                   </p>
                   {pending ? (
@@ -194,7 +194,7 @@ export default function ResourceRequestsReview({ activityId, isDark, notify, onC
                             quantities: { ...current.quantities, [item.id]: event.target.value },
                           }))
                         }
-                        className={`w-20 rounded-lg border px-2 py-1 text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                        className={`w-20 rounded-lg border px-2 py-1 text-xs font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${
                           isDark
                             ? "bg-[#0b172d] border-slate-700 text-slate-100"
                             : "bg-white border-slate-300 text-slate-900"
@@ -207,7 +207,7 @@ export default function ResourceRequestsReview({ activityId, isDark, notify, onC
                     </label>
                   ) : (
                     <span className="text-[10px] font-bold tabular-nums shrink-0 text-slate-600 dark:text-slate-300">
-                      approved {item.approvedQuantity === null ? "—" : formatQty(item.approvedQuantity)}
+                      approved {item.approvedQuantity === null ? "â€”" : formatQty(item.approvedQuantity)}
                     </span>
                   )}
                 </div>
@@ -223,7 +223,7 @@ export default function ResourceRequestsReview({ activityId, isDark, notify, onC
                     updateDraft(request.id, (current) => ({ ...current, note: event.target.value }))
                   }
                   placeholder="Review note (required to reject, optional to approve)"
-                  className={`flex-1 min-w-[180px] rounded-lg border px-2.5 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                  className={`flex-1 min-w-[180px] rounded-lg border px-2.5 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${
                     isDark
                       ? "bg-[#0b172d] border-slate-700 text-slate-100"
                       : "bg-white border-slate-300 text-slate-900"

@@ -35,26 +35,20 @@ const CONDITION_OPTIONS = [
 
 const PRIORITY_OPTIONS = ["LOW", "NORMAL", "HIGH", "EMERGENCY", "CRITICAL"];
 
-const OWNERSHIP_OPTIONS = [
-  { value: "COMPANY_OWNED", label: "Company-owned" },
-  { value: "RENTED", label: "Rented" },
-  { value: "ANY", label: "Any ownership" },
-];
-
 const todayInput = () => new Date().toISOString().slice(0, 10);
 
 const fmtNum = (value) => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const fmtCurrency = (value) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency: "ETB", maximumFractionDigits: 2 }).format(Number(value || 0));
 const fmtDate = (value) => {
-  if (!value) return "—";
+  if (!value) return "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return Number.isNaN(date.getTime()) ? "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 };
 const fmtDateTime = (value) => {
-  if (!value) return "—";
+  if (!value) return "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â" : date.toLocaleString();
 };
 
 const categoryLabel = (value) =>
@@ -64,7 +58,7 @@ const categoryLabel = (value) =>
     .replace(/\b\w/g, (c) => c.toUpperCase());
 
 const ownershipLabel = (value) =>
-  ({ COMPANY_OWNED: "Company-owned", RENTED: "Rented", ANY: "Any" }[String(value || "").toUpperCase()] || value || "—");
+  ({ COMPANY_OWNED: "Company-owned", RENTED: "Rented", ANY: "Any" }[String(value || "").toUpperCase()] || value || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â");
 
 const workflowTone = (status) => {
   switch (String(status || "")) {
@@ -75,9 +69,9 @@ const workflowTone = (status) => {
       return "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300";
     case "Partially Approved":
     case "Delivered":
-      return "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300";
+      return "bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300";
     case "Procurement Processing":
-      return "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300";
+      return "bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300";
     case "In Use":
       return "bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300";
     case "Returned":
@@ -93,7 +87,7 @@ const workflowTone = (status) => {
 const equipmentStatusTone = (status) => {
   switch (String(status || "").toUpperCase()) {
     case "AVAILABLE":
-      return "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300";
+      return "bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300";
     case "ON_SITE":
     case "ASSIGNED":
       return "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300";
@@ -110,7 +104,7 @@ const equipmentStatusTone = (status) => {
 };
 
 const inputClass = (isDark) =>
-  `w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+  `w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark
       ? "bg-[#0b172d] border-slate-700 text-slate-100 placeholder:text-slate-500"
       : "bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
@@ -130,7 +124,7 @@ function ModalShell({ isDark, title, subtitle, icon: Icon = Truck, onClose, disa
       >
         <header className={`px-5 py-4 border-b flex items-center justify-between gap-3 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="h-9 w-9 shrink-0 rounded-xl bg-blue-600/10 text-blue-600 flex items-center justify-center">
+            <span className="h-9 w-9 shrink-0 rounded-xl bg-teal-600/10 text-teal-600 flex items-center justify-center">
               <Icon className="w-4 h-4" />
             </span>
             <div className="min-w-0">
@@ -168,7 +162,7 @@ function ReadOnly({ label, value }) {
   return (
     <div className={`rounded-lg border px-3 py-2 ${"border-slate-200 dark:border-slate-700"}`}>
       <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">{label}</p>
-      <p className="text-sm font-bold mt-0.5 break-words">{value || "—"}</p>
+      <p className="text-sm font-bold mt-0.5 break-words">{value || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</p>
     </div>
   );
 }
@@ -287,12 +281,17 @@ export default function SEEquipmentPage() {
 
   const openRequestModal = (request = null) => {
     setModalError("");
+    const planItems = workspace?.planItems || [];
+    const matchedPlan =
+      request?.equipmentName
+        ? planItems.find((p) => String(p.name).toLowerCase() === String(request.equipmentName).toLowerCase())
+        : null;
     setModal({
       type: "request",
       request,
       form: {
-        equipmentName: request?.equipmentName || "",
-        ownershipPreference: request?.ownershipPreference || "ANY",
+        equipmentId: matchedPlan?.id || "",
+        equipmentName: matchedPlan?.name || request?.equipmentName || "",
         relatedActivityId: request?.relatedActivityId || "",
         quantity: String(request?.quantity ?? 1),
         startDate: request?.startDate ? String(request.startDate).slice(0, 10) : todayInput(),
@@ -367,7 +366,9 @@ export default function SEEquipmentPage() {
     event.preventDefault();
     const form = modal.form;
     setModalError("");
-    if (!form.equipmentName.trim()) return setModalError("Enter the equipment needed.");
+    const planItems = workspace?.planItems || [];
+    const selectedPlan = form.equipmentId ? planItems.find((p) => p.id === form.equipmentId) : null;
+    if (!selectedPlan) return setModalError("Select equipment from the project plan.");
     if (!Number.isInteger(Number(form.quantity)) || Number(form.quantity) < 1) {
       return setModalError("Required quantity must be a whole number of at least 1.");
     }
@@ -378,8 +379,7 @@ export default function SEEquipmentPage() {
     setSaving(true);
     const payload = {
       projectId: project.id,
-      equipmentName: form.equipmentName.trim(),
-      ownershipPreference: form.ownershipPreference,
+      equipmentName: selectedPlan.name,
       relatedActivityId: form.relatedActivityId || null,
       quantity: Number(form.quantity),
       startDate: form.startDate,
@@ -478,7 +478,7 @@ export default function SEEquipmentPage() {
     loadData(selectedProjectId, { silent: true });
   };
 
-  const activityName = (id, fallback = "") => activities.find((a) => a.id === id)?.title || fallback || "—";
+  const activityName = (id, fallback = "") => activities.find((a) => a.id === id)?.title || fallback || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â";
   const equipmentLogsFor = (equipmentId) => tabUsageLogs.filter((l) => l.equipmentId === equipmentId);
 
   if (loading && !workspace) {
@@ -516,7 +516,7 @@ export default function SEEquipmentPage() {
             <select
               value={selectedProjectId || project?.id || ""}
               onChange={(event) => handleProjectChange(event.target.value)}
-              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
                 isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"
               }`}
             >
@@ -592,7 +592,7 @@ export default function SEEquipmentPage() {
           <AlertTriangle className="w-6 h-6 mx-auto text-rose-500" />
           <p className="text-sm font-bold mt-2">Unable to load equipment</p>
           <p className="text-xs font-semibold text-slate-500 mt-1">{error}</p>
-          <button onClick={refresh} className="mt-3 text-xs font-bold text-blue-600">
+          <button onClick={refresh} className="mt-3 text-xs font-bold text-teal-600">
             Try again
           </button>
         </div>
@@ -615,7 +615,7 @@ export default function SEEquipmentPage() {
                   onClick={() => setTab(item.key)}
                   className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black border transition ${
                     active
-                      ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                      ? "bg-teal-600 text-white border-teal-600 shadow-sm"
                       : isDark
                         ? "bg-[#0d1c33] border-slate-800 text-slate-300 hover:bg-slate-800"
                         : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
@@ -670,11 +670,11 @@ export default function SEEquipmentPage() {
                           <td className="px-4 py-3">
                             <p className="font-black">{equip.name}</p>
                             <p className="text-[10px] font-semibold text-slate-500">
-                              {equip.code} {equip.model ? `· ${equip.model}` : ""} · {categoryLabel(equip.category)}
+                              {equip.code} {equip.model ? `ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${equip.model}` : ""} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {categoryLabel(equip.category)}
                             </p>
                           </td>
                           <td className="px-4 py-3 font-semibold">{ownershipLabel(equip.ownership)}</td>
-                          <td className="px-4 py-3 font-semibold">{equip.activityTitle || equip.assignedActivityName || "—"}</td>
+                          <td className="px-4 py-3 font-semibold">{equip.activityTitle || equip.assignedActivityName || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</td>
                           <td className="px-4 py-3 text-right font-black tabular-nums">{fmtNum(equip.assignedQuantity)}</td>
                           <td className="px-4 py-3 text-right font-black tabular-nums text-emerald-600 dark:text-emerald-400">{fmtNum(equip.availableQuantity)}</td>
                           <td className="px-4 py-3">
@@ -725,7 +725,7 @@ export default function SEEquipmentPage() {
                 <button
                   type="button"
                   onClick={() => openRequestModal(null)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black bg-blue-600 text-white hover:bg-blue-700"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black bg-teal-600 text-white hover:bg-teal-700"
                 >
                   <Plus className="w-3.5 h-3.5" /> Request Equipment
                 </button>
@@ -748,7 +748,7 @@ export default function SEEquipmentPage() {
                     {projectRequests.length === 0 ? (
                       <tr>
                         <td colSpan={8} className="px-4 py-10 text-center text-slate-500 font-semibold">
-                          No equipment requests yet. Use “Request Equipment” to raise one.
+                          No equipment requests yet. Use ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œRequest EquipmentÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â to raise one.
                         </td>
                       </tr>
                     ) : (
@@ -765,12 +765,12 @@ export default function SEEquipmentPage() {
                             </td>
                             <td className="px-4 py-3">
                               <p className="font-black">{req.equipmentName}</p>
-                              <p className="text-[10px] font-semibold text-slate-500">{ownershipLabel(req.ownershipPreference)} · {req.priority}</p>
+                              <p className="text-[10px] font-semibold text-slate-500">{ownershipLabel(req.ownershipPreference)} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {req.priority}</p>
                             </td>
-                            <td className="px-4 py-3 font-semibold">{req.relatedActivityName || "—"}</td>
+                            <td className="px-4 py-3 font-semibold">{req.relatedActivityName || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</td>
                             <td className="px-4 py-3 text-right font-black tabular-nums">{fmtNum(req.quantity)}</td>
-                            <td className="px-4 py-3 text-right font-black tabular-nums">{req.approvedQuantity ? fmtNum(req.approvedQuantity) : "—"}</td>
-                            <td className="px-4 py-3 text-right font-black tabular-nums">{req.deliveredQuantity ? fmtNum(req.deliveredQuantity) : "—"}</td>
+                            <td className="px-4 py-3 text-right font-black tabular-nums">{req.approvedQuantity ? fmtNum(req.approvedQuantity) : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</td>
+                            <td className="px-4 py-3 text-right font-black tabular-nums">{req.deliveredQuantity ? fmtNum(req.deliveredQuantity) : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</td>
                             <td className="px-4 py-3">
                               <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${workflowTone(status)}`}>{status}</span>
                             </td>
@@ -791,7 +791,7 @@ export default function SEEquipmentPage() {
                                     <button
                                       type="button"
                                       onClick={() => openRequestModal(req)}
-                                      className="px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-900 text-[11px] font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                                      className="px-2.5 py-1.5 rounded-lg border border-teal-200 dark:border-teal-900 text-[11px] font-bold text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40"
                                     >
                                       Edit
                                     </button>
@@ -854,7 +854,7 @@ export default function SEEquipmentPage() {
                 <button
                   type="button"
                   onClick={() => openUsageModal()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black bg-blue-600 text-white hover:bg-blue-700"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black bg-teal-600 text-white hover:bg-teal-700"
                 >
                   <Plus className="w-3.5 h-3.5" /> Record Usage
                 </button>
@@ -886,11 +886,11 @@ export default function SEEquipmentPage() {
                             <p className="font-black">{log.equipmentName}</p>
                             <p className="text-[10px] font-semibold text-slate-500">{log.equipmentCode}</p>
                           </td>
-                          <td className="px-4 py-3 font-semibold">{log.activityName || "—"}</td>
+                          <td className="px-4 py-3 font-semibold">{log.activityName || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</td>
                           <td className="px-4 py-3 font-semibold">{fmtDate(log.activityDate)}</td>
                           <td className="px-4 py-3 text-right font-black tabular-nums">{fmtNum(log.operatingHours)}</td>
                           <td className="px-4 py-3 text-right font-black tabular-nums">{fmtCurrency(log.usageCost)}</td>
-                          <td className="px-4 py-3 font-semibold">{categoryLabel(log.condition || "—")}</td>
+                          <td className="px-4 py-3 font-semibold">{categoryLabel(log.condition || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â")}</td>
                           <td className="px-4 py-3">
                             <div className="flex flex-wrap justify-end gap-1.5">
                               <button
@@ -938,26 +938,36 @@ export default function SEEquipmentPage() {
         >
           <form onSubmit={submitRequest} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="Equipment">
-                <input
-                  type="text"
-                  value={modal.form.equipmentName}
-                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, equipmentName: e.target.value } })}
-                  className={`${inputClass(isDark)} mt-1`}
-                  placeholder="e.g. Excavator 20T"
-                  autoFocus
-                />
-              </Field>
-              <Field label="Ownership type">
+              <Field label="Equipment (from plan)">
                 <select
-                  value={modal.form.ownershipPreference}
-                  onChange={(e) => setModal({ ...modal, form: { ...modal.form, ownershipPreference: e.target.value } })}
+                  value={modal.form.equipmentId}
+                  onChange={(e) => {
+                    const planItems = workspace?.planItems || [];
+                    const selected = planItems.find((p) => p.id === e.target.value);
+                    setModal({
+                      ...modal,
+                      form: {
+                        ...modal.form,
+                        equipmentId: e.target.value,
+                        equipmentName: selected ? selected.name : "",
+                      },
+                    });
+                  }}
                   className={`${inputClass(isDark)} mt-1`}
+                  autoFocus
                 >
-                  {OWNERSHIP_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
+                  <option value="">Select planned equipmentÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦</option>
+                  {(workspace?.planItems || []).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}{item.category ? ` ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${item.category}` : ""}
+                    </option>
                   ))}
                 </select>
+                {(workspace?.planItems || []).length === 0 ? (
+                  <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 mt-1">
+                    No planned equipment for this project. Ask the Project Manager to add equipment to the plan first.
+                  </p>
+                ) : null}
               </Field>
               <Field label="Related activity">
                 <select
@@ -1023,8 +1033,8 @@ export default function SEEquipmentPage() {
               <button type="button" onClick={closeModal} disabled={saving} className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700">
                 Cancel
               </button>
-              <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-black bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60">
-                {saving ? "Saving…" : modal.request ? "Save Changes" : "Submit Request"}
+              <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-black bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60">
+                {saving ? "SavingÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦" : modal.request ? "Save Changes" : "Submit Request"}
               </button>
             </div>
           </form>
@@ -1037,7 +1047,7 @@ export default function SEEquipmentPage() {
           isDark={isDark}
           icon={FileText}
           title={`Request ${modal.request.requestNumber}`}
-          subtitle={`${modal.request.equipmentName} · ${modal.request.workflowStatus}`}
+          subtitle={`${modal.request.equipmentName} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${modal.request.workflowStatus}`}
           onClose={closeModal}
           maxWidth="max-w-3xl"
         >
@@ -1045,7 +1055,7 @@ export default function SEEquipmentPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <ReadOnly label="Equipment" value={modal.request.equipmentName} />
               <ReadOnly label="Ownership type" value={ownershipLabel(modal.request.ownershipPreference)} />
-              <ReadOnly label="Related activity" value={modal.request.relatedActivityName || "—"} />
+              <ReadOnly label="Related activity" value={modal.request.relatedActivityName || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"} />
               <ReadOnly label="Requested quantity" value={fmtNum(modal.request.quantity)} />
               <ReadOnly label="Approved quantity" value={fmtNum(modal.request.approvedQuantity)} />
               <ReadOnly label="Delivered quantity" value={fmtNum(modal.request.deliveredQuantity)} />
@@ -1056,7 +1066,7 @@ export default function SEEquipmentPage() {
               <ReadOnly label="Status" value={modal.request.workflowStatus} />
               <ReadOnly label="Delivery date" value={fmtDate(modal.request.deliveryDate)} />
             </div>
-            <ReadOnly label="Reason" value={modal.request.justification || "—"} />
+            <ReadOnly label="Reason" value={modal.request.justification || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"} />
             {modal.request.reviewNotes && <ReadOnly label="PM decision reason" value={modal.request.reviewNotes} />}
             {modal.request.approvalHistory?.length > 0 && (
               <div>
@@ -1107,7 +1117,7 @@ export default function SEEquipmentPage() {
             isDark={isDark}
             icon={CheckCircle2}
             title="Receive Equipment"
-            subtitle={`${req.requestNumber} · ${req.equipmentName}`}
+            subtitle={`${req.requestNumber} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${req.equipmentName}`}
             onClose={closeModal}
             disabled={saving}
             maxWidth="max-w-3xl"
@@ -1120,10 +1130,10 @@ export default function SEEquipmentPage() {
                 <ReadOnly label="Delivery date" value={fmtDate(req.deliveryDate)} />
                 {isRented && (
                   <>
-                    <ReadOnly label="Rental rate" value={rentalRate !== null ? `${fmtCurrency(rentalRate)} / ${String(rentalUnit).toLowerCase()}` : "—"} />
+                    <ReadOnly label="Rental rate" value={rentalRate !== null ? `${fmtCurrency(rentalRate)} / ${String(rentalUnit).toLowerCase()}` : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"} />
                     <ReadOnly
                       label="Rental period"
-                      value={`${fmtDate(req.rentalStartDate || allocated.rentalStartDate)} – ${fmtDate(req.rentalEndDate || allocated.rentalEndDate)}`}
+                      value={`${fmtDate(req.rentalStartDate || allocated.rentalStartDate)} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“ ${fmtDate(req.rentalEndDate || allocated.rentalEndDate)}`}
                     />
                   </>
                 )}
@@ -1195,7 +1205,7 @@ export default function SEEquipmentPage() {
                   Cancel
                 </button>
                 <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-black bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60">
-                  {saving ? "Confirming…" : "Confirm Receipt"}
+                  {saving ? "ConfirmingÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦" : "Confirm Receipt"}
                 </button>
               </div>
             </form>
@@ -1209,22 +1219,22 @@ export default function SEEquipmentPage() {
           isDark={isDark}
           icon={FileText}
           title="Receipt Report"
-          subtitle={`${modal.request.requestNumber} · ${modal.request.equipmentName}`}
+          subtitle={`${modal.request.requestNumber} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${modal.request.equipmentName}`}
           onClose={closeModal}
         >
           <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <ReadOnly label="Received quantity" value={`${fmtNum(modal.request.receivedQuantity)} / ${fmtNum(modal.request.approvedQuantity || modal.request.quantity)}`} />
-              <ReadOnly label="Condition" value={categoryLabel(modal.request.receiptCondition || "—")} />
+              <ReadOnly label="Condition" value={categoryLabel(modal.request.receiptCondition || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â")} />
               <ReadOnly label="Received at" value={fmtDateTime(modal.request.receivedAt)} />
               <ReadOnly label="Status" value={modal.request.workflowStatus} />
             </div>
-            <ReadOnly label="Receipt report" value={modal.request.receiptReport || "—"} />
+            <ReadOnly label="Receipt report" value={modal.request.receiptReport || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"} />
             {modal.request.discrepancyReport && <ReadOnly label="Discrepancy report" value={modal.request.discrepancyReport} />}
             {modal.request.receiptPhotoUrl && (
               <div>
                 <p className="text-[10px] font-black uppercase tracking-wide text-slate-400 mb-1">Photo</p>
-                <a href={modal.request.receiptPhotoUrl} target="_blank" rel="noreferrer" className="text-xs font-bold text-blue-600 break-all underline">
+                <a href={modal.request.receiptPhotoUrl} target="_blank" rel="noreferrer" className="text-xs font-bold text-teal-600 break-all underline">
                   {modal.request.receiptPhotoUrl}
                 </a>
               </div>
@@ -1232,7 +1242,7 @@ export default function SEEquipmentPage() {
             {modal.request.rentalRate !== null && modal.request.rentalRate !== undefined && (
               <ReadOnly
                 label="Rental rate & period"
-                value={`${fmtCurrency(modal.request.rentalRate)} / ${String(modal.request.rentalRateUnit || "DAY").toLowerCase()} · ${fmtDate(modal.request.rentalStartDate)} – ${fmtDate(modal.request.rentalEndDate)}`}
+                value={`${fmtCurrency(modal.request.rentalRate)} / ${String(modal.request.rentalRateUnit || "DAY").toLowerCase()} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${fmtDate(modal.request.rentalStartDate)} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“ ${fmtDate(modal.request.rentalEndDate)}`}
               />
             )}
           </div>
@@ -1268,7 +1278,7 @@ export default function SEEquipmentPage() {
                   ? (() => {
                       const selected = equipment.find((e) => e.id === modal.form.equipmentId);
                       return selected
-                        ? `${ownershipLabel(selected.ownership)} · ${selected.activityTitle || "No activity"} · Available ${fmtNum(selected.availableQuantity)}`
+                        ? `${ownershipLabel(selected.ownership)} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${selected.activityTitle || "No activity"} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· Available ${fmtNum(selected.availableQuantity)}`
                         : "";
                     })()
                   : "Select equipment assigned to this project"
@@ -1281,7 +1291,7 @@ export default function SEEquipmentPage() {
                   <option value="">Select equipment</option>
                   {equipment.map((equip) => (
                     <option key={equip.id} value={equip.id} disabled={Number(equip.availableQuantity || 0) <= 0}>
-                      {equip.name} ({equip.code}) — {equip.activityTitle || "Unassigned"} — Available {fmtNum(equip.availableQuantity)}
+                      {equip.name} ({equip.code}) ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â {equip.activityTitle || "Unassigned"} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â Available {fmtNum(equip.availableQuantity)}
                     </option>
                   ))}
                 </select>
@@ -1354,8 +1364,8 @@ export default function SEEquipmentPage() {
               <button type="button" onClick={closeModal} disabled={saving} className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700">
                 Cancel
               </button>
-              <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-black bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60">
-                {saving ? "Saving…" : "Save Usage"}
+              <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-black bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60">
+                {saving ? "SavingÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦" : "Save Usage"}
               </button>
             </div>
           </form>
@@ -1368,22 +1378,22 @@ export default function SEEquipmentPage() {
           isDark={isDark}
           icon={FileText}
           title="Equipment Usage Report"
-          subtitle={`${modal.log.equipmentName} · ${fmtDate(modal.log.activityDate)}`}
+          subtitle={`${modal.log.equipmentName} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${fmtDate(modal.log.activityDate)}`}
           onClose={closeModal}
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <ReadOnly label="Equipment" value={`${modal.log.equipmentName} (${modal.log.equipmentCode})`} />
-            <ReadOnly label="Activity" value={modal.log.activityName || "—"} />
+            <ReadOnly label="Activity" value={modal.log.activityName || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"} />
             <ReadOnly label="Date" value={fmtDate(modal.log.activityDate)} />
-            <ReadOnly label="Time window" value={`${modal.log.startTime || "—"} – ${modal.log.endTime || "—"}`} />
+            <ReadOnly label="Time window" value={`${modal.log.startTime || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“ ${modal.log.endTime || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}`} />
             <ReadOnly label="Operating hours" value={fmtNum(modal.log.operatingHours)} />
             <ReadOnly label="Quantity used" value={fmtNum(modal.log.quantityUsed)} />
-            <ReadOnly label="Rate applied" value={modal.log.rateApplied !== null ? `${fmtCurrency(modal.log.rateApplied)} / ${String(modal.log.rateUnitApplied || "").toLowerCase()}` : "—"} />
+            <ReadOnly label="Rate applied" value={modal.log.rateApplied !== null ? `${fmtCurrency(modal.log.rateApplied)} / ${String(modal.log.rateUnitApplied || "").toLowerCase()}` : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"} />
             <ReadOnly label="Usage cost" value={fmtCurrency(modal.log.usageCost)} />
-            <ReadOnly label="Condition" value={categoryLabel(modal.log.condition || "—")} />
+            <ReadOnly label="Condition" value={categoryLabel(modal.log.condition || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â")} />
             <ReadOnly label="Saved to My Activity" value={modal.log.dailyActivityId ? "Yes" : "No"} />
             <div className="sm:col-span-2">
-              <ReadOnly label="Notes" value={modal.log.remarks || "—"} />
+              <ReadOnly label="Notes" value={modal.log.remarks || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"} />
             </div>
           </div>
         </ModalShell>
@@ -1414,7 +1424,7 @@ export default function SEEquipmentPage() {
           maxWidth="max-w-4xl"
         >
           {detailsLoading || !details ? (
-            <div className="py-10 text-center text-xs font-bold text-slate-500">Loading equipment details…</div>
+            <div className="py-10 text-center text-xs font-bold text-slate-500">Loading equipment detailsÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦</div>
           ) : (
             <div className="space-y-4">
               {modal.type === "details" && (
@@ -1423,13 +1433,13 @@ export default function SEEquipmentPage() {
                     <ReadOnly label="Equipment name" value={`${details.equipment.name} (${details.equipment.code})`} />
                     <ReadOnly label="Ownership type" value={ownershipLabel(details.equipment.ownership)} />
                     <ReadOnly label="Category" value={categoryLabel(details.equipment.category)} />
-                    <ReadOnly label="Activity" value={modal.equipment.activityTitle || details.equipment.assignedActivityName || "—"} />
+                    <ReadOnly label="Activity" value={modal.equipment.activityTitle || details.equipment.assignedActivityName || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"} />
                     <ReadOnly label="Assigned quantity" value={fmtNum(modal.equipment.assignedQuantity)} />
                     <ReadOnly label="Available quantity" value={fmtNum(modal.equipment.availableQuantity)} />
                     <ReadOnly label="Assignment dates" value={
                       modal.equipment.allocationStartDate || modal.equipment.allocationEndDate
-                        ? `${fmtDate(modal.equipment.allocationStartDate)} – ${fmtDate(modal.equipment.allocationEndDate)}`
-                        : "—"
+                        ? `${fmtDate(modal.equipment.allocationStartDate)} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“ ${fmtDate(modal.equipment.allocationEndDate)}`
+                        : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"
                     } />
                     <ReadOnly label="Equipment condition" value={categoryLabel(details.equipment.condition)} />
                     <ReadOnly label="Availability" value={Number(modal.equipment.availableQuantity || 0) > 0 ? "Available for use" : "Not available"} />
@@ -1440,7 +1450,7 @@ export default function SEEquipmentPage() {
                       <>
                         <ReadOnly
                           label="Rental period"
-                          value={`${fmtDate(details.equipment.rentalStartDate || modal.equipment.rentalStartDate)} – ${fmtDate(details.equipment.rentalEndDate || modal.equipment.rentalEndDate)}`}
+                          value={`${fmtDate(details.equipment.rentalStartDate || modal.equipment.rentalStartDate)} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“ ${fmtDate(details.equipment.rentalEndDate || modal.equipment.rentalEndDate)}`}
                         />
                         <ReadOnly
                           label="Rental rate"
@@ -1449,7 +1459,7 @@ export default function SEEquipmentPage() {
                               ? `${fmtCurrency(details.equipment.hourlyRate)} / hour`
                               : details.equipment.rentalRateDailyETB
                                 ? `${fmtCurrency(details.equipment.rentalRateDailyETB)} / day`
-                                : "—"
+                                : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"
                           }
                         />
                       </>
@@ -1486,7 +1496,7 @@ export default function SEEquipmentPage() {
           isDark={isDark}
           icon={RotateCcw}
           title="Record Equipment Return"
-          subtitle={`${modal.equipment.name} · ${modal.allocation.activityTitle || "Assignment"}`}
+          subtitle={`${modal.equipment.name} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${modal.allocation.activityTitle || "Assignment"}`}
           onClose={closeModal}
           disabled={saving}
         >
@@ -1538,7 +1548,7 @@ export default function SEEquipmentPage() {
                 Cancel
               </button>
               <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-black bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-60">
-                {saving ? "Saving…" : "Record Return"}
+                {saving ? "SavingÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦" : "Record Return"}
               </button>
             </div>
           </form>
@@ -1570,16 +1580,16 @@ function AssignmentsTable({ allocations, isDark }) {
           ) : (
             allocations.map((a) => (
               <tr key={a.id}>
-                <td className="px-3 py-2 font-semibold">{a.activityTitle || "—"}</td>
-                <td className="px-3 py-2 font-semibold">{fmtDate(a.startDate)} – {fmtDate(a.endDate)}</td>
+                <td className="px-3 py-2 font-semibold">{a.activityTitle || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</td>
+                <td className="px-3 py-2 font-semibold">{fmtDate(a.startDate)} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“ {fmtDate(a.endDate)}</td>
                 <td className="px-3 py-2 text-right font-black tabular-nums">{fmtNum(a.quantity)}</td>
                 <td className="px-3 py-2 font-semibold">{categoryLabel(a.status)}</td>
                 <td className="px-3 py-2 font-semibold">
-                  {categoryLabel(a.handoverCondition || "—")}
-                  {a.returnCondition ? ` → ${categoryLabel(a.returnCondition)}` : ""}
-                  {a.returnDate ? ` · ${fmtDate(a.returnDate)}` : ""}
+                  {categoryLabel(a.handoverCondition || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â")}
+                  {a.returnCondition ? ` ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ ${categoryLabel(a.returnCondition)}` : ""}
+                  {a.returnDate ? ` ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${fmtDate(a.returnDate)}` : ""}
                 </td>
-                <td className="px-3 py-2 font-semibold max-w-[220px]">{a.returnReport || a.handoverNotes || "—"}</td>
+                <td className="px-3 py-2 font-semibold max-w-[220px]">{a.returnReport || a.handoverNotes || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</td>
               </tr>
             ))
           )}
@@ -1613,12 +1623,12 @@ function UsageHistoryTable({ logs, isDark }) {
             logs.map((log) => (
               <tr key={log.id}>
                 <td className="px-3 py-2 font-semibold">{fmtDate(log.activityDate)}</td>
-                <td className="px-3 py-2 font-semibold">{log.activityName || "—"}</td>
-                <td className="px-3 py-2 font-semibold">{log.startTime && log.endTime ? `${log.startTime}–${log.endTime}` : "—"}</td>
+                <td className="px-3 py-2 font-semibold">{log.activityName || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</td>
+                <td className="px-3 py-2 font-semibold">{log.startTime && log.endTime ? `${log.startTime}ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“${log.endTime}` : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</td>
                 <td className="px-3 py-2 text-right font-black tabular-nums">{fmtNum(log.operatingHours)}</td>
                 <td className="px-3 py-2 text-right font-black tabular-nums">{fmtNum(log.quantityUsed)}</td>
                 <td className="px-3 py-2 text-right font-black tabular-nums">{fmtCurrency(log.usageCost)}</td>
-                <td className="px-3 py-2 font-semibold">{categoryLabel(log.condition || "—")}</td>
+                <td className="px-3 py-2 font-semibold">{categoryLabel(log.condition || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â")}</td>
               </tr>
             ))
           )}

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link2, Pencil, Plus, X } from "lucide-react";
 
 const inputBase =
-  "w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/30";
+  "w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-teal-500/30";
 
 const MODE_META = {
   add: { title: "Add planned material", icon: Plus, confirm: "Add to plan" },
@@ -96,7 +96,7 @@ export default function PlanItemModal({ isDark, mode = "add", line, catalogue = 
       >
         <header className={`px-5 py-4 border-b flex items-center justify-between ${isDark ? "border-slate-800" : "border-slate-200"}`}>
           <div className="flex items-center gap-2.5">
-            <span className="h-9 w-9 rounded-xl bg-blue-600/10 text-blue-600 flex items-center justify-center">
+            <span className="h-9 w-9 rounded-xl bg-teal-600/10 text-teal-600 flex items-center justify-center">
               <Icon className="w-4 h-4" />
             </span>
             <div>
@@ -143,7 +143,7 @@ export default function PlanItemModal({ isDark, mode = "add", line, catalogue = 
                   value={unit}
                   onChange={(event) => setUnit(event.target.value)}
                   className={`${inputClass} mt-1`}
-                  placeholder="e.g. Bag, Ton, m³"
+                  placeholder="e.g. Bag, Ton, mÂ³"
                   disabled={saving}
                 />
               </label>
@@ -159,7 +159,7 @@ export default function PlanItemModal({ isDark, mode = "add", line, catalogue = 
                 className={`${inputClass} mt-1`}
                 disabled={saving}
               >
-                <option value="">Select a material…</option>
+                <option value="">Select a materialâ€¦</option>
                 {catalogue.map((material) => (
                   <option key={material.id} value={material.id}>
                     {material.name} ({material.unit})
@@ -212,7 +212,7 @@ export default function PlanItemModal({ isDark, mode = "add", line, catalogue = 
                   disabled={saving}
                 />
                 {Number(plannedQuantity) > 0 && Number(estimatedUnitRate) > 0 && (
-                  <p className="text-[10px] font-semibold text-blue-600 dark:text-cyan-400 mt-1">
+                  <p className="text-[10px] font-semibold text-teal-600 dark:text-cyan-400 mt-1">
                     Est. total: {(Number(plannedQuantity) * Number(estimatedUnitRate)).toLocaleString()}
                   </p>
                 )}
@@ -263,9 +263,9 @@ export default function PlanItemModal({ isDark, mode = "add", line, catalogue = 
           <button
             type="submit"
             disabled={saving}
-            className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
+            className="px-4 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60"
           >
-            {saving ? "Saving…" : meta.confirm}
+            {saving ? "Savingâ€¦" : meta.confirm}
           </button>
         </footer>
       </form>

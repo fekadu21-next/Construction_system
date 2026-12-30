@@ -2,7 +2,7 @@ import { Building2, Crown, Eye, MapPin, UserPlus } from "lucide-react";
 import { formatCurrency, formatDate, getProjectSiteEngineers } from "../../../utils/pmHelpers.js";
 
 const STATUS_STYLES = {
-  PLANNED: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300",
+  PLANNED: "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300",
   IN_PROGRESS: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
   ON_HOLD: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
   COMPLETED: "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300",
@@ -40,7 +40,7 @@ export function EngineerList({ project }) {
             className={`w-7 h-7 rounded-full text-white font-bold text-[10px] flex items-center justify-center shrink-0 ${
               eng.isLead
                 ? "bg-gradient-to-tr from-amber-500 to-orange-600"
-                : "bg-gradient-to-tr from-blue-600 to-indigo-600"
+                : "bg-gradient-to-tr from-teal-600 to-teal-600"
             }`}
           >
             {eng.avatar}
@@ -80,7 +80,7 @@ export default function ProjectsTable({ projects = [], onView, onRequestEngineer
         <button
           type="button"
           onClick={onResetFilters}
-          className="mt-3 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-sm"
+          className="mt-3 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 text-white text-xs font-bold shadow-sm"
         >
           Show All Projects
         </button>
@@ -134,7 +134,7 @@ export default function ProjectsTable({ projects = [], onView, onRequestEngineer
                     <button
                       type="button"
                       onClick={() => onView(project)}
-                      className="font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-cyan-400 transition-colors text-left max-w-[220px]"
+                      className="font-bold text-slate-900 dark:text-white hover:text-teal-600 dark:hover:text-cyan-400 transition-colors text-left max-w-[220px]"
                     >
                       {project.projectName}
                     </button>
@@ -170,8 +170,8 @@ export default function ProjectsTable({ projects = [], onView, onRequestEngineer
                           completion === 100
                             ? "bg-purple-600"
                             : completion > 60
-                            ? "bg-gradient-to-r from-blue-600 to-emerald-500"
-                            : "bg-gradient-to-r from-blue-600 to-indigo-600"
+                            ? "bg-gradient-to-r from-teal-600 to-emerald-500"
+                            : "bg-gradient-to-r from-teal-600 to-teal-600"
                         }`}
                         style={{ width: `${completion}%` }}
                       />
@@ -189,7 +189,7 @@ export default function ProjectsTable({ projects = [], onView, onRequestEngineer
                   </td>
 
                   <td className="px-4 py-4 align-top text-right whitespace-nowrap">
-                    <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                    <span className="text-xs font-bold text-teal-600 dark:text-teal-400">
                       {formatCurrency(project.actualExpenditure)}
                     </span>
                     <p className="text-[10px] text-slate-400 mt-0.5">{utilization}% utilized</p>
@@ -201,7 +201,7 @@ export default function ProjectsTable({ projects = [], onView, onRequestEngineer
                         type="button"
                         onClick={() => onView(project)}
                         title="View details"
-                        className="px-2.5 py-1.5 rounded-xl border border-blue-500/30 text-blue-600 dark:text-cyan-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-[11px] font-bold transition-all inline-flex items-center gap-1"
+                        className="px-2.5 py-1.5 rounded-xl border border-teal-500/30 text-teal-600 dark:text-cyan-400 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-[11px] font-bold transition-all inline-flex items-center gap-1"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>View</span>
@@ -210,7 +210,7 @@ export default function ProjectsTable({ projects = [], onView, onRequestEngineer
                         type="button"
                         onClick={() => onRequestEngineer(project)}
                         title="Request additional Site Engineer"
-                        className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-[11px] font-bold shadow-sm transition-all inline-flex items-center gap-1"
+                        className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 text-white text-[11px] font-bold shadow-sm transition-all inline-flex items-center gap-1"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         <span>Request</span>

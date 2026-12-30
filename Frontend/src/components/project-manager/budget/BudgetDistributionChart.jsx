@@ -53,7 +53,7 @@ export default function BudgetDistributionChart({ categories = [], currency = "E
   return (
     <div>
       <div className="flex items-center gap-2 mb-4">
-        <PieChart className="w-4 h-4 text-violet-500" />
+        <PieChart className="w-4 h-4 text-teal-500" />
         <h2 className="text-sm font-bold text-slate-900 dark:text-white">Budget Allocation</h2>
       </div>
 

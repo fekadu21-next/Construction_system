@@ -117,7 +117,7 @@ export default function BudgetOtherExpenseModal({
                 {isEdit ? "Edit Other Expense" : "Add Other Expense"}
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Manual expense for the Other category · {project?.projectName || project?.name || "Project"}
+                Manual expense for the Other category Â· {project?.projectName || project?.name || "Project"}
               </p>
             </div>
           </div>
@@ -229,7 +229,7 @@ export default function BudgetOtherExpenseModal({
                   href={receiptUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-2 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline truncate"
+                  className="inline-flex items-center gap-2 text-xs font-semibold text-teal-600 dark:text-teal-400 hover:underline truncate"
                 >
                   <Paperclip className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">{receiptName || "View receipt"}</span>

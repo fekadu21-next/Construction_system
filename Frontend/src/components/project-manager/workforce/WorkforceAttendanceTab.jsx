@@ -4,9 +4,9 @@ const tradeLabel = (value) =>
   String(value || "").toLowerCase().replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
 
 const formatDate = (value) => {
-  if (!value) return "—";
+  if (!value) return "â€”";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
+  return Number.isNaN(date.getTime()) ? "â€”" : date.toLocaleDateString();
 };
 
 const StatusBadge = ({ status }) => {
@@ -14,7 +14,7 @@ const StatusBadge = ({ status }) => {
     PRESENT: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
     LATE: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
     ABSENT: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
-    ON_LEAVE: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
+    ON_LEAVE: "bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300",
     EXCUSED: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
   };
   return (
@@ -67,9 +67,9 @@ export default function WorkforceAttendanceTab({ isDark, attendance }) {
                   <td className="px-3 py-3 text-xs font-semibold">{tradeLabel(row.trade)}</td>
                   <td className="px-3 py-3 text-xs font-semibold">{formatDate(row.date)}</td>
                   <td className="px-3 py-3"><StatusBadge status={row.status} /></td>
-                  <td className="px-3 py-3 text-xs font-semibold">{row.checkInTime ? new Date(row.checkInTime).toLocaleTimeString() : "—"}</td>
-                  <td className="px-3 py-3 text-xs font-semibold">{row.checkOutTime ? new Date(row.checkOutTime).toLocaleTimeString() : "—"}</td>
-                  <td className="px-3 py-3 text-right text-xs font-semibold tabular-nums">{row.workHours || "—"}</td>
+                  <td className="px-3 py-3 text-xs font-semibold">{row.checkInTime ? new Date(row.checkInTime).toLocaleTimeString() : "â€”"}</td>
+                  <td className="px-3 py-3 text-xs font-semibold">{row.checkOutTime ? new Date(row.checkOutTime).toLocaleTimeString() : "â€”"}</td>
+                  <td className="px-3 py-3 text-right text-xs font-semibold tabular-nums">{row.workHours || "â€”"}</td>
                 </tr>
               ))}
             </tbody>

@@ -139,8 +139,8 @@ export default function ReviewQueueDrawer({ isDark, onClose, onChanged, notify }
                   <div className="min-w-0">
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">{log.activity?.title}</h3>
                     <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      {log.project?.projectCode ? `${log.project.projectCode} · ` : ""}
-                      {log.project?.projectName} · {log.siteEngineer?.fullName || "Site Engineer"}
+                      {log.project?.projectCode ? `${log.project.projectCode} Â· ` : ""}
+                      {log.project?.projectName} Â· {log.siteEngineer?.fullName || "Site Engineer"}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -185,7 +185,7 @@ export default function ReviewQueueDrawer({ isDark, onClose, onChanged, notify }
                         href={url}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-blue-600 dark:text-blue-300 hover:underline"
+                        className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-teal-600 dark:text-teal-300 hover:underline"
                       >
                         Photo {index + 1}
                       </a>
@@ -219,7 +219,7 @@ export default function ReviewQueueDrawer({ isDark, onClose, onChanged, notify }
         <ReasonPromptModal
           isDark={isDark}
           title="Return work log"
-          description={`${returning.activity?.title || "Activity"} · ${returning.siteEngineer?.fullName || "Site Engineer"}`}
+          description={`${returning.activity?.title || "Activity"} Â· ${returning.siteEngineer?.fullName || "Site Engineer"}`}
           placeholder="Explain what needs correction"
           confirmLabel="Return log"
           tone="rose"

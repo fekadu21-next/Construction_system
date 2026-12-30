@@ -7,7 +7,7 @@ const TRADE_OPTIONS = [
 ];
 
 const inputClass = (isDark) =>
-  `w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+  `w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark ? "bg-[#091426] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-900"
   }`;
 
@@ -58,7 +58,7 @@ export default function WorkforcePlanItemModal({ isDark, mode, line, saving, err
               list="pm-workforce-trades"
               value={form.trade}
               onChange={(event) => setForm((c) => ({ ...c, trade: event.target.value }))}
-              className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${isDark ? "bg-[#091426] border-slate-700" : "bg-white border-slate-300"}`}
+              className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${isDark ? "bg-[#091426] border-slate-700" : "bg-white border-slate-300"}`}
               placeholder="MASON"
               required
               disabled={mode === "edit"}
@@ -133,7 +133,7 @@ export default function WorkforcePlanItemModal({ isDark, mode, line, saving, err
               rows={3}
               value={form.notes}
               onChange={(event) => setForm((c) => ({ ...c, notes: event.target.value }))}
-              className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${isDark ? "bg-[#091426] border-slate-700" : "bg-white border-slate-300"}`}
+              className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${isDark ? "bg-[#091426] border-slate-700" : "bg-white border-slate-300"}`}
               placeholder="Shift coverage, experience level or timing."
             />
           </label>
@@ -145,8 +145,8 @@ export default function WorkforcePlanItemModal({ isDark, mode, line, saving, err
           <button type="button" onClick={onClose} disabled={saving} className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
             Cancel
           </button>
-          <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60">
-            {saving ? "Saving…" : mode === "add" ? "Add plan" : "Save changes"}
+          <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60">
+            {saving ? "Savingâ€¦" : mode === "add" ? "Add plan" : "Save changes"}
           </button>
         </div>
       </form>

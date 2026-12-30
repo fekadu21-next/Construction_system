@@ -406,7 +406,7 @@ export default function BudgetPage() {
         {hasBudget && (
           <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
             <span className="inline-flex items-center gap-1.5">
-              <TrendingUp className="w-3.5 h-3.5 text-blue-500" />
+              <TrendingUp className="w-3.5 h-3.5 text-teal-500" />
               Budget Status:{" "}
               <span className="text-slate-800 dark:text-slate-100">
                 {summary.warningLevel === "over"
@@ -499,7 +499,7 @@ export default function BudgetPage() {
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-[60] animate-in fade-in slide-in-from-bottom-3 duration-200">
           <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 text-white shadow-2xl border border-slate-700 text-sm font-medium">
-            <span className="text-emerald-400 font-bold">✓</span>
+            <span className="text-emerald-400 font-bold">âœ“</span>
             <span>{toastMessage}</span>
           </div>
         </div>

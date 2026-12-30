@@ -25,7 +25,7 @@ export default function BudgetProjectSummary({ project, summary, isDark }) {
     >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <span className="h-10 w-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+          <span className="h-10 w-10 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
             <Building2 className="w-5 h-5" />
           </span>
           <div>
@@ -34,12 +34,12 @@ export default function BudgetProjectSummary({ project, summary, isDark }) {
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {project?.code ? `Code ${project.code}` : "No project code"}
-              {project?.status ? ` · ${String(project.status).replaceAll("_", " ")}` : ""}
+              {project?.status ? ` Â· ${String(project.status).replaceAll("_", " ")}` : ""}
             </p>
           </div>
         </div>
         <span className={`self-start text-[11px] font-bold px-2.5 py-1 rounded-full ${tone.className}`}>
-          {tone.label} · {utilization}%
+          {tone.label} Â· {utilization}%
         </span>
       </div>
 

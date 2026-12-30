@@ -72,7 +72,7 @@ export default function MilestonesTable({
 
                 <td className="px-4 py-4 align-top max-w-[220px]">
                   <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                    {milestone.project?.projectCode || "—"}
+                    {milestone.project?.projectCode || "â€”"}
                   </span>
                   <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 mt-1.5 truncate">
                     {milestone.project?.projectName || "Unknown project"}
@@ -159,7 +159,7 @@ export default function MilestonesTable({
                       type="button"
                       onClick={() => onEdit(milestone)}
                       title="Edit milestone"
-                      className="p-1.5 rounded-lg text-blue-600 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                      className="p-1.5 rounded-lg text-teal-600 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40"
                     >
                       <Pencil className="w-4 h-4" />
                     </button>

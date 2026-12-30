@@ -5,13 +5,13 @@ const qty = (value, unit = "") =>
   `${Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ""}`;
 
 const formatDate = (value) => {
-  if (!value) return "—";
+  if (!value) return "â€”";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return Number.isNaN(date.getTime()) ? "â€”" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 };
 
 const inputClass = (isDark) =>
-  `w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+  `w-full rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark ? "bg-[#091426] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-900"
   }`;
 
@@ -77,7 +77,7 @@ function AllocateMaterialModal({
           <label className="block">
             <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Activity</span>
             <select value={activityId} onChange={(e) => setActivityId(e.target.value)} className={`mt-1 ${inputClass(isDark)}`} disabled={saving} required>
-              <option value="">Select an activity…</option>
+              <option value="">Select an activityâ€¦</option>
               {activities.map((a) => (
                 <option key={a.id} value={a.id}>{a.title || a.name}</option>
               ))}
@@ -87,7 +87,7 @@ function AllocateMaterialModal({
           <label className="block">
             <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Material</span>
             <select value={materialId} onChange={(e) => setMaterialId(e.target.value)} className={`mt-1 ${inputClass(isDark)}`} disabled={saving} required>
-              <option value="">Select a planned material…</option>
+              <option value="">Select a planned materialâ€¦</option>
               {linkablePlans.map((p) => (
                 <option key={p.id} value={p.materialId}>
                   {p.materialName} ({p.unit})
@@ -99,16 +99,16 @@ function AllocateMaterialModal({
           <div className="grid grid-cols-3 gap-2 text-center text-xs">
             <div className={`rounded-xl border p-2.5 ${isDark ? "border-slate-800 bg-slate-900/40" : "border-slate-200 bg-slate-50"}`}>
               <p className="text-[10px] uppercase font-bold text-slate-500">Planned qty</p>
-              <p className="font-black mt-0.5">{selectedPlan ? qty(plannedQty, selectedPlan.unit) : "—"}</p>
+              <p className="font-black mt-0.5">{selectedPlan ? qty(plannedQty, selectedPlan.unit) : "â€”"}</p>
             </div>
             <div className={`rounded-xl border p-2.5 ${isDark ? "border-slate-800 bg-slate-900/40" : "border-slate-200 bg-slate-50"}`}>
               <p className="text-[10px] uppercase font-bold text-slate-500">Already allocated</p>
-              <p className="font-black mt-0.5">{selectedPlan ? qty(alreadyAllocated, selectedPlan.unit) : "—"}</p>
+              <p className="font-black mt-0.5">{selectedPlan ? qty(alreadyAllocated, selectedPlan.unit) : "â€”"}</p>
             </div>
             <div className={`rounded-xl border p-2.5 ${isDark ? "border-slate-800 bg-slate-900/40" : "border-slate-200 bg-slate-50"}`}>
               <p className="text-[10px] uppercase font-bold text-slate-500">Remaining</p>
               <p className={`font-black mt-0.5 ${remainingUnallocated > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}`}>
-                {selectedPlan ? qty(remainingUnallocated, selectedPlan.unit) : "—"}
+                {selectedPlan ? qty(remainingUnallocated, selectedPlan.unit) : "â€”"}
               </p>
             </div>
           </div>
@@ -150,8 +150,8 @@ function AllocateMaterialModal({
           <button type="button" onClick={onClose} disabled={saving} className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
             Cancel
           </button>
-          <button type="submit" disabled={saving || !selectedPlan || remainingUnallocated <= 0} className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60">
-            {saving ? "Allocating…" : "Allocate"}
+          <button type="submit" disabled={saving || !selectedPlan || remainingUnallocated <= 0} className="px-4 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60">
+            {saving ? "Allocatingâ€¦" : "Allocate"}
           </button>
         </footer>
       </form>
@@ -261,8 +261,8 @@ function ViewAllocationModal({
                 <button type="button" onClick={() => setEditing(false)} disabled={busy} className="px-3 py-1.5 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700">
                   Cancel
                 </button>
-                <button type="submit" disabled={busy} className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60">
-                  {busy ? "Saving…" : "Save"}
+                <button type="submit" disabled={busy} className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60">
+                  {busy ? "Savingâ€¦" : "Save"}
                 </button>
               </div>
             </form>
@@ -279,8 +279,8 @@ function ViewAllocationModal({
                 {relatedHistory.map((h) => (
                   <div key={h.id} className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
                     <div>
-                      <p className="font-bold">{h.type} · {qty(h.quantity, h.unit)}</p>
-                      <p className="text-[10px] text-slate-500">{h.activityTitle || h.source || "—"} · {h.recordedBy || "System"}</p>
+                      <p className="font-bold">{h.type} Â· {qty(h.quantity, h.unit)}</p>
+                      <p className="text-[10px] text-slate-500">{h.activityTitle || h.source || "â€”"} Â· {h.recordedBy || "System"}</p>
                     </div>
                     <span className="text-[10px] font-semibold text-slate-400">{formatDate(h.date)}</span>
                   </div>
@@ -298,7 +298,7 @@ function ViewAllocationModal({
               type="button"
               onClick={() => setEditing((v) => !v)}
               disabled={busy}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold border border-blue-200 dark:border-blue-900 text-blue-600 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold border border-teal-200 dark:border-teal-900 text-teal-600 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40"
             >
               <Pencil className="w-3 h-3" /> Edit unused
             </button>
@@ -348,7 +348,7 @@ export default function MaterialAllocateTab({
         <button
           type="button"
           onClick={() => setAllocateOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 shrink-0"
         >
           <Plus className="w-3.5 h-3.5" /> Allocate Material
         </button>
@@ -380,7 +380,7 @@ export default function MaterialAllocateTab({
                 <tr key={row.id} className={`border-b last:border-0 ${isDark ? "border-slate-800/70" : "border-slate-100"}`}>
                   <td className="px-5 py-3">
                     <p className="text-xs font-bold">{row.materialName}</p>
-                    <p className={`text-[10px] font-semibold ${mutedText}`}>{row.materialCode || "—"} · {row.unit}</p>
+                    <p className={`text-[10px] font-semibold ${mutedText}`}>{row.materialCode || "â€”"} Â· {row.unit}</p>
                   </td>
                   <td className="px-3 py-3 text-xs font-semibold">{row.activityTitle}</td>
                   <td className="px-3 py-3 text-right text-xs font-bold tabular-nums">{qty(row.totalApproved, row.unit)}</td>

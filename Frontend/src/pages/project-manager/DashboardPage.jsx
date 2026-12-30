@@ -89,7 +89,7 @@ export default function DashboardPage() {
           ))}
         </div>
         <div className="flex items-center justify-center py-12 text-slate-500">
-          <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mr-3" />
+          <div className="w-6 h-6 border-2 border-teal-600 border-t-transparent rounded-full animate-spin mr-3" />
           <span className="text-sm font-semibold">Loading Project Manager Overview...</span>
         </div>
       </div>
@@ -100,7 +100,7 @@ export default function DashboardPage() {
     return (
       <div className="p-6 rounded-2xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <span className="text-2xl">⚠️</span>
+          <span className="text-2xl">âš ï¸</span>
           <div>
             <h3 className="font-bold text-sm">Overview Error</h3>
             <p className="text-xs mt-0.5">{error}</p>
@@ -121,7 +121,7 @@ export default function DashboardPage() {
       {staleAt && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-amber-800 dark:text-amber-200">
           <p className="text-xs font-semibold">
-            Offline — showing the last saved overview from{" "}
+            Offline â€” showing the last saved overview from{" "}
             {new Date(staleAt).toLocaleString()}. Changes may be out of date.
           </p>
           <button

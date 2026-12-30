@@ -49,7 +49,7 @@ export default function MaterialPlanningTab({
           )}
           <button
             onClick={onAdd}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 shrink-0"
           >
             <PackagePlus className="w-3.5 h-3.5" /> Add planned material
           </button>
@@ -90,11 +90,11 @@ export default function MaterialPlanningTab({
                       <p className="text-xs font-bold">{line.materialName}</p>
                       <p className={`text-[10px] font-semibold ${mutedText}`}>
                         {line.materialCode || "No catalogue code"}
-                        {line.version > 1 ? ` · v${line.version}` : ""}
+                        {line.version > 1 ? ` Â· v${line.version}` : ""}
                       </p>
                       {lineAllocations.length > 0 && (
                         <p className={`text-[10px] font-semibold ${mutedText} mt-0.5`}>
-                          Activities: {lineAllocations.map((a) => `${a.activityTitle} (${qty(a.totalApproved, a.unit)})`).join(" · ")}
+                          Activities: {lineAllocations.map((a) => `${a.activityTitle} (${qty(a.totalApproved, a.unit)})`).join(" Â· ")}
                         </p>
                       )}
                       {!line.linked && (
@@ -112,13 +112,13 @@ export default function MaterialPlanningTab({
                     <td className="px-3 py-3 text-right">
                       <p className="text-xs font-bold tabular-nums">{qty(line.unallocatedQuantity, line.unit)}</p>
                       <div className={`h-1.5 w-20 ml-auto rounded-full overflow-hidden mt-1 ${isDark ? "bg-slate-800" : "bg-slate-100"}`}>
-                        <div className="h-full bg-blue-600" style={{ width: `${pct}%` }} />
+                        <div className="h-full bg-teal-600" style={{ width: `${pct}%` }} />
                       </div>
                     </td>
                     <td className="px-3 py-3 text-right text-xs font-semibold tabular-nums">
                       {Number(line.estimatedTotalCost || 0) > 0
                         ? `${Number(line.estimatedTotalCost).toLocaleString()} ${currency}`
-                        : "—"}
+                        : "â€”"}
                     </td>
                     <td className="px-5 py-3">
                       <div className="flex items-center justify-end gap-1">

@@ -11,11 +11,11 @@ import {
 
 function ActionButton({ onClick, disabled, icon: Icon, label, tone = "blue" }) {
   const tones = {
-    blue: "bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-blue-600/25",
+    blue: "bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-700 hover:to-teal-700 shadow-teal-600/25",
     emerald:
       "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-emerald-600/25",
     violet:
-      "bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 shadow-violet-600/25",
+      "bg-gradient-to-r from-teal-600 to-purple-600 hover:from-teal-700 hover:to-purple-700 shadow-teal-600/25",
     amber:
       "bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-amber-500/25",
     slate: "bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 shadow-slate-900/20",
@@ -55,7 +55,7 @@ export default function BudgetHeader({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-blue-600 to-cyan-500 text-white flex items-center justify-center shadow-sm shadow-blue-600/30">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-teal-600 to-cyan-500 text-white flex items-center justify-center shadow-sm shadow-teal-600/30">
               <Wallet className="w-5 h-5" />
             </div>
             <div>
@@ -77,7 +77,7 @@ export default function BudgetHeader({
               onChange={(event) => onSelectProject(event.target.value)}
               disabled={!hasProjects}
               aria-label="Select project"
-              className={`appearance-none w-full sm:w-72 pl-9 pr-8 py-2.5 rounded-xl border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:opacity-60 ${
+              className={`appearance-none w-full sm:w-72 pl-9 pr-8 py-2.5 rounded-xl border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500/30 disabled:opacity-60 ${
                 isDark
                   ? "bg-slate-900/80 border-slate-700 text-white"
                   : "bg-white border-slate-200 text-slate-800 shadow-xs"
@@ -86,7 +86,7 @@ export default function BudgetHeader({
               {hasProjects ? (
                 projects.map((project) => (
                   <option key={project.id} value={project.id}>
-                    {project.projectName || project.name} — {project.projectCode || project.code || ""}
+                    {project.projectName || project.name} â€” {project.projectCode || project.code || ""}
                   </option>
                 ))
               ) : (

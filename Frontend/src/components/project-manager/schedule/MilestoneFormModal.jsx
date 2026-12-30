@@ -102,7 +102,7 @@ export default function MilestoneFormModal({
       title={isEdit ? "Edit milestone" : "New milestone"}
       subtitle={
         isEdit
-          ? `${initial.project?.projectName || selectedProject?.projectName || "Project"} · ${initial.milestoneName}`
+          ? `${initial.project?.projectName || selectedProject?.projectName || "Project"} Â· ${initial.milestoneName}`
           : "Define a scheduled deliverable that groups related site activities."
       }
       onClose={onClose}
@@ -119,9 +119,9 @@ export default function MilestoneFormModal({
             type="submit"
             form="milestone-form"
             disabled={saving}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60"
+            className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 disabled:opacity-60"
           >
-            {saving ? "Saving…" : isEdit ? "Save changes" : "Create milestone"}
+            {saving ? "Savingâ€¦" : isEdit ? "Save changes" : "Create milestone"}
           </button>
         </>
       }
@@ -145,7 +145,7 @@ export default function MilestoneFormModal({
               <option value="">Select project</option>
               {projects.map((project) => (
                 <option key={project.id} value={project.id}>
-                  {project.projectCode ? `${project.projectCode} · ` : ""}
+                  {project.projectCode ? `${project.projectCode} Â· ` : ""}
                   {project.projectName}
                 </option>
               ))}
@@ -217,7 +217,7 @@ export default function MilestoneFormModal({
               className={fieldClass(isDark)}
             >
               <option value="">Unassigned</option>
-              {engineersLoading && <option disabled>Loading…</option>}
+              {engineersLoading && <option disabled>Loadingâ€¦</option>}
               {projectEngineers.map((engineer) => (
                 <option key={engineer.id} value={engineer.id}>
                   {engineer.fullName}

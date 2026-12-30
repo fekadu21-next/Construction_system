@@ -3,18 +3,18 @@ import { History } from "lucide-react";
 
 const TYPE_META = {
   RECEIPT: { label: "Received", className: "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800" },
-  USAGE: { label: "Used", className: "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800" },
+  USAGE: { label: "Used", className: "bg-teal-100 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800" },
   WASTAGE: { label: "Damaged / wasted", className: "bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800" },
   RETURN: { label: "Returned", className: "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800" },
-  ADJUSTMENT: { label: "Adjustment", className: "bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800" },
+  ADJUSTMENT: { label: "Adjustment", className: "bg-teal-100 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800" },
 };
 
 const FILTERS = ["ALL", "RECEIPT", "USAGE", "WASTAGE", "RETURN", "ADJUSTMENT"];
 
 const formatDate = (value) => {
-  if (!value) return "—";
+  if (!value) return "â€”";
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) return "â€”";
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 };
 
@@ -45,7 +45,7 @@ export default function MaterialHistoryTab({ isDark, history }) {
               onClick={() => setFilter(option)}
               className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide border transition-colors ${
                 filter === option
-                  ? "bg-blue-600 text-white border-blue-600"
+                  ? "bg-teal-600 text-white border-teal-600"
                   : isDark
                     ? "border-slate-700 text-slate-300 hover:bg-slate-800"
                     : "border-slate-200 text-slate-600 hover:bg-slate-50"
@@ -103,16 +103,16 @@ export default function MaterialHistoryTab({ isDark, history }) {
                       <span className={`text-[10px] font-semibold ${mutedText}`}>{row.unit}</span>
                     </td>
                     <td className="px-3 py-2.5 text-[11px] font-semibold max-w-[220px]">
-                      <p className="truncate">{row.activityTitle || row.source || "—"}</p>
+                      <p className="truncate">{row.activityTitle || row.source || "â€”"}</p>
                       {row.activityTitle && row.source ? (
                         <p className={`truncate text-[10px] ${mutedText}`}>{row.source}</p>
                       ) : null}
                     </td>
                     <td className={`px-3 py-2.5 text-[11px] font-semibold ${mutedText} whitespace-nowrap`}>
-                      {row.recordedBy || "—"}
+                      {row.recordedBy || "â€”"}
                     </td>
                     <td className={`px-5 py-2.5 text-[11px] ${mutedText} max-w-[220px] truncate`} title={row.note || ""}>
-                      {row.note || "—"}
+                      {row.note || "â€”"}
                     </td>
                   </tr>
                 );

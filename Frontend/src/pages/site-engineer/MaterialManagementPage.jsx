@@ -20,11 +20,11 @@ import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 
 const REQUEST_STATUS_STYLES = {
   PENDING: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
-  PARTIALLY_APPROVED: "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900",
+  PARTIALLY_APPROVED: "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900",
   APPROVED: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
   REJECTED: "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-900",
   CHANGES_REQUESTED: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
-  SENT_TO_PROCUREMENT: "bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-900",
+  SENT_TO_PROCUREMENT: "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900",
   FULFILLED: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
   CANCELLED: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700",
 };
@@ -34,13 +34,13 @@ const ACTIONABLE = new Set(["PENDING", "CHANGES_REQUESTED"]);
 const formatQty = (value) => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 const formatDate = (value) => {
-  if (!value) return "—";
+  if (!value) return "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return Number.isNaN(date.getTime()) ? "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 };
 
 const inputClass = (isDark) =>
-  `w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/30 ${
+  `w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark ? "bg-[#0b172d] border-slate-700 text-slate-100 placeholder:text-slate-500" : "bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
   }`;
 
@@ -138,7 +138,7 @@ function RequestMaterialModal({ activities = [], initialActivityId, initialReque
               disabled={saving || editing}
               required
             >
-              <option value="">Select an activity…</option>
+              <option value="">Select an activityÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦</option>
               {activities.map((act) => (
                 <option key={act.id} value={act.id}>{act.title || act.name}</option>
               ))}
@@ -178,10 +178,10 @@ function RequestMaterialModal({ activities = [], initialActivityId, initialReque
                       className={`${inputClass(isDark)} mt-1`}
                       disabled={saving}
                     >
-                      <option value="">Select from plan…</option>
+                      <option value="">Select from planÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦</option>
                       {planOptions.map((option) => (
                         <option key={option.materialId} value={option.materialId}>
-                          {option.materialName} · {Number(option.availableToAllocate).toLocaleString()} {option.unit} available
+                          {option.materialName} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {Number(option.availableToAllocate).toLocaleString()} {option.unit} available
                         </option>
                       ))}
                       <option value="NEW">New material (not in plan)</option>
@@ -248,9 +248,9 @@ function RequestMaterialModal({ activities = [], initialActivityId, initialReque
 
         <footer className={`px-5 py-4 border-t flex items-center justify-end gap-2 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
           <button type="button" onClick={onClose} disabled={saving} className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50">Cancel</button>
-          <button type="submit" disabled={saving} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60">
+          <button type="submit" disabled={saving} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60">
             {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            {saving ? "Saving…" : editing ? "Save changes" : "Submit request"}
+            {saving ? "SavingÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦" : editing ? "Save changes" : "Submit request"}
           </button>
         </footer>
       </form>
@@ -335,14 +335,14 @@ function UsageModal({ activities = [], initialActivityId = "", materials: initia
               disabled={saving}
               required
             >
-              <option value="">Select an activity…</option>
+              <option value="">Select an activityÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦</option>
               {activities.map((act) => (
                 <option key={act.id} value={act.id}>{act.title || act.name}</option>
               ))}
             </select>
           </label>
           {loadingMats ? (
-            <p className="text-xs text-slate-500 py-4 text-center">Loading activity materials…</p>
+            <p className="text-xs text-slate-500 py-4 text-center">Loading activity materialsÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦</p>
           ) : usable.length === 0 ? (
             <p className="text-xs text-slate-500 py-4 text-center">No available allocated materials for this activity.</p>
           ) : (
@@ -395,7 +395,7 @@ function UsageModal({ activities = [], initialActivityId = "", materials: initia
         </div>
         <footer className={`px-5 py-4 border-t flex items-center justify-end gap-2 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
           <button type="button" onClick={onClose} disabled={saving} className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50">Cancel</button>
-          <button type="submit" disabled={saving || usable.length === 0} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60">
+          <button type="submit" disabled={saving || usable.length === 0} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60">
             {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Record usage
           </button>
         </footer>
@@ -412,7 +412,7 @@ function MaterialDetailModal({ material, history = [], currency = "ETB", isDark,
         <header className={`px-5 py-4 border-b flex items-start justify-between ${isDark ? "border-slate-800" : "border-slate-200"}`}>
           <div>
             <h2 className="text-sm font-black tracking-tight">{material.materialName}</h2>
-            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">{material.materialCode || "Material"} · {material.unit}</p>
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">{material.materialCode || "Material"} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {material.unit}</p>
           </div>
           <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close">
             <X className="w-4 h-4" />
@@ -438,8 +438,8 @@ function MaterialDetailModal({ material, history = [], currency = "ETB", isDark,
             </div>
           </div>
           <div className={`rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2 text-xs ${isDark ? "border-slate-800 bg-slate-900/40" : "border-slate-200 bg-slate-50"}`}>
-            <span>Procurement Unit Price: <strong>{material.unitPrice > 0 ? `${Number(material.unitPrice).toLocaleString()} ${currency}` : "—"}</strong></span>
-            <span>Usage Cost: <strong>{material.usageCost > 0 ? `${Number(material.usageCost).toLocaleString()} ${currency}` : "—"}</strong></span>
+            <span>Procurement Unit Price: <strong>{material.unitPrice > 0 ? `${Number(material.unitPrice).toLocaleString()} ${currency}` : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</strong></span>
+            <span>Usage Cost: <strong>{material.usageCost > 0 ? `${Number(material.usageCost).toLocaleString()} ${currency}` : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</strong></span>
           </div>
           <div>
             <h3 className="text-xs font-black uppercase tracking-wide text-slate-400 mb-2">Stock History</h3>
@@ -450,8 +450,8 @@ function MaterialDetailModal({ material, history = [], currency = "ETB", isDark,
                 {items.map((h) => (
                   <div key={h.id} className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${isDark ? "border-slate-800" : "border-slate-200"}`}>
                     <div>
-                      <p className="font-bold">{h.type} · {formatQty(h.quantity)} {h.unit}</p>
-                      <p className="text-[10px] text-slate-500">{h.activityTitle || h.source || "—"} · {h.recordedBy || "System"}</p>
+                      <p className="font-bold">{h.type} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {formatQty(h.quantity)} {h.unit}</p>
+                      <p className="text-[10px] text-slate-500">{h.activityTitle || h.source || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {h.recordedBy || "System"}</p>
                     </div>
                     <span className="text-[10px] font-semibold text-slate-400">{formatDate(h.date)}</span>
                   </div>
@@ -476,7 +476,7 @@ function RequestViewModal({ row, currency = "ETB", isDark, onClose }) {
           <div>
             <h2 className="text-sm font-black tracking-tight">{row.materialLabel}</h2>
             <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-              {request ? `${request.requestNumber} · ${request.activityTitle || "Activity"}` : delivery?.deliveryNumber}
+              {request ? `${request.requestNumber} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${request.activityTitle || "Activity"}` : delivery?.deliveryNumber}
             </p>
           </div>
           <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close">
@@ -520,7 +520,7 @@ function RequestViewModal({ row, currency = "ETB", isDark, onClose }) {
                   {items.map((it) => (
                     <div key={it.id} className={`flex items-center justify-between rounded-lg border px-3 py-2 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
                       <span className="font-bold">{it.itemName}</span>
-                      <span>Req: {formatQty(it.quantity)} {it.unit} · App: {it.approvedQuantity != null ? `${formatQty(it.approvedQuantity)} ${it.unit}` : "—"}</span>
+                      <span>Req: {formatQty(it.quantity)} {it.unit} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· App: {it.approvedQuantity != null ? `${formatQty(it.approvedQuantity)} ${it.unit}` : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</span>
                     </div>
                   ))}
                 </div>
@@ -531,8 +531,8 @@ function RequestViewModal({ row, currency = "ETB", isDark, onClose }) {
             <div className={`rounded-xl border p-3 space-y-1.5 ${isDark ? "border-slate-800 bg-slate-900/40" : "border-slate-200 bg-slate-50"}`}>
               <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">Delivery &amp; Receipt Report</p>
               <p><strong>Delivery #:</strong> {delivery.deliveryNumber} {delivery.poNumber ? `(PO ${delivery.poNumber})` : ""}</p>
-              <p><strong>Unit price:</strong> {delivery.unitPrice > 0 ? `${Number(delivery.unitPrice).toLocaleString()} ${currency}` : "—"} · <strong>Total delivery cost:</strong> {delivery.deliveryCost > 0 ? `${Number(delivery.deliveryCost).toLocaleString()} ${currency}` : "—"}</p>
-              <p><strong>Accepted:</strong> {formatQty(delivery.acceptedQuantity)} {delivery.unit} · <strong>Damaged:</strong> {formatQty(delivery.damagedQuantity)} · <strong>Missing:</strong> {formatQty(delivery.missingQuantity)}</p>
+              <p><strong>Unit price:</strong> {delivery.unitPrice > 0 ? `${Number(delivery.unitPrice).toLocaleString()} ${currency}` : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· <strong>Total delivery cost:</strong> {delivery.deliveryCost > 0 ? `${Number(delivery.deliveryCost).toLocaleString()} ${currency}` : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</p>
+              <p><strong>Accepted:</strong> {formatQty(delivery.acceptedQuantity)} {delivery.unit} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· <strong>Damaged:</strong> {formatQty(delivery.damagedQuantity)} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· <strong>Missing:</strong> {formatQty(delivery.missingQuantity)}</p>
               {delivery.receivedCondition && <p><strong>Condition:</strong> {delivery.receivedCondition}</p>}
               {delivery.actualDeliveryDate && <p><strong>Receipt date:</strong> {formatDate(delivery.actualDeliveryDate)}</p>}
               {delivery.inspectionNotes && <p><strong>Receipt report:</strong> {delivery.inspectionNotes}</p>}
@@ -540,7 +540,7 @@ function RequestViewModal({ row, currency = "ETB", isDark, onClose }) {
               {Array.isArray(delivery.documents) && delivery.documents.length > 0 && (
                 <div className="flex flex-wrap gap-2 pt-1">
                   {delivery.documents.map((doc, idx) => (
-                    <a key={idx} href={doc} target="_blank" rel="noreferrer" className="text-blue-600 dark:text-cyan-400 font-bold hover:underline">Photo / Attachment {idx + 1}</a>
+                    <a key={idx} href={doc} target="_blank" rel="noreferrer" className="text-teal-600 dark:text-teal-400 font-bold hover:underline">Photo / Attachment {idx + 1}</a>
                   ))}
                 </div>
               )}
@@ -600,7 +600,7 @@ function ConfirmDeliveryModal({ delivery, approvedQuantity, currency = "ETB", is
         <header className={`px-5 py-4 border-b flex items-start justify-between ${isDark ? "border-slate-800" : "border-slate-200"}`}>
           <div>
             <h2 className="text-sm font-black tracking-tight">Receive Material</h2>
-            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">{delivery.deliveryNumber} · {delivery.materialName}</p>
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">{delivery.deliveryNumber} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {delivery.materialName}</p>
           </div>
           <button type="button" onClick={onClose} disabled={saving} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50" aria-label="Close">
             <X className="w-4 h-4" />
@@ -622,11 +622,11 @@ function ConfirmDeliveryModal({ delivery, approvedQuantity, currency = "ETB", is
             </div>
             <div className={`rounded-xl border p-2.5 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
               <p className="text-[10px] uppercase font-bold text-slate-500">Unit price</p>
-              <p className="font-black">{delivery.unitPrice > 0 ? `${Number(delivery.unitPrice).toLocaleString()} ${currency}` : "—"}</p>
+              <p className="font-black">{delivery.unitPrice > 0 ? `${Number(delivery.unitPrice).toLocaleString()} ${currency}` : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</p>
             </div>
             <div className={`rounded-xl border p-2.5 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
               <p className="text-[10px] uppercase font-bold text-slate-500">Total delivery cost</p>
-              <p className="font-black">{delivery.deliveryCost > 0 ? `${Number(delivery.deliveryCost).toLocaleString()} ${currency}` : "—"}</p>
+              <p className="font-black">{delivery.deliveryCost > 0 ? `${Number(delivery.deliveryCost).toLocaleString()} ${currency}` : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</p>
             </div>
             <div className={`rounded-xl border p-2.5 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
               <p className="text-[10px] uppercase font-bold text-slate-500">Delivery date</p>
@@ -679,7 +679,7 @@ function ConfirmDeliveryModal({ delivery, approvedQuantity, currency = "ETB", is
         <footer className={`px-5 py-4 border-t flex items-center justify-end gap-2 ${isDark ? "border-slate-800" : "border-slate-200"}`}>
           <button type="button" onClick={onClose} disabled={saving} className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50">Cancel</button>
           <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60">
-            {saving ? "Confirming…" : "Confirm Receipt"}
+            {saving ? "ConfirmingÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦" : "Confirm Receipt"}
           </button>
         </footer>
       </form>
@@ -866,7 +866,7 @@ export default function SEMaterialManagementPage() {
         unit: firstItem?.unit || activeDelivery?.unit || "",
         requestedText: `${formatQty(requestedQty)} ${firstItem?.unit || ""}`.trim(),
         approvedQuantity: approvedQty,
-        approvedText: approvedQty === null ? "—" : `${formatQty(approvedQty)} ${firstItem?.unit || ""}`.trim(),
+        approvedText: approvedQty === null ? "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â" : `${formatQty(approvedQty)} ${firstItem?.unit || ""}`.trim(),
         deliveredText: `${formatQty(deliveredQty)} ${firstItem?.unit || activeDelivery?.unit || ""}`.trim(),
         displayStatus,
       });
@@ -885,7 +885,7 @@ export default function SEMaterialManagementPage() {
         delivery: d,
         materialLabel: d.materialName,
         unit: d.unit,
-        requestedText: "—",
+        requestedText: "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â",
         approvedQuantity: d.orderedQuantity,
         approvedText: `${formatQty(d.orderedQuantity)} ${d.unit}`,
         deliveredText: `${formatQty(d.orderedQuantity)} ${d.unit}`,
@@ -919,7 +919,7 @@ export default function SEMaterialManagementPage() {
               setRequests([]);
               setDeliveries([]);
             }}
-            className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 ${isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"}`}
+            className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"}`}
           >
             {projects.map((item) => (
               <option key={item.id} value={item.id}>{item.projectName || item.name}</option>
@@ -987,7 +987,7 @@ export default function SEMaterialManagementPage() {
               value={selectedActivityId}
               onChange={(event) => setSelectedActivityId(event.target.value)}
               disabled={activitiesForProject.length === 0}
-              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/30 min-w-[240px] ${isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"}`}
+              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 min-w-[240px] ${isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"}`}
             >
               {activitiesForProject.length === 0 ? <option value="">No activities</option> : activitiesForProject.map((activity) => (
                 <option key={activity.id} value={activity.id}>{activity.title || activity.activityDescription || activity.name || activity.id}</option>
@@ -995,16 +995,21 @@ export default function SEMaterialManagementPage() {
             </select>
           </div>
 
-          <div className={`flex items-center gap-1 border-b ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+          <div className="flex flex-wrap items-center gap-2">
             {tabs.map((item) => {
               const Icon = item.icon;
               const active = tab === item.key;
               return (
                 <button
                   key={item.key}
+                  type="button"
                   onClick={() => setTab(item.key)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold border-b-2 -mb-px ${
-                    active ? "border-blue-600 text-blue-700 dark:text-blue-300" : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black border transition ${
+                    active
+                      ? "bg-teal-600 text-white border-teal-600 shadow-sm"
+                      : isDark
+                        ? "bg-[#0d1c33] border-slate-800 text-slate-300 hover:bg-slate-800"
+                        : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" /> {item.label}
@@ -1020,7 +1025,7 @@ export default function SEMaterialManagementPage() {
                   <h2 className="text-sm font-black tracking-tight">Allocated materials</h2>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Materials approved for this activity. Stock updates automatically after receipt confirmation and usage.</p>
                 </div>
-                <button onClick={() => openRequest(null)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700">
+                <button onClick={() => openRequest(null)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700">
                   <Plus className="w-3.5 h-3.5" /> Request Material
                 </button>
               </div>
@@ -1050,7 +1055,7 @@ export default function SEMaterialManagementPage() {
                           <tr key={item.allocationId || item.materialId} className={`border-b last:border-0 ${isDark ? "border-slate-800/70" : "border-slate-100"}`}>
                             <td className="px-5 py-3">
                               <p className="text-xs font-bold">{item.materialName}</p>
-                              <p className="text-[10px] font-semibold text-slate-400">{item.materialCode} · {item.unit}</p>
+                              <p className="text-[10px] font-semibold text-slate-400">{item.materialCode} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {item.unit}</p>
                             </td>
                             <td className="px-3 py-3 text-right text-xs font-bold tabular-nums">{formatQty(item.totalApproved)}</td>
                             <td className="px-3 py-3 text-right text-xs tabular-nums">{formatQty(item.received)}</td>
@@ -1082,7 +1087,7 @@ export default function SEMaterialManagementPage() {
                   <h2 className="text-sm font-black tracking-tight">Request history</h2>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Send requests, track procurement progress, and receive delivered materials.</p>
                 </div>
-                <button onClick={() => openRequest(null)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700">
+                <button onClick={() => openRequest(null)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700">
                   <Plus className="w-3.5 h-3.5" /> Request Material
                 </button>
               </div>
@@ -1112,7 +1117,7 @@ export default function SEMaterialManagementPage() {
                           const st = row.displayStatus;
                           const badgeStyle =
                             st === "Confirmed" ? REQUEST_STATUS_STYLES.APPROVED :
-                            st === "Delivered" ? "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900" :
+                            st === "Delivered" ? "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900" :
                             st === "Partially Received" ? REQUEST_STATUS_STYLES.PARTIALLY_APPROVED :
                             st === "Processing" ? REQUEST_STATUS_STYLES.SENT_TO_PROCUREMENT :
                             st === "Partially Approved" ? REQUEST_STATUS_STYLES.PARTIALLY_APPROVED :
@@ -1125,7 +1130,7 @@ export default function SEMaterialManagementPage() {
                               <td className="px-5 py-3">
                                 <p className="text-xs font-bold">{row.materialLabel}</p>
                                 <p className="text-[10px] font-semibold text-slate-400">
-                                  {row.request ? `${row.request.requestNumber} · ${row.request.activityTitle || "Activity"}` : row.delivery?.deliveryNumber}
+                                  {row.request ? `${row.request.requestNumber} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${row.request.activityTitle || "Activity"}` : row.delivery?.deliveryNumber}
                                 </p>
                               </td>
                               <td className="px-3 py-3 text-right text-xs tabular-nums">{row.requestedText}</td>
@@ -1151,7 +1156,7 @@ export default function SEMaterialManagementPage() {
                                       <button
                                         type="button"
                                         onClick={() => openRequest(row.request)}
-                                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-blue-200 dark:border-blue-900 text-blue-600 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-teal-200 dark:border-teal-900 text-teal-600 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40"
                                       >
                                         Edit
                                       </button>
@@ -1192,7 +1197,7 @@ export default function SEMaterialManagementPage() {
                   <h2 className="text-sm font-black tracking-tight">Material usage &amp; expenditure</h2>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Record consumption against this activity. Usage is validated against confirmed site stock and updates expenditure.</p>
                 </div>
-                <button onClick={openUsage} disabled={activitiesForProject.length === 0} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50">
+                <button onClick={openUsage} disabled={activitiesForProject.length === 0} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-50">
                   <Plus className="w-3.5 h-3.5" /> Record Usage
                 </button>
               </div>
@@ -1205,7 +1210,7 @@ export default function SEMaterialManagementPage() {
                   </div>
                   <div className={`rounded-2xl border p-3.5 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
                     <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">Actual Expenditure</p>
-                    <p className="text-base font-black tabular-nums mt-0.5 text-blue-600 dark:text-cyan-400">{Number(activityData.budgetSummary.actualExpenditure || 0).toLocaleString()} {currency}</p>
+                    <p className="text-base font-black tabular-nums mt-0.5 text-teal-600 dark:text-teal-400">{Number(activityData.budgetSummary.actualExpenditure || 0).toLocaleString()} {currency}</p>
                   </div>
                   <div className={`rounded-2xl border p-3.5 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
                     <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">Remaining Budget</p>
@@ -1242,12 +1247,12 @@ export default function SEMaterialManagementPage() {
                             <td className="px-3 py-3 text-right text-xs tabular-nums">{formatQty(item.used)}</td>
                             <td className="px-3 py-3 text-right text-xs tabular-nums text-rose-600">{formatQty(item.wasted)}</td>
                             <td className="px-3 py-3 text-right text-xs font-bold tabular-nums">{formatQty(item.remaining)}</td>
-                            <td className="px-3 py-3 text-right text-xs font-semibold tabular-nums">{item.usageCost > 0 ? `${Number(item.usageCost).toLocaleString()} ${currency}` : "—"}</td>
+                            <td className="px-3 py-3 text-right text-xs font-semibold tabular-nums">{item.usageCost > 0 ? `${Number(item.usageCost).toLocaleString()} ${currency}` : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}</td>
                             <td className="px-5 py-3 text-right">
                               <button
                                 onClick={openUsage}
                                 disabled={item.remaining <= 0}
-                                className="px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 disabled:opacity-40"
+                                className="px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300 disabled:opacity-40"
                               >
                                 Record
                               </button>

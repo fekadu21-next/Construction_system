@@ -219,7 +219,7 @@ export default function TasksAssignmentsPage() {
       case "HIGH":
         return "bg-amber-500/15 text-amber-400 border border-amber-500/30";
       case "MEDIUM":
-        return "bg-blue-500/15 text-blue-400 border border-blue-500/30";
+        return "bg-teal-500/15 text-teal-400 border border-teal-500/30";
       case "LOW":
       default:
         return "bg-slate-500/15 text-slate-400 border border-slate-500/30";
@@ -243,7 +243,7 @@ export default function TasksAssignmentsPage() {
 
   const kanbanColumns = [
     { key: "PENDING", title: "Pending / To Do", color: "from-amber-500/20 to-amber-600/10 border-amber-500/30" },
-    { key: "IN_PROGRESS", title: "In Progress", color: "from-blue-500/20 to-cyan-600/10 border-blue-500/30" },
+    { key: "IN_PROGRESS", title: "In Progress", color: "from-teal-500/20 to-cyan-600/10 border-teal-500/30" },
     { key: "BLOCKED", title: "Blocked / Impediments", color: "from-rose-500/20 to-red-600/10 border-rose-500/30" },
     { key: "COMPLETED", title: "Completed", color: "from-emerald-500/20 to-green-600/10 border-emerald-500/30" },
   ];
@@ -270,7 +270,7 @@ export default function TasksAssignmentsPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-teal-600 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-teal-500/25">
               <CheckSquare className="w-5 h-5" />
             </div>
             <div>
@@ -293,7 +293,7 @@ export default function TasksAssignmentsPage() {
               onClick={() => setViewMode("kanban")}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 viewMode === "kanban"
-                  ? "bg-blue-600 text-white shadow-sm"
+                  ? "bg-teal-600 text-white shadow-sm"
                   : isDark
                   ? "text-slate-400 hover:text-white"
                   : "text-slate-600 hover:text-slate-900"
@@ -306,7 +306,7 @@ export default function TasksAssignmentsPage() {
               onClick={() => setViewMode("table")}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 viewMode === "table"
-                  ? "bg-blue-600 text-white shadow-sm"
+                  ? "bg-teal-600 text-white shadow-sm"
                   : isDark
                   ? "text-slate-400 hover:text-white"
                   : "text-slate-600 hover:text-slate-900"
@@ -319,7 +319,7 @@ export default function TasksAssignmentsPage() {
 
           <button
             onClick={() => setCreateModalOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-md shadow-blue-500/20 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 shadow-md shadow-teal-500/20 transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             Create Task
@@ -336,7 +336,7 @@ export default function TasksAssignmentsPage() {
         >
           <div className="flex items-center justify-between text-slate-400 text-xs mb-1.5">
             <span>Total Tasks</span>
-            <ListTodo className="w-4 h-4 text-blue-400" />
+            <ListTodo className="w-4 h-4 text-teal-400" />
           </div>
           <div className="text-2xl font-bold">{metrics.total}</div>
         </div>
@@ -407,8 +407,8 @@ export default function TasksAssignmentsPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
               className={`w-full pl-9 pr-3 py-2 text-sm rounded-lg border outline-none transition-all ${
                 isDark
-                  ? "bg-[#08182e] border-slate-700/80 text-white placeholder-slate-500 focus:border-blue-500"
-                  : "bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-blue-500"
+                  ? "bg-[#08182e] border-slate-700/80 text-white placeholder-slate-500 focus:border-teal-500"
+                  : "bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-teal-500"
               }`}
             />
           </div>
@@ -461,14 +461,14 @@ export default function TasksAssignmentsPage() {
         </div>
 
         <div className="text-xs text-slate-400">
-          Showing <span className="font-semibold text-blue-400">{filteredTasks.length}</span> of {tasks.length} tasks
+          Showing <span className="font-semibold text-teal-400">{filteredTasks.length}</span> of {tasks.length} tasks
         </div>
       </div>
 
       {/* Main Content Area */}
       {loading ? (
         <div className="p-16 flex flex-col items-center justify-center gap-3">
-          <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
+          <Loader2 className="w-8 h-8 text-teal-500 animate-spin" />
           <p className="text-sm text-slate-400">Loading project tasks and assignments...</p>
         </div>
       ) : filteredTasks.length === 0 ? (
@@ -477,7 +477,7 @@ export default function TasksAssignmentsPage() {
             isDark ? "bg-[#0d1c33]/40 border-slate-800" : "bg-white border-slate-200"
           }`}
         >
-          <div className="h-12 w-12 rounded-xl bg-blue-500/10 text-blue-400 mx-auto flex items-center justify-center mb-3">
+          <div className="h-12 w-12 rounded-xl bg-teal-500/10 text-teal-400 mx-auto flex items-center justify-center mb-3">
             <CheckSquare className="w-6 h-6" />
           </div>
           <h3 className="text-lg font-semibold mb-1">No tasks found</h3>
@@ -488,7 +488,7 @@ export default function TasksAssignmentsPage() {
           </p>
           <button
             onClick={() => setCreateModalOpen(true)}
-            className="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-500 transition-all cursor-pointer"
+            className="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-teal-600 hover:bg-teal-500 transition-all cursor-pointer"
           >
             Create First Task
           </button>
@@ -532,12 +532,12 @@ export default function TasksAssignmentsPage() {
                         className={`p-4 rounded-xl border transition-all duration-200 hover:shadow-lg ${
                           isDark
                             ? "bg-[#0d1c33] border-slate-800 hover:border-slate-700"
-                            : "bg-white border-slate-200 hover:border-blue-300 shadow-sm"
+                            : "bg-white border-slate-200 hover:border-teal-300 shadow-sm"
                         }`}
                       >
                         {/* Project Badge & Priority */}
                         <div className="flex items-center justify-between gap-2 mb-2">
-                          <span className="text-[11px] font-semibold text-blue-400 truncate max-w-[140px]">
+                          <span className="text-[11px] font-semibold text-teal-400 truncate max-w-[140px]">
                             {task.project?.projectName}
                           </span>
                           <span
@@ -570,7 +570,7 @@ export default function TasksAssignmentsPage() {
                                   ? "bg-emerald-500"
                                   : task.status === "BLOCKED"
                                   ? "bg-rose-500"
-                                  : "bg-gradient-to-r from-blue-500 to-cyan-400"
+                                  : "bg-gradient-to-r from-teal-500 to-cyan-400"
                               }`}
                               style={{ width: `${task.progressPercent || 0}%` }}
                             />
@@ -580,7 +580,7 @@ export default function TasksAssignmentsPage() {
                         {/* Meta info: Assignee & Due Date */}
                         <div className="pt-2.5 border-t border-slate-800/60 flex items-center justify-between text-xs text-slate-400">
                           <div className="flex items-center gap-1.5 truncate max-w-[130px]">
-                            <div className="h-5 w-5 rounded-full bg-blue-600/20 text-blue-400 flex items-center justify-center text-[10px] font-bold">
+                            <div className="h-5 w-5 rounded-full bg-teal-600/20 text-teal-400 flex items-center justify-center text-[10px] font-bold">
                               {task.assignedTo?.fullName
                                 ? task.assignedTo.fullName.charAt(0).toUpperCase()
                                 : "W"}
@@ -600,7 +600,7 @@ export default function TasksAssignmentsPage() {
                         <div className="mt-3 pt-2.5 border-t border-slate-800/40 flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => openEditProgress(task)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition-colors"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-teal-400 hover:bg-teal-500/10 transition-colors"
                             title="Update Progress & Status"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
@@ -660,7 +660,7 @@ export default function TasksAssignmentsPage() {
                         <div className="text-xs text-slate-400 truncate">{task.description}</div>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-xs font-semibold text-blue-400">
+                    <td className="py-3.5 px-4 text-xs font-semibold text-teal-400">
                       {task.project?.projectName}
                     </td>
                     <td className="py-3.5 px-4 text-xs text-slate-300">
@@ -688,7 +688,7 @@ export default function TasksAssignmentsPage() {
                       <div className="flex items-center gap-2">
                         <div className="w-16 h-1.5 rounded-full bg-slate-800 overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-blue-500"
+                            className="h-full rounded-full bg-teal-500"
                             style={{ width: `${task.progressPercent || 0}%` }}
                           />
                         </div>
@@ -696,13 +696,13 @@ export default function TasksAssignmentsPage() {
                       </div>
                     </td>
                     <td className="py-3.5 px-4 text-xs text-slate-400">
-                      {task.dueDate ? new Date(task.dueDate).toLocaleDateString() : "—"}
+                      {task.dueDate ? new Date(task.dueDate).toLocaleDateString() : "â€”"}
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => openEditProgress(task)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition-colors"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-teal-400 hover:bg-teal-500/10 transition-colors"
                           title="Edit Task"
                         >
                           <Edit2 className="w-4 h-4" />
@@ -734,7 +734,7 @@ export default function TasksAssignmentsPage() {
           >
             <div className="px-6 py-4 border-b border-slate-800/80 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <CheckSquare className="w-5 h-5 text-blue-500" />
+                <CheckSquare className="w-5 h-5 text-teal-500" />
                 <h3 className="font-bold text-lg">Create New Task</h3>
               </div>
               <button
@@ -881,7 +881,7 @@ export default function TasksAssignmentsPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-md transition-all cursor-pointer disabled:opacity-50"
+                  className="flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 shadow-md transition-all cursor-pointer disabled:opacity-50"
                 >
                   {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                   Create & Assign Task
@@ -903,7 +903,7 @@ export default function TasksAssignmentsPage() {
             <div className="px-6 py-4 border-b border-slate-800/80 flex items-center justify-between">
               <div>
                 <h3 className="font-bold text-lg">Update Task Progress</h3>
-                <p className="text-xs text-blue-400 font-semibold">{activeTask.taskName}</p>
+                <p className="text-xs text-teal-400 font-semibold">{activeTask.taskName}</p>
               </div>
               <button
                 onClick={() => setEditProgressModalOpen(false)}
@@ -942,7 +942,7 @@ export default function TasksAssignmentsPage() {
               <div>
                 <div className="flex items-center justify-between text-xs font-semibold uppercase text-slate-400 mb-1.5">
                   <span>Progress Completion</span>
-                  <span className="text-blue-400 font-bold text-sm">{progressForm.progressPercent}%</span>
+                  <span className="text-teal-400 font-bold text-sm">{progressForm.progressPercent}%</span>
                 </div>
                 <input
                   type="range"
@@ -956,7 +956,7 @@ export default function TasksAssignmentsPage() {
                       progressPercent: parseInt(e.target.value, 10),
                     })
                   }
-                  className="w-full accent-blue-500 cursor-pointer"
+                  className="w-full accent-teal-500 cursor-pointer"
                 />
               </div>
 
@@ -1005,7 +1005,7 @@ export default function TasksAssignmentsPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-md transition-all cursor-pointer disabled:opacity-50"
+                  className="flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 shadow-md transition-all cursor-pointer disabled:opacity-50"
                 >
                   {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                   Save Progress

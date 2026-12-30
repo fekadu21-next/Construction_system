@@ -48,7 +48,7 @@ export default function PMEquipmentManagementPage() {
   ];
 
   const inventoryColumns = [
-    { key: "code", label: "Equipment ID", sortable: true, render: (r) => <span className="font-mono text-xs font-bold text-blue-600 dark:text-cyan-400">{r.code || r.id?.substring(0, 8).toUpperCase() || "—"}</span> },
+    { key: "code", label: "Equipment ID", sortable: true, render: (r) => <span className="font-mono text-xs font-bold text-teal-600 dark:text-cyan-400">{r.code || r.id?.substring(0, 8).toUpperCase() || "â€”"}</span> },
     {
       key: "name",
       label: "Equipment Name",
@@ -76,9 +76,9 @@ export default function PMEquipmentManagementPage() {
   ];
 
   const requestColumns = [
-    { key: "requestNumber", label: "Request #", render: (r) => <span className="font-mono text-xs font-bold text-blue-600 dark:text-cyan-400">{r.requestNumber || r.id?.substring(0, 8)}</span> },
+    { key: "requestNumber", label: "Request #", render: (r) => <span className="font-mono text-xs font-bold text-teal-600 dark:text-cyan-400">{r.requestNumber || r.id?.substring(0, 8)}</span> },
     { key: "equipmentName", label: "Equipment", render: (r) => <span className="font-bold">{r.equipmentName} ({r.quantity || 1})</span> },
-    { key: "project", label: "Project", render: (r) => r.project?.projectName || "—" },
+    { key: "project", label: "Project", render: (r) => r.project?.projectName || "â€”" },
     { key: "priority", label: "Priority", render: (r) => <StatusBadge status={r.priority || "NORMAL"} type="priority" /> },
     { key: "status", label: "Status", render: (r) => <StatusBadge status={r.status} /> },
     {
@@ -100,7 +100,7 @@ export default function PMEquipmentManagementPage() {
                 comments: "",
               })
             }
-            className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-700"
+            className="px-2.5 py-1 rounded-lg bg-teal-600 text-white text-xs font-bold hover:bg-teal-700"
           >
             Review
           </button>

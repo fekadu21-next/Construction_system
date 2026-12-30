@@ -19,7 +19,7 @@ function Detail({ caption, value }) {
   return (
     <div>
       <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{caption}</p>
-      <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">{value || "—"}</p>
+      <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">{value || "â€”"}</p>
     </div>
   );
 }
@@ -40,7 +40,7 @@ export default function MilestoneDetailModal({
       title={milestone.milestoneName}
       subtitle={
         milestone.project
-          ? `${milestone.project.projectCode ? `${milestone.project.projectCode} · ` : ""}${milestone.project.projectName}`
+          ? `${milestone.project.projectCode ? `${milestone.project.projectCode} Â· ` : ""}${milestone.project.projectName}`
           : "Milestone details"
       }
       onClose={onClose}
@@ -57,7 +57,7 @@ export default function MilestoneDetailModal({
           <button
             type="button"
             onClick={() => onEdit?.(milestone)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-blue-500/30 text-blue-600 dark:text-cyan-400 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-teal-500/30 text-teal-600 dark:text-cyan-400 hover:bg-teal-50 dark:hover:bg-teal-950/40"
           >
             <Pencil className="w-3.5 h-3.5" /> Edit
           </button>
@@ -71,7 +71,7 @@ export default function MilestoneDetailModal({
           <button
             type="button"
             onClick={() => onViewActivities?.(milestone)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-teal-600 hover:bg-teal-700"
           >
             <ClipboardList className="w-3.5 h-3.5" /> View activities
           </button>

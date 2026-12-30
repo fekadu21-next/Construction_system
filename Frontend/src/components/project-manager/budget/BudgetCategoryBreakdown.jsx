@@ -46,7 +46,7 @@ export default function BudgetCategoryBreakdown({ categories = [], summary = {},
     >
       <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2">
-          <Layers className="w-4 h-4 text-blue-500" />
+          <Layers className="w-4 h-4 text-teal-500" />
           <h2 className="text-sm font-bold text-slate-900 dark:text-white">Category Breakdown</h2>
         </div>
         <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -93,7 +93,7 @@ export default function BudgetCategoryBreakdown({ categories = [], summary = {},
                         </span>
                         <span className="block text-[10px] font-medium text-slate-400 dark:text-slate-500">
                           {isContingency
-                            ? "Reserved fund · not an expense"
+                            ? "Reserved fund Â· not an expense"
                             : row.isAutomaticPlanned
                             ? "Auto-synced from module"
                             : "Manual entries"}
@@ -106,12 +106,12 @@ export default function BudgetCategoryBreakdown({ categories = [], summary = {},
                   </td>
                   <td className="px-5 py-3.5 text-right text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
                     {isContingency || row.plannedCost === null || row.plannedCost === undefined
-                      ? "—"
+                      ? "â€”"
                       : formatCurrency(row.plannedCost, currency)}
                   </td>
                   <td className="px-5 py-3.5 text-right text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
                     {isContingency || row.actualExpense === null || row.actualExpense === undefined
-                      ? "—"
+                      ? "â€”"
                       : formatCurrency(row.actualExpense, currency)}
                   </td>
                   <td

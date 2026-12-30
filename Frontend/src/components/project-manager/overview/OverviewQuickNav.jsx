@@ -7,7 +7,7 @@ const WORKFLOW_LINKS = [
     title: "Project Schedule",
     description: "Plan milestones, assign activities, and review daily progress.",
     icon: CalendarRange,
-    accent: "text-blue-500 bg-blue-500/10 hover:border-blue-400",
+    accent: "text-teal-500 bg-teal-500/10 hover:border-teal-400",
   },
   {
     to: "/project-manager/materials",

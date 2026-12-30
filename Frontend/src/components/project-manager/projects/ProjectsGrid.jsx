@@ -16,7 +16,7 @@ export default function ProjectsGrid({ projects = [], onView, onRequestEngineer,
         <button
           type="button"
           onClick={onResetFilters}
-          className="mt-3 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-sm"
+          className="mt-3 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 text-white text-xs font-bold shadow-sm"
         >
           Show All Projects
         </button>
@@ -41,7 +41,7 @@ export default function ProjectsGrid({ projects = [], onView, onRequestEngineer,
           return (
             <div
               key={project.id}
-              className="flex flex-col rounded-xl border p-3.5 transition-colors hover:border-blue-400/60 dark:hover:border-cyan-500/60 group"
+              className="flex flex-col rounded-xl border p-3.5 transition-colors hover:border-teal-400/60 dark:hover:border-cyan-500/60 group"
               style={{
                 borderColor: isDark ? "rgba(148, 163, 184, 0.15)" : "rgba(226, 232, 240, 0.6)",
               }}
@@ -56,7 +56,7 @@ export default function ProjectsGrid({ projects = [], onView, onRequestEngineer,
                   type="button"
                   onClick={() => onView(project)}
                   title="View details"
-                  className="p-1.5 rounded-lg border border-transparent text-slate-400 hover:text-blue-600 dark:hover:text-cyan-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors"
+                  className="p-1.5 rounded-lg border border-transparent text-slate-400 hover:text-teal-600 dark:hover:text-cyan-400 hover:bg-teal-50 dark:hover:bg-teal-950/40 transition-colors"
                 >
                   <Eye className="w-3.5 h-3.5" />
                 </button>
@@ -67,7 +67,7 @@ export default function ProjectsGrid({ projects = [], onView, onRequestEngineer,
                 onClick={() => onView(project)}
                 className="flex flex-col gap-1 text-left w-full"
               >
-                <h3 className="font-bold text-slate-900 dark:text-white text-sm leading-snug line-clamp-2 group-hover:text-blue-600 dark:group-hover:text-cyan-400 transition-colors">
+                <h3 className="font-bold text-slate-900 dark:text-white text-sm leading-snug line-clamp-2 group-hover:text-teal-600 dark:group-hover:text-cyan-400 transition-colors">
                   {project.projectName}
                 </h3>
                 <div className="flex items-center gap-1.5 text-[10px] text-slate-400 mt-0.5">
@@ -98,8 +98,8 @@ export default function ProjectsGrid({ projects = [], onView, onRequestEngineer,
                       completion === 100
                         ? "bg-purple-600"
                         : completion > 60
-                        ? "bg-gradient-to-r from-blue-600 to-emerald-500"
-                        : "bg-gradient-to-r from-blue-600 to-indigo-600"
+                        ? "bg-gradient-to-r from-teal-600 to-emerald-500"
+                        : "bg-gradient-to-r from-teal-600 to-teal-600"
                     }`}
                     style={{ width: `${completion}%` }}
                   />
@@ -119,7 +119,7 @@ export default function ProjectsGrid({ projects = [], onView, onRequestEngineer,
                 </div>
                 <div className="min-w-0 text-right">
                   <p className="text-[10px] text-slate-400">Expenditure</p>
-                  <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 block">
+                  <span className="text-xs font-bold text-teal-600 dark:text-teal-400 block">
                     {formatCurrency(project.actualExpenditure)}
                   </span>
                   <p className="text-[9px] text-slate-400">{utilization}% utilized</p>
@@ -130,7 +130,7 @@ export default function ProjectsGrid({ projects = [], onView, onRequestEngineer,
                 <button
                   type="button"
                   onClick={() => onView(project)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-blue-500/30 text-blue-600 dark:text-cyan-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-[11px] font-bold transition-all"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-teal-500/30 text-teal-600 dark:text-cyan-400 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-[11px] font-bold transition-all"
                 >
                   <LinkIcon className="w-3 h-3" />
                   <span>View</span>
@@ -138,7 +138,7 @@ export default function ProjectsGrid({ projects = [], onView, onRequestEngineer,
                 <button
                   type="button"
                   onClick={() => onRequestEngineer(project)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-[11px] font-bold shadow-sm transition-all"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 text-white text-[11px] font-bold shadow-sm transition-all"
                 >
                   <UserPlus className="w-3 h-3" />
                   <span>Request</span>

@@ -18,22 +18,22 @@ import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx
 const REQUEST_STATUS_STYLES = {
   PENDING: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
   PARTIALLY_APPROVED:
-    "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900",
+    "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900",
   APPROVED:
     "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
   REJECTED: "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-900",
   CHANGES_REQUESTED:
     "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
   SENT_TO_PROCUREMENT:
-    "bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-900",
+    "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900",
   FULFILLED:
     "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
   CANCELLED: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700",
 };
 
 const DELIVERY_STATUS_STYLES = {
-  SCHEDULED: "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900",
-  IN_TRANSIT: "bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-900",
+  SCHEDULED: "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900",
+  IN_TRANSIT: "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900",
   DELIVERED: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
   PARTIAL: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
   CANCELLED: "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-900",
@@ -42,7 +42,7 @@ const DELIVERY_STATUS_STYLES = {
 const formatQty = (value) => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 const inputClass = (isDark) =>
-  `w-full px-3 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 ${
+  `w-full px-3 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40 ${
     isDark
       ? "bg-slate-800/70 border-slate-700 text-slate-100 placeholder:text-slate-500"
       : "bg-white border-slate-200 text-slate-900 placeholder:text-slate-400"
@@ -105,7 +105,7 @@ function ConfirmDeliveryModal({ delivery, isDark, onClose, onConfirmed }) {
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white">Confirm received quantities</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {delivery.deliveryNumber} · {delivery.materialName} · {delivery.projectName}
+              {delivery.deliveryNumber} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {delivery.materialName} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {delivery.projectName}
             </p>
           </div>
           <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
@@ -317,7 +317,7 @@ export default function MaterialRequestsPage() {
           </button>
           <Link
             to="/site-engineer/activities"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold"
           >
             <Package className="w-3.5 h-3.5" /> Request from Activity
           </Link>
@@ -337,7 +337,7 @@ export default function MaterialRequestsPage() {
             <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Deliveries awaiting receipt</p>
             <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{awaitingReceipt}</p>
           </div>
-          <Truck className="w-8 h-8 text-blue-500" />
+          <Truck className="w-8 h-8 text-teal-500" />
         </div>
       </div>
 
@@ -351,7 +351,7 @@ export default function MaterialRequestsPage() {
             onClick={() => setTab(item.key)}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
               tab === item.key
-                ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-600/30"
+                ? "bg-gradient-to-r from-teal-600 to-teal-600 text-white shadow-sm shadow-teal-600/30"
                 : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             }`}
           >
@@ -396,7 +396,7 @@ export default function MaterialRequestsPage() {
               <Package className="w-10 h-10 text-slate-400 mx-auto mb-2" />
               <p className="text-sm font-bold text-slate-700 dark:text-slate-300">No material requests here</p>
               <p className="text-xs text-slate-500 mt-1">
-                Open an activity in <Link to="/site-engineer/activities" className="text-blue-600 underline">My Activities</Link> →
+                Open an activity in <Link to="/site-engineer/activities" className="text-teal-600 underline">My Activities</Link> ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢
                 Materials to request more material.
               </p>
             </div>
@@ -415,7 +415,7 @@ export default function MaterialRequestsPage() {
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 font-semibold mt-0.5">
-                      {request.projectName} · {request.activityTitle || "Activity"}
+                      {request.projectName} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {request.activityTitle || "Activity"}
                     </p>
                   </div>
                   <div className="text-right text-[11px] text-slate-400">
@@ -428,7 +428,7 @@ export default function MaterialRequestsPage() {
                     <p key={item.id} className="text-xs text-slate-600 dark:text-slate-300">
                       {item.itemName}: requested <strong>{formatQty(item.quantity)} {item.unit}</strong>
                       {item.approvedQuantity !== null && (
-                        <> · approved <strong className="text-emerald-600">{formatQty(item.approvedQuantity)} {item.unit}</strong></>
+                        <> ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· approved <strong className="text-emerald-600">{formatQty(item.approvedQuantity)} {item.unit}</strong></>
                       )}
                     </p>
                   ))}
@@ -447,7 +447,7 @@ export default function MaterialRequestsPage() {
                 {request.activityId && (
                   <Link
                     to={`/site-engineer/activities?activityId=${request.activityId}`}
-                    className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-cyan-400 hover:underline"
+                    className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline"
                   >
                     Open activity materials <ArrowRight className="w-3 h-3" />
                   </Link>
@@ -486,11 +486,11 @@ export default function MaterialRequestsPage() {
                       )}
                     </div>
                     <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1">
-                      {delivery.materialName} · {delivery.projectName}
+                      {delivery.materialName} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {delivery.projectName}
                     </p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      Supplier: {delivery.supplierName || "—"} · Expected: {delivery.expectedDeliveryDate ? new Date(delivery.expectedDeliveryDate).toLocaleDateString() : "—"}
-                      {delivery.purchaseOrderId ? ` · PO ${delivery.purchaseOrderId}` : ""}
+                      Supplier: {delivery.supplierName || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· Expected: {delivery.expectedDeliveryDate ? new Date(delivery.expectedDeliveryDate).toLocaleDateString() : "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}
+                      {delivery.purchaseOrderId ? ` ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· PO ${delivery.purchaseOrderId}` : ""}
                     </p>
                   </div>
 
@@ -521,8 +521,8 @@ export default function MaterialRequestsPage() {
 
                 {(delivery.damagedQuantity > 0 || delivery.missingQuantity > 0) && (
                   <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-2">
-                    Damaged {formatQty(delivery.damagedQuantity)} · Missing {formatQty(delivery.missingQuantity)} {delivery.unit}
-                    {delivery.discrepancyReason ? ` — ${delivery.discrepancyReason}` : ""}
+                    Damaged {formatQty(delivery.damagedQuantity)} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· Missing {formatQty(delivery.missingQuantity)} {delivery.unit}
+                    {delivery.discrepancyReason ? ` ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ${delivery.discrepancyReason}` : ""}
                   </p>
                 )}
               </div>

@@ -33,6 +33,7 @@ import ActivityFormModal from "../../components/project-manager/schedule/Activit
 import ActivityDrawer from "../../components/project-manager/schedule/ActivityDrawer.jsx";
 import ConfirmDeleteModal from "../../components/project-manager/schedule/ConfirmDeleteModal.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
+import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 
 const ACTIVITY_STATUS_OPTIONS = Object.keys(ACTIVITY_STATUS_STYLES);
 
@@ -123,6 +124,18 @@ export default function ActivitiesPage() {
         .some((value) => String(value).toLowerCase().includes(query));
     });
   }, [activities, projectFilter, engineerFilter, milestoneFilter, statusFilter, search]);
+
+  const {
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    totalPages,
+    paginatedItems: pagedActivities,
+  } = usePagination(filteredActivities, {
+    initialPageSize: 5,
+    resetKey: `${projectFilter}|${engineerFilter}|${milestoneFilter}|${statusFilter}|${search.trim()}`,
+  });
 
   const milestoneOptions = useMemo(
     () =>
@@ -443,7 +456,7 @@ export default function ActivitiesPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {filteredActivities.map((activity) => {
+                  {pagedActivities.map((activity) => {
                     const team = (activity.assignees || []).filter((assignee) => assignee.siteEngineer?.fullName);
                     const teamSize = team.length;
                     const editable = !["COMPLETED", "CANCELLED"].includes(activity.status);
@@ -587,6 +600,21 @@ export default function ActivitiesPage() {
                   })}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {!loading && filteredActivities.length > 0 && (
+            <div className="mt-3 border-t border-slate-200/70 dark:border-slate-800">
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                totalItems={filteredActivities.length}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+                itemLabel="activities"
+                isDark={isDark}
+              />
             </div>
           )}
         </div>

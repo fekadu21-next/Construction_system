@@ -14,6 +14,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
@@ -132,8 +133,14 @@ export default function DashboardPage() {
   const attention = useMemo(() => {
     const awaiting = (data?.awaitingAcceptance || []).map((activity) => ({ type: "ACCEPT", activity }));
     const returned = (data?.returnedLogs || []).map((log) => ({ type: "RETURNED", log }));
-    return [...awaiting, ...returned].slice(0, 5);
+    return [...awaiting, ...returned];
   }, [data]);
+
+  const upcomingMilestones = data?.upcomingMilestones || [];
+  const dashResetKey = data?.today || "";
+  const todayPagination = usePagination(todayWork, { initialPageSize: 5, resetKey: dashResetKey });
+  const attentionPagination = usePagination(attention, { initialPageSize: 5, resetKey: dashResetKey });
+  const milestonePagination = usePagination(upcomingMilestones, { initialPageSize: 5, resetKey: dashResetKey });
 
   const greeting = useMemo(() => {
     const hour = new Date().getHours();
@@ -244,9 +251,23 @@ export default function DashboardPage() {
                 />
               ) : (
                 <div className="space-y-2.5">
-                  {todayWork.map((activity) => (
+                  {todayPagination.paginatedItems.map((activity) => (
                     <ActivityRow key={activity.id} activity={activity} isDark={isDark} />
                   ))}
+                  {todayWork.length > 5 && (
+                    <div className="pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                      <Pagination
+                        page={todayPagination.page}
+                        totalPages={todayPagination.totalPages}
+                        totalItems={todayWork.length}
+                        pageSize={todayPagination.pageSize}
+                        onPageChange={todayPagination.setPage}
+                        onPageSizeChange={todayPagination.setPageSize}
+                        itemLabel="activities"
+                        isDark={isDark}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -259,7 +280,7 @@ export default function DashboardPage() {
                   <p className="text-xs text-slate-500 py-4 text-center">You are all caught up.</p>
                 ) : (
                   <div className="space-y-2">
-                    {attention.map((item, index) =>
+                    {attentionPagination.paginatedItems.map((item, index) =>
                       item.type === "ACCEPT" ? (
                         <Link
                           key={`accept-${item.activity.id}-${index}`}
@@ -298,6 +319,20 @@ export default function DashboardPage() {
                         </Link>
                       )
                     )}
+                    {attention.length > 5 && (
+                      <div className="pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                        <Pagination
+                          page={attentionPagination.page}
+                          totalPages={attentionPagination.totalPages}
+                          totalItems={attention.length}
+                          pageSize={attentionPagination.pageSize}
+                          onPageChange={attentionPagination.setPage}
+                          onPageSizeChange={attentionPagination.setPageSize}
+                          itemLabel="items"
+                          isDark={isDark}
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -307,11 +342,11 @@ export default function DashboardPage() {
                   <h2 className="text-sm font-black text-slate-900 dark:text-white">Upcoming milestones</h2>
                   <CalendarDays className="w-4 h-4 text-slate-400" />
                 </div>
-                {(data?.upcomingMilestones || []).length === 0 ? (
+                {upcomingMilestones.length === 0 ? (
                   <p className="text-xs text-slate-500 py-3 text-center">No milestones due in the next 14 days.</p>
                 ) : (
                   <div className="space-y-2">
-                    {data.upcomingMilestones.map((milestone) => (
+                    {milestonePagination.paginatedItems.map((milestone) => (
                       <div key={milestone.id} className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
@@ -326,6 +361,20 @@ export default function DashboardPage() {
                         </span>
                       </div>
                     ))}
+                    {upcomingMilestones.length > 5 && (
+                      <div className="pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                        <Pagination
+                          page={milestonePagination.page}
+                          totalPages={milestonePagination.totalPages}
+                          totalItems={upcomingMilestones.length}
+                          pageSize={milestonePagination.pageSize}
+                          onPageChange={milestonePagination.setPage}
+                          onPageSizeChange={milestonePagination.setPageSize}
+                          itemLabel="milestones"
+                          isDark={isDark}
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

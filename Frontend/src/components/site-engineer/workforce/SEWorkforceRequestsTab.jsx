@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Loader2, Package, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { siteEngineerService } from "../../../services/siteEngineerService.js";
+import Pagination, { usePagination } from "../../common/Pagination.jsx";
 
 const tradeLabel = (value) =>
   String(value || "").toLowerCase().replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
@@ -235,6 +236,17 @@ function RequestWorkforceModal({ isDark, activities = [], planOptions = [], onCl
 export default function SEWorkforceRequestsTab({ isDark, requests, activities = [], planOptions = [], onRefresh }) {
   const [modalOpen, setModalOpen] = useState(false);
   const items = requests || [];
+  const {
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    totalPages,
+    paginatedItems,
+  } = usePagination(items, {
+    initialPageSize: 5,
+    resetKey: `${items.length}|${items[0]?.id || ""}`,
+  });
   const mutedText = isDark ? "text-slate-400" : "text-slate-500";
   const headClass = `text-[10px] font-black uppercase tracking-wide ${mutedText}`;
 
@@ -289,7 +301,7 @@ export default function SEWorkforceRequestsTab({ isDark, requests, activities = 
                 </tr>
               </thead>
               <tbody>
-                {items.map((request) => (
+                {paginatedItems.map((request) => (
                   <tr key={request.id} className={`border-b last:border-0 ${isDark ? "border-slate-800/70" : "border-slate-100"}`}>
                     <td className="px-5 py-3">
                       <p className="font-mono text-[11px] font-bold">{request.requestNumber}</p>
@@ -315,6 +327,20 @@ export default function SEWorkforceRequestsTab({ isDark, requests, activities = 
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {items.length > 0 && (
+          <div className="px-4 border-t border-slate-200/70 dark:border-slate-800">
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              totalItems={items.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+              itemLabel="workforce requests"
+              isDark={isDark}
+            />
           </div>
         )}
       </div>

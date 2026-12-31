@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { siteEngineerService } from "../../../services/siteEngineerService.js";
+import Pagination, { usePagination } from "../../common/Pagination.jsx";
 
 const STATUS_STYLES = {
   PENDING: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
@@ -23,6 +24,18 @@ export default function ResourceRequestsList({ activityId, isDark, refreshToken 
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const {
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    totalPages,
+    paginatedItems: pagedRequests,
+  } = usePagination(requests, {
+    initialPageSize: 5,
+    resetKey: `${activityId}|${refreshToken}`,
+  });
 
   useEffect(() => {
     let active = true;
@@ -63,7 +76,7 @@ export default function ResourceRequestsList({ activityId, isDark, refreshToken 
 
   return (
     <div className="space-y-2">
-      {requests.map((request) => (
+      {pagedRequests.map((request) => (
         <div
           key={request.id}
           className={`p-3 rounded-xl border ${isDark ? "border-slate-800 bg-slate-900/40" : "border-slate-200 bg-white"}`}
@@ -113,6 +126,19 @@ export default function ResourceRequestsList({ activityId, isDark, refreshToken 
           )}
         </div>
       ))}
+
+      {requests.length > 0 && (
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          totalItems={requests.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          itemLabel="requests"
+          isDark={isDark}
+        />
+      )}
     </div>
   );
 }

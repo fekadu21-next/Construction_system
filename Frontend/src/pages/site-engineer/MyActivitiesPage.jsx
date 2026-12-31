@@ -28,6 +28,7 @@ import {
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
+import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import {
   ACTIVITY_STATUS_STYLES,
@@ -836,6 +837,18 @@ export default function MyActivitiesPage() {
     });
   }, [activities, tab, today, projectFilter, search]);
 
+  const {
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    totalPages,
+    paginatedItems: pagedActivities,
+  } = usePagination(filtered, {
+    initialPageSize: 5,
+    resetKey: `${tab}|${projectFilter}|${search.trim()}`,
+  });
+
   const activeCount = activities.filter((activity) => activity.status === "IN_PROGRESS").length;
   const awaitingCount = counts.TO_ACCEPT || 0;
   const pendingCount = activities.filter(
@@ -1004,7 +1017,7 @@ export default function MyActivitiesPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((activity) => (
+                {pagedActivities.map((activity) => (
                   <tr
                     key={activity.id}
                     className="border-b border-slate-100 dark:border-slate-800/70 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 cursor-pointer"
@@ -1091,6 +1104,21 @@ export default function MyActivitiesPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {!loading && !error && filtered.length > 0 && (
+          <div className="border-t border-slate-200/70 dark:border-slate-800">
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              totalItems={filtered.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+              itemLabel="activities"
+              isDark={isDark}
+            />
           </div>
         )}
       </div>

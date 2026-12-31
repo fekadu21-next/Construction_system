@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { Building2 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
-import { getProjectSiteEngineers } from "../../utils/pmHelpers.js";
 import ProjectStatusCards from "../../components/project-manager/projects/ProjectStatusCards.jsx";
 import ProjectsToolbar from "../../components/project-manager/projects/ProjectsToolbar.jsx";
 import ProjectsTable from "../../components/project-manager/projects/ProjectsTable.jsx";
@@ -11,8 +10,10 @@ import ProjectsGrid from "../../components/project-manager/projects/ProjectsGrid
 import ProjectDetailsModal from "../../components/project-manager/projects/ProjectDetailsModal.jsx";
 import RequestSiteEngineerModal from "../../components/project-manager/projects/RequestSiteEngineerModal.jsx";
 import SiteEngineerRequestsPanel from "../../components/project-manager/projects/SiteEngineerRequestsPanel.jsx";
+import Pagination from "../../components/common/Pagination.jsx";
 
 const EMPTY_COUNTS = { ALL: 0, PENDING: 0, APPROVED: 0, REJECTED: 0 };
+const EMPTY_STATUS_COUNTS = { PLANNED: 0, IN_PROGRESS: 0, ON_HOLD: 0, COMPLETED: 0, CANCELLED: 0, DELAYED: 0 };
 
 export default function MyProjectsPage() {
   const { isDark } = useTheme();
@@ -21,9 +22,14 @@ export default function MyProjectsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [staleAt, setStaleAt] = useState(null);
+  const [totalProjects, setTotalProjects] = useState(0);
+  const [statusCounts, setStatusCounts] = useState(EMPTY_STATUS_COUNTS);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
 
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [view, setView] = useState("list");
 
   const [selectedProject, setSelectedProject] = useState(null);
@@ -43,23 +49,45 @@ export default function MyProjectsPage() {
     setTimeout(() => setToastMessage(""), 4000);
   };
 
-  const loadProjects = useCallback(async ({ force = false } = {}) => {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await projectManagerService.getDashboardOverview({ force });
-      if (res.success) {
-        setProjects(res.data?.projects || []);
-        setStaleAt(res.isStale ? res.cachedAt || Date.now() : null);
-      } else {
-        setError(res.error || "Unable to load your assigned projects.");
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [statusFilter, debouncedSearch]);
+
+  const loadProjects = useCallback(
+    async ({ force = false, targetPage = page, targetLimit = pageSize } = {}) => {
+      setLoading(true);
+      setError("");
+      try {
+        const res = await projectManagerService.getProjects({
+          page: targetPage,
+          limit: targetLimit,
+          search: debouncedSearch || undefined,
+          status: statusFilter !== "ALL" ? statusFilter : undefined,
+          force,
+        });
+        if (res.success) {
+          const data = res.data || {};
+          setProjects(data.projects || []);
+          setTotalProjects(Number(data.total || 0));
+          if (data.statusCounts) {
+            setStatusCounts((prev) => ({ ...prev, ...data.statusCounts }));
+          }
+        } else {
+          setError(res.error || "Unable to load your assigned projects.");
+        }
+      } catch {
+        setError("Failed to load your assigned projects.");
+      } finally {
+        setLoading(false);
       }
-    } catch {
-      setError("Failed to load your assigned projects.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    [page, pageSize, debouncedSearch, statusFilter]
+  );
 
   const loadRequests = useCallback(async () => {
     setRequestsLoading(true);
@@ -77,24 +105,11 @@ export default function MyProjectsPage() {
   }, []);
 
   useEffect(() => {
-    let active = true;
+    loadProjects();
+  }, [loadProjects]);
 
-    (async () => {
-      try {
-        const res = await projectManagerService.getDashboardOverview({ force: false });
-        if (!active) return;
-        if (res.success) {
-          setProjects(res.data?.projects || []);
-          setStaleAt(res.isStale ? res.cachedAt || Date.now() : null);
-        } else {
-          setError(res.error || "Unable to load your assigned projects.");
-        }
-      } catch {
-        if (active) setError("Failed to load your assigned projects.");
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
+  useEffect(() => {
+    let active = true;
 
     (async () => {
       try {
@@ -122,48 +137,35 @@ export default function MyProjectsPage() {
     return () => window.removeEventListener("online", handleOnline);
   }, [loadProjects]);
 
-  const statusCounts = useMemo(() => {
-    const counts = { PLANNED: 0, IN_PROGRESS: 0, ON_HOLD: 0, COMPLETED: 0, DELAYED: 0 };
-    for (const project of projects) {
-      const status = project.status === "DELAYED" || project.scheduleStatus === "Delayed"
-        ? "DELAYED"
-        : project.status;
-      if (counts[status] !== undefined) counts[status] += 1;
-    }
-    return counts;
-  }, [projects]);
-
-  const filteredProjects = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return projects.filter((project) => {
-      const matchesStatus =
-        statusFilter === "ALL"
-          ? true
-          : statusFilter === "DELAYED"
-          ? project.status === "DELAYED" || project.scheduleStatus === "Delayed"
-          : project.status === statusFilter;
-
-      if (!matchesStatus) return false;
-      if (!query) return true;
-
-      const engineerNames = getProjectSiteEngineers(project)
-        .map((eng) => eng.fullName || "")
-        .join(" ")
-        .toLowerCase();
-
-      return (
-        (project.projectName || "").toLowerCase().includes(query) ||
-        (project.projectCode || "").toLowerCase().includes(query) ||
-        (project.location || "").toLowerCase().includes(query) ||
-        engineerNames.includes(query)
-      );
-    });
-  }, [projects, statusFilter, search]);
+  const filteredProjects = projects;
+  const totalStatusProjects = useMemo(
+    () =>
+      Object.entries(statusCounts).reduce(
+        (sum, [key, value]) => (key === "DELAYED" ? sum : sum + Number(value || 0)),
+        0
+      ),
+    [statusCounts]
+  );
+  const totalPages = Math.max(1, Math.ceil(totalProjects / pageSize));
+  const allProjectsCount = Math.max(totalStatusProjects, totalProjects);
 
   const filteredRequests = useMemo(() => {
     if (requestStatusFilter === "ALL") return requests;
     return requests.filter((req) => req.status === requestStatusFilter);
   }, [requests, requestStatusFilter]);
+
+  const handleViewProject = async (project) => {
+    if (!project) return;
+    setSelectedProject(project);
+    try {
+      const res = await projectManagerService.getProjectById(project.id);
+      if (res?.success && res.data) {
+        setSelectedProject(res.data);
+      }
+    } catch {
+      // Keep showing the list payload if detail refresh fails.
+    }
+  };
 
   const handleOpenRequest = (project) => {
     setSelectedProject(null);
@@ -202,6 +204,7 @@ export default function MyProjectsPage() {
   const resetFilters = () => {
     setStatusFilter("ALL");
     setSearch("");
+    setPage(1);
   };
 
   return (
@@ -222,7 +225,7 @@ export default function MyProjectsPage() {
               My Projects
             </h1>
             <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-cyan-300 border border-teal-200 dark:border-teal-800">
-              {filteredProjects.length} of {projects.length} Projects
+              {totalProjects} of {allProjectsCount} Projects
             </span>
           </div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -284,7 +287,7 @@ export default function MyProjectsPage() {
             )}
           </h2>
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Total: {projects.length}
+            Total: {totalStatusProjects}
           </span>
         </div>
 
@@ -300,10 +303,10 @@ export default function MyProjectsPage() {
         onSearch={setSearch}
         activeStatus={statusFilter}
         onClearFilters={resetFilters}
-        filteredCount={filteredProjects.length}
-        totalCount={projects.length}
+        filteredCount={totalProjects}
+        totalCount={allProjectsCount}
         onRefresh={() => {
-          loadProjects({ force: true });
+          loadProjects({ force: true, targetPage: page, targetLimit: pageSize });
           loadRequests();
         }}
         loading={loading}
@@ -320,7 +323,7 @@ export default function MyProjectsPage() {
       ) : view === "grid" ? (
         <ProjectsGrid
           projects={filteredProjects}
-          onView={setSelectedProject}
+          onView={handleViewProject}
           onRequestEngineer={handleOpenRequest}
           onResetFilters={resetFilters}
           isDark={isDark}
@@ -328,7 +331,7 @@ export default function MyProjectsPage() {
       ) : (
         <ProjectsTable
           projects={filteredProjects}
-          onView={setSelectedProject}
+          onView={handleViewProject}
           onRequestEngineer={handleOpenRequest}
           onResetFilters={resetFilters}
           isDark={isDark}
@@ -336,6 +339,24 @@ export default function MyProjectsPage() {
       )}
 
       
+
+      {!loading && totalProjects > 0 && (
+        <div className={`rounded-2xl border px-3 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={totalProjects}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setPage(1);
+            }}
+            itemLabel="projects"
+            isDark={isDark}
+          />
+        </div>
+      )}
 
       <ProjectDetailsModal
         project={selectedProject}

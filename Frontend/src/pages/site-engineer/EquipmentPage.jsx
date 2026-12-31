@@ -17,6 +17,7 @@ import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
+import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 
 const TABS = [
   { key: "assigned", label: "Assigned Equipment", icon: Truck },
@@ -253,6 +254,17 @@ export default function SEEquipmentPage() {
   );
 
   const projectRequests = requests.filter((r) => !project?.id || r.projectId === project.id);
+  const {
+    page: requestsPage,
+    setPage: setRequestsPage,
+    pageSize: requestsPageSize,
+    setPageSize: setRequestsPageSize,
+    totalPages: requestsTotalPages,
+    paginatedItems: pagedProjectRequests,
+  } = usePagination(projectRequests, {
+    initialPageSize: 5,
+    resetKey: `${selectedProjectId}|${requests.length}|${requests[0]?.id || ""}`,
+  });
   const tabUsageLogs = usageLogs.filter((l) => !project?.id || l.projectId === project.id);
 
   const summary = useMemo(() => {
@@ -752,7 +764,7 @@ export default function SEEquipmentPage() {
                         </td>
                       </tr>
                     ) : (
-                      projectRequests.map((req) => {
+                      pagedProjectRequests.map((req) => {
                         const status = req.workflowStatus || "Requested";
                         const pending = status === "Requested";
                         const delivered = status === "Delivered";
@@ -842,6 +854,20 @@ export default function SEEquipmentPage() {
                   </tbody>
                 </table>
               </div>
+              {projectRequests.length > 0 && (
+                <div className={`${panelClass(isDark)} px-3`}>
+                  <Pagination
+                    page={requestsPage}
+                    totalPages={requestsTotalPages}
+                    totalItems={projectRequests.length}
+                    pageSize={requestsPageSize}
+                    onPageChange={setRequestsPage}
+                    onPageSizeChange={setRequestsPageSize}
+                    itemLabel="equipment requests"
+                    isDark={isDark}
+                  />
+                </div>
+              )}
             </div>
           )}
 

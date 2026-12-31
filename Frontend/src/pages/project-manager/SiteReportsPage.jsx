@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import {
@@ -690,6 +691,10 @@ export default function SiteReportsPage() {
     });
   }, [reports, search]);
 
+  const paginationResetKey = `${tab}|${projectFilter}|${engineerFilter}|${activityFilter}|${statusFilter}|${from}|${to}|${search.trim()}`;
+  const logsPagination = usePagination(visibleLogs, { initialPageSize: 5, resetKey: paginationResetKey });
+  const reportsPagination = usePagination(visibleReports, { initialPageSize: 5, resetKey: paginationResetKey });
+
   const logStats = useMemo(() => {
     return {
       submitted: logs.filter((log) => logStatus(log) === "SUBMITTED").length,
@@ -994,7 +999,7 @@ export default function SiteReportsPage() {
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-          {visibleLogs.map((log) => {
+          {logsPagination.paginatedItems.map((log) => {
             const status = logStatus(log);
             const percent = parsePercent(log.reportedPercent);
             const hasQuantity =
@@ -1069,7 +1074,7 @@ export default function SiteReportsPage() {
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-          {visibleReports.map((report) => {
+          {reportsPagination.paginatedItems.map((report) => {
             const status = reportStatus(report);
             const titles = reportActivityTitles(report);
             const entries = reportEntries(report);
@@ -1373,6 +1378,34 @@ export default function SiteReportsPage() {
             renderDailyGrid()
           ) : (
             renderReportGrid()
+          )}
+
+          {!loadingCurrent && visibleCount > 0 && (
+            <div className="mt-3 border-t border-slate-200/70 dark:border-slate-800">
+              {tab === "DAILY" ? (
+                <Pagination
+                  page={logsPagination.page}
+                  totalPages={logsPagination.totalPages}
+                  totalItems={visibleLogs.length}
+                  pageSize={logsPagination.pageSize}
+                  onPageChange={logsPagination.setPage}
+                  onPageSizeChange={logsPagination.setPageSize}
+                  itemLabel="daily logs"
+                  isDark={isDark}
+                />
+              ) : (
+                <Pagination
+                  page={reportsPagination.page}
+                  totalPages={reportsPagination.totalPages}
+                  totalItems={visibleReports.length}
+                  pageSize={reportsPagination.pageSize}
+                  onPageChange={reportsPagination.setPage}
+                  onPageSizeChange={reportsPagination.setPageSize}
+                  itemLabel={`${tab.toLowerCase()} reports`}
+                  isDark={isDark}
+                />
+              )}
+            </div>
           )}
         </div>
       </div>

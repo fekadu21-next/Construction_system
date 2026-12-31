@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
+import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import {
@@ -1303,6 +1304,10 @@ export default function SiteDiaryPage() {
     });
   }, [reports, activityFilter, statusFilter, from, to, search]);
 
+  const paginationResetKey = `${tab}|${activityFilter}|${statusFilter}|${from}|${to}|${search.trim()}`;
+  const logsPagination = usePagination(filteredLogs, { initialPageSize: 5, resetKey: paginationResetKey });
+  const reportsPagination = usePagination(filteredReports, { initialPageSize: 5, resetKey: paginationResetKey });
+
   const statusOptions = tab === "DAILY" ? DAILY_STATUS_OPTIONS : REPORT_STATUS_OPTIONS;
   const hasFilters =
     activityFilter !== "ALL" || statusFilter !== "ALL" || search.trim() || from || to;
@@ -1795,7 +1800,7 @@ export default function SiteDiaryPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {filteredLogs.map((log) => (
+                        {logsPagination.paginatedItems.map((log) => (
                           <tr
                             key={log.id}
                             onClick={() => setSelectedLog(log)}
@@ -1863,7 +1868,7 @@ export default function SiteDiaryPage() {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                    {filteredLogs.map((log) => (
+                    {logsPagination.paginatedItems.map((log) => (
                       <div
                         key={log.id}
                         className={`rounded-xl border p-3 flex flex-col gap-2.5 ${
@@ -1916,6 +1921,21 @@ export default function SiteDiaryPage() {
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {filteredLogs.length > 0 && (
+                  <div className="mt-3 border-t border-slate-200/70 dark:border-slate-800">
+                    <Pagination
+                      page={logsPagination.page}
+                      totalPages={logsPagination.totalPages}
+                      totalItems={filteredLogs.length}
+                      pageSize={logsPagination.pageSize}
+                      onPageChange={logsPagination.setPage}
+                      onPageSizeChange={logsPagination.setPageSize}
+                      itemLabel="daily logs"
+                      isDark={isDark}
+                    />
                   </div>
                 )}
               </div>
@@ -1971,7 +1991,7 @@ export default function SiteDiaryPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {filteredReports.map((report) => (
+                      {reportsPagination.paginatedItems.map((report) => (
                         <tr
                           key={report.id}
                           onClick={() => setSelectedReport(report)}
@@ -2032,7 +2052,7 @@ export default function SiteDiaryPage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                  {filteredReports.map((report) => (
+                  {reportsPagination.paginatedItems.map((report) => (
                     <div
                       key={report.id}
                       className={`rounded-xl border p-3 flex flex-col gap-2.5 ${
@@ -2074,6 +2094,21 @@ export default function SiteDiaryPage() {
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {filteredReports.length > 0 && (
+                <div className="mt-3 border-t border-slate-200/70 dark:border-slate-800">
+                  <Pagination
+                    page={reportsPagination.page}
+                    totalPages={reportsPagination.totalPages}
+                    totalItems={filteredReports.length}
+                    pageSize={reportsPagination.pageSize}
+                    onPageChange={reportsPagination.setPage}
+                    onPageSizeChange={reportsPagination.setPageSize}
+                    itemLabel={`${tab.toLowerCase()} reports`}
+                    isDark={isDark}
+                  />
                 </div>
               )}
             </div>

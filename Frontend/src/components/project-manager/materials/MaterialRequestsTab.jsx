@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock, RefreshCw, X } from "lucide-react";
 import { projectManagerService } from "../../../services/projectManagerService.js";
+import Pagination, { usePagination } from "../../common/Pagination.jsx";
 
 const STATUS_STYLES = {
   PENDING: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
@@ -207,6 +208,18 @@ export default function MaterialRequestsTab({ isDark, projectId, requests, onRef
     };
   }, [projectId, onRefresh]);
 
+  const {
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    totalPages,
+    paginatedItems,
+  } = usePagination(items, {
+    initialPageSize: 5,
+    resetKey: `${projectId || "all"}|${items.length}|${items[0]?.id || ""}`,
+  });
+
   const openReview = (request) => {
     setActionError("");
     setSelected(request);
@@ -274,7 +287,7 @@ export default function MaterialRequestsTab({ isDark, projectId, requests, onRef
                 </tr>
               </thead>
               <tbody>
-                {items.map((request) => (
+                {paginatedItems.map((request) => (
                   <tr key={request.id} className={`border-b last:border-0 ${isDark ? "border-slate-800/70" : "border-slate-100"}`}>
                     <td className="px-5 py-3">
                       <p className="font-mono text-[11px] font-bold">{request.requestNumber}</p>
@@ -314,6 +327,21 @@ export default function MaterialRequestsTab({ isDark, projectId, requests, onRef
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {items.length > 0 && (
+          <div className="px-4 border-t border-slate-200/70 dark:border-slate-800">
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              totalItems={items.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+              itemLabel="material requests"
+              isDark={isDark}
+            />
           </div>
         )}
       </div>

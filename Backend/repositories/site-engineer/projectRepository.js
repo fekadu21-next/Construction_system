@@ -1,4 +1,5 @@
 import prisma from "../../config/prisma.js";
+import { normalizeProjectSiteEngineers } from "../../utils/siteEngineersHelper.js";
 
 export const seProjectRepository = {
   /**
@@ -55,12 +56,11 @@ export const seProjectRepository = {
     const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 10));
     const skip = (pageNum - 1) * limitNum;
 
-    const where = {
-      ...this.getAssignmentFilter(engineerId),
-    };
+    const baseWhere = this.getAssignmentFilter(engineerId);
+    const where = { ...baseWhere };
 
     if (status && status.trim() && status !== "ALL") {
-      where.status = status.trim();
+      where.status = status.trim().toUpperCase();
     }
 
     if (search && search.trim()) {
@@ -80,7 +80,7 @@ export const seProjectRepository = {
     const sortField = allowedSort.includes(sortBy) ? sortBy : "createdAt";
     const orderDirection = sortOrder.toLowerCase() === "asc" ? "asc" : "desc";
 
-    const [projects, total] = await Promise.all([
+    const [projects, total, statusGroups] = await Promise.all([
       prisma.project.findMany({
         where,
         skip,
@@ -88,6 +88,9 @@ export const seProjectRepository = {
         orderBy: { [sortField]: orderDirection },
         include: {
           projectManager: {
+            select: { id: true, fullName: true, email: true, phone: true, profilePhotoUrl: true },
+          },
+          siteEngineer: {
             select: { id: true, fullName: true, email: true, phone: true, profilePhotoUrl: true },
           },
           milestones: {
@@ -130,14 +133,48 @@ export const seProjectRepository = {
         },
       }),
       prisma.project.count({ where }),
+      prisma.project.groupBy({
+        by: ["status"],
+        where: baseWhere,
+        _count: { id: true },
+      }),
     ]);
 
+    const statusCounts = {
+      ALL: 0,
+      PLANNED: 0,
+      IN_PROGRESS: 0,
+      ON_HOLD: 0,
+      COMPLETED: 0,
+      CANCELLED: 0,
+    };
+    for (const group of statusGroups) {
+      if (group.status && statusCounts[group.status] !== undefined) {
+        statusCounts[group.status] = group._count.id;
+        statusCounts.ALL += group._count.id;
+      }
+    }
+
+    const normalizedProjects = projects.map((project) => {
+      const siteEngineers = normalizeProjectSiteEngineers(project);
+      return {
+        ...project,
+        siteEngineers,
+        siteEngineer:
+          siteEngineers.find((engineer) => engineer.isLead) ||
+          siteEngineers[0] ||
+          project.siteEngineer ||
+          null,
+      };
+    });
+
     return {
-      projects,
+      projects: normalizedProjects,
       total,
       page: pageNum,
       limit: limitNum,
-      totalPages: Math.ceil(total / limitNum),
+      totalPages: Math.ceil(total / limitNum) || 1,
+      statusCounts,
     };
   },
 
@@ -145,13 +182,16 @@ export const seProjectRepository = {
    * Find single project by ID ensuring engineer is assigned
    */
   async findProjectById(projectId, engineerId) {
-    return prisma.project.findFirst({
+    const project = await prisma.project.findFirst({
       where: {
         id: projectId,
         ...this.getAssignmentFilter(engineerId),
       },
       include: {
         projectManager: {
+          select: { id: true, fullName: true, email: true, phone: true, profilePhotoUrl: true },
+        },
+        siteEngineer: {
           select: { id: true, fullName: true, email: true, phone: true, profilePhotoUrl: true },
         },
         milestones: {
@@ -188,5 +228,17 @@ export const seProjectRepository = {
         },
       },
     });
+    if (!project) return null;
+
+    const siteEngineers = normalizeProjectSiteEngineers(project);
+    return {
+      ...project,
+      siteEngineers,
+      siteEngineer:
+        siteEngineers.find((engineer) => engineer.isLead) ||
+        siteEngineers[0] ||
+        project.siteEngineer ||
+        null,
+    };
   },
 };

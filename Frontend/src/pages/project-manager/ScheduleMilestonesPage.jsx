@@ -28,6 +28,7 @@ import MilestonesGrid from "../../components/project-manager/schedule/Milestones
 import MilestoneFormModal from "../../components/project-manager/schedule/MilestoneFormModal.jsx";
 import MilestoneDetailModal from "../../components/project-manager/schedule/MilestoneDetailModal.jsx";
 import ConfirmDeleteModal from "../../components/project-manager/schedule/ConfirmDeleteModal.jsx";
+import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 
 const MILESTONE_STATUS_OPTIONS = Object.keys(MILESTONE_STATUS_STYLES);
 
@@ -130,6 +131,18 @@ export default function ScheduleMilestonesPage() {
         .some((value) => String(value).toLowerCase().includes(query));
     });
   }, [milestones, projectFilter, statusFilter, search]);
+
+  const {
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    totalPages,
+    paginatedItems: pagedMilestones,
+  } = usePagination(filteredMilestones, {
+    initialPageSize: 5,
+    resetKey: `${projectFilter}|${statusFilter}|${search.trim()}`,
+  });
 
   const goToActivities = (milestone) => {
     const params = new URLSearchParams();
@@ -353,7 +366,7 @@ export default function ScheduleMilestonesPage() {
             />
           ) : view === "grid" ? (
             <MilestonesGrid
-              milestones={filteredMilestones}
+              milestones={pagedMilestones}
               isDark={isDark}
               onView={setDetailMilestone}
               onEdit={(milestone) => setMilestoneForm({ milestone })}
@@ -365,7 +378,7 @@ export default function ScheduleMilestonesPage() {
             />
           ) : (
             <MilestonesTable
-              milestones={filteredMilestones}
+              milestones={pagedMilestones}
               isDark={isDark}
               onView={setDetailMilestone}
               onEdit={(milestone) => setMilestoneForm({ milestone })}
@@ -375,6 +388,21 @@ export default function ScheduleMilestonesPage() {
               }}
               onViewActivities={goToActivities}
             />
+          )}
+
+          {!loading && filteredMilestones.length > 0 && (
+            <div className="mt-3 border-t border-slate-200/70 dark:border-slate-800">
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                totalItems={filteredMilestones.length}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+                itemLabel="milestones"
+                isDark={isDark}
+              />
+            </div>
           )}
         </div>
       </div>

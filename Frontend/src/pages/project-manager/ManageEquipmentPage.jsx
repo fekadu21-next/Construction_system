@@ -23,6 +23,7 @@ import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
+import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 
 const TABS = [
   { key: "plan", label: "Equipment Plan", icon: ClipboardList },
@@ -283,6 +284,18 @@ export default function ManageEquipmentPage() {
 
   const activeAllocations = useMemo(() => allocations.filter((a) => a.status === "ACTIVE"), [allocations]);
   const availableEquipment = useMemo(() => equipment.filter((e) => Number(e.availableQuantity || 0) > 0), [equipment]);
+  const {
+    page: requestsPage,
+    setPage: setRequestsPage,
+    pageSize: requestsPageSize,
+    setPageSize: setRequestsPageSize,
+    totalPages: requestsTotalPages,
+    paginatedItems: pagedRequests,
+  } = usePagination(requests, {
+    initialPageSize: 5,
+    resetKey: `${selectedProjectId}|${requests.length}|${requests[0]?.id || ""}`,
+  });
+
   const pendingRequests = useMemo(() => requests.filter((r) => (r.workflowStatus || "Requested") === "Requested"), [requests]);
 
   const planMatchesAllocation = (plan, allocation) => {
@@ -1028,7 +1041,7 @@ export default function ManageEquipmentPage() {
                         </td>
                       </tr>
                     ) : (
-                      requests.map((req) => {
+                      pagedRequests.map((req) => {
                         const status = req.workflowStatus || "Requested";
                         const isPending = status === "Requested";
                         const allocated = req.allocatedEquipment || null;
@@ -1106,6 +1119,20 @@ export default function ManageEquipmentPage() {
                   </tbody>
                 </table>
               </div>
+              {requests.length > 0 && (
+                <div className={`mt-3 ${panelClass(isDark)} px-3`}>
+                  <Pagination
+                    page={requestsPage}
+                    totalPages={requestsTotalPages}
+                    totalItems={requests.length}
+                    pageSize={requestsPageSize}
+                    onPageChange={setRequestsPage}
+                    onPageSizeChange={setRequestsPageSize}
+                    itemLabel="equipment requests"
+                    isDark={isDark}
+                  />
+                </div>
+              )}
             </div>
           )}
 

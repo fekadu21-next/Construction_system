@@ -21,6 +21,7 @@ import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
+import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 
 const TYPE_STYLES = {
   MATERIAL: {
@@ -455,6 +456,18 @@ export default function ResourceRequestsPage() {
     });
   }, [requests, statusFilter, typeFilter, search]);
 
+  const {
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    totalPages,
+    paginatedItems: pagedRequests,
+  } = usePagination(visibleRequests, {
+    initialPageSize: 5,
+    resetKey: `${statusFilter}|${typeFilter}|${search.trim()}`,
+  });
+
   const openReview = (request) => {
     setReviewError("");
     setReviewModal(request);
@@ -669,7 +682,7 @@ export default function ResourceRequestsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {visibleRequests.map((request) => {
+                    {pagedRequests.map((request) => {
                       const isPending = request.status === "PENDING";
                       return (
                         <tr key={request.id} className={isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50/70"}>
@@ -749,6 +762,18 @@ export default function ResourceRequestsPage() {
                     })}
                   </tbody>
                 </table>
+              </div>
+              <div className="px-4 border-t border-slate-200/70 dark:border-slate-800">
+                <Pagination
+                  page={page}
+                  totalPages={totalPages}
+                  totalItems={visibleRequests.length}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
+                  itemLabel="requests"
+                  isDark={isDark}
+                />
               </div>
             </div>
           )}

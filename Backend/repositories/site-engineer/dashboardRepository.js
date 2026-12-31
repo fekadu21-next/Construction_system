@@ -24,7 +24,19 @@ export const seDashboardRepository = {
           assignees: { some: { siteEngineerId: engineerId, isActive: true } },
         },
         orderBy: [{ plannedEndDate: "asc" }, { createdAt: "desc" }],
-        include: {
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          status: true,
+          priority: true,
+          plannedStartDate: true,
+          plannedEndDate: true,
+          plannedQuantity: true,
+          quantityUnit: true,
+          isMeasurable: true,
+          progressPercent: true,
+          blockerReason: true,
           project: projectMini,
           milestone: { select: { id: true, milestoneName: true, dueDate: true, status: true } },
           assignees: {
@@ -77,7 +89,13 @@ export const seDashboardRepository = {
       prisma.project.findMany({
         where: projectFilter,
         orderBy: { updatedAt: "desc" },
-        include: {
+        select: {
+          id: true,
+          projectName: true,
+          projectCode: true,
+          location: true,
+          status: true,
+          endDate: true,
           projectManager: userMini,
           projectSiteEngineers: {
             orderBy: { isLead: "desc" },
@@ -104,8 +122,6 @@ export const seDashboardRepository = {
               status: true,
               progressPercent: true,
               plannedEndDate: true,
-              isMeasurable: true,
-              plannedQuantity: true,
             },
           },
         },

@@ -19,6 +19,7 @@ import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
+import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 
 const RESOURCE_TYPES = [
   { key: "MATERIAL", label: "Material", icon: Package },
@@ -228,6 +229,18 @@ export default function ResourceRequestsPage() {
       }),
     [requests, statusFilter, typeFilter]
   );
+
+  const {
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    totalPages,
+    paginatedItems: pagedRequests,
+  } = usePagination(visibleRequests, {
+    initialPageSize: 5,
+    resetKey: `${statusFilter}|${typeFilter}`,
+  });
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
@@ -528,7 +541,7 @@ export default function ResourceRequestsPage() {
               </div>
             ) : (
               <div className="divide-y divide-slate-200/70 dark:divide-slate-800">
-                {visibleRequests.map((req) => (
+                {pagedRequests.map((req) => (
                   <div key={req.id} className="p-4 sm:p-5 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
@@ -580,6 +593,21 @@ export default function ResourceRequestsPage() {
                     )}
                   </div>
                 ))}
+              </div>
+            )}
+
+            {visibleRequests.length > 0 && (
+              <div className="px-4 border-t border-slate-200/70 dark:border-slate-800">
+                <Pagination
+                  page={page}
+                  totalPages={totalPages}
+                  totalItems={visibleRequests.length}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
+                  itemLabel="resource requests"
+                  isDark={isDark}
+                />
               </div>
             )}
           </div>

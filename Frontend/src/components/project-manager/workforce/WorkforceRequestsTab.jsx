@@ -1,4 +1,5 @@
 import { AlertTriangle, Clock, Package, UserPlus } from "lucide-react";
+import Pagination, { usePagination } from "../../common/Pagination.jsx";
 
 const STATUS_STYLES = {
   PENDING: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
@@ -20,6 +21,17 @@ const formatDate = (value) => {
 
 export default function WorkforceRequestsTab({ isDark, requests, onDecision, onRequestFromHr }) {
   const items = requests || [];
+  const {
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    totalPages,
+    paginatedItems,
+  } = usePagination(items, {
+    initialPageSize: 5,
+    resetKey: `${items.length}|${items[0]?.id || ""}`,
+  });
   const mutedText = isDark ? "text-slate-400" : "text-slate-500";
   const headClass = `text-[10px] font-black uppercase tracking-wide ${mutedText}`;
 
@@ -73,7 +85,7 @@ export default function WorkforceRequestsTab({ isDark, requests, onDecision, onR
                 </tr>
               </thead>
               <tbody>
-                {items.map((request) => (
+                {paginatedItems.map((request) => (
                   <tr key={request.id} className={`border-b last:border-0 ${isDark ? "border-slate-800/70" : "border-slate-100"}`}>
                     <td className="px-5 py-3">
                       <p className="font-mono text-[11px] font-bold">{request.requestNumber}</p>
@@ -120,6 +132,21 @@ export default function WorkforceRequestsTab({ isDark, requests, onDecision, onR
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {items.length > 0 && (
+          <div className="px-4 border-t border-slate-200/70 dark:border-slate-800">
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              totalItems={items.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+              itemLabel="workforce requests"
+              isDark={isDark}
+            />
           </div>
         )}
       </div>

@@ -28,28 +28,36 @@ export const pmDashboardRepository = {
         prisma.project.findMany({
           where,
           orderBy: { createdAt: "desc" },
-          include: {
+          select: {
+            id: true,
+            projectName: true,
+            projectCode: true,
+            description: true,
+            location: true,
+            status: true,
+            budget: true,
+            currency: true,
+            startDate: true,
+            endDate: true,
+            createdAt: true,
             siteEngineer: {
               select: { id: true, fullName: true, email: true, phone: true, profilePhotoUrl: true },
             },
             projectSiteEngineers: {
               orderBy: [{ isLead: "desc" }, { assignedAt: "asc" }],
-              include: {
+              select: {
+                isLead: true,
+                specialty: true,
                 siteEngineer: {
                   select: { id: true, fullName: true, email: true, phone: true, profilePhotoUrl: true },
                 },
               },
             },
             milestones: {
-              include: {
-                assignedEngineer: {
-                  select: { id: true, fullName: true, email: true, phone: true },
-                },
-              },
+              select: { status: true, progressPercent: true },
             },
             activities: {
               select: {
-                id: true,
                 assignees: {
                   where: { isActive: true },
                   select: {
@@ -64,11 +72,7 @@ export const pmDashboardRepository = {
             progressReports: {
               orderBy: { createdAt: "desc" },
               take: 1,
-              include: {
-                siteEngineer: {
-                  select: { id: true, fullName: true, email: true, phone: true },
-                },
-              },
+              select: { createdAt: true },
             },
           },
         }),
@@ -85,21 +89,39 @@ export const pmDashboardRepository = {
             status: "UPCOMING",
           },
           orderBy: { dueDate: "asc" },
-          take: 10,
-          include: {
+          take: 50,
+          select: {
+            id: true,
+            milestoneName: true,
+            projectId: true,
+            dueDate: true,
+            status: true,
+            progressPercent: true,
             project: { select: { id: true, projectName: true, projectCode: true } },
-            assignedEngineer: { select: { id: true, fullName: true, email: true } },
+            assignedEngineer: { select: { id: true, fullName: true } },
           },
         }),
 
         prisma.progressReport.findMany({
           where: {
             project: { projectManagerId: managerId, archivedAt: null },
-            reviewStatus: "PENDING_REVIEW",
+            reviewStatus: { in: ["PENDING_REVIEW", "SUBMITTED"] },
           },
           orderBy: { createdAt: "desc" },
           take: 10,
-          include: {
+          select: {
+            id: true,
+            reportTitle: true,
+            projectId: true,
+            createdAt: true,
+            reviewStatus: true,
+            reportedProgress: true,
+            workCompleted: true,
+            issuesOrDelays: true,
+            weatherConditions: true,
+            laborCount: true,
+            equipmentActive: true,
+            photosAttached: true,
             project: { select: { id: true, projectName: true, projectCode: true } },
             siteEngineer: { select: { id: true, fullName: true, email: true } },
           },
@@ -111,12 +133,31 @@ export const pmDashboardRepository = {
             status: "PENDING",
           },
           orderBy: { createdAt: "desc" },
-          take: 20,
-          include: {
+          take: 50,
+          select: {
+            id: true,
+            requestNumber: true,
+            activityId: true,
+            projectId: true,
+            requestedMaterials: true,
+            totalEstimatedCost: true,
+            urgency: true,
+            status: true,
+            justification: true,
+            reviewNotes: true,
+            createdAt: true,
+            requiredDate: true,
             project: { select: { id: true, projectName: true, projectCode: true } },
-            requestedBy: { select: { id: true, fullName: true, email: true, phone: true } },
-            reviewedBy: { select: { id: true, fullName: true, email: true } },
-            items: true,
+            requestedBy: { select: { id: true, fullName: true, email: true } },
+            items: {
+              select: {
+                id: true,
+                itemName: true,
+                quantity: true,
+                unit: true,
+                estimatedUnitCost: true,
+              },
+            },
           },
         }),
       ]));
@@ -329,7 +370,7 @@ export const pmDashboardRepository = {
         requestingSiteEngineer: requesterName,
         requestedBy: req.requestedBy,
         requestDate: req.createdAt ? req.createdAt.toISOString().split("T")[0] : null,
-        requiredByDate: req.requiredByDate ? req.requiredByDate.toISOString().split("T")[0] : null,
+        requiredByDate: req.requiredDate ? req.requiredDate.toISOString().split("T")[0] : null,
         urgency: urgencyFormatted,
         status: req.status,
         justification: req.justification || "Required for scheduled construction activity",

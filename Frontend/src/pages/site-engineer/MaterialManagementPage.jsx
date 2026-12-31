@@ -17,6 +17,7 @@ import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
 import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
+import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 
 const REQUEST_STATUS_STYLES = {
   PENDING: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
@@ -894,6 +895,17 @@ export default function SEMaterialManagementPage() {
     }
     return rows;
   })();
+  const {
+    page: requestsPage,
+    setPage: setRequestsPage,
+    pageSize: requestsPageSize,
+    setPageSize: setRequestsPageSize,
+    totalPages: requestsTotalPages,
+    paginatedItems: pagedRequestRows,
+  } = usePagination(requestRows, {
+    initialPageSize: 5,
+    resetKey: `${selectedProjectId}|${selectedActivityId}|${requests.length}|${deliveries.length}`,
+  });
   const tabs = [
     { key: "allocations", label: "Allocated Materials", icon: Package },
     { key: "requests", label: "Requests", icon: ClipboardList },
@@ -1113,7 +1125,7 @@ export default function SEMaterialManagementPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {requestRows.map((row) => {
+                        {pagedRequestRows.map((row) => {
                           const st = row.displayStatus;
                           const badgeStyle =
                             st === "Confirmed" ? REQUEST_STATUS_STYLES.APPROVED :
@@ -1185,6 +1197,20 @@ export default function SEMaterialManagementPage() {
                         })}
                       </tbody>
                     </table>
+                  </div>
+                )}
+                {requestRows.length > 0 && (
+                  <div className="px-4 border-t border-slate-200/70 dark:border-slate-800">
+                    <Pagination
+                      page={requestsPage}
+                      totalPages={requestsTotalPages}
+                      totalItems={requestRows.length}
+                      pageSize={requestsPageSize}
+                      onPageChange={setRequestsPage}
+                      onPageSizeChange={setRequestsPageSize}
+                      itemLabel="material requests"
+                      isDark={isDark}
+                    />
                   </div>
                 )}
               </div>

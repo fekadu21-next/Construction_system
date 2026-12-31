@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Plus, ArrowLeft, FileText, CheckCircle2, AlertTriangle, MessageSquare, Sun, Users, Wrench, Camera, X } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
+import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 
 const REVIEW_BADGES = {
   PENDING_REVIEW: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300",
@@ -58,6 +59,18 @@ export default function ProgressReportsPage() {
       setLoading(false);
     }
   };
+
+  const {
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    totalPages,
+    paginatedItems: pagedReports,
+  } = usePagination(reports, {
+    initialPageSize: 5,
+    resetKey: filterReview,
+  });
 
   const handleSubmitReport = async (e) => {
     e.preventDefault();
@@ -164,7 +177,7 @@ export default function ProgressReportsPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          {reports.map((report) => (
+          {pagedReports.map((report) => (
             <div
               key={report.id}
               className={`p-5 rounded-2xl border transition-all ${
@@ -261,6 +274,19 @@ export default function ProgressReportsPage() {
               </div>
             </div>
           ))}
+
+          <div className={`rounded-2xl border px-3 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              totalItems={reports.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+              itemLabel="reports"
+              isDark={isDark}
+            />
+          </div>
         </div>
       )}
 

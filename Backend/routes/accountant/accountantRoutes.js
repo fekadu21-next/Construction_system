@@ -90,6 +90,7 @@ router.get("/analysis", accountantController.getFinancialAnalysis);
 
 // Reports & lookups
 router.get("/reports", accountantController.getReports);
+router.post("/reports/preview", accountantController.previewFinancialReport);
 router.post("/reports/generate", accountantController.generateAndDistributeReport);
 router.get("/suppliers", accountantController.getSuppliers);
 

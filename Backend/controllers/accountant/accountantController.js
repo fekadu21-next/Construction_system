@@ -349,6 +349,15 @@ export const accountantController = {
     }
   },
 
+  async previewFinancialReport(req, res, next) {
+    try {
+      const data = await accountantService.previewFinancialReport(req.body, req.userId, req.userRole);
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async generateAndDistributeReport(req, res, next) {
     try {
       const data = await accountantService.generateAndDistributeReport(req.body, req.userId, req.userRole);

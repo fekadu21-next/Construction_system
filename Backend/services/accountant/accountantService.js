@@ -1,8 +1,20 @@
+import { randomUUID } from "crypto";
 import prisma from "../../config/prisma.js";
 import pool from "../../config/db.js";
 import { notificationService } from "../notificationService.js";
 import { materialService } from "../procurement/materialService.js";
 import { dashboardService } from "../general-manager/dashboardService.js";
+
+const REPORT_CATEGORY_LABELS = {
+  LABOR_COST_REPORT: "Labor Cost Report",
+  MATERIAL_COST_REPORT: "Material Cost Report",
+  EQUIPMENT_COST_REPORT: "Equipment Cost Report",
+  OTHER_OPERATIONAL_COST_REPORT: "Other Operational Cost Report",
+  COMBINED_PROJECT_FINANCIAL_REPORT: "Combined Project Financial Report",
+  EQUIPMENT_OTHER_COST_REPORT: "Equipment & Other Costs Report",
+};
+
+const VALID_REPORT_TYPES = Object.keys(REPORT_CATEGORY_LABELS);
 
 const createAppError = (message, statusCode = 400) => {
   const err = new Error(message);
@@ -2955,6 +2967,24 @@ export const accountantService = {
     const payDate = new Date(paymentDate);
     payDate.setUTCHours(12, 0, 0, 0);
 
+    const normWorkerType = (workerType || "").toUpperCase();
+    if (["PERMANENT", "CONTRACTUAL"].includes(normWorkerType)) {
+      const nowLocal = new Date();
+      const tomorrowLocal = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate() + 1);
+      const todayIsLastDay = tomorrowLocal.getDate() === 1;
+      const payLastDay = new Date(Date.UTC(payDate.getUTCFullYear(), payDate.getUTCMonth() + 1, 0)).getUTCDate();
+      const payDateIsLastDay = payDate.getUTCDate() === payLastDay;
+      if (!todayIsLastDay || !payDateIsLastDay) {
+        const monthEndStr = new Date(nowLocal.getFullYear(), nowLocal.getMonth() + 1, 0)
+          .toISOString()
+          .split("T")[0];
+        throw createAppError(
+          `Permanent and Contractual workers can only be paid on the last day of the month (${monthEndStr}).`,
+          400
+        );
+      }
+    }
+
     let totalGross = 0;
     let totalPaye = 0;
     let totalEmployeePension = 0;
@@ -2964,14 +2994,21 @@ export const accountantService = {
     let totalNet = 0;
     let totalPaid = 0;
 
+    const isDailyWorkerPayment = (workerType || "").toUpperCase() === "DAILY";
+    const resolvedPeriodType = isDailyWorkerPayment ? "WEEKLY" : periodType;
+
     items.forEach((item) => {
       const g = Number(item.grossAmount || 0);
-      const paye = Number(item.payeTax || 0);
-      const empPen = Number(item.employeePension || 0);
-      const emprPen = Number(item.employerPension || 0);
-      const other = Number(item.otherDeductions || 0);
-      const ded = Number(item.totalDeductions !== undefined ? item.totalDeductions : (paye + empPen + other));
-      const net = Number(item.netAmount !== undefined ? item.netAmount : (g - ded));
+      const paye = isDailyWorkerPayment ? 0 : Number(item.payeTax || 0);
+      const empPen = isDailyWorkerPayment ? 0 : Number(item.employeePension || 0);
+      const emprPen = isDailyWorkerPayment ? 0 : Number(item.employerPension || 0);
+      const other = isDailyWorkerPayment ? 0 : Number(item.otherDeductions || 0);
+      const ded = isDailyWorkerPayment
+        ? 0
+        : Number(item.totalDeductions !== undefined ? item.totalDeductions : (paye + empPen + other));
+      const net = isDailyWorkerPayment
+        ? g
+        : Number(item.netAmount !== undefined ? item.netAmount : (g - ded));
       const paid = Number(item.paidAmount !== undefined ? item.paidAmount : net);
 
       if (Math.abs(paid - net) > 0.01) {
@@ -6054,165 +6091,214 @@ export const accountantService = {
     };
   },
 
-  async generateAndDistributeReport(payload = {}, userId, userRole) {
-    const {
-      title,
-      reportType,
-      projectId,
-      siteName,
-      reportingPeriod = "MONTHLY",
-      startDate,
-      endDate,
-      description,
-      fileFormat = "PDF",
-      selectedSections = [],
-      sendToGM = false,
-      sendToPM = false,
-    } = payload;
-
-    if (!title || !title.trim()) throw createAppError("Report title is required.", 400);
-    if (!projectId || projectId === "all") throw createAppError("Please select a specific project.", 400);
-    if (!["LABOR_COST_REPORT", "MATERIAL_COST_REPORT", "EQUIPMENT_OTHER_COST_REPORT"].includes(reportType)) {
-      throw createAppError("Invalid report type.", 400);
-    }
-
-    const userCtx = { actorId: userId, userRole };
-    await this.resolveAuthorizedProjectScope(userCtx, projectId);
-
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
-      select: { id: true, projectName: true, projectCode: true, location: true },
-    });
-    if (!project) throw createAppError("Selected project not found.", 404);
-
-    // 1. Resolve recipients
-    const { generalManagers, projectManagers } = await this.getReportRecipients(projectId, userCtx);
-    const recipients = [];
-    const nowIso = new Date().toISOString();
-
-    if (sendToGM) {
-      if (generalManagers.length === 0) {
-        throw createAppError("No active General Manager is available to receive this report.", 400);
-      }
-      generalManagers.forEach((gm) => {
-        recipients.push({
-          userId: gm.id,
-          fullName: gm.fullName,
-          role: "GENERAL_MANAGER",
-          status: "SENT",
-          sentAt: nowIso,
-          viewedAt: null,
-        });
-      });
-    }
-
-    if (sendToPM) {
-      if (projectManagers.length === 0) {
-        throw createAppError(
-          `No active Project Manager is assigned to ${project.projectName}. Uncheck "Send to Project Manager" or assign a PM first.`,
-          400
-        );
-      }
-      projectManagers.forEach((pm) => {
-        recipients.push({
-          userId: pm.id,
-          fullName: pm.fullName,
-          role: "PROJECT_MANAGER",
-          status: "SENT",
-          sentAt: nowIso,
-          viewedAt: null,
-        });
-      });
-    }
-
-    // 2. Compute real backend financial metrics & tables
+  async computeFinancialReportPayload({ reportType, projectId, siteName, startDate, endDate }, userCtx) {
     let metrics = {};
     let tables = {};
 
-    if (reportType === "LABOR_COST_REPORT") {
-      const [eligibleData, historyRows] = await Promise.all([
-        this.getEligibleLaborCosts({ projectId, startDate, endDate }, userCtx),
-        this.getLaborPaymentHistory({ projectId, startDate, endDate }, userCtx),
+    const buildLabor = async () => {
+      const [permData, dailyData, contractData, historyRes] = await Promise.all([
+        this.getEligibleLaborPaymentWorkers({ projectId, workerType: "PERMANENT" }, userCtx).catch(() => ({ workers: [] })),
+        this.getEligibleLaborPaymentWorkers({ projectId, workerType: "DAILY" }, userCtx).catch(() => ({ workers: [] })),
+        this.getEligibleLaborPaymentWorkers({ projectId, workerType: "CONTRACTUAL" }, userCtx).catch(() => ({ workers: [] })),
+        this.getLaborPaymentHistory({ projectId, startDate, endDate }, userCtx).catch(() => []),
       ]);
-      const sheets = Array.isArray(eligibleData) ? eligibleData : eligibleData?.sheets || [];
-      const records = Array.isArray(eligibleData?.records)
-        ? eligibleData.records
-        : sheets.flatMap((s) => s.records || []);
+      const permWorkers = permData?.workers || [];
+      const dailyWorkersList = dailyData?.workers || [];
+      const contractWorkersList = contractData?.workers || [];
+      const records = [...permWorkers, ...dailyWorkersList, ...contractWorkersList];
+      const historyRows = Array.isArray(historyRes) ? historyRes : historyRes?.payments || historyRes?.rows || [];
 
-      const permanent = records.filter((r) => (r.employmentType || "").toUpperCase() === "PERMANENT").length;
-      const daily = records.filter((r) => (r.employmentType || "").toUpperCase().includes("DAILY")).length;
-      const contractual = records.filter((r) => (r.employmentType || "").toUpperCase().includes("CONTRACT")).length;
-
-      const grossLaborCost = records.reduce((s, r) => s + Number(r.grossWage || r.dailyWage || r.laborCost || 0), 0);
-      const netLaborCost = records.reduce((s, r) => s + Number(r.netWage || r.laborCost || 0), 0);
-      const employeeDeductions = Math.max(0, grossLaborCost - netLaborCost);
-      const paidAmount = (historyRows || []).reduce((s, p) => s + Number(p.netPayable || p.totalPaid || 0), 0);
+      const totalHours = records.reduce((s, r) => s + Number(r.totalHours || r.workHours || 0), 0);
+      const grossLaborCost = records.reduce((s, r) => s + Number(r.grossAmount || r.grossWage || 0), 0);
+      const netLaborCost = records.reduce((s, r) => s + Number(r.netPayable || r.netWage || 0), 0);
+      const employeeDeductions = records.reduce((s, r) => s + Number(r.totalDeductions || 0), 0) || Math.max(0, grossLaborCost - netLaborCost);
+      const paidAmount = historyRows.reduce((s, p) => s + Number(p.netPayable || p.totalPaid || 0), 0);
       const outstandingAmount = Math.max(0, netLaborCost - paidAmount);
 
-      metrics = {
-        totalWorkers: records.length,
-        permanentWorkers: permanent,
-        dailyWorkers: daily,
-        contractualWorkers: contractual,
-        grossLaborCost: Math.round(grossLaborCost * 100) / 100,
-        employeeDeductions: Math.round(employeeDeductions * 100) / 100,
-        netLaborCost: Math.round(netLaborCost * 100) / 100,
-        paidAmount: Math.round(paidAmount * 100) / 100,
-        outstandingAmount: Math.round(outstandingAmount * 100) / 100,
+      return {
+        metrics: {
+          totalWorkers: records.length,
+          permanentWorkers: permWorkers.length,
+          dailyWorkers: dailyWorkersList.length,
+          contractualWorkers: contractWorkersList.length,
+          totalWorkingHours: Math.round(totalHours * 100) / 100,
+          grossLaborCost: Math.round(grossLaborCost * 100) / 100,
+          employeeDeductions: Math.round(employeeDeductions * 100) / 100,
+          netLaborCost: Math.round(netLaborCost * 100) / 100,
+          paidAmount: Math.round(paidAmount * 100) / 100,
+          outstandingAmount: Math.round(outstandingAmount * 100) / 100,
+        },
+        tables: {
+          workerDetails: records.slice(0, 50).map((r) => ({
+            name: r.fullName || r.workerName || "Worker",
+            type: r.employmentType || "DAILY",
+            days: Number(r.daysWorked || r.workingDays || 1),
+            hours: Number(r.totalHours || r.workHours || 0),
+            netPay: Number(r.netPayable || r.netWage || 0),
+          })),
+          paymentHistory: historyRows.slice(0, 30).map((p) => ({
+            ref: p.paymentNumber || p.referenceNumber || "—",
+            type: p.workerType || "ALL",
+            amount: Number(p.netPayable || p.totalPaid || 0),
+            status: p.status || "PAID",
+            date: p.paymentDate || p.createdAt,
+          })),
+        },
       };
-      tables = {
-        workerDetails: records.slice(0, 50).map((r) => ({
-          name: r.workerName || r.fullName || "Worker",
-          type: r.employmentType || "DAILY",
-          days: Number(r.workingDays || 1),
-          hours: Number(r.workHours || 8),
-          netPay: Number(r.netWage || r.laborCost || 0),
-        })),
-        paymentHistory: (historyRows || []).slice(0, 30).map((p) => ({
-          ref: p.paymentNumber || p.referenceNumber || "—",
-          type: p.workerType || "ALL",
-          amount: Number(p.netPayable || p.totalPaid || 0),
-          status: p.status || "PAID",
-          date: p.paymentDate || p.createdAt,
-        })),
-      };
-    } else if (reportType === "MATERIAL_COST_REPORT") {
+    };
+
+    const buildMaterial = async () => {
       const matData = await this.getMaterialCostAnalysis(
         projectId,
         { siteFilter: siteName || "all", startDate, endDate },
         userCtx
       );
-      metrics = {
-        totalMaterialCost: matData.summary.totalMaterialCost,
-        materialPurchases: matData.summary.materialPurchases,
-        materialConsumption: matData.summary.materialConsumption,
-        pendingMaterialCost: matData.summary.pendingMaterialCost,
-        allocatedMaterialBudget: matData.budgetComparison.allocatedMaterialBudget,
-        remainingMaterialBudget: matData.budgetComparison.remainingMaterialBudget,
-        budgetUtilization: matData.budgetComparison.budgetUtilization,
+      return {
+        metrics: {
+          totalMaterialCost: matData.summary.totalMaterialCost,
+          materialPurchases: matData.summary.materialPurchases,
+          materialConsumption: matData.summary.materialConsumption,
+          pendingMaterialCost: matData.summary.pendingMaterialCost,
+          allocatedMaterialBudget: matData.budgetComparison.allocatedMaterialBudget,
+          remainingMaterialBudget: matData.budgetComparison.remainingMaterialBudget,
+          budgetUtilization: matData.budgetComparison.budgetUtilization,
+        },
+        tables: {
+          allMaterials: (matData.allMaterials || []).slice(0, 50).map((m) => ({
+            name: m.materialName,
+            code: m.materialCode,
+            category: m.categoryName,
+            purchasedQty: m.purchasedQty,
+            consumedQty: m.consumedQty,
+            unit: m.unit,
+            unitPrice: m.unitPrice,
+            purchaseValue: m.purchaseValue,
+            consumptionCost: m.consumptionCost,
+            stockBalance: m.stockBalance,
+          })),
+          purchases: (matData.purchases || []).slice(0, 30),
+          consumptions: (matData.consumptions || []).slice(0, 30),
+          pendingRecords: (matData.pendingRecords || []).slice(0, 30),
+        },
       };
-      tables = {
-        allMaterials: (matData.allMaterials || []).slice(0, 50).map((m) => ({
-          name: m.materialName,
-          code: m.materialCode,
-          category: m.categoryName,
-          purchasedQty: m.purchasedQty,
-          consumedQty: m.consumedQty,
-          unit: m.unit,
-          unitPrice: m.unitPrice,
-          purchaseValue: m.purchaseValue,
-          consumptionCost: m.consumptionCost,
-          stockBalance: m.stockBalance,
-        })),
-        purchases: (matData.purchases || []).slice(0, 30),
-        consumptions: (matData.consumptions || []).slice(0, 30),
-        pendingRecords: (matData.pendingRecords || []).slice(0, 30),
-      };
-    } else {
-      const eqData = await this.getEquipmentOtherCosts(
+    };
+
+    const buildEquipmentAndOther = async () => {
+      return this.getEquipmentOtherCosts(
         { projectId, siteFilter: siteName || "all", startDate, endDate },
         userCtx
       );
+    };
+
+    if (reportType === "LABOR_COST_REPORT") {
+      ({ metrics, tables } = await buildLabor());
+    } else if (reportType === "MATERIAL_COST_REPORT") {
+      ({ metrics, tables } = await buildMaterial());
+    } else if (reportType === "EQUIPMENT_COST_REPORT") {
+      const eqData = await buildEquipmentAndOther();
+      metrics = {
+        totalEquipmentCost: eqData.equipmentSummary.totalEquipmentCost,
+        rentalEquipmentCost: eqData.equipmentSummary.rentalEquipmentCost,
+        companyOwnedOperatingCost: eqData.equipmentSummary.companyOwnedOperatingCost,
+        pendingEquipmentCost: eqData.equipmentSummary.pendingEquipmentCost,
+      };
+      tables = {
+        equipmentRecords: (eqData.equipmentRecords || []).slice(0, 50).map((e) => ({
+          code: e.code,
+          name: e.name,
+          ownership: e.ownership,
+          supplier: e.supplierName,
+          usageHours: e.usageHours,
+          rate: e.applicableRate,
+          totalCost: e.totalCost,
+          status: e.financialStatus,
+        })),
+      };
+    } else if (reportType === "OTHER_OPERATIONAL_COST_REPORT") {
+      const eqData = await buildEquipmentAndOther();
+      const otherList = eqData.otherRecords || [];
+      const sumByCat = (needle) =>
+        Math.round(
+          otherList
+            .filter((o) => String(o.category || "").toUpperCase().includes(needle))
+            .reduce((s, o) => s + Number(o.totalAmount || 0), 0) * 100
+        ) / 100;
+      metrics = {
+        totalOtherCosts: eqData.otherSummary.totalOtherCosts,
+        fuelExpenses: eqData.otherSummary.fuelExpenses,
+        transportationExpenses: eqData.otherSummary.transportationExpenses,
+        maintenanceExpenses: eqData.otherSummary.maintenanceExpenses,
+        communicationExpenses: sumByCat("COMMUN"),
+        accommodationExpenses: sumByCat("ACCOM"),
+        otherOperationalExpenses: eqData.otherSummary.otherOperationalExpenses,
+      };
+      tables = {
+        otherRecords: otherList.slice(0, 50).map((o) => ({
+          ref: o.referenceNumber,
+          description: o.description,
+          category: o.category,
+          amount: o.totalAmount,
+          date: o.expenseDate,
+          status: o.verificationStatus,
+        })),
+      };
+    } else if (reportType === "COMBINED_PROJECT_FINANCIAL_REPORT") {
+      const [laborRes, matRes, eqData, budgetData] = await Promise.all([
+        buildLabor(),
+        buildMaterial(),
+        buildEquipmentAndOther(),
+        this.getBudgets(projectId, userCtx),
+      ]);
+      const laborCost = Number(laborRes.metrics.netLaborCost || 0);
+      const materialCost = Number(matRes.metrics.totalMaterialCost || 0);
+      const equipmentCost = Number(eqData.equipmentSummary?.totalEquipmentCost || 0);
+      const otherCost = Number(eqData.otherSummary?.totalOtherCosts || 0);
+      const totalProjectExpenses = Math.round((laborCost + materialCost + equipmentCost + otherCost) * 100) / 100;
+
+      const projBudget = (budgetData?.projects || []).find((p) => p.id === projectId) || {};
+      const allocatedBudget = Number(projBudget.totalAllocated || 0);
+      const totalBudgetSpent = Number(projBudget.totalSpent ?? totalProjectExpenses);
+      const remainingBudget = Math.round((allocatedBudget - totalBudgetSpent) * 100) / 100;
+      const budgetUtilization =
+        allocatedBudget > 0 ? Math.round((totalBudgetSpent / allocatedBudget) * 10000) / 100 : 0;
+
+      metrics = {
+        laborCost,
+        materialCost,
+        equipmentCost,
+        otherOperationalCost: otherCost,
+        totalProjectExpenses,
+        allocatedBudget,
+        totalBudgetSpent,
+        remainingBudget,
+        budgetUtilization,
+      };
+      tables = {
+        categorySummary: [
+          { category: "Labor Costs", amount: laborCost },
+          { category: "Material Costs", amount: materialCost },
+          { category: "Equipment Costs", amount: equipmentCost },
+          { category: "Other Operational Costs", amount: otherCost },
+        ],
+        workerDetails: laborRes.tables.workerDetails.slice(0, 15),
+        allMaterials: matRes.tables.allMaterials.slice(0, 15),
+        equipmentRecords: (eqData.equipmentRecords || []).slice(0, 15).map((e) => ({
+          code: e.code,
+          name: e.name,
+          ownership: e.ownership,
+          totalCost: e.totalCost,
+          status: e.financialStatus,
+        })),
+        otherRecords: (eqData.otherRecords || []).slice(0, 15).map((o) => ({
+          ref: o.referenceNumber,
+          description: o.description,
+          category: o.category,
+          amount: o.totalAmount,
+          date: o.expenseDate,
+        })),
+      };
+    } else {
+      const eqData = await buildEquipmentAndOther();
       metrics = {
         totalEquipmentAndOtherCosts: eqData.totalEquipmentAndOtherCosts,
         totalEquipmentCost: eqData.equipmentSummary.totalEquipmentCost,
@@ -6247,8 +6333,134 @@ export const accountantService = {
       };
     }
 
+    return { metrics, tables };
+  },
+
+  async previewFinancialReport(payload = {}, userId, userRole) {
+    const { title, reportType, projectId, siteName, reportingPeriod = "MONTHLY", startDate, endDate } = payload;
+    if (!projectId || projectId === "all") throw createAppError("Please select a specific project.", 400);
+    if (!VALID_REPORT_TYPES.includes(reportType)) throw createAppError("Invalid report category.", 400);
+    if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
+      throw createAppError("Start date cannot be later than end date.", 400);
+    }
+
+    const userCtx = { actorId: userId, userRole };
+    await this.resolveAuthorizedProjectScope(userCtx, projectId);
+    const project = await prisma.project.findUnique({
+      where: { id: projectId },
+      select: { id: true, projectName: true, projectCode: true, location: true },
+    });
+    if (!project) throw createAppError("Selected project not found.", 404);
+
+    const { metrics, tables } = await this.computeFinancialReportPayload(
+      { reportType, projectId, siteName, startDate, endDate },
+      userCtx
+    );
+
+    return {
+      title: title?.trim() || REPORT_CATEGORY_LABELS[reportType],
+      reportType,
+      categoryLabel: REPORT_CATEGORY_LABELS[reportType],
+      project,
+      siteName: siteName && siteName !== "all" ? siteName : project.location || null,
+      reportingPeriod,
+      startDate,
+      endDate,
+      metrics,
+      tables,
+    };
+  },
+
+  async generateAndDistributeReport(payload = {}, userId, userRole) {
+    const {
+      title,
+      reportType,
+      projectId,
+      siteName,
+      reportingPeriod = "MONTHLY",
+      startDate,
+      endDate,
+      description,
+      remarks,
+      fileFormat = "PDF",
+      selectedSections = [],
+      sendToGM = false,
+      sendToPM = false,
+    } = payload;
+
+    if (!title || !title.trim()) throw createAppError("Report title is required.", 400);
+    if (!projectId || projectId === "all") throw createAppError("Please select a specific project.", 400);
+    if (!VALID_REPORT_TYPES.includes(reportType)) {
+      throw createAppError("Invalid report category.", 400);
+    }
+    if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
+      throw createAppError("Start date cannot be later than end date.", 400);
+    }
+
+    const userCtx = { actorId: userId, userRole };
+    await this.resolveAuthorizedProjectScope(userCtx, projectId);
+
+    const project = await prisma.project.findUnique({
+      where: { id: projectId },
+      select: { id: true, projectName: true, projectCode: true, location: true },
+    });
+    if (!project) throw createAppError("Selected project not found.", 404);
+
+    // 1. Resolve and deduplicate recipients
+    const { generalManagers, projectManagers } = await this.getReportRecipients(projectId, userCtx);
+    const recipientMap = new Map();
+    const nowIso = new Date().toISOString();
+
+    if (sendToGM) {
+      if (generalManagers.length === 0) {
+        throw createAppError("No active General Manager is available to receive this report.", 400);
+      }
+      generalManagers.forEach((gm) => {
+        if (!recipientMap.has(gm.id)) {
+          recipientMap.set(gm.id, {
+            userId: gm.id,
+            fullName: gm.fullName,
+            role: "GENERAL_MANAGER",
+            status: "SENT",
+            sentAt: nowIso,
+            viewedAt: null,
+          });
+        }
+      });
+    }
+
+    if (sendToPM) {
+      if (projectManagers.length === 0) {
+        throw createAppError(
+          `No active Project Manager is assigned to ${project.projectName}. Uncheck "Send to Project Manager" or assign a PM first.`,
+          400
+        );
+      }
+      projectManagers.forEach((pm) => {
+        if (!recipientMap.has(pm.id)) {
+          recipientMap.set(pm.id, {
+            userId: pm.id,
+            fullName: pm.fullName,
+            role: "PROJECT_MANAGER",
+            status: "SENT",
+            sentAt: nowIso,
+            viewedAt: null,
+          });
+        }
+      });
+    }
+
+    const recipients = Array.from(recipientMap.values());
+
+    // 2. Compute real backend financial metrics & tables
+    const { metrics, tables } = await this.computeFinancialReportPayload(
+      { reportType, projectId, siteName, startDate, endDate },
+      userCtx
+    );
+
     const reportNumber = `REP-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
     const normalizedFormat = (fileFormat || "PDF").toUpperCase() === "EXCEL" ? "EXCEL" : "PDF";
+    const categoryLabel = REPORT_CATEGORY_LABELS[reportType] || reportType.replace(/_/g, " ");
 
     const created = await prisma.generatedReport.create({
       data: {
@@ -6264,6 +6476,7 @@ export const accountantService = {
         generatedById: userId,
         summaryData: {
           siteName: siteName && siteName !== "all" ? siteName : project.location || null,
+          remarks: remarks?.trim() || null,
           selectedSections,
           metrics,
           tables,
@@ -6277,21 +6490,37 @@ export const accountantService = {
       },
     });
 
-    // 3. Create notifications for each recipient
+    // 3. Persist individual recipient delivery rows
+    for (const r of recipients) {
+      await prisma.$executeRaw`
+        INSERT INTO generated_report_recipients (id, "reportId", "recipientUserId", "recipientRole", "deliveryStatus", "viewedStatus", "sentAt")
+        VALUES (${randomUUID()}, ${created.id}, ${r.userId}, ${r.role}, 'SENT', false, NOW())
+        ON CONFLICT ("reportId", "recipientUserId") DO NOTHING
+      `;
+    }
+
+    // 4. Create deduplicated notifications for each recipient
     for (const r of recipients) {
       const targetLink =
-        r.role === "GENERAL_MANAGER" ? "/general-manager/reports" : "/project-manager/reports";
+        r.role === "GENERAL_MANAGER"
+          ? `/general-manager/reports?reportId=${created.id}`
+          : `/project-manager/reports?reportId=${created.id}`;
+      const message =
+        r.role === "GENERAL_MANAGER"
+          ? `New ${categoryLabel} received for ${project.projectName}. Prepared by the Accountant.`
+          : `New ${categoryLabel} received for your project ${project.projectName}.`;
       await notificationService
         .createNotification({
           userId: r.userId,
           projectId,
-          title: `New Financial Report: ${title.trim()}`,
-          message: `${created.generatedBy?.fullName || "Accountant"} sent ${reportType.replace(/_/g, " ")} (${reportNumber}) for ${project.projectName}.`,
+          title: `New ${categoryLabel}: ${title.trim()}`,
+          message,
           type: "REPORT_SUBMITTED",
+          category: "FINANCIAL_REPORT",
           link: targetLink,
           actorId: userId,
         })
-        .catch(() => { });
+        .catch(() => {});
     }
 
     return created;
@@ -6323,7 +6552,7 @@ export const accountantService = {
       }
     }
 
-    return prisma.generatedReport.findMany({
+    const reports = await prisma.generatedReport.findMany({
       where,
       include: {
         project: { select: { id: true, projectName: true, projectCode: true } },
@@ -6331,6 +6560,76 @@ export const accountantService = {
       },
       orderBy: { createdAt: "desc" },
     });
+
+    if (reports.length === 0) return [];
+
+    const reportIds = reports.map((r) => r.id);
+    const recipientRows = await prisma.$queryRaw`
+      SELECT grr."reportId", grr."recipientUserId", grr."recipientRole",
+             grr."deliveryStatus", grr."viewedStatus", grr."viewedAt", grr."sentAt",
+             u."fullName"
+      FROM generated_report_recipients grr
+      JOIN users u ON u.id = grr."recipientUserId"
+      WHERE grr."reportId" = ANY(${reportIds}::text[])
+    `;
+    const byReport = new Map();
+    for (const rr of recipientRows) {
+      if (!byReport.has(rr.reportId)) byReport.set(rr.reportId, []);
+      byReport.get(rr.reportId).push(rr);
+    }
+
+    const mapped = reports.map((r) => {
+      const dbRecips = byReport.get(r.id) || [];
+      const myDbRecip = dbRecips.find((rc) => rc.recipientUserId === userContext.actorId);
+      const jsonRecips = Array.isArray(r.summaryData?.recipients) ? r.summaryData.recipients : [];
+      const myJsonRecip = jsonRecips.find((rc) => rc.userId === userContext.actorId);
+      return {
+        ...r,
+        recipientRecords: dbRecips.length > 0
+          ? dbRecips.map((rc) => ({
+              userId: rc.recipientUserId,
+              fullName: rc.fullName,
+              role: rc.recipientRole,
+              deliveryStatus: rc.deliveryStatus,
+              viewedStatus: Boolean(rc.viewedStatus),
+              viewedAt: rc.viewedAt,
+              sentAt: rc.sentAt,
+            }))
+          : jsonRecips.map((rc) => ({
+              userId: rc.userId,
+              fullName: rc.fullName,
+              role: rc.role,
+              deliveryStatus: rc.status || "SENT",
+              viewedStatus: rc.status === "VIEWED",
+              viewedAt: rc.viewedAt || null,
+              sentAt: rc.sentAt || null,
+            })),
+        myRecipientStatus: myDbRecip
+          ? {
+              deliveryStatus: myDbRecip.deliveryStatus,
+              viewedStatus: Boolean(myDbRecip.viewedStatus),
+              viewedAt: myDbRecip.viewedAt,
+            }
+          : myJsonRecip
+          ? {
+              deliveryStatus: myJsonRecip.status || "SENT",
+              viewedStatus: myJsonRecip.status === "VIEWED",
+              viewedAt: myJsonRecip.viewedAt || null,
+            }
+          : null,
+      };
+    });
+
+    if (role === "GENERAL_MANAGER" || role === "PROJECT_MANAGER") {
+      return mapped.filter((r) => {
+        if (r.recipientRecords.length === 0) return true;
+        return r.recipientRecords.some(
+          (rc) => rc.userId === userContext.actorId || rc.role === role
+        );
+      });
+    }
+
+    return mapped;
   },
 
   async getReportForViewOrDownload(reportId, userContext = {}) {
@@ -6379,9 +6678,17 @@ export const accountantService = {
       return r;
     });
 
+    await prisma.$executeRaw`
+      UPDATE generated_report_recipients
+      SET "viewedStatus" = true,
+          "viewedAt" = COALESCE("viewedAt", NOW()),
+          "updatedAt" = NOW()
+      WHERE "reportId" = ${report.id} AND "recipientUserId" = ${userContext.actorId}
+    `;
+
     if (updatedAny) {
       summaryData.recipients = updatedRecipients;
-      summaryData.deliveryStatus = "VIEWED";
+      summaryData.deliveryStatus = updatedRecipients.every((r) => r.status === "VIEWED") ? "VIEWED" : "SENT";
       return prisma.generatedReport.update({
         where: { id: report.id },
         data: { summaryData },

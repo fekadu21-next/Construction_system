@@ -50,7 +50,10 @@ CITY_TO_REGION = {
 def load_cost_model():
     global _CACHED_ARTIFACT
     if _CACHED_ARTIFACT is None and MODEL_PATH.exists():
-        _CACHED_ARTIFACT = joblib.load(MODEL_PATH)
+        try:
+            _CACHED_ARTIFACT = joblib.load(MODEL_PATH)
+        except Exception:
+            _CACHED_ARTIFACT = None
     return _CACHED_ARTIFACT
 
 
@@ -337,7 +340,7 @@ def analyze_delay_risk(data):
     elif delay_prob >= 35.0:
         risk_level = "MEDIUM"
     else:
-        actions.append("Maintain current schedule velocity and resource allocation")
+        risk_level = "LOW"
 
     return {
         "predictionType": "DELAY_PREDICTION",
@@ -366,6 +369,16 @@ def analyze_delay_risk(data):
     }
 
 
+def handle_payload(input_data):
+    action = input_data.get("action", "cost")
+    data = input_data.get("data", {})
+    if action == "cost":
+        return analyze_cost_prediction(data)
+    if action == "delay":
+        return analyze_delay_risk(data)
+    return {"status": "ERROR", "message": f"Unknown prediction action: {action}"}
+
+
 def main():
     if "--worker" in sys.argv:
         # Persistent NDJSON worker mode: load model once and serve requests in milliseconds
@@ -378,14 +391,7 @@ def main():
             try:
                 input_data = json.loads(line)
                 req_id = input_data.get("id")
-                action = input_data.get("action", "cost")
-                data = input_data.get("data", {})
-                if action == "cost":
-                    result = analyze_cost_prediction(data)
-                elif action == "delay":
-                    result = analyze_delay_risk(data)
-                else:
-                    result = {"status": "ERROR", "message": f"Unknown prediction action: {action}"}
+                result = handle_payload(input_data)
                 sys.stdout.write(json.dumps({"id": req_id, "result": result}) + "\n")
                 sys.stdout.flush()
             except Exception as e:

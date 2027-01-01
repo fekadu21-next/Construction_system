@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -8,13 +8,13 @@ import {
   ClipboardList,
   Clock,
   Eye,
+  Flag,
   LayoutGrid,
   List,
   Loader2,
   MapPin,
   RefreshCw,
   Search,
-  TrendingUp,
   Users,
   X,
 } from "lucide-react";
@@ -22,6 +22,7 @@ import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
 import { getProjectSiteEngineers } from "../../utils/pmHelpers.js";
 import Pagination from "../../components/common/Pagination.jsx";
+import ProjectMilestonesSection from "../../components/site-engineer/projects/ProjectMilestonesSection.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import {
   ACTIVITY_STATUS_STYLES,
@@ -208,6 +209,10 @@ export default function MyProjectsPage() {
   const [pageSize, setPageSize] = useState(5);
   const [totalProjects, setTotalProjects] = useState(0);
   const [statusCounts, setStatusCounts] = useState({ ALL: 0, PLANNED: 0, IN_PROGRESS: 0, ON_HOLD: 0, COMPLETED: 0, CANCELLED: 0 });
+  const [milestonesRefreshKey, setMilestonesRefreshKey] = useState(0);
+  const [milestoneProjectFilter, setMilestoneProjectFilter] = useState("ALL");
+  const [milestoneCount, setMilestoneCount] = useState(0);
+  const milestonesSectionRef = useRef(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -233,6 +238,7 @@ export default function MyProjectsPage() {
       if (data.statusCounts) {
         setStatusCounts((prev) => ({ ...prev, ...data.statusCounts }));
       }
+      setMilestoneCount(Number(data.assignedMilestonesCount || 0));
       setError("");
     } else {
       setError(result.error || "Unable to load projects.");
@@ -257,6 +263,13 @@ export default function MyProjectsPage() {
     }
   };
 
+  const handleViewProjectMilestones = (project) => {
+    setMilestoneProjectFilter(project.id);
+    requestAnimationFrame(() => {
+      milestonesSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
   const filtered = projects;
   const totalPages = Math.max(1, Math.ceil(totalProjects / pageSize));
 
@@ -272,7 +285,10 @@ export default function MyProjectsPage() {
           </p>
         </div>
         <button
-          onClick={load}
+          onClick={() => {
+            load();
+            setMilestonesRefreshKey((key) => key + 1);
+          }}
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold ${
             isDark
               ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
@@ -333,10 +349,10 @@ export default function MyProjectsPage() {
           tone="violet"
         />
         <KpiCard
-          icon={TrendingUp}
-          label="Avg Progress"
-          value={`${projects.length ? Math.round(projects.reduce((s, p) => s + projectProgress(p), 0) / projects.length) : 0}%`}
-          hint="Across sites"
+          icon={Flag}
+          label="Owning Milestones"
+          value={milestoneCount}
+          hint="Assigned to me"
           tone="amber"
         />
       </KpiGrid>
@@ -482,13 +498,14 @@ export default function MyProjectsPage() {
                       <Eye className="w-3 h-3" />
                       <span>View</span>
                     </button>
-                    <Link
-                      to={`/site-engineer/activities?projectId=${project.id}`}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-[11px] font-bold transition-all"
+                    <button
+                      type="button"
+                      onClick={() => handleViewProjectMilestones(project)}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-[11px] font-bold transition-all"
                     >
-                      <ClipboardList className="w-3 h-3" />
-                      <span>Activities</span>
-                    </Link>
+                      <Flag className="w-3 h-3" />
+                      <span>Milestones</span>
+                    </button>
                   </div>
                 </div>
               );
@@ -556,12 +573,13 @@ export default function MyProjectsPage() {
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
-                          <Link
-                            to={`/site-engineer/activities?projectId=${project.id}`}
+                          <button
+                            type="button"
+                            onClick={() => handleViewProjectMilestones(project)}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-[11px] font-bold whitespace-nowrap"
                           >
-                            <ClipboardList className="w-3 h-3" /> Activities
-                          </Link>
+                            <Flag className="w-3 h-3" /> Milestones
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -590,6 +608,16 @@ export default function MyProjectsPage() {
           />
         </div>
       )}
+
+      <div ref={milestonesSectionRef}>
+        <ProjectMilestonesSection
+          isDark={isDark}
+          refreshKey={milestonesRefreshKey}
+          onViewProject={handleViewProject}
+          projectId={milestoneProjectFilter}
+          onProjectIdChange={setMilestoneProjectFilter}
+        />
+      </div>
 
       {selectedProject && (
         <ProjectDetailsModal project={selectedProject} onClose={() => setSelectedProject(null)} isDark={isDark} />

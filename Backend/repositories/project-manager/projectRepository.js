@@ -1,5 +1,10 @@
 import prisma from "../../config/prisma.js";
 import { normalizeProjectSiteEngineers } from "../../utils/siteEngineersHelper.js";
+import {
+  computeAutomaticProjectStatus,
+  isDelayedProject,
+  resolveProjectStatus,
+} from "../../utils/projectStatus.js";
 
 export const pmProjectRepository = {
   /**
@@ -24,6 +29,39 @@ export const pmProjectRepository = {
       archivedAt: null,
     };
 
+    const statusRows = await prisma.project.findMany({
+      where: baseWhere,
+      select: {
+        id: true,
+        status: true,
+        endDate: true,
+        milestones: { select: { status: true, progressPercent: true, archivedAt: true } },
+        activities: { select: { status: true, progressPercent: true } },
+      },
+    });
+
+    const effectiveStatusById = new Map();
+    const statusCounts = {
+      PLANNED: 0,
+      IN_PROGRESS: 0,
+      ON_HOLD: 0,
+      COMPLETED: 0,
+      CANCELLED: 0,
+      DELAYED: 0,
+    };
+    const delayedIds = [];
+    for (const row of statusRows) {
+      const effectiveStatus = resolveProjectStatus(row);
+      effectiveStatusById.set(row.id, effectiveStatus);
+      if (statusCounts[effectiveStatus] !== undefined) {
+        statusCounts[effectiveStatus] += 1;
+      }
+      if (isDelayedProject({ ...row, status: effectiveStatus }, now)) {
+        statusCounts.DELAYED += 1;
+        delayedIds.push(row.id);
+      }
+    }
+
     const where = { ...baseWhere };
 
     if (search && search.trim()) {
@@ -37,25 +75,20 @@ export const pmProjectRepository = {
 
     if (status && status.trim() && status !== "ALL") {
       const normalizedStatus = status.trim().toUpperCase();
-      if (normalizedStatus === "DELAYED") {
-        const delayedConditions = {
-          OR: [
-            { status: "ON_HOLD" },
-            { endDate: { lt: now }, status: { not: "COMPLETED" } },
-            { milestones: { some: { status: "BEHIND_SCHEDULE" } } },
-          ],
-        };
-        where.AND = [...(where.AND || []), delayedConditions];
-      } else {
-        where.status = normalizedStatus;
-      }
+      const matchingIds =
+        normalizedStatus === "DELAYED"
+          ? delayedIds
+          : statusRows
+              .filter((row) => effectiveStatusById.get(row.id) === normalizedStatus)
+              .map((row) => row.id);
+      where.id = { in: matchingIds };
     }
 
     const allowedSort = ["projectName", "projectCode", "startDate", "endDate", "budget", "status", "createdAt"];
     const sortField = allowedSort.includes(sortBy) ? sortBy : "createdAt";
     const orderDirection = sortOrder.toLowerCase() === "asc" ? "asc" : "desc";
 
-    const [projects, total, statusGroups, delayedCount] = await Promise.all([
+    const [projects, total] = await Promise.all([
       prisma.project.findMany({
         where,
         skip,
@@ -77,10 +110,13 @@ export const pmProjectRepository = {
             },
           },
           milestones: {
+            where: { archivedAt: null },
             select: { id: true, milestoneName: true, dueDate: true, status: true, progressPercent: true },
           },
           activities: {
             select: {
+              status: true,
+              progressPercent: true,
               assignees: {
                 where: { isActive: true },
                 select: {
@@ -101,38 +137,10 @@ export const pmProjectRepository = {
         },
       }),
       prisma.project.count({ where }),
-      prisma.project.groupBy({
-        by: ["status"],
-        where: baseWhere,
-        _count: { id: true },
-      }),
-      prisma.project.count({
-        where: {
-          ...baseWhere,
-          OR: [
-            { status: "ON_HOLD" },
-            { endDate: { lt: now }, status: { not: "COMPLETED" } },
-            { milestones: { some: { status: "BEHIND_SCHEDULE" } } },
-          ],
-        },
-      }),
     ]);
 
-    const statusCounts = {
-      PLANNED: 0,
-      IN_PROGRESS: 0,
-      ON_HOLD: 0,
-      COMPLETED: 0,
-      CANCELLED: 0,
-      DELAYED: delayedCount,
-    };
-    for (const group of statusGroups) {
-      if (group.status && statusCounts[group.status] !== undefined) {
-        statusCounts[group.status] = group._count.id;
-      }
-    }
-
     const normalizedProjects = projects.map((p) => {
+      const effectiveStatus = effectiveStatusById.get(p.id) || resolveProjectStatus(p);
       const siteEngineers = normalizeProjectSiteEngineers(p);
       const plannedBudget = Number(p.budget || 0);
       const actualExpenditure = (p.expenses || []).reduce((sum, e) => sum + Number(e.amount || 0), 0);
@@ -142,16 +150,20 @@ export const pmProjectRepository = {
             projectMilestones.reduce((sum, m) => sum + Number(m.progressPercent || 0), 0) /
               projectMilestones.length
           )
-        : p.status === "COMPLETED"
+        : effectiveStatus === "COMPLETED"
         ? 100
         : 0;
-      const hasBehindMilestone = projectMilestones.some((m) => m.status === "BEHIND_SCHEDULE");
-      const isPastDue = p.endDate && new Date(p.endDate) < now && p.status !== "COMPLETED";
-      const isDelayed = p.status === "ON_HOLD" || hasBehindMilestone || isPastDue;
+      const isDelayed = isDelayedProject(
+        { ...p, milestones: projectMilestones, status: effectiveStatus },
+        now
+      );
       const scheduleStatus = isDelayed ? "Delayed" : completionPercent >= 80 ? "Ahead" : "On Track";
+      const milestonesTotal = projectMilestones.length;
+      const milestonesCompleted = projectMilestones.filter((m) => m.status === "COMPLETED").length;
 
       return {
         ...p,
+        status: effectiveStatus,
         siteEngineers,
         siteEngineer: siteEngineers.find((e) => e.isLead) || siteEngineers[0] || p.siteEngineer || null,
         plannedBudget,
@@ -159,6 +171,8 @@ export const pmProjectRepository = {
         expectedEndDate: p.endDate,
         completionPercent,
         completionPercentage: completionPercent,
+        milestonesCompleted,
+        milestonesTotal,
         scheduleStatus,
         scope: p.description,
         expenses: undefined,
@@ -173,6 +187,54 @@ export const pmProjectRepository = {
       totalPages: Math.ceil(total / limitNum) || 1,
       statusCounts,
     };
+  },
+
+  /**
+   * Manually place a project on hold, or resume automatic status calculation.
+   */
+  async updateProjectStatus(projectId, managerId, requestedStatus) {
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, projectManagerId: managerId, archivedAt: null },
+      select: {
+        id: true,
+        status: true,
+        projectName: true,
+        projectCode: true,
+        milestones: { select: { status: true, progressPercent: true, archivedAt: true } },
+        activities: { select: { status: true, progressPercent: true } },
+      },
+    });
+    if (!project) return null;
+
+    const normalized = String(requestedStatus || "AUTO").toUpperCase();
+    let nextStatus;
+    if (normalized === "ON_HOLD") {
+      nextStatus = "ON_HOLD";
+    } else if (project.status === "CANCELLED") {
+      nextStatus = "CANCELLED";
+    } else {
+      nextStatus = computeAutomaticProjectStatus(project);
+    }
+
+    const updated = await prisma.project.update({
+      where: { id: project.id },
+      data: { status: nextStatus },
+      select: { id: true, projectName: true, projectCode: true, status: true },
+    });
+
+    if (project.status !== nextStatus) {
+      await prisma.auditLog.create({
+        data: {
+          actorUserId: managerId,
+          action: "PROJECT_STATUS_CHANGED",
+          entityType: "Project",
+          entityId: project.id,
+          details: { previousStatus: project.status, newStatus: nextStatus },
+        },
+      });
+    }
+
+    return { ...updated, previousStatus: project.status };
   },
 
   /**
@@ -212,6 +274,7 @@ export const pmProjectRepository = {
           },
         },
         milestones: {
+          where: { archivedAt: null },
           orderBy: { dueDate: "asc" },
           include: {
             assignedEngineer: { select: { id: true, fullName: true, email: true } },
@@ -220,6 +283,8 @@ export const pmProjectRepository = {
         activities: {
           select: {
             id: true,
+            status: true,
+            progressPercent: true,
             assignees: {
               where: { isActive: true },
               select: {
@@ -255,6 +320,7 @@ export const pmProjectRepository = {
     const siteEngineers = normalizeProjectSiteEngineers(project);
     return {
       ...project,
+      status: resolveProjectStatus(project),
       siteEngineers,
       siteEngineer: siteEngineers.find((e) => e.isLead) || siteEngineers[0] || project.siteEngineer || null,
     };

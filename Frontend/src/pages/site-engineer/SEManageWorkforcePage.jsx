@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Clock,
+  Loader2,
   PackageSearch,
   RefreshCw,
   ShieldCheck,
@@ -9,7 +10,6 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
-import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import SEAssignedWorkersTab from "../../components/site-engineer/workforce/SEAssignedWorkersTab.jsx";
 import SEWorkforceRequestsTab from "../../components/site-engineer/workforce/SEWorkforceRequestsTab.jsx";
@@ -191,21 +191,6 @@ export default function SEManageWorkforcePage() {
         </div>
       </div>
 
-      {loading ? (
-        <PageLoadingSkeleton
-          isDark={isDark}
-          kpiLabels={["Assigned Workers", "Pending Requests", "Attendance Records", "Projects"]}
-          showTabs
-          message="Loading workforce..."
-        />
-      ) : !activeProject ? (
-        <div className={`rounded-2xl border p-8 text-center ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
-          <Users className="w-6 h-6 mx-auto text-slate-400" />
-          <p className="text-sm font-bold mt-2">No assigned project</p>
-          <p className="text-xs font-semibold text-slate-500 mt-1">You need an active project to manage workforce.</p>
-        </div>
-      ) : (
-        <>
           <KpiGrid>
             <KpiCard
               icon={UserCheck}
@@ -275,7 +260,20 @@ export default function SEManageWorkforcePage() {
             })}
           </div>
 
-          {tab === "workers" && (
+          {loading ? (
+            <div className={`rounded-2xl border p-12 flex flex-col items-center justify-center text-slate-500 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
+              <Loader2 className="w-6 h-6 animate-spin text-teal-600 mb-2" />
+              <span className="text-xs font-semibold">Loading workforce...</span>
+            </div>
+          ) : !activeProject ? (
+            <div className={`rounded-2xl border p-8 text-center ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
+              <Users className="w-6 h-6 mx-auto text-slate-400" />
+              <p className="text-sm font-bold mt-2">No assigned project</p>
+              <p className="text-xs font-semibold text-slate-500 mt-1">You need an active project to manage workforce.</p>
+            </div>
+          ) : (
+            <>
+              {tab === "workers" && (
             <SEAssignedWorkersTab isDark={isDark} workers={assignedWorkers} />
           )}
 
@@ -292,8 +290,8 @@ export default function SEManageWorkforcePage() {
           {tab === "attendance" && (
             <SEAttendanceTab isDark={isDark} attendance={attendance} />
           )}
-        </>
-      )}
+            </>
+          )}
 
     </div>
   );

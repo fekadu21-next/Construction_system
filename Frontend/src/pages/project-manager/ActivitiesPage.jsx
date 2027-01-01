@@ -51,11 +51,20 @@ export default function ActivitiesPage() {
   const [activities, setActivities] = useState([]);
   const [pendingResourceRequests, setPendingResourceRequests] = useState([]);
 
-  const [projectFilter, setProjectFilter] = useState(searchParams.get("projectId") || "ALL");
-  const [engineerFilter, setEngineerFilter] = useState(searchParams.get("engineerId") || "");
-  const [milestoneFilter, setMilestoneFilter] = useState(searchParams.get("milestoneId") || "");
+  const projectIdParam = searchParams.get("projectId") || "";
+  const milestoneIdParam = searchParams.get("milestoneId") || "";
+  const engineerIdParam = searchParams.get("engineerId") || "";
+  const [projectFilter, setProjectFilter] = useState(projectIdParam || "ALL");
+  const [engineerFilter, setEngineerFilter] = useState(engineerIdParam);
+  const [milestoneFilter, setMilestoneFilter] = useState(milestoneIdParam);
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "ALL");
   const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    if (projectIdParam) setProjectFilter(projectIdParam);
+    if (milestoneIdParam) setMilestoneFilter(milestoneIdParam);
+    if (engineerIdParam) setEngineerFilter(engineerIdParam);
+  }, [projectIdParam, milestoneIdParam, engineerIdParam]);
 
   const [activityForm, setActivityForm] = useState(null);
   const [openActivityId, setOpenActivityId] = useState(searchParams.get("activityId") || "");

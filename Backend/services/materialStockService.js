@@ -212,6 +212,7 @@ export const materialStockService = {
                mc."consumptionDate",
                mc."createdAt",
                COALESCE(mc."recordedByName", u."fullName", 'Site Engineer') AS "recordedBy",
+               mc."activityId",
                a.title AS "activityTitle",
                mc.purpose,
                mc.notes AS note
@@ -279,6 +280,7 @@ export const materialStockService = {
         materialCode: row.materialCode,
         unit: row.unit,
         unitPrice,
+        activityId: row.activityId || null,
         activityTitle: row.activityTitle || null,
         source: row.purpose || "Site usage",
         recordedBy: row.recordedBy,

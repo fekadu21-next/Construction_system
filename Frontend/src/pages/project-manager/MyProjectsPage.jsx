@@ -43,6 +43,7 @@ export default function MyProjectsPage() {
   const [requestError, setRequestError] = useState("");
 
   const [toastMessage, setToastMessage] = useState("");
+  const [updatingProjectId, setUpdatingProjectId] = useState(null);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -201,6 +202,23 @@ export default function MyProjectsPage() {
     }
   };
 
+  const handleToggleHold = async (project) => {
+    if (!project || updatingProjectId) return;
+    const nextStatus = project.status === "ON_HOLD" ? "AUTO" : "ON_HOLD";
+    setUpdatingProjectId(project.id);
+    try {
+      const res = await projectManagerService.updateProjectStatus(project.id, nextStatus);
+      if (res.success) {
+        showToast(res.message || "Project status updated.");
+        await loadProjects({ force: true, targetPage: page, targetLimit: pageSize });
+      } else {
+        showToast(res.error || "Failed to update project status.");
+      }
+    } finally {
+      setUpdatingProjectId(null);
+    }
+  };
+
   const resetFilters = () => {
     setStatusFilter("ALL");
     setSearch("");
@@ -229,7 +247,7 @@ export default function MyProjectsPage() {
             </span>
           </div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Review project status, assigned Site Engineers, timelines, progress, and expenditure.
+            Review project status, lead Site Engineer, timelines, milestones, progress, and expenditure.
           </p>
         </div>
 
@@ -325,6 +343,8 @@ export default function MyProjectsPage() {
           projects={filteredProjects}
           onView={handleViewProject}
           onRequestEngineer={handleOpenRequest}
+          onToggleHold={handleToggleHold}
+          updatingProjectId={updatingProjectId}
           onResetFilters={resetFilters}
           isDark={isDark}
         />
@@ -333,6 +353,8 @@ export default function MyProjectsPage() {
           projects={filteredProjects}
           onView={handleViewProject}
           onRequestEngineer={handleOpenRequest}
+          onToggleHold={handleToggleHold}
+          updatingProjectId={updatingProjectId}
           onResetFilters={resetFilters}
           isDark={isDark}
         />

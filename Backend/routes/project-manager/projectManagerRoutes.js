@@ -41,6 +41,7 @@ router.get("/dashboard", pmDashboardController.getDashboard);
 
 // 2. Assigned Projects
 router.get("/projects", pmProjectController.getProjects);
+router.patch("/projects/:projectId/status", validateProjectIdParam, pmProjectController.updateProjectStatus);
 router.get("/projects/:projectId", validateProjectIdParam, pmProjectController.getProjectById);
 router.get("/projects/:projectId/milestones", validateProjectIdParam, pmMilestoneController.getMilestones);
 

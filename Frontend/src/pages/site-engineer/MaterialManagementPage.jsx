@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
-import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 
@@ -694,7 +693,12 @@ export default function SEMaterialManagementPage() {
   const [activities, setActivities] = useState([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [selectedActivityId, setSelectedActivityId] = useState("");
-  const [tab, setTab] = useState("allocations");
+  const [tab, setTab] = useState(() => {
+    const requestedTab = searchParams.get("tab");
+    return ["allocations", "requests", "usage"].includes(requestedTab)
+      ? requestedTab
+      : "allocations";
+  });
   const [activityData, setActivityData] = useState(null);
   const [requests, setRequests] = useState([]);
   const [deliveries, setDeliveries] = useState([]);
@@ -946,16 +950,6 @@ export default function SEMaterialManagementPage() {
         </div>
       </div>
 
-      {loading ? (
-        <PageLoadingSkeleton isDark={isDark} kpiLabels={["Allocated Materials", "Available Materials", "Pending Requests", "Materials Used"]} message="Loading materials..." />
-      ) : error ? (
-        <div className={`rounded-2xl border p-8 text-center ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
-          <Package className="w-6 h-6 mx-auto text-slate-400" />
-          <p className="text-sm font-bold mt-2">Unable to load materials</p>
-          <p className="text-xs font-semibold text-slate-500 mt-1">{error}</p>
-        </div>
-      ) : (
-        <>
           <KpiGrid>
             <KpiCard
               icon={Package}
@@ -1030,7 +1024,20 @@ export default function SEMaterialManagementPage() {
             })}
           </div>
 
-          {tab === "allocations" && (
+          {loading ? (
+            <div className={`rounded-2xl border p-12 flex flex-col items-center justify-center text-slate-500 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
+              <Loader2 className="w-6 h-6 animate-spin text-teal-600 mb-2" />
+              <span className="text-xs font-semibold">Loading materials...</span>
+            </div>
+          ) : error ? (
+            <div className={`rounded-2xl border p-8 text-center ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
+              <Package className="w-6 h-6 mx-auto text-slate-400" />
+              <p className="text-sm font-bold mt-2">Unable to load materials</p>
+              <p className="text-xs font-semibold text-slate-500 mt-1">{error}</p>
+            </div>
+          ) : (
+            <>
+              {tab === "allocations" && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -1292,8 +1299,8 @@ export default function SEMaterialManagementPage() {
               </div>
             </div>
           )}
-        </>
-      )}
+            </>
+          )}
       {modal?.type === "request" && (
         <RequestMaterialModal
           activities={activitiesForProject}

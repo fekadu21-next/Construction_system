@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Building2, AlertTriangle, RefreshCw, TrendingUp } from "lucide-react";
+import { Building2, AlertTriangle, Loader2, RefreshCw, TrendingUp } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
 import BudgetHeader from "../../components/project-manager/budget/BudgetHeader.jsx";
@@ -31,33 +31,15 @@ function Panel({ isDark, className = "", children }) {
 function LoadingState({ isDark }) {
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
-        {[1, 2, 3, 4].map((item) => (
-          <div
-            key={item}
-            className={`p-4 rounded-2xl border h-full min-h-[126px] animate-pulse ${
-              isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
-            }`}
-          />
-        ))}
-      </div>
-      <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
-        <div
-          className={`xl:col-span-3 rounded-2xl border h-72 animate-pulse ${
-            isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
-          }`}
-        />
-        <div
-          className={`xl:col-span-2 rounded-2xl border h-72 animate-pulse ${
-            isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
-          }`}
-        />
-      </div>
+      <BudgetKpiCards summary={{}} />
       <div
-        className={`rounded-2xl border h-64 animate-pulse ${
-          isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
+        className={`rounded-2xl border p-12 flex flex-col items-center justify-center text-slate-500 ${
+          isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
         }`}
-      />
+      >
+        <Loader2 className="w-6 h-6 animate-spin text-teal-600 mb-2" />
+        <span className="text-xs font-semibold">Loading budget data...</span>
+      </div>
     </div>
   );
 }

@@ -1,16 +1,13 @@
 import { useCallback, useState, useEffect } from "react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
-import {
-  filterUpcomingMilestonesOnly,
-  filterPendingMaterialRequestsOnly,
-} from "../../utils/pmHelpers.js";
+import { filterUpcomingMilestonesOnly } from "../../utils/pmHelpers.js";
 import OverviewWelcomeCard from "../../components/project-manager/overview/OverviewWelcomeCard.jsx";
 import OverviewKpiCards from "../../components/project-manager/overview/OverviewKpiCards.jsx";
-import OverviewNeedsAttention from "../../components/project-manager/overview/OverviewNeedsAttention.jsx";
 import OverviewQuickNav from "../../components/project-manager/overview/OverviewQuickNav.jsx";
 import UpcomingMilestonesCard from "../../components/project-manager/overview/UpcomingMilestonesCard.jsx";
-import PendingMaterialRequestsCard from "../../components/project-manager/overview/PendingMaterialRequestsCard.jsx";
+import PendingRequestsCard from "../../components/project-manager/overview/PendingRequestsCard.jsx";
+import ProjectDetailsModal from "../../components/project-manager/projects/ProjectDetailsModal.jsx";
 
 export default function DashboardPage() {
   const { isDark } = useTheme();
@@ -19,6 +16,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [staleAt, setStaleAt] = useState(null);
+  const [selectedProject, setSelectedProject] = useState(null);
 
   const fetchDashboardData = useCallback(async ({ force = false } = {}) => {
     setError("");
@@ -65,36 +63,20 @@ export default function DashboardPage() {
   }, [fetchDashboardData]);
 
   const upcomingMilestones = filterUpcomingMilestonesOnly(data?.upcomingMilestones || []);
-  const pendingRequests = filterPendingMaterialRequestsOnly(data?.pendingMaterialRequests || []);
+  const pendingRequests = data?.pendingRequests || data?.pendingMaterialRequests || [];
 
-  if (loading) {
-    return (
-      <div className="space-y-6 max-w-7xl mx-auto animate-pulse">
-        <div
-          className={`p-8 rounded-2xl border ${
-            isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
-          }`}
-        >
-          <div className="h-8 w-72 bg-slate-200 dark:bg-slate-700 rounded-lg mb-3" />
-          <div className="h-4 w-96 bg-slate-200 dark:bg-slate-700 rounded-md" />
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className={`h-full min-h-[126px] rounded-2xl border p-4 ${
-                isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"
-              }`}
-            />
-          ))}
-        </div>
-        <div className="flex items-center justify-center py-12 text-slate-500">
-          <div className="w-6 h-6 border-2 border-teal-600 border-t-transparent rounded-full animate-spin mr-3" />
-          <span className="text-sm font-semibold">Loading Project Manager Overview...</span>
-        </div>
-      </div>
-    );
-  }
+  const handleViewProject = async (project) => {
+    if (!project) return;
+    setSelectedProject(project);
+    try {
+      const res = await projectManagerService.getProjectById(project.id);
+      if (res?.success && res.data) {
+        setSelectedProject(res.data);
+      }
+    } catch {
+      // Keep showing the overview payload if detail refresh fails.
+    }
+  };
 
   if (error) {
     return (
@@ -138,12 +120,31 @@ export default function DashboardPage() {
 
       <OverviewKpiCards isDark={isDark} metrics={data?.summaryMetrics} />
 
-    
       <OverviewQuickNav isDark={isDark} />
 
-      <UpcomingMilestonesCard milestones={upcomingMilestones} isDark={isDark} />
+      {loading && !data ? (
+        <div
+          className={`rounded-2xl border p-12 flex flex-col items-center justify-center text-slate-500 ${
+            isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
+          }`}
+        >
+          <div className="w-7 h-7 border-2 border-teal-600 border-t-transparent rounded-full animate-spin mb-2" />
+          <span className="text-xs font-semibold">Loading overview data...</span>
+        </div>
+      ) : (
+        <>
+          <UpcomingMilestonesCard milestones={upcomingMilestones} isDark={isDark} />
 
-      <PendingMaterialRequestsCard requests={pendingRequests} isDark={isDark} />
+          <PendingRequestsCard requests={pendingRequests} isDark={isDark} />
+        </>
+      )}
+
+      <ProjectDetailsModal
+        project={selectedProject}
+        requests={[]}
+        onClose={() => setSelectedProject(null)}
+        isDark={isDark}
+      />
     </div>
   );
 }

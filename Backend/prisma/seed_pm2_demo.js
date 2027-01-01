@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import prisma from "../config/prisma.js";
 
 const d = (value) => new Date(`${value}T00:00:00.000Z`);
@@ -5,6 +6,7 @@ const d = (value) => new Date(`${value}T00:00:00.000Z`);
 const PROJECT_CODES = {
   addis: "BM-PRJ-0003",
   debre: "BM-PRJ-0004",
+  hawassa: "BM-PRJ-0005",
 };
 
 async function seedProjectEngineers(project, engineers, assignedById) {
@@ -202,6 +204,103 @@ async function upsertReport(projectId, data, reviewedById) {
   });
 }
 
+async function upsertMaterialRequest(data, items) {
+  const existing = await prisma.materialRequest.findUnique({
+    where: { requestNumber: data.requestNumber },
+    select: { id: true },
+  });
+
+  const { items: _items, ...payload } = data;
+  if (existing) {
+    await prisma.materialRequest.update({ where: { id: existing.id }, data: payload });
+    await prisma.materialRequestItem.deleteMany({ where: { materialRequestId: existing.id } });
+    await prisma.materialRequestItem.createMany({
+      data: items.map((item) => ({ ...item, materialRequestId: existing.id })),
+    });
+    return existing.id;
+  }
+
+  const created = await prisma.materialRequest.create({
+    data: {
+      ...payload,
+      items: { create: items },
+    },
+    select: { id: true },
+  });
+  return created.id;
+}
+
+async function upsertEquipmentRequest(data) {
+  const existing = await prisma.equipmentRequest.findUnique({
+    where: { requestNumber: data.requestNumber },
+    select: { id: true },
+  });
+
+  if (existing) {
+    return prisma.equipmentRequest.update({ where: { id: existing.id }, data });
+  }
+  return prisma.equipmentRequest.create({ data });
+}
+
+async function upsertWorkforceRequest(data, items) {
+  const existingRows = await prisma.$queryRaw`
+    SELECT id FROM resource_requests WHERE "requestNumber" = ${data.requestNumber} LIMIT 1
+  `;
+  let requestId = existingRows[0]?.id;
+
+  if (requestId) {
+    await prisma.$executeRaw`
+      UPDATE resource_requests
+      SET "projectId" = ${data.projectId},
+          "activityId" = ${data.activityId || null},
+          "requestedById" = ${data.requestedById},
+          reason = ${data.reason},
+          status = ${data.status},
+          "startDate" = ${data.startDate || null}::date,
+          "endDate" = ${data.endDate || null}::date,
+          priority = ${data.priority || "NORMAL"},
+          "reviewedById" = ${data.reviewedById || null},
+          "reviewedAt" = ${data.reviewedAt || null},
+          "reviewNotes" = ${data.reviewNotes || null},
+          "createdAt" = ${data.createdAt || new Date()},
+          "updatedAt" = CURRENT_TIMESTAMP
+      WHERE id = ${requestId}
+    `;
+    await prisma.$executeRaw`DELETE FROM resource_request_items WHERE "resourceRequestId" = ${requestId}`;
+  } else {
+    requestId = randomUUID();
+    await prisma.$executeRaw`
+      INSERT INTO resource_requests (
+        id, "requestNumber", "projectId", "activityId", "requestedById",
+        reason, status, "startDate", "endDate", priority,
+        "reviewedById", "reviewedAt", "reviewNotes", "createdAt", "updatedAt"
+      ) VALUES (
+        ${requestId}, ${data.requestNumber}, ${data.projectId}, ${data.activityId || null}, ${data.requestedById},
+        ${data.reason}, ${data.status}, ${data.startDate || null}::date, ${data.endDate || null}::date,
+        ${data.priority || "NORMAL"},
+        ${data.reviewedById || null}, ${data.reviewedAt || null}, ${data.reviewNotes || null},
+        ${data.createdAt || new Date()}, CURRENT_TIMESTAMP
+      )
+    `;
+  }
+
+  for (const item of items) {
+    await prisma.$executeRaw`
+      INSERT INTO resource_request_items (
+        id, "resourceRequestId", type, "resourceId", "resourceName", unit,
+        "requestedQuantity", "approvedQuantity", status, "createdAt", "updatedAt"
+      ) VALUES (
+        ${randomUUID()}, ${requestId}, ${item.type || "WORKFORCE"}, ${item.resourceId || null},
+        ${item.resourceName}, ${item.unit || "workers"}, ${item.requestedQuantity},
+        ${item.approvedQuantity || 0}, ${item.status || "PENDING"},
+        ${data.createdAt || new Date()}, CURRENT_TIMESTAMP
+      )
+    `;
+  }
+
+  return requestId;
+}
+
 async function main() {
   const pm = await prisma.user.findUnique({
     where: { email: "pm2@testconstruction.com" },
@@ -238,6 +337,124 @@ async function main() {
 
   await seedProjectEngineers(addis, { lead: se3, second: se1, third: se2 }, pm.id);
   await seedProjectEngineers(debre, { lead: se2, second: se1, third: se3 }, pm.id);
+
+  // ---------------- Hawassa Industrial Park Expansion (new PM2 project) ----------------
+  const hawassa = await prisma.project.upsert({
+    where: { projectCode: PROJECT_CODES.hawassa },
+    update: {
+      projectName: "Hawassa Industrial Park Expansion",
+      description:
+        "Design and construction of two additional factory sheds, access roads and utility connections at Hawassa Industrial Park.",
+      scopeSummary: "Factory sheds, access roads, drainage and utility connections.",
+      clientName: "Hawassa Industrial Parks Development Corporation",
+      projectType: "INFRASTRUCTURE",
+      region: "Sidama",
+      city: "Hawassa",
+      location: "Hawassa, Sidama",
+      startDate: d("2027-01-05"),
+      endDate: d("2027-09-30"),
+      budget: 180000000,
+      currency: "ETB",
+      status: "PLANNED",
+      projectManagerId: pm.id,
+      siteEngineerId: se1.id,
+      archivedAt: null,
+    },
+    create: {
+      projectName: "Hawassa Industrial Park Expansion",
+      projectCode: PROJECT_CODES.hawassa,
+      description:
+        "Design and construction of two additional factory sheds, access roads and utility connections at Hawassa Industrial Park.",
+      scopeSummary: "Factory sheds, access roads, drainage and utility connections.",
+      clientName: "Hawassa Industrial Parks Development Corporation",
+      projectType: "INFRASTRUCTURE",
+      region: "Sidama",
+      city: "Hawassa",
+      location: "Hawassa, Sidama",
+      startDate: d("2027-01-05"),
+      endDate: d("2027-09-30"),
+      budget: 180000000,
+      currency: "ETB",
+      status: "PLANNED",
+      projectManagerId: pm.id,
+      siteEngineerId: se1.id,
+      createdById: pm.id,
+      createdAt: new Date(),
+    },
+  });
+
+  const hawassaEngineers = [
+    { siteEngineer: se1, isLead: true, specialty: "Project Coordination & Civil Works" },
+    { siteEngineer: se2, isLead: false, specialty: "Structural & Finishing Works" },
+  ];
+  for (const assignment of hawassaEngineers) {
+    await prisma.projectSiteEngineer.upsert({
+      where: {
+        projectId_siteEngineerId: {
+          projectId: hawassa.id,
+          siteEngineerId: assignment.siteEngineer.id,
+        },
+      },
+      update: {
+        isLead: assignment.isLead,
+        specialty: assignment.specialty,
+        assignedById: pm.id,
+      },
+      create: {
+        projectId: hawassa.id,
+        siteEngineerId: assignment.siteEngineer.id,
+        isLead: assignment.isLead,
+        specialty: assignment.specialty,
+        assignedById: pm.id,
+      },
+    });
+  }
+
+  const hawassaMilestones = {};
+  hawassaMilestones.mobilization = await upsertMilestone(hawassa.id, {
+    milestoneName: "Site Mobilization and Clearing",
+    description: "Mobilize site offices, clear the site and establish setting-out benchmarks.",
+    plannedStartDate: "2027-01-05",
+    dueDate: "2027-01-20",
+    weight: 15,
+    status: "COMPLETED",
+    progressPercent: 100,
+    completionCriteria: "Site cleared and benchmarks verified by the surveyor.",
+    assignedEngineerId: se1.id,
+  }, pm.id);
+  hawassaMilestones.foundation = await upsertMilestone(hawassa.id, {
+    milestoneName: "Factory Shell Foundation",
+    description: "Excavate, reinforce and cast foundations for the two factory sheds.",
+    plannedStartDate: "2027-01-21",
+    dueDate: "2027-03-15",
+    weight: 30,
+    status: "IN_PROGRESS",
+    progressPercent: 35,
+    completionCriteria: "All foundations cast, cured and inspected.",
+    assignedEngineerId: se2.id,
+  }, pm.id);
+  hawassaMilestones.erection = await upsertMilestone(hawassa.id, {
+    milestoneName: "Pre-Engineered Building Erection",
+    description: "Erect steel frames, roof cladding and wall panels for the factory sheds.",
+    plannedStartDate: "2027-03-16",
+    dueDate: "2027-06-30",
+    weight: 35,
+    status: "UPCOMING",
+    progressPercent: 0,
+    completionCriteria: "Steel frames and cladding installed and aligned.",
+    assignedEngineerId: se1.id,
+  }, pm.id);
+  hawassaMilestones.handover = await upsertMilestone(hawassa.id, {
+    milestoneName: "Utilities and Handover",
+    description: "Complete utility connections, access roads, snagging and handover documentation.",
+    plannedStartDate: "2027-07-01",
+    dueDate: "2027-09-25",
+    weight: 20,
+    status: "UPCOMING",
+    progressPercent: 0,
+    completionCriteria: "Utilities tested, snags closed and handover package accepted.",
+    assignedEngineerId: se2.id,
+  }, pm.id);
 
   // ---------------- Addis Business Center ----------------
   const addisMilestones = {};
@@ -754,6 +971,169 @@ async function main() {
     await upsertReport(debre.id, report, pm.id);
   }
 
+  // ---------------- Pending & processed request examples for PM2 ----------------
+  await upsertMaterialRequest(
+    {
+      requestNumber: "MR-2026-PM2-101",
+      projectId: hawassa.id,
+      requestedById: se1.id,
+      requestedMaterials: "500 Bags Portland Cement & 12 Tons Rebar 16mm",
+      totalEstimatedCost: 1901000,
+      urgency: "HIGH",
+      status: "PENDING",
+      justification: "Required for factory shell foundation works starting next week.",
+      deliveryLocation: "Hawassa Site Store",
+      requiredDate: d("2027-01-15"),
+      createdAt: new Date("2026-12-31T09:10:00Z"),
+    },
+    [
+      {
+        itemName: "Portland Cement (Grade 42.5R)",
+        quantity: 500,
+        unit: "Bags",
+        estimatedUnitCost: 1450,
+        category: "CEMENT",
+      },
+      {
+        itemName: "High-Yield Deformed Steel 16mm",
+        quantity: 12,
+        unit: "Tons",
+        estimatedUnitCost: 98000,
+        category: "REBAR",
+      },
+    ]
+  );
+
+  await upsertMaterialRequest(
+    {
+      requestNumber: "MR-2026-PM2-102",
+      projectId: debre.id,
+      requestedById: se2.id,
+      requestedMaterials: "200 Tons Crushed Base Course Aggregate",
+      totalEstimatedCost: 640000,
+      urgency: "NORMAL",
+      status: "APPROVED",
+      justification: "Base course material for the road section.",
+      deliveryLocation: "Debre Birhan Site Yard",
+      requiredDate: d("2027-01-06"),
+      reviewedById: pm.id,
+      reviewedAt: d("2026-12-29"),
+      reviewNotes: "Approved for procurement.",
+      createdAt: new Date("2026-12-28T08:20:00Z"),
+    },
+    [
+      {
+        itemName: "Crushed Base Course Aggregate",
+        quantity: 200,
+        unit: "Tons",
+        estimatedUnitCost: 3200,
+        category: "AGGREGATE",
+      },
+    ]
+  );
+
+  await upsertEquipmentRequest({
+    requestNumber: "EQ-2026-PM2-101",
+    projectId: hawassa.id,
+    requestedById: se1.id,
+    equipmentType: "COMPACTING",
+    equipmentName: "Plate Compactor",
+    quantity: 2,
+    startDate: d("2027-01-12"),
+    endDate: d("2027-02-15"),
+    location: "Hawassa Site",
+    priority: "HIGH",
+    ownershipPreference: "RENTED",
+    justification: "Need compactors for foundation backfill and site access roads.",
+    status: "PENDING_PM",
+    createdAt: new Date("2026-12-31T08:45:00Z"),
+  });
+
+  await upsertEquipmentRequest({
+    requestNumber: "EQ-2026-PM2-102",
+    projectId: debre.id,
+    requestedById: se2.id,
+    equipmentType: "CONCRETE",
+    equipmentName: "Concrete Vibrator",
+    quantity: 3,
+    startDate: d("2027-01-04"),
+    endDate: d("2027-02-20"),
+    location: "Debre Birhan Site",
+    priority: "NORMAL",
+    ownershipPreference: "COMPANY_OWNED",
+    justification: "Concrete compaction for drainage structures and culverts.",
+    relatedActivityId: debreActivities.drainage.id,
+    relatedActivityName: debreActivities.drainage.title,
+    status: "APPROVED",
+    approvalDecision: "APPROVED",
+    approvedQuantity: 3,
+    reviewedById: pm.id,
+    reviewedAt: d("2026-12-29"),
+    reviewNotes: "Approved for allocation.",
+    createdAt: new Date("2026-12-28T09:30:00Z"),
+  });
+
+  await upsertWorkforceRequest(
+    {
+      requestNumber: "RR-2026-PM2-101",
+      projectId: hawassa.id,
+      activityId: null,
+      requestedById: se1.id,
+      reason: "Additional steel fixers and masons required for the factory shell foundation works.",
+      status: "PENDING",
+      startDate: "2027-01-10",
+      endDate: "2027-03-10",
+      priority: "HIGH",
+      createdAt: new Date("2026-12-31T09:30:00Z"),
+    },
+    [
+      {
+        type: "WORKFORCE",
+        resourceName: "Steel Fixer",
+        unit: "workers",
+        requestedQuantity: 12,
+        approvedQuantity: 0,
+        status: "PENDING",
+      },
+      {
+        type: "WORKFORCE",
+        resourceName: "Mason",
+        unit: "workers",
+        requestedQuantity: 8,
+        approvedQuantity: 0,
+        status: "PENDING",
+      },
+    ]
+  );
+
+  await upsertWorkforceRequest(
+    {
+      requestNumber: "RR-2026-PM2-102",
+      projectId: debre.id,
+      activityId: debreActivities.earthworks.id,
+      requestedById: se2.id,
+      reason: "Additional earthworks laborers to accelerate subgrade preparation.",
+      status: "APPROVED",
+      startDate: "2027-01-02",
+      endDate: "2027-02-10",
+      priority: "NORMAL",
+      reviewedById: pm.id,
+      reviewedAt: d("2026-12-29"),
+      reviewNotes: "Approved for site needs.",
+      createdAt: new Date("2026-12-28T10:00:00Z"),
+    },
+    [
+      {
+        type: "WORKFORCE",
+        resourceName: "Earthworks Laborer",
+        unit: "workers",
+        requestedQuantity: 10,
+        approvedQuantity: 10,
+        status: "APPROVED",
+      },
+    ]
+  );
+
   const counts = {
     addis: {
       engineers: await prisma.projectSiteEngineer.count({ where: { projectId: addis.id } }),
@@ -768,6 +1148,12 @@ async function main() {
       activities: await prisma.activity.count({ where: { projectId: debre.id } }),
       clarifications: await prisma.activityClarification.count({ where: { projectId: debre.id } }),
       reports: await prisma.progressReport.count({ where: { projectId: debre.id } }),
+    },
+    hawassa: {
+      engineers: await prisma.projectSiteEngineer.count({ where: { projectId: hawassa.id } }),
+      milestones: await prisma.milestone.count({ where: { projectId: hawassa.id } }),
+      materialRequests: await prisma.materialRequest.count({ where: { projectId: hawassa.id } }),
+      equipmentRequests: await prisma.equipmentRequest.count({ where: { projectId: hawassa.id } }),
     },
   };
 

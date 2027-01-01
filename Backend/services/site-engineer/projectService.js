@@ -12,6 +12,16 @@ export const seProjectService = {
   },
 
   /**
+   * Get paginated milestones across the engineer's assigned projects
+   */
+  async getProjectMilestones(engineerId, query = {}) {
+    return seProjectRepository.findMilestones({
+      engineerId,
+      ...query,
+    });
+  },
+
+  /**
    * Get single project details ensuring assignment
    */
   async getProjectDetails(projectId, engineerId) {

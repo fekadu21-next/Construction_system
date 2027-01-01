@@ -80,7 +80,7 @@ export const seProjectRepository = {
     const sortField = allowedSort.includes(sortBy) ? sortBy : "createdAt";
     const orderDirection = sortOrder.toLowerCase() === "asc" ? "asc" : "desc";
 
-    const [projects, total, statusGroups] = await Promise.all([
+    const [projects, total, statusGroups, assignedMilestonesCount] = await Promise.all([
       prisma.project.findMany({
         where,
         skip,
@@ -138,6 +138,13 @@ export const seProjectRepository = {
         where: baseWhere,
         _count: { id: true },
       }),
+      prisma.milestone.count({
+        where: {
+          archivedAt: null,
+          assignedEngineerId: engineerId,
+          project: this.getAssignmentFilter(engineerId),
+        },
+      }),
     ]);
 
     const statusCounts = {
@@ -175,6 +182,147 @@ export const seProjectRepository = {
       limit: limitNum,
       totalPages: Math.ceil(total / limitNum) || 1,
       statusCounts,
+      assignedMilestonesCount,
+    };
+  },
+
+  /**
+   * Find milestones across projects assigned to the Site Engineer, optionally
+   * filtered by whether they are assigned to this engineer or to others.
+   */
+  async findMilestones({
+    engineerId,
+    page = 1,
+    limit = 10,
+    assignment = "ALL",
+    projectId = "",
+    status = "",
+    search = "",
+  }) {
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 10));
+    const skip = (pageNum - 1) * limitNum;
+
+    const baseWhere = {
+      archivedAt: null,
+      project: this.getAssignmentFilter(engineerId),
+    };
+
+    const normalizedAssignment = String(assignment || "ALL").toUpperCase();
+    let assignmentWhere = null;
+    if (normalizedAssignment === "ME") {
+      assignmentWhere = { assignedEngineerId: engineerId };
+    } else if (normalizedAssignment === "OTHERS") {
+      assignmentWhere = {
+        OR: [{ assignedEngineerId: { not: engineerId } }, { assignedEngineerId: null }],
+      };
+    }
+
+    const filterConditions = [];
+    if (projectId && String(projectId).trim()) {
+      filterConditions.push({ projectId: String(projectId).trim() });
+    }
+    if (status && String(status).trim() && String(status).toUpperCase() !== "ALL") {
+      filterConditions.push({ status: String(status).trim().toUpperCase() });
+    }
+    if (search && String(search).trim()) {
+      const q = String(search).trim();
+      filterConditions.push({
+        OR: [
+          { milestoneName: { contains: q, mode: "insensitive" } },
+          { description: { contains: q, mode: "insensitive" } },
+          { project: { projectName: { contains: q, mode: "insensitive" } } },
+          { project: { projectCode: { contains: q, mode: "insensitive" } } },
+        ],
+      });
+    }
+
+    const baseFilteredWhere = filterConditions.length
+      ? { ...baseWhere, AND: filterConditions }
+      : baseWhere;
+
+    const where = assignmentWhere
+      ? { ...baseFilteredWhere, AND: [...filterConditions, assignmentWhere] }
+      : baseFilteredWhere;
+
+    const [milestones, total, countAll, countMe, countOthers, projectOptions] = await Promise.all([
+      prisma.milestone.findMany({
+        where,
+        skip,
+        take: limitNum,
+        orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
+        select: {
+          id: true,
+          projectId: true,
+          milestoneName: true,
+          description: true,
+          plannedStartDate: true,
+          dueDate: true,
+          status: true,
+          progressPercent: true,
+          priority: true,
+          completionCriteria: true,
+          assignedEngineerId: true,
+          project: {
+            select: { id: true, projectName: true, projectCode: true, location: true, status: true },
+          },
+          assignedEngineer: {
+            select: { id: true, fullName: true, email: true, phone: true },
+          },
+          activities: {
+            select: { id: true, status: true },
+          },
+        },
+      }),
+      prisma.milestone.count({ where }),
+      prisma.milestone.count({ where: baseFilteredWhere }),
+      prisma.milestone.count({
+        where: { ...baseFilteredWhere, AND: [...filterConditions, { assignedEngineerId: engineerId }] },
+      }),
+      prisma.milestone.count({
+        where: {
+          ...baseFilteredWhere,
+          AND: [
+            ...filterConditions,
+            { OR: [{ assignedEngineerId: { not: engineerId } }, { assignedEngineerId: null }] },
+          ],
+        },
+      }),
+      this.findAssignedProjectOptions(engineerId),
+    ]);
+
+    const now = new Date();
+    const nowMs = now.getTime();
+    const normalizedMilestones = milestones.map((milestone) => {
+      const activities = milestone.activities || [];
+      const dueTime = milestone.dueDate ? new Date(milestone.dueDate).getTime() : null;
+      const isOverdue =
+        dueTime !== null &&
+        !Number.isNaN(dueTime) &&
+        dueTime < nowMs &&
+        milestone.status !== "COMPLETED";
+      const { activities: _activities, ...rest } = milestone;
+      return {
+        ...rest,
+        activitiesCount: activities.length,
+        completedActivitiesCount: activities.filter((activity) => activity.status === "COMPLETED").length,
+        isOverdue,
+        isAssignedToMe: Boolean(milestone.assignedEngineerId && milestone.assignedEngineerId === engineerId),
+      };
+    });
+
+    return {
+      milestones: normalizedMilestones,
+      total,
+      page: pageNum,
+      limit: limitNum,
+      totalPages: Math.ceil(total / limitNum) || 1,
+      counts: {
+        ALL: countAll,
+        ME: countMe,
+        OTHERS: countOthers,
+      },
+      projects: projectOptions,
     };
   },
 

@@ -1,5 +1,6 @@
-import { Building2, Crown, Eye, MapPin, UserPlus } from "lucide-react";
-import { formatCurrency, formatDate, getProjectSiteEngineers } from "../../../utils/pmHelpers.js";
+import { Link } from "react-router-dom";
+import { Building2, Crown, Eye, Flag, MapPin, UserPlus } from "lucide-react";
+import { formatCurrency, formatDate, getLeadSiteEngineer } from "../../../utils/pmHelpers.js";
 
 const STATUS_STYLES = {
   PLANNED: "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300",
@@ -25,48 +26,64 @@ export function StatusBadge({ status, scheduleStatus }) {
   );
 }
 
-export function EngineerList({ project }) {
-  const engineers = getProjectSiteEngineers(project);
+export function StatusActionButton({ project, onToggleHold, updating = false }) {
+  if (!onToggleHold || !project) return null;
+  if (project.status === "COMPLETED" || project.status === "CANCELLED") return null;
 
-  if (engineers.length === 0) {
+  const isOnHold = project.status === "ON_HOLD";
+  return (
+    <button
+      type="button"
+      disabled={updating}
+      onClick={() => onToggleHold(project)}
+      title={isOnHold ? "Resume automatic status" : "Place project on hold"}
+      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+        isOnHold
+          ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950"
+          : "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950"
+      }`}
+    >
+      {updating ? "..." : isOnHold ? "Resume" : "Hold"}
+    </button>
+  );
+}
+
+export function EngineerList({ project }) {
+  const lead = getLeadSiteEngineer(project);
+
+  if (!lead) {
     return <span className="text-xs text-slate-400 italic">Unassigned</span>;
   }
 
   return (
     <div className="space-y-1.5 min-w-[170px]">
-      {engineers.map((eng) => (
-        <div key={eng.id || eng.email || eng.fullName} className="flex items-center gap-2">
-          <div
-            className={`w-7 h-7 rounded-full text-white font-bold text-[10px] flex items-center justify-center shrink-0 ${
-              eng.isLead
-                ? "bg-gradient-to-tr from-amber-500 to-orange-600"
-                : "bg-gradient-to-tr from-teal-600 to-teal-600"
-            }`}
-          >
-            {eng.avatar}
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight truncate max-w-[160px]">
-              {eng.fullName}
-            </p>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
-              {eng.isLead ? (
-                <>
-                  <Crown className="w-3 h-3 text-amber-500" />
-                  <span className="font-semibold text-amber-600 dark:text-amber-400">Lead Site Engineer</span>
-                </>
-              ) : (
-                <span>{eng.specialty || eng.role || "Site Engineer"}</span>
-              )}
-            </p>
-          </div>
+      <div className="flex items-center gap-2">
+        <div className="w-7 h-7 rounded-full text-white font-bold text-[10px] flex items-center justify-center shrink-0 bg-gradient-to-tr from-amber-500 to-orange-600">
+          {lead.avatar}
         </div>
-      ))}
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight truncate max-w-[160px]">
+            {lead.fullName}
+          </p>
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+            <Crown className="w-3 h-3 text-amber-500" />
+            <span className="font-semibold text-amber-600 dark:text-amber-400">Lead Site Engineer</span>
+          </p>
+        </div>
+      </div>
     </div>
   );
 }
 
-export default function ProjectsTable({ projects = [], onView, onRequestEngineer, onResetFilters, isDark }) {
+export default function ProjectsTable({
+  projects = [],
+  onView,
+  onRequestEngineer,
+  onToggleHold,
+  updatingProjectId = null,
+  onResetFilters,
+  isDark,
+}) {
   if (projects.length === 0) {
     return (
       <div
@@ -95,7 +112,7 @@ export default function ProjectsTable({ projects = [], onView, onRequestEngineer
       }`}
     >
       <div className="overflow-x-auto [scrollbar-width:thin]">
-        <table className="w-full text-left text-sm min-w-[1180px]">
+        <table className="w-full text-left text-sm min-w-[1320px]">
           <thead
             className={`text-[11px] font-bold uppercase tracking-wider ${
               isDark ? "bg-slate-900/60 text-slate-400" : "bg-slate-50 text-slate-500"
@@ -105,9 +122,10 @@ export default function ProjectsTable({ projects = [], onView, onRequestEngineer
               <th className="px-4 py-3.5">Code</th>
               <th className="px-4 py-3.5">Project Name</th>
               <th className="px-4 py-3.5">Location</th>
-              <th className="px-4 py-3.5">Assigned Site Engineers</th>
+              <th className="px-4 py-3.5">Lead Site Engineer</th>
               <th className="px-4 py-3.5">Timeline</th>
               <th className="px-4 py-3.5">Progress</th>
+              <th className="px-4 py-3.5">Milestones</th>
               <th className="px-4 py-3.5">Status</th>
               <th className="px-4 py-3.5 text-right">Planned Budget</th>
               <th className="px-4 py-3.5 text-right">Actual Expenditure</th>
@@ -121,6 +139,8 @@ export default function ProjectsTable({ projects = [], onView, onRequestEngineer
                   ? Math.round((project.actualExpenditure / project.plannedBudget) * 100)
                   : 0;
               const completion = project.completionPercent ?? project.completionPercentage ?? 0;
+              const milestonesCompleted = project.milestonesCompleted ?? 0;
+              const milestonesTotal = project.milestonesTotal ?? project.milestones?.length ?? 0;
 
               return (
                 <tr key={project.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
@@ -179,7 +199,23 @@ export default function ProjectsTable({ projects = [], onView, onRequestEngineer
                   </td>
 
                   <td className="px-4 py-4 align-top">
-                    <StatusBadge status={project.status} scheduleStatus={project.scheduleStatus} />
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums whitespace-nowrap">
+                      <Flag className="w-3 h-3 text-teal-600 dark:text-cyan-400" />
+                      <span>
+                        {milestonesCompleted}/{milestonesTotal}
+                      </span>
+                    </span>
+                  </td>
+
+                  <td className="px-4 py-4 align-top">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={project.status} scheduleStatus={project.scheduleStatus} />
+                      <StatusActionButton
+                        project={project}
+                        onToggleHold={onToggleHold}
+                        updating={updatingProjectId === project.id}
+                      />
+                    </div>
                   </td>
 
                   <td className="px-4 py-4 align-top text-right whitespace-nowrap">
@@ -196,21 +232,29 @@ export default function ProjectsTable({ projects = [], onView, onRequestEngineer
                   </td>
 
                   <td className="px-4 py-4 align-top text-right">
-                    <div className="flex items-center justify-end gap-1.5">
+                    <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => onView(project)}
                         title="View details"
-                        className="px-2.5 py-1.5 rounded-xl border border-teal-500/30 text-teal-600 dark:text-cyan-400 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-[11px] font-bold transition-all inline-flex items-center gap-1"
+                        className="px-2.5 py-1.5 rounded-xl border border-teal-500/30 text-teal-600 dark:text-cyan-400 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-[11px] font-bold transition-all inline-flex items-center gap-1 whitespace-nowrap"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>View</span>
                       </button>
+                      <Link
+                        to={`/project-manager/schedule?projectId=${project.id}`}
+                        title="View project milestones and phases"
+                        className="px-2.5 py-1.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 hover:bg-amber-200 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950 text-[11px] font-bold transition-all inline-flex items-center gap-1 whitespace-nowrap"
+                      >
+                        <Flag className="w-3.5 h-3.5" />
+                        <span>Phases</span>
+                      </Link>
                       <button
                         type="button"
                         onClick={() => onRequestEngineer(project)}
                         title="Request additional Site Engineer"
-                        className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 text-white text-[11px] font-bold shadow-sm transition-all inline-flex items-center gap-1"
+                        className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 text-white text-[11px] font-bold shadow-sm transition-all inline-flex items-center gap-1 whitespace-nowrap"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         <span>Request</span>

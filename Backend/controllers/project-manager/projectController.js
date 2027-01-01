@@ -32,6 +32,32 @@ export const pmProjectController = {
   },
 
   /**
+   * PATCH /api/project-manager/projects/:projectId/status
+   */
+  async updateProjectStatus(req, res) {
+    try {
+      const project = await pmProjectService.updateProjectStatus(
+        req.params.projectId,
+        req.userId,
+        req.body?.status
+      );
+      res.json({
+        success: true,
+        data: project,
+        message:
+          project.status === "ON_HOLD"
+            ? "Project placed on hold."
+            : "Project status updated automatically.",
+      });
+    } catch (error) {
+      res.status(error.statusCode || 500).json({
+        success: false,
+        message: error.message || "Failed to update project status",
+      });
+    }
+  },
+
+  /**
    * GET /api/project-manager/projects/:projectId
    */
   async getProjectById(req, res) {

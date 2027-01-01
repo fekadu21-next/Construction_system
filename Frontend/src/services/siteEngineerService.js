@@ -78,6 +78,28 @@ export const siteEngineerService = {
   },
 
   /**
+   * Fetch milestones across the engineer's assigned projects
+   * GET /api/site-engineer/projects/milestones
+   */
+  async getProjectMilestones(params = {}) {
+    try {
+      return await fetchWithQueryCache(queryKey("se:project-milestones", params), async () => {
+        const response = await api.get("/api/site-engineer/projects/milestones", { params });
+        return {
+          success: true,
+          data: response.data.data,
+        };
+      });
+    } catch (error) {
+      console.error("Get project milestones error:", error);
+      return {
+        success: false,
+        error: error.response?.data?.message || "Failed to load project milestones",
+      };
+    }
+  },
+
+  /**
    * Fetch single project details
    * GET /api/site-engineer/projects/:projectId
    */

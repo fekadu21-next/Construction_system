@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -9,6 +10,7 @@ import {
   FileText,
   History,
   Inbox,
+  Loader2,
   Pencil,
   Plus,
   RefreshCw,
@@ -21,7 +23,6 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
-import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 
@@ -208,14 +209,16 @@ const tdClass = "px-4 py-3";
 
 export default function ManageEquipmentPage() {
   const { isDark } = useTheme();
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get("tab");
   const [workspace, setWorkspace] = useState(null);
   const [costs, setCosts] = useState(null);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [selectedProjectId, setSelectedProjectId] = useState("");
-  const [tab, setTab] = useState("plan");
+  const [selectedProjectId, setSelectedProjectId] = useState(searchParams.get("projectId") || "");
+  const [tab, setTab] = useState(TABS.some((item) => item.key === initialTab) ? initialTab : "plan");
   const [notice, setNotice] = useState(null);
   const [modal, setModal] = useState(null);
   const [modalError, setModalError] = useState("");
@@ -639,17 +642,6 @@ export default function ManageEquipmentPage() {
 
   const activityName = (id, fallback = "") => activities.find((a) => a.id === id)?.title || fallback || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â";
 
-  if (loading && !workspace) {
-    return (
-      <PageLoadingSkeleton
-        isDark={isDark}
-        kpiLabels={["Available Equipment", "Equipment in Use", "Actual Expenditure", "Remaining Budget"]}
-        showTabs
-        message="Loading equipment..."
-      />
-    );
-  }
-
   return (
     <div className="space-y-5 max-w-7xl mx-auto">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -687,38 +679,36 @@ export default function ManageEquipmentPage() {
         </div>
       </div>
 
-      {!error && project && (
-        <KpiGrid>
-          <KpiCard
-            label="Available Equipment"
-            value={fmtNum(costs?.kpis?.availableEquipment || 0)}
-            hint="Ready for assignment"
-            icon={Truck}
-            tone="blue"
-          />
-          <KpiCard
-            label="Equipment in Use"
-            value={fmtNum(costs?.kpis?.equipmentInUse || 0)}
-            hint="Currently assigned"
-            icon={UserCheck}
-            tone="emerald"
-          />
-          <KpiCard
-            label="Actual Expenditure"
-            value={fmtCurrency(costs?.kpis?.actualExpenditure || 0)}
-            hint={`Planned ${fmtCurrency(costs?.summary?.planned || 0)}`}
-            icon={DollarSign}
-            tone="amber"
-          />
-          <KpiCard
-            label="Remaining Budget"
-            value={fmtCurrency(costs?.kpis?.remainingBudget || 0)}
-            hint={`Budget ${fmtCurrency(costs?.kpis?.equipmentBudget || 0)}`}
-            icon={Wallet}
-            tone={(costs?.kpis?.remainingBudget || 0) < 0 ? "rose" : "emerald"}
-          />
-        </KpiGrid>
-      )}
+      <KpiGrid>
+        <KpiCard
+          label="Available Equipment"
+          value={fmtNum(costs?.kpis?.availableEquipment || 0)}
+          hint="Ready for assignment"
+          icon={Truck}
+          tone="blue"
+        />
+        <KpiCard
+          label="Equipment in Use"
+          value={fmtNum(costs?.kpis?.equipmentInUse || 0)}
+          hint="Currently assigned"
+          icon={UserCheck}
+          tone="emerald"
+        />
+        <KpiCard
+          label="Actual Expenditure"
+          value={fmtCurrency(costs?.kpis?.actualExpenditure || 0)}
+          hint={`Planned ${fmtCurrency(costs?.summary?.planned || 0)}`}
+          icon={DollarSign}
+          tone="amber"
+        />
+        <KpiCard
+          label="Remaining Budget"
+          value={fmtCurrency(costs?.kpis?.remainingBudget || 0)}
+          hint={`Budget ${fmtCurrency(costs?.kpis?.equipmentBudget || 0)}`}
+          icon={Wallet}
+          tone={(costs?.kpis?.remainingBudget || 0) < 0 ? "rose" : "emerald"}
+        />
+      </KpiGrid>
 
       {notice && (
         <div
@@ -735,7 +725,40 @@ export default function ManageEquipmentPage() {
         </div>
       )}
 
-      {error ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {TABS.map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setTab(item.key)}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black border transition ${
+                active
+                  ? "bg-teal-600 text-white border-teal-600 shadow-sm"
+                  : isDark
+                    ? "bg-[#0d1c33] border-slate-800 text-slate-300 hover:bg-slate-800"
+                    : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" /> {item.label}
+              {item.key === "requests" && pendingRequests.length > 0 ? (
+                <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${active ? "bg-white/20" : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"}`}>
+                  {pendingRequests.length}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
+      {loading && !workspace ? (
+        <div className={`${panelClass(isDark)} p-12 flex flex-col items-center justify-center text-slate-500`}>
+          <Loader2 className="w-6 h-6 animate-spin text-teal-600 mb-2" />
+          <span className="text-xs font-semibold">Loading equipment...</span>
+        </div>
+      ) : error ? (
         <div className={`${panelClass(isDark)} p-8 text-center`}>
           <AlertTriangle className="w-6 h-6 mx-auto text-rose-500" />
           <p className="text-sm font-bold mt-2">Unable to load equipment</p>
@@ -752,33 +775,6 @@ export default function ManageEquipmentPage() {
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            {TABS.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setTab(item.key)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black border transition ${
-                    active
-                      ? "bg-teal-600 text-white border-teal-600 shadow-sm"
-                      : isDark
-                        ? "bg-[#0d1c33] border-slate-800 text-slate-300 hover:bg-slate-800"
-                        : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" /> {item.label}
-                  {item.key === "requests" && pendingRequests.length > 0 ? (
-                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${active ? "bg-white/20" : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"}`}>
-                      {pendingRequests.length}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
 
           {/* ------------------------------ Equipment Plan tab ------------------------------ */}
           {tab === "plan" && (

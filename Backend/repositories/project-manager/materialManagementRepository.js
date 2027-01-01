@@ -337,10 +337,13 @@ export const pmMaterialManagementRepository = {
              r."createdAt",
              r."approvalHistory",
              u."fullName" AS "requestedByName",
-             act.title AS "activityTitle"
+             act.title AS "activityTitle",
+             p."projectName" AS "projectName",
+             p."projectCode" AS "projectCode"
       FROM material_requests r
       LEFT JOIN users u ON u.id = r."requestedById"
       LEFT JOIN activities act ON act.id = r."activityId"
+      LEFT JOIN projects p ON p.id = r."projectId"
       WHERE r.id = ${requestId}
       LIMIT 1
     `;
@@ -394,10 +397,13 @@ export const pmMaterialManagementRepository = {
              r.justification,
              r."createdAt",
              u."fullName" AS "requestedByName",
-             act.title AS "activityTitle"
+             act.title AS "activityTitle",
+             p."projectName" AS "projectName",
+             p."projectCode" AS "projectCode"
       FROM material_requests r
       LEFT JOIN users u ON u.id = r."requestedById"
       LEFT JOIN activities act ON act.id = r."activityId"
+      LEFT JOIN projects p ON p.id = r."projectId"
       WHERE r."projectId" = ${projectId}
         AND r.status IN ('PENDING', 'PARTIALLY_APPROVED', 'CHANGES_REQUESTED')
       ORDER BY r."createdAt" DESC
@@ -426,10 +432,13 @@ export const pmMaterialManagementRepository = {
              r."requiredDate",
              r."createdAt",
              u."fullName" AS "requestedByName",
-             act.title AS "activityTitle"
+             act.title AS "activityTitle",
+             p."projectName" AS "projectName",
+             p."projectCode" AS "projectCode"
       FROM material_requests r
       LEFT JOIN users u ON u.id = r."requestedById"
       LEFT JOIN activities act ON act.id = r."activityId"
+      LEFT JOIN projects p ON p.id = r."projectId"
       WHERE r."projectId" = ${projectId}
       ORDER BY r."createdAt" DESC
     `;

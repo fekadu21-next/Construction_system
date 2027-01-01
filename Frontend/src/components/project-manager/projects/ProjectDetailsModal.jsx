@@ -205,15 +205,19 @@ export default function ProjectDetailsModal({ project, requests = [], onClose, o
           )}
         </div>
 
-        <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={() => onRequestEngineer(project)}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 text-white font-bold text-xs shadow-md inline-flex items-center gap-1.5"
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            <span>Request Additional Site Engineer</span>
-          </button>
+        <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+          {onRequestEngineer ? (
+            <button
+              type="button"
+              onClick={() => onRequestEngineer(project)}
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 text-white font-bold text-xs shadow-md inline-flex items-center gap-1.5"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Request Additional Site Engineer</span>
+            </button>
+          ) : (
+            <span />
+          )}
           <button
             type="button"
             onClick={onClose}

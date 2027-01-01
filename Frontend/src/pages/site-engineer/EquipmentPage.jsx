@@ -7,6 +7,7 @@ import {
   FileText,
   History,
   Inbox,
+  Loader2,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -15,7 +16,6 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
-import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 
@@ -493,17 +493,6 @@ export default function SEEquipmentPage() {
   const activityName = (id, fallback = "") => activities.find((a) => a.id === id)?.title || fallback || "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â";
   const equipmentLogsFor = (equipmentId) => tabUsageLogs.filter((l) => l.equipmentId === equipmentId);
 
-  if (loading && !workspace) {
-    return (
-      <PageLoadingSkeleton
-        isDark={isDark}
-        kpiLabels={["Assigned Equipment", "Available Units", "Pending Requests", "Usage Hours"]}
-        showTabs
-        message="Loading equipment..."
-      />
-    );
-  }
-
   const usageHoursPreview = (() => {
     if (modal?.type !== "usage") return "";
     const { startTime, endTime } = modal.form;
@@ -551,38 +540,36 @@ export default function SEEquipmentPage() {
         </div>
       </div>
 
-      {!error && project && (
-        <KpiGrid>
-          <KpiCard
-            icon={Truck}
-            label="Assigned Equipment"
-            value={summary.assigned}
-            hint={`${equipment.length} in fleet`}
-            tone="blue"
-          />
-          <KpiCard
-            icon={CheckCircle2}
-            label="Available Units"
-            value={summary.available}
-            hint="Ready to use"
-            tone="emerald"
-          />
-          <KpiCard
-            icon={Clock}
-            label="Pending Requests"
-            value={summary.pending}
-            hint={summary.pending ? "Awaiting PM" : "None pending"}
-            tone={summary.pending ? "amber" : "slate"}
-          />
-          <KpiCard
-            icon={History}
-            label="Usage Hours"
-            value={fmtNum(summary.hours)}
-            hint="Recorded usage"
-            tone="violet"
-          />
-        </KpiGrid>
-      )}
+      <KpiGrid>
+        <KpiCard
+          icon={Truck}
+          label="Assigned Equipment"
+          value={summary.assigned}
+          hint={`${equipment.length} in fleet`}
+          tone="blue"
+        />
+        <KpiCard
+          icon={CheckCircle2}
+          label="Available Units"
+          value={summary.available}
+          hint="Ready to use"
+          tone="emerald"
+        />
+        <KpiCard
+          icon={Clock}
+          label="Pending Requests"
+          value={summary.pending}
+          hint={summary.pending ? "Awaiting PM" : "None pending"}
+          tone={summary.pending ? "amber" : "slate"}
+        />
+        <KpiCard
+          icon={History}
+          label="Usage Hours"
+          value={fmtNum(summary.hours)}
+          hint="Recorded usage"
+          tone="violet"
+        />
+      </KpiGrid>
 
       {notice && (
         <div
@@ -599,7 +586,40 @@ export default function SEEquipmentPage() {
         </div>
       )}
 
-      {error ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {TABS.map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setTab(item.key)}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black border transition ${
+                active
+                  ? "bg-teal-600 text-white border-teal-600 shadow-sm"
+                  : isDark
+                    ? "bg-[#0d1c33] border-slate-800 text-slate-300 hover:bg-slate-800"
+                    : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" /> {item.label}
+              {item.key === "requests" && summary.pending > 0 ? (
+                <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${active ? "bg-white/20" : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"}`}>
+                  {summary.pending}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
+      {loading && !workspace ? (
+        <div className={`${panelClass(isDark)} p-12 flex flex-col items-center justify-center text-slate-500`}>
+          <Loader2 className="w-6 h-6 animate-spin text-teal-600 mb-2" />
+          <span className="text-xs font-semibold">Loading equipment...</span>
+        </div>
+      ) : error ? (
         <div className={`${panelClass(isDark)} p-8 text-center`}>
           <AlertTriangle className="w-6 h-6 mx-auto text-rose-500" />
           <p className="text-sm font-bold mt-2">Unable to load equipment</p>
@@ -616,29 +636,6 @@ export default function SEEquipmentPage() {
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            {TABS.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setTab(item.key)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black border transition ${
-                    active
-                      ? "bg-teal-600 text-white border-teal-600 shadow-sm"
-                      : isDark
-                        ? "bg-[#0d1c33] border-slate-800 text-slate-300 hover:bg-slate-800"
-                        : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" /> {item.label}
-                </button>
-              );
-            })}
-          </div>
-
           {tab === "assigned" && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">

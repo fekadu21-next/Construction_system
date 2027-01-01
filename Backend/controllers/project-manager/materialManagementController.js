@@ -11,7 +11,10 @@ const handle = (res, error, fallback) => {
 export const pmMaterialManagementController = {
   async getOverview(req, res) {
     try {
-      const data = await service.getOverview(req.userId, { projectId: req.query.projectId });
+      const data = await service.getOverview(req.userId, {
+        projectId: req.query.projectId,
+        activityId: req.query.activityId,
+      });
       res.json({ success: true, data });
     } catch (error) {
       handle(res, error, "Failed to load material management data");
@@ -20,7 +23,11 @@ export const pmMaterialManagementController = {
 
   async getProjectRequests(req, res) {
     try {
-      const data = await service.listProjectRequests(req.userId, req.query.projectId);
+      const data = await service.listProjectRequests(
+        req.userId,
+        req.query.projectId,
+        req.query.activityId
+      );
       res.json({ success: true, data });
     } catch (error) {
       handle(res, error, "Failed to load project material requests");

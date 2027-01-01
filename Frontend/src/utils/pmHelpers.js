@@ -66,6 +66,16 @@ export function getProjectSiteEngineers(project) {
 }
 
 /**
+ * Return only the Lead Site Engineer for compact project lists.
+ * Falls back to the first assigned engineer, then null when unassigned.
+ */
+export function getLeadSiteEngineer(project) {
+  const engineers = getProjectSiteEngineers(project);
+  if (engineers.length === 0) return null;
+  return engineers.find((engineer) => engineer.isLead) || engineers[0];
+}
+
+/**
  * Filter helpers for PM Overview page
  */
 export function filterUpcomingMilestonesOnly(milestones = []) {

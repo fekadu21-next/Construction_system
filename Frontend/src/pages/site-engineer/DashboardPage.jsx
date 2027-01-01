@@ -17,7 +17,7 @@ import { useTheme } from "../../contexts/ThemeContext.jsx";
 import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
-import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
+import OverviewQuickNav from "../../components/site-engineer/overview/OverviewQuickNav.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import {
   ACTIVITY_STATUS_STYLES,
@@ -177,7 +177,7 @@ export default function DashboardPage() {
             </button>
             <Link
               to="/site-engineer/activities"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-blue-500/20"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 text-white text-xs font-bold shadow-sm"
             >
               <ClipboardList className="w-3.5 h-3.5" /> My Activities
             </Link>
@@ -185,12 +185,48 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {loading ? (
-        <PageLoadingSkeleton
-          isDark={isDark}
-          kpiLabels={["Active Activities", "Awaiting Acceptance", "Logs Needing Attention", "Assigned Projects"]}
-          message="Loading today's site picture..."
+      <KpiGrid>
+        <KpiCard
+          icon={HardHat}
+          label="Active Activities"
+          value={metrics.activeActivities ?? 0}
+          hint="Currently in progress"
+          tone="emerald"
         />
+        <KpiCard
+          icon={Clock}
+          label="Awaiting Acceptance"
+          value={metrics.awaitingAcceptance ?? 0}
+          hint="Assignments to confirm"
+          tone="amber"
+        />
+        <KpiCard
+          icon={ShieldAlert}
+          label="Logs Needing Attention"
+          value={(metrics.pendingReviewLogs ?? 0) + (metrics.returnedLogs ?? 0)}
+          hint={`${metrics.returnedLogs ?? 0} returned by PM`}
+          tone="rose"
+        />
+        <KpiCard
+          icon={Building2}
+          label="Assigned Projects"
+          value={metrics.assignedProjects ?? 0}
+          hint={`${metrics.overdue ?? 0} overdue activities`}
+          tone="blue"
+        />
+      </KpiGrid>
+
+      <OverviewQuickNav isDark={isDark} />
+
+      {loading && !data ? (
+        <div
+          className={`rounded-2xl border p-12 flex flex-col items-center justify-center text-slate-500 ${
+            isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
+          }`}
+        >
+          <Loader2 className="w-6 h-6 animate-spin text-teal-600 mb-2" />
+          <span className="text-xs font-semibold">Loading today&apos;s site picture...</span>
+        </div>
       ) : error ? (
         <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-sm text-rose-700 dark:text-rose-300 flex items-center justify-between">
           <span>{error}</span>
@@ -200,36 +236,6 @@ export default function DashboardPage() {
         </div>
       ) : (
         <>
-          <KpiGrid>
-            <KpiCard
-              icon={HardHat}
-              label="Active Activities"
-              value={metrics.activeActivities ?? 0}
-              hint="Currently in progress"
-              tone="emerald"
-            />
-            <KpiCard
-              icon={Clock}
-              label="Awaiting Acceptance"
-              value={metrics.awaitingAcceptance ?? 0}
-              hint="Assignments to confirm"
-              tone="amber"
-            />
-            <KpiCard
-              icon={ShieldAlert}
-              label="Logs Needing Attention"
-              value={(metrics.pendingReviewLogs ?? 0) + (metrics.returnedLogs ?? 0)}
-              hint={`${metrics.returnedLogs ?? 0} returned by PM`}
-              tone="rose"
-            />
-            <KpiCard
-              icon={Building2}
-              label="Assigned Projects"
-              value={metrics.assignedProjects ?? 0}
-              hint={`${metrics.overdue ?? 0} overdue activities`}
-              tone="blue"
-            />
-          </KpiGrid>
 
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
             <div className={`xl:col-span-2 p-4 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>

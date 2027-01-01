@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   Clock,
   ClipboardList,
+  Loader2,
   PackageSearch,
   RefreshCw,
   ShieldCheck,
@@ -11,7 +13,6 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
-import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import WorkforcePlanTab from "../../components/project-manager/workforce/WorkforcePlanTab.jsx";
 import WorkforceAssignmentsTab from "../../components/project-manager/workforce/WorkforceAssignmentsTab.jsx";
@@ -37,13 +38,15 @@ const tradeLabel = (value) =>
 
 export default function ManageWorkforcePage() {
   const { isDark } = useTheme();
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get("tab");
 
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [selectedProjectId, setSelectedProjectId] = useState("");
-  const [tab, setTab] = useState("plan");
+  const [selectedProjectId, setSelectedProjectId] = useState(searchParams.get("projectId") || "");
+  const [tab, setTab] = useState(TABS.some((item) => item.key === initialTab) ? initialTab : "plan");
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [planItems, setPlanItems] = useState([]);
@@ -340,30 +343,6 @@ export default function ManageWorkforcePage() {
         </div>
       </div>
 
-      {loading ? (
-        <PageLoadingSkeleton
-          isDark={isDark}
-          kpiLabels={["Planned Headcount", "Active Workers", "Pending Requests", "Assignments"]}
-          showTabs
-          message="Loading workforce..."
-        />
-      ) : error ? (
-        <div className={`rounded-2xl border p-8 text-center ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
-          <AlertTriangle className="w-6 h-6 mx-auto text-amber-500" />
-          <p className="text-sm font-bold mt-2">Unable to load workforce</p>
-          <p className="text-xs font-semibold text-slate-500 mt-1">{error}</p>
-          <button onClick={() => setRefreshKey((key) => key + 1)} className="mt-3 text-xs font-bold text-teal-600">
-            Try again
-          </button>
-        </div>
-      ) : !activeProject ? (
-        <div className={`rounded-2xl border p-8 text-center ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
-          <Users className="w-6 h-6 mx-auto text-slate-400" />
-          <p className="text-sm font-bold mt-2">No assigned project</p>
-          <p className="text-xs font-semibold text-slate-500 mt-1">You need an active project to manage workforce.</p>
-        </div>
-      ) : (
-        <>
           <KpiGrid>
             <KpiCard
               label="Planned Headcount"
@@ -434,7 +413,29 @@ export default function ManageWorkforcePage() {
             })}
           </div>
 
-          {tab === "plan" && (
+          {loading ? (
+            <div className={`rounded-2xl border p-12 flex flex-col items-center justify-center text-slate-500 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
+              <Loader2 className="w-6 h-6 animate-spin text-teal-600 mb-2" />
+              <span className="text-xs font-semibold">Loading workforce...</span>
+            </div>
+          ) : error ? (
+            <div className={`rounded-2xl border p-8 text-center ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
+              <AlertTriangle className="w-6 h-6 mx-auto text-amber-500" />
+              <p className="text-sm font-bold mt-2">Unable to load workforce</p>
+              <p className="text-xs font-semibold text-slate-500 mt-1">{error}</p>
+              <button onClick={() => setRefreshKey((key) => key + 1)} className="mt-3 text-xs font-bold text-teal-600">
+                Try again
+              </button>
+            </div>
+          ) : !activeProject ? (
+            <div className={`rounded-2xl border p-8 text-center ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200"}`}>
+              <Users className="w-6 h-6 mx-auto text-slate-400" />
+              <p className="text-sm font-bold mt-2">No assigned project</p>
+              <p className="text-xs font-semibold text-slate-500 mt-1">You need an active project to manage workforce.</p>
+            </div>
+          ) : (
+            <>
+              {tab === "plan" && (
             <WorkforcePlanTab
               isDark={isDark}
               planItems={planItems}
@@ -472,8 +473,8 @@ export default function ManageWorkforcePage() {
               attendance={attendance}
             />
           )}
-        </>
-      )}
+            </>
+          )}
 
       {planModal && (
         <WorkforcePlanItemModal

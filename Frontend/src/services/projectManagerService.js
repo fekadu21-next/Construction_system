@@ -9,7 +9,7 @@ const initialProjectManagerData = {
 };
 
 const STORAGE_KEY = "buildmanage_pm_data_v1";
-const DASHBOARD_CACHE_KEY = "buildmanage_pm_dashboard_cache_v1";
+const DASHBOARD_CACHE_KEY = "buildmanage_pm_dashboard_cache_v2";
 const DASHBOARD_FRESH_MS = 5 * 60 * 1000; // 5 minutes, matching backend cache TTL
 
 const inFlightGets = new Map();
@@ -156,11 +156,16 @@ export const projectManagerService = {
    * Calls: GET /api/project-manager/projects
    */
   async getProjects(params = {}) {
+    const { force = false, ...queryParams } = params;
     try {
-      return await fetchWithQueryCache(queryKey("pm:projects", params), async () => {
-        const response = await api.get("/api/project-manager/projects", { params });
-        return response.data;
-      });
+      return await fetchWithQueryCache(
+        queryKey("pm:projects", queryParams),
+        async () => {
+          const response = await api.get("/api/project-manager/projects", { params: queryParams });
+          return response.data;
+        },
+        { force }
+      );
     } catch {
       const overview = await this.getDashboardOverview();
       return {
@@ -185,6 +190,23 @@ export const projectManagerService = {
       const overview = await this.getDashboardOverview();
       const project = overview.data?.projects?.find((p) => p.id === projectId);
       return { success: !!project, data: project };
+    }
+  },
+
+  /**
+   * Manually place a project on hold or resume automatic status
+   * Calls: PATCH /api/project-manager/projects/:id/status
+   */
+  async updateProjectStatus(projectId, status) {
+    try {
+      const response = await api.patch(`/api/project-manager/projects/${projectId}/status`, { status });
+      invalidatePmCaches();
+      return response.data;
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.message || "Failed to update project status.",
+      };
     }
   },
 
@@ -1363,9 +1385,11 @@ export const projectManagerService = {
     }
   },
 
-  async getMaterialRequests(projectId) {
+  async getMaterialRequests(projectId, filters = {}) {
     try {
-      const response = await api.get("/api/project-manager/materials/requests", { params: { projectId } });
+      const params = { ...filters };
+      if (projectId && projectId !== "ALL") params.projectId = projectId;
+      const response = await api.get("/api/project-manager/materials/requests", { params });
       return response.data;
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to load material requests." };

@@ -44,8 +44,13 @@ export default function ScheduleMilestonesPage() {
   const [projects, setProjects] = useState([]);
   const [engineers, setEngineers] = useState([]);
 
-  const [projectFilter, setProjectFilter] = useState(searchParams.get("projectId") || "ALL");
+  const projectIdParam = searchParams.get("projectId") || "";
+  const [projectFilter, setProjectFilter] = useState(projectIdParam || "ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
+
+  useEffect(() => {
+    if (projectIdParam) setProjectFilter(projectIdParam);
+  }, [projectIdParam]);
   const [search, setSearch] = useState("");
   const [view, setView] = useState("list");
 

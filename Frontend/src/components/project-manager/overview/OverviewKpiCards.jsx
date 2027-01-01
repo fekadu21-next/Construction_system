@@ -28,11 +28,11 @@ const CARDS = [
   },
   {
     key: "pendingApprovals",
-    label: "Material approvals",
-    hint: "Awaiting your decision",
+    label: "Pending requests",
+    hint: "Material, equipment & workforce",
     icon: ClipboardCheck,
     tone: "amber",
-    to: "/project-manager/materials",
+    to: "/project-manager/dashboard#pending-requests-section",
   },
 ];
 

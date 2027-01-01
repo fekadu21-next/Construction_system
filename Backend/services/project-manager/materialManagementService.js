@@ -18,9 +18,20 @@ const fail = (statusCode, message) => {
 
 const DECIDABLE_STATUSES = ["PENDING", "PARTIALLY_APPROVED", "CHANGES_REQUESTED"];
 
+const normalizeProjectFilter = (value) => {
+  const raw = String(value || "").trim();
+  if (!raw || raw.toUpperCase() === "ALL") return "";
+  return raw;
+};
+
+const normalizeActivityFilter = (value) => String(value || "").trim();
+
 const mapRequest = (request) => ({
   id: request.id,
   requestNumber: request.requestNumber,
+  projectId: request.projectId || null,
+  projectName: request.projectName || null,
+  projectCode: request.projectCode || null,
   activityId: request.activityId || null,
   activityTitle: request.activityTitle || null,
   status: request.status,
@@ -42,25 +53,13 @@ const mapRequest = (request) => ({
 });
 
 export const pmMaterialManagementService = {
-  /**
-   * One payload for the Manage Materials page: planning, history and stock.
-   * Stock is read-only for the Project Manager.
-   */
-  async getOverview(managerId, { projectId } = {}) {
-    if (!managerId) fail(401, "Project Manager ID is required");
-
-    const projects = await repo.findManagedProjects(managerId);
-    const project = projectId
-      ? projects.find((item) => item.id === projectId) || null
-      : projects[0] || null;
-
-    if (projectId && !project) {
-      fail(403, "Project not found or not assigned to you");
-    }
-
-    if (!project) {
-      return { projects, project: null, summary: null, planning: [], allocations: [], stock: [], history: [], requests: [], deliveries: [] };
-    }
+  async loadProjectSnapshot(project) {
+    const projectMeta = {
+      projectId: project.id,
+      projectName: project.projectName || "Project",
+      projectCode: project.projectCode || "",
+      currency: project.currency || "ETB",
+    };
 
     const [planRows, allocationRows, stock, history, requests, deliveryRows] = await Promise.all([
       repo.findPlanItems(project.id),
@@ -116,6 +115,7 @@ export const pmMaterialManagementService = {
       const ordered = toNumber(d.orderedQuantity);
       const unitPrice = toNumber(d.unitPrice);
       return {
+        ...projectMeta,
         ...d,
         orderedQuantity: ordered,
         receivedQuantity: toNumber(d.receivedQuantity),
@@ -127,18 +127,12 @@ export const pmMaterialManagementService = {
       };
     });
 
-    const plannedMaterialBudget =
-      round2(planRows.reduce((sum, row) => sum + toNumber(row.estimatedTotalCost), 0)) ||
-      (project.budget === null || project.budget === undefined ? 0 : toNumber(project.budget));
-    const totalReceivedValue = round2(stock.reduce((sum, row) => sum + toNumber(row.receivedCost), 0));
-    const lowStockCount = stock.filter((row) => row.stockStatus === "Low stock" || row.stockStatus === "Out of stock").length;
-    const actualExpenditure = round2(stock.reduce((sum, row) => sum + toNumber(row.usageCost), 0));
-
     const planning = planRows.map((row) => {
       const planned = toNumber(row.plannedQuantity);
       const allocated = toNumber(row.allocatedQuantity);
       const approved = toNumber(row.approvedAdditionalQuantity);
       return {
+        ...projectMeta,
         id: row.id,
         materialId: row.materialId || null,
         materialName: row.catalogueName || row.name,
@@ -163,6 +157,7 @@ export const pmMaterialManagementService = {
       const totalApproved = round2(plannedQty + additionalQty);
       const used = toNumber(row.usedQuantity);
       return {
+        ...projectMeta,
         id: row.id,
         activityId: row.activityId,
         activityTitle: row.activityTitle || "Activity",
@@ -180,9 +175,129 @@ export const pmMaterialManagementService = {
       };
     });
 
+    const mappedStock = stock.map((row) => ({ ...projectMeta, ...row }));
+    const mappedHistory = history.map((row) => ({ ...projectMeta, ...row }));
+    const mappedRequests = requests.map((request) => mapRequest({ ...projectMeta, ...request }));
+
+    return {
+      project,
+      projectMeta,
+      planning,
+      allocations,
+      stock: mappedStock,
+      history: mappedHistory,
+      requests: mappedRequests,
+      deliveries,
+      raw: { planRows, stock },
+    };
+  },
+
+  /**
+   * One payload for the Manage Materials page: planning, history and stock.
+   * Stock is read-only for the Project Manager.
+   * Omitting projectId (or passing ALL) aggregates every managed project.
+   */
+  async getOverview(managerId, { projectId, activityId } = {}) {
+    if (!managerId) fail(401, "Project Manager ID is required");
+
+    const projects = await repo.findManagedProjects(managerId);
+    const requestedProjectId = normalizeProjectFilter(projectId);
+    const requestedActivityId = normalizeActivityFilter(activityId);
+
+    let targetProjects = projects;
+    let project = null;
+    if (requestedProjectId) {
+      project = projects.find((item) => item.id === requestedProjectId) || null;
+      if (!project) fail(403, "Project not found or not assigned to you");
+      targetProjects = [project];
+    }
+
+    if (!targetProjects.length) {
+      return {
+        projects,
+        project: null,
+        summary: {
+          planLines: 0,
+          unlinkedLines: 0,
+          activityAllocations: 0,
+          pendingRequests: 0,
+          stockLines: 0,
+          deliveriesCount: 0,
+          projectBudget: 0,
+          plannedMaterialBudget: 0,
+          totalReceivedValue: 0,
+          lowStockCount: 0,
+          actualExpenditure: 0,
+          remainingBudget: 0,
+          currency: "ETB",
+        },
+        planning: [],
+        allocations: [],
+        stock: [],
+        history: [],
+        requests: [],
+        deliveries: [],
+      };
+    }
+
+    const snapshots = await Promise.all(targetProjects.map((item) => this.loadProjectSnapshot(item)));
+    const aggregate = !requestedProjectId;
+
+    let planning = snapshots.flatMap((snap) => snap.planning);
+    let allocations = snapshots.flatMap((snap) => snap.allocations);
+    let stock = snapshots.flatMap((snap) => snap.stock);
+    let history = snapshots.flatMap((snap) => snap.history);
+    let requests = snapshots.flatMap((snap) => snap.requests);
+    let deliveries = snapshots.flatMap((snap) => snap.deliveries);
+
+    if (requestedActivityId) {
+      const activityAllocations = allocations.filter((row) => row.activityId === requestedActivityId);
+      const materialKeys = new Set(
+        activityAllocations.map((row) => `${row.projectId}::${row.materialId}`)
+      );
+      allocations = activityAllocations;
+      planning = planning.filter((row) => materialKeys.has(`${row.projectId}::${row.materialId}`));
+      stock = stock.filter((row) => materialKeys.has(`${row.projectId}::${row.materialId}`));
+      history = history.filter(
+        (row) =>
+          row.activityId === requestedActivityId ||
+          materialKeys.has(`${row.projectId}::${row.materialId}`)
+      );
+      requests = requests.filter((row) => row.activityId === requestedActivityId);
+      deliveries = deliveries.filter((row) =>
+        materialKeys.has(`${row.projectId}::${row.materialId}`)
+      );
+    }
+
+    const plannedMaterialBudget = aggregate
+      ? round2(snapshots.reduce((sum, snap) => {
+          const planTotal = round2(
+            snap.raw.planRows.reduce((acc, row) => acc + toNumber(row.estimatedTotalCost), 0)
+          );
+          return sum + (planTotal || (snap.project.budget == null ? 0 : toNumber(snap.project.budget)));
+        }, 0))
+      : round2(
+          snapshots[0].raw.planRows.reduce((acc, row) => acc + toNumber(row.estimatedTotalCost), 0)
+        ) ||
+        (project.budget === null || project.budget === undefined ? 0 : toNumber(project.budget));
+
+    const totalReceivedValue = round2(stock.reduce((sum, row) => sum + toNumber(row.receivedCost), 0));
+    const lowStockCount = stock.filter(
+      (row) => row.stockStatus === "Low stock" || row.stockStatus === "Out of stock"
+    ).length;
+    const actualExpenditure = round2(stock.reduce((sum, row) => sum + toNumber(row.usageCost), 0));
+    const projectBudget = aggregate
+      ? round2(snapshots.reduce((sum, snap) => sum + toNumber(snap.project.budget), 0))
+      : project.budget === null || project.budget === undefined
+        ? null
+        : toNumber(project.budget);
+
+    const currency =
+      (project && project.currency) || projects[0]?.currency || "ETB";
+
     return {
       projects,
-      project,
+      project: aggregate ? null : project,
       summary: {
         planLines: planning.length,
         unlinkedLines: planning.filter((line) => !line.linked).length,
@@ -190,29 +305,54 @@ export const pmMaterialManagementService = {
         pendingRequests: requests.length,
         stockLines: stock.length,
         deliveriesCount: deliveries.length,
-        projectBudget: project.budget === null || project.budget === undefined ? null : toNumber(project.budget),
+        projectBudget,
         plannedMaterialBudget,
         totalReceivedValue,
         lowStockCount,
         actualExpenditure,
         remainingBudget: round2(plannedMaterialBudget - actualExpenditure),
-        currency: project.currency || "ETB",
+        currency,
       },
       planning,
       allocations,
       stock,
       history,
+      requests,
       deliveries,
-      requests: requests.map(mapRequest),
     };
   },
 
-  async listProjectRequests(managerId, projectId) {
-    const project = await repo.findManagedProject(managerId, projectId);
-    if (!project) fail(403, "Project not found or not assigned to you");
+  async listProjectRequests(managerId, projectId, activityId) {
+    const requestedProjectId = normalizeProjectFilter(projectId);
+    const requestedActivityId = normalizeActivityFilter(activityId);
+    const projects = await repo.findManagedProjects(managerId);
 
-    const requests = await repo.findProjectRequests(project.id);
-    return requests.map(mapRequest);
+    let targetProjects = projects;
+    if (requestedProjectId) {
+      const project = projects.find((item) => item.id === requestedProjectId) || null;
+      if (!project) fail(403, "Project not found or not assigned to you");
+      targetProjects = [project];
+    }
+
+    const results = await Promise.all(
+      targetProjects.map(async (project) => {
+        const rows = await repo.findProjectRequests(project.id);
+        return rows.map((request) =>
+          mapRequest({
+            projectId: project.id,
+            projectName: project.projectName,
+            projectCode: project.projectCode,
+            ...request,
+          })
+        );
+      })
+    );
+
+    let requests = results.flat();
+    if (requestedActivityId) {
+      requests = requests.filter((request) => request.activityId === requestedActivityId);
+    }
+    return requests;
   },
 
   async listCatalogue() {

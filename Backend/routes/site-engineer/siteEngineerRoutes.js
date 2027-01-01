@@ -37,6 +37,7 @@ router.get("/dashboard", seDashboardController.getDashboard);
 
 // 2. Assigned Projects
 router.get("/projects", seProjectController.getProjects);
+router.get("/projects/milestones", seProjectController.getProjectMilestones);
 router.get("/projects/:projectId", seProjectController.getProjectById);
 router.get("/projects/:projectId/schedule", seScheduleController.getProjectSchedule);
 router.get("/projects/:projectId/workers", seAttendanceController.getProjectWorkers);

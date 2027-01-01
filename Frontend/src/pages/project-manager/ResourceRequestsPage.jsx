@@ -19,7 +19,6 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
-import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 
@@ -550,14 +549,6 @@ export default function ResourceRequestsPage() {
         </div>
       </div>
 
-      {loading ? (
-        <PageLoadingSkeleton
-          isDark={isDark}
-          kpiLabels={["Total Requests", "Pending Review", "Approved / Partial", "Rejected"]}
-          message="Loading resource requestsâ€¦"
-        />
-      ) : (
-        <>
           <KpiGrid>
             <KpiCard
               label="Total Requests"
@@ -660,7 +651,12 @@ export default function ResourceRequestsPage() {
             </div>
           </div>
 
-          {visibleRequests.length === 0 ? (
+          {loading ? (
+            <div className={`rounded-2xl border p-12 flex flex-col items-center justify-center text-slate-500 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
+              <Loader2 className="w-6 h-6 animate-spin text-teal-600 mb-2" />
+              <span className="text-xs font-semibold">Loading resource requests...</span>
+            </div>
+          ) : visibleRequests.length === 0 ? (
             <div className={`rounded-2xl border p-10 text-center ${isDark ? "bg-slate-900/40 border-slate-800" : "bg-white border-slate-200"}`}>
               <Inbox className="w-8 h-8 mx-auto text-slate-400" />
               <p className="mt-3 text-sm font-bold text-slate-600 dark:text-slate-300">No requests match this filter</p>
@@ -777,8 +773,6 @@ export default function ResourceRequestsPage() {
               </div>
             </div>
           )}
-        </>
-      )}
 
       {reviewModal && (
         <ReviewFormModal

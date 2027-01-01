@@ -1,8 +1,17 @@
-import { Building2, Eye, Link as LinkIcon, MapPin, UserPlus } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Building2, Eye, Flag, Link as LinkIcon, MapPin, UserPlus } from "lucide-react";
 import { formatCurrency, formatDate } from "../../../utils/pmHelpers.js";
-import { StatusBadge, EngineerList } from "./ProjectsTable.jsx";
+import { StatusBadge, StatusActionButton, EngineerList } from "./ProjectsTable.jsx";
 
-export default function ProjectsGrid({ projects = [], onView, onRequestEngineer, onResetFilters, isDark }) {
+export default function ProjectsGrid({
+  projects = [],
+  onView,
+  onRequestEngineer,
+  onToggleHold,
+  updatingProjectId = null,
+  onResetFilters,
+  isDark,
+}) {
   if (projects.length === 0) {
     return (
       <div
@@ -37,6 +46,8 @@ export default function ProjectsGrid({ projects = [], onView, onRequestEngineer,
               ? Math.round((project.actualExpenditure / project.plannedBudget) * 100)
               : 0;
           const completion = project.completionPercent ?? project.completionPercentage ?? 0;
+          const milestonesCompleted = project.milestonesCompleted ?? 0;
+          const milestonesTotal = project.milestonesTotal ?? project.milestones?.length ?? 0;
 
           return (
             <div
@@ -106,8 +117,22 @@ export default function ProjectsGrid({ projects = [], onView, onRequestEngineer,
                 </div>
               </div>
 
-              <div className="mt-2">
-                <StatusBadge status={project.status} scheduleStatus={project.scheduleStatus} />
+              <div className="mt-2 flex items-start justify-between gap-2 flex-wrap">
+                <div className="flex flex-col items-start gap-1.5">
+                  <StatusBadge status={project.status} scheduleStatus={project.scheduleStatus} />
+                  <StatusActionButton
+                    project={project}
+                    onToggleHold={onToggleHold}
+                    updating={updatingProjectId === project.id}
+                  />
+                </div>
+                <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 tabular-nums whitespace-nowrap">
+                  <Flag className="w-3 h-3 text-teal-600 dark:text-cyan-400" />
+                  <span>
+                    {milestonesCompleted}/{milestonesTotal}
+                  </span>
+                  <span className="text-slate-400 font-semibold">milestones</span>
+                </span>
               </div>
 
               <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/50 flex items-center justify-between gap-2">
@@ -126,19 +151,27 @@ export default function ProjectsGrid({ projects = [], onView, onRequestEngineer,
                 </div>
               </div>
 
-              <div className="mt-3 flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/50">
+              <div className="mt-3 flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/50 whitespace-nowrap">
                 <button
                   type="button"
                   onClick={() => onView(project)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-teal-500/30 text-teal-600 dark:text-cyan-400 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-[11px] font-bold transition-all"
+                  className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl border border-teal-500/30 text-teal-600 dark:text-cyan-400 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-[11px] font-bold transition-all whitespace-nowrap"
                 >
                   <LinkIcon className="w-3 h-3" />
                   <span>View</span>
                 </button>
+                <Link
+                  to={`/project-manager/schedule?projectId=${project.id}`}
+                  title="View project milestones and phases"
+                  className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 hover:bg-amber-200 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950 text-[11px] font-bold transition-all whitespace-nowrap"
+                >
+                  <Flag className="w-3 h-3" />
+                  <span>Phases</span>
+                </Link>
                 <button
                   type="button"
                   onClick={() => onRequestEngineer(project)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 text-white text-[11px] font-bold shadow-sm transition-all"
+                  className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl bg-gradient-to-r from-teal-600 to-teal-600 hover:from-teal-500 hover:to-teal-500 text-white text-[11px] font-bold shadow-sm transition-all whitespace-nowrap"
                 >
                   <UserPlus className="w-3 h-3" />
                   <span>Request</span>

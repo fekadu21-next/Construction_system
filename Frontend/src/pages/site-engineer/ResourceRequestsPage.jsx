@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
-import PageLoadingSkeleton from "../../components/common/PageLoadingSkeleton.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 
@@ -273,14 +272,6 @@ export default function ResourceRequestsPage() {
         </button>
       </div>
 
-      {loading ? (
-        <PageLoadingSkeleton
-          isDark={isDark}
-          kpiLabels={["Total Requests", "Pending PM Review", "Approved / Partial", "Rejected"]}
-          message="Loading activities & resource requests..."
-        />
-      ) : (
-        <>
           <KpiGrid>
             <KpiCard
               icon={ClipboardList}
@@ -535,7 +526,12 @@ export default function ResourceRequestsPage() {
               </div>
             </div>
 
-            {visibleRequests.length === 0 ? (
+            {loading ? (
+              <div className="p-12 flex flex-col items-center justify-center text-slate-500">
+                <Loader2 className="w-6 h-6 animate-spin text-teal-600 mb-2" />
+                <span className="text-xs font-semibold">Loading resource requests...</span>
+              </div>
+            ) : visibleRequests.length === 0 ? (
               <div className="p-10 text-center text-xs font-semibold text-slate-500">
                 No resource requests match the current filter.
               </div>
@@ -611,8 +607,6 @@ export default function ResourceRequestsPage() {
               </div>
             )}
           </div>
-        </>
-      )}
     </div>
   );
 }

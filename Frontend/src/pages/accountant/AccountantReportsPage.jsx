@@ -161,8 +161,12 @@ export default function AccountantReportsPage() {
     reportType === "PROCUREMENT_COST"
       ? "MATERIAL_COST_REPORT"
       : reportType === "EQUIPMENT_COST"
-      ? "EQUIPMENT_OTHER_COST_REPORT"
-      : "LABOR_COST_REPORT";
+        ? "EQUIPMENT_COST_REPORT"
+        : reportType === "LABOR_COST"
+          ? "LABOR_COST_REPORT"
+          : reportType === "CATEGORY_WISE"
+            ? "OTHER_OPERATIONAL_COST_REPORT"
+            : "COMBINED_PROJECT_FINANCIAL_REPORT";
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-10">
@@ -293,11 +297,10 @@ export default function AccountantReportsPage() {
                     <td className="py-2.5 px-3 text-center font-mono">{fmtShortDate(r.expenseDate)}</td>
                     <td className="py-2.5 px-3">{r.recordedBy?.fullName || "System"}</td>
                     <td className="py-2.5 px-3 text-center">
-                      <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold border ${
-                        r.paymentStatus === "PAID"
+                      <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold border ${r.paymentStatus === "PAID"
                           ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400"
                           : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400"
-                      }`}>
+                        }`}>
                         {r.paymentStatus}
                       </span>
                     </td>
@@ -378,13 +381,12 @@ export default function AccountantReportsPage() {
                       <td className="py-2.5 px-3 text-center font-mono text-xs">{h.fileFormat}</td>
                       <td className="py-2.5 px-3 text-center">
                         <span
-                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            status === "VIEWED"
+                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${status === "VIEWED"
                               ? "bg-emerald-500/15 text-emerald-500"
                               : status === "FAILED"
-                              ? "bg-rose-500/15 text-rose-500"
-                              : "bg-blue-500/15 text-blue-500"
-                          }`}
+                                ? "bg-rose-500/15 text-rose-500"
+                                : "bg-blue-500/15 text-blue-500"
+                            }`}
                         >
                           {status}
                         </span>

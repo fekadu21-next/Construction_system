@@ -348,6 +348,15 @@ export const accountantApi = {
     }
   },
 
+  async previewReport(data) {
+    try {
+      const response = await api.post("/api/accountant/reports/preview", data);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to preview financial report" };
+    }
+  },
+
   async getReportRecipients(projectId) {
     try {
       const response = await api.get("/api/accountant/reports/recipients", { params: { projectId } });
@@ -372,6 +381,24 @@ export const accountantApi = {
       return { success: true, data: response.data.data };
     } catch (err) {
       return { success: false, error: err.response?.data?.message || "Failed to load generated reports" };
+    }
+  },
+
+  async getReportById(id) {
+    try {
+      const response = await api.get(`/api/accountant/reports/${id}`);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to load report details" };
+    }
+  },
+
+  async markReportViewed(id) {
+    try {
+      const response = await api.patch(`/api/accountant/reports/${id}/viewed`);
+      return { success: true, data: response.data.data };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.message || "Failed to update report view status" };
     }
   },
 };

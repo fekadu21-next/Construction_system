@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { dashboardApi } from "../../services/general-manager/dashboardApi.js";
+import ReceivedFinancialReportsSection from "../../components/shared/ReceivedFinancialReportsSection.jsx";
 
 const PAGE_SIZE = 6;
 
@@ -978,7 +979,14 @@ export default function ReportsPage() {
         )}
       </div>
 
-      {/* Section 4: Official System & Financial Reports (GeneratedReport) */}
+      {/* Section 4: Accountant Financial Reports Distribution */}
+      <ReceivedFinancialReportsSection
+        title="Received Financial Reports (Accountant)"
+        subtitle="Financial reports generated and distributed by project accountants for executive oversight"
+        projectFilter={projectFilter}
+      />
+
+      {/* Section 5: Official System & Financial Reports (GeneratedReport) */}
       <div className={`rounded-3xl border overflow-hidden ${cardSurface}`}>
         <div className="p-6 border-b border-slate-200/70 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">

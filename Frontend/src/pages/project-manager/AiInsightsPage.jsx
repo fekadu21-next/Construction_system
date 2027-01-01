@@ -1,23 +1,16 @@
 import { useState, useEffect, useMemo } from "react";
 import {
   BrainCircuit,
-  TrendingDown,
-  TrendingUp,
   AlertTriangle,
-  CheckCircle,
   Clock,
   DollarSign,
   Sparkles,
   Info,
-  Calendar,
   Layers,
-  ArrowRight,
   ShieldAlert,
   ShieldCheck,
   RefreshCw,
   Loader2,
-  Activity,
-  FileSpreadsheet,
 } from "lucide-react";
 import { projectManagerService } from "../../services/projectManagerService.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";

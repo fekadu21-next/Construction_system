@@ -8,6 +8,35 @@
 
 const cache = new Map();
 const inFlight = new Map();
+const listeners = new Map();
+
+function notifyListeners(key, event) {
+  const subs = listeners.get(key);
+  if (!subs) return;
+  for (const listener of subs) {
+    try {
+      listener(event);
+    } catch {
+      // ignore subscriber errors
+    }
+  }
+}
+
+export function subscribeQueryCache(key, listener) {
+  if (!key || typeof listener !== "function") return () => {};
+  let subs = listeners.get(key);
+  if (!subs) {
+    subs = new Set();
+    listeners.set(key, subs);
+  }
+  subs.add(listener);
+  return () => {
+    const current = listeners.get(key);
+    if (!current) return;
+    current.delete(listener);
+    if (current.size === 0) listeners.delete(key);
+  };
+}
 
 export const DEFAULT_STALE_TIME = 60 * 1000; // 1 minute fresh window
 export const DEFAULT_REVALIDATE_TIME = 5 * 60 * 1000; // never serve older than this stale
@@ -30,6 +59,7 @@ export function isQueryRevalidatable(entry, maxAge = DEFAULT_REVALIDATE_TIME) {
 export function setQueryCacheEntry(key, data) {
   if (!key) return;
   cache.set(key, { data, updatedAt: Date.now() });
+  notifyListeners(key, { type: "set", key, data });
 }
 
 /**
@@ -46,13 +76,18 @@ export function invalidateQueryCache(prefix, { hard = false } = {}) {
         const entry = cache.get(key);
         if (entry) cache.set(key, { ...entry, updatedAt: 0 });
       }
+      notifyListeners(key, { type: "invalidate", key, hard });
     }
   }
 }
 
 export function clearQueryCache() {
+  const keys = Array.from(listeners.keys());
   cache.clear();
   inFlight.clear();
+  for (const key of keys) {
+    notifyListeners(key, { type: "clear", key });
+  }
 }
 
 /**

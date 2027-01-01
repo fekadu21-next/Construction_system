@@ -28,15 +28,6 @@ const TABS = [
   { key: "stock", label: "Stock & Usage", icon: History },
 ];
 
-const formatCurrency = (value, currency = "ETB") => {
-  const amount = Number(value || 0);
-  return new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency: currency || "ETB",
-    maximumFractionDigits: 0,
-  }).format(amount);
-};
-
 const inputClass = (isDark) =>
   `w-full rounded-lg border px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-teal-500/30 ${
     isDark ? "bg-[#0b172d] border-slate-700 text-slate-100 placeholder:text-slate-500" : "bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
@@ -198,7 +189,6 @@ export default function ManageMaterialsPage() {
   const summary = overview?.summary || {};
   const availableMaterials = stock.filter((row) => Number(row.available || 0) > 0).length;
   const projectList = overview?.projects || [];
-  const selectedActivity = activities.find((item) => item.id === selectedActivityId) || null;
 
   const loadAllocateContext = async (projectId, preferredActivityId = "") => {
     if (!projectId) return;
@@ -344,52 +334,6 @@ export default function ManageMaterialsPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {(projectList.length || 0) > 0 && (
-            <>
-              <select
-                value={selectedProjectId}
-                onChange={(event) => {
-                  setLoading(true);
-                  setRefreshing(true);
-                  setSelectedProjectId(event.target.value);
-                  setSelectedActivityId("ALL");
-                  setTab("planning");
-                }}
-                className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
-                  isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"
-                }`}
-                aria-label="Project filter"
-              >
-                <option value="ALL">All projects</option>
-                {projectList.map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.projectName}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={selectedActivityId}
-                onChange={(event) => {
-                  setRefreshing(true);
-                  setSelectedActivityId(event.target.value);
-                }}
-                className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
-                  isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"
-                }`}
-                aria-label="Activity filter"
-              >
-                <option value="ALL">All activities</option>
-                {activities.map((activity) => (
-                  <option key={activity.id} value={activity.id}>
-                    {activity.title || activity.name || activity.id}
-                    {isAllProjects && activity.project?.projectName
-                      ? ` · ${activity.project.projectName}`
-                      : ""}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
           <button
             onClick={() => {
               setRefreshing(true);
@@ -436,6 +380,63 @@ export default function ManageMaterialsPage() {
               tone="emerald"
             />
           </KpiGrid>
+
+          {projectList.length > 0 && (
+            <div
+              className={`rounded-2xl border p-3.5 flex flex-wrap items-center gap-3 ${
+                isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Project</span>
+                <select
+                  value={selectedProjectId}
+                  onChange={(event) => {
+                    setLoading(true);
+                    setRefreshing(true);
+                    setSelectedProjectId(event.target.value);
+                    setSelectedActivityId("ALL");
+                    setTab("planning");
+                  }}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
+                    isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-slate-50 border-slate-200 text-slate-800"
+                  }`}
+                  aria-label="Project filter"
+                >
+                  <option value="ALL">All projects</option>
+                  {projectList.map((project) => (
+                    <option key={project.id} value={project.id}>
+                      {project.projectName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Activity</span>
+                <select
+                  value={selectedActivityId}
+                  onChange={(event) => {
+                    setRefreshing(true);
+                    setSelectedActivityId(event.target.value);
+                  }}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
+                    isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-slate-50 border-slate-200 text-slate-800"
+                  }`}
+                  aria-label="Activity filter"
+                >
+                  <option value="ALL">All activities</option>
+                  {activities.map((activity) => (
+                    <option key={activity.id} value={activity.id}>
+                      {activity.title || activity.name || activity.id}
+                      {isAllProjects && activity.project?.projectName
+                        ? ` · ${activity.project.projectName}`
+                        : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
 
           {(summary.unlinkedLines || 0) > 0 && (
             <div className={`rounded-xl border px-4 py-2.5 flex items-center gap-2 ${isDark ? "bg-amber-950/20 border-amber-900/60" : "bg-amber-50 border-amber-200"}`}>
@@ -622,8 +623,8 @@ export default function ManageMaterialsPage() {
             <div className="p-5 space-y-4">
               <label className="block">
                 <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Activity</span>
-                <select value={selectedActivityId} onChange={(event) => setSelectedActivityId(event.target.value)} className={`${inputClass(isDark)} mt-1`} disabled={allocateSaving}>
-                  {activities.map((activity) => (
+                <select value={allocateActivityId} onChange={(event) => setAllocateActivityId(event.target.value)} className={`${inputClass(isDark)} mt-1`} disabled={allocateSaving}>
+                  {allocateActivities.map((activity) => (
                     <option key={activity.id} value={activity.id}>{activity.title || activity.activityDescription || activity.id}</option>
                   ))}
                 </select>
@@ -632,7 +633,7 @@ export default function ManageMaterialsPage() {
                 <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Planned material</span>
                 <select value={allocateMaterialId} onChange={(event) => setAllocateMaterialId(event.target.value)} className={`${inputClass(isDark)} mt-1`} disabled={allocateSaving}>
                   <option value="">Select a materialÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦</option>
-                  {planOptions.map((option) => (
+                  {allocatePlanOptions.map((option) => (
                     <option key={option.planItemId || option.materialId} value={option.materialId}>
                       {option.materialName} Ãƒâ€šÃ‚Â· {Number(option.availableToAllocate).toLocaleString()} {option.unit} available
                     </option>

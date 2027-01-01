@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle,
@@ -17,6 +17,8 @@ import { useTheme } from "../../contexts/ThemeContext.jsx";
 import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
+import { useAsyncData } from "../../hooks/useAsyncData.js";
+import { queryKey } from "../../lib/queryCache.js";
 import OverviewQuickNav from "../../components/site-engineer/overview/OverviewQuickNav.jsx";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import {
@@ -108,25 +110,11 @@ function ActivityRow({ activity, isDark }) {
 export default function DashboardPage() {
   const { isDark } = useTheme();
   const { user } = useAuth();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    const result = await siteEngineerService.getDashboardOverview();
-    if (result.success) {
-      setData(result.data);
-      setError("");
-    } else {
-      setError(result.error || "Unable to load dashboard.");
-    }
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data, loading, isFetching, error, reload: load } = useAsyncData(
+    () => siteEngineerService.getDashboardOverview(),
+    "Unable to load dashboard.",
+    { cacheKey: queryKey("se:dashboard"), staleTime: 60_000 }
+  );
 
   const metrics = data?.summaryMetrics || {};
   const todayWork = data?.todayActivities || [];
@@ -173,7 +161,7 @@ export default function DashboardPage() {
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
               }`}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+              <RefreshCw className={`w-3.5 h-3.5 ${loading || isFetching ? "animate-spin" : ""}`} /> Refresh
             </button>
             <Link
               to="/site-engineer/activities"

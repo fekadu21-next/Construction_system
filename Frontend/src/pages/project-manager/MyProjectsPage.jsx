@@ -9,10 +9,8 @@ import ProjectsTable from "../../components/project-manager/projects/ProjectsTab
 import ProjectsGrid from "../../components/project-manager/projects/ProjectsGrid.jsx";
 import ProjectDetailsModal from "../../components/project-manager/projects/ProjectDetailsModal.jsx";
 import RequestSiteEngineerModal from "../../components/project-manager/projects/RequestSiteEngineerModal.jsx";
-import SiteEngineerRequestsPanel from "../../components/project-manager/projects/SiteEngineerRequestsPanel.jsx";
 import Pagination from "../../components/common/Pagination.jsx";
 
-const EMPTY_COUNTS = { ALL: 0, PENDING: 0, APPROVED: 0, REJECTED: 0 };
 const EMPTY_STATUS_COUNTS = { PLANNED: 0, IN_PROGRESS: 0, ON_HOLD: 0, COMPLETED: 0, CANCELLED: 0, DELAYED: 0 };
 
 export default function MyProjectsPage() {
@@ -21,7 +19,7 @@ export default function MyProjectsPage() {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [staleAt, setStaleAt] = useState(null);
+  const [staleAt] = useState(null);
   const [totalProjects, setTotalProjects] = useState(0);
   const [statusCounts, setStatusCounts] = useState(EMPTY_STATUS_COUNTS);
   const [page, setPage] = useState(1);
@@ -36,9 +34,6 @@ export default function MyProjectsPage() {
   const [requestProject, setRequestProject] = useState(null);
 
   const [requests, setRequests] = useState([]);
-  const [requestCounts, setRequestCounts] = useState(EMPTY_COUNTS);
-  const [requestsLoading, setRequestsLoading] = useState(true);
-  const [requestStatusFilter, setRequestStatusFilter] = useState("ALL");
   const [submittingRequest, setSubmittingRequest] = useState(false);
   const [requestError, setRequestError] = useState("");
 
@@ -91,17 +86,13 @@ export default function MyProjectsPage() {
   );
 
   const loadRequests = useCallback(async () => {
-    setRequestsLoading(true);
     try {
       const res = await projectManagerService.getSiteEngineerRequests({});
       if (res.success) {
         setRequests(res.data?.requests || []);
-        setRequestCounts(res.data?.counts || EMPTY_COUNTS);
       }
     } catch {
       setToastMessage("Unable to sync site engineer requests.");
-    } finally {
-      setRequestsLoading(false);
     }
   }, []);
 
@@ -118,12 +109,9 @@ export default function MyProjectsPage() {
         if (!active) return;
         if (res.success) {
           setRequests(res.data?.requests || []);
-          setRequestCounts(res.data?.counts || EMPTY_COUNTS);
         }
       } catch {
         if (active) setToastMessage("Unable to sync site engineer requests.");
-      } finally {
-        if (active) setRequestsLoading(false);
       }
     })();
 
@@ -149,11 +137,6 @@ export default function MyProjectsPage() {
   );
   const totalPages = Math.max(1, Math.ceil(totalProjects / pageSize));
   const allProjectsCount = Math.max(totalStatusProjects, totalProjects);
-
-  const filteredRequests = useMemo(() => {
-    if (requestStatusFilter === "ALL") return requests;
-    return requests.filter((req) => req.status === requestStatusFilter);
-  }, [requests, requestStatusFilter]);
 
   const handleViewProject = async (project) => {
     if (!project) return;

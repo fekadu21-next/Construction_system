@@ -45,7 +45,8 @@ export default function ManageWorkforcePage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [selectedProjectId, setSelectedProjectId] = useState(searchParams.get("projectId") || "");
+  const [selectedProjectId, setSelectedProjectId] = useState(searchParams.get("projectId") || "ALL");
+  const [selectedActivityId, setSelectedActivityId] = useState(searchParams.get("activityId") || "ALL");
   const [tab, setTab] = useState(TABS.some((item) => item.key === initialTab) ? initialTab : "plan");
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -74,103 +75,76 @@ export default function ManageWorkforcePage() {
     window.setTimeout(() => setToast(null), 3500);
   };
 
-  const loadOverview = async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const params = selectedProjectId ? { projectId: selectedProjectId } : {};
-      const response = await projectManagerService.getWorkforceOverview(params);
-      if (response.success) {
-        setOverview(response.data);
-        return response.data?.project?.id || "";
-      } else {
-        setError(response.error || "Failed to load workforce data.");
-        return "";
-      }
-    } catch {
-      setError("Failed to load workforce data.");
-      return "";
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
-  const loadPlanItems = async (pid) => {
-    if (!pid) { setPlanItems([]); return; }
-    try {
-      const response = await projectManagerService.getWorkforcePlanItems(pid);
-      if (response.success) setPlanItems(response.data || []);
-      else setPlanItems([]);
-    } catch {
-      setPlanItems([]);
-    }
-  };
-
-  const loadAssignments = async (pid) => {
-    if (!pid) { setAssignments([]); return; }
-    try {
-      const response = await projectManagerService.listWorkforceAssignments(pid);
-      if (response.success) setAssignments(response.data || []);
-      else setAssignments([]);
-    } catch {
-      setAssignments([]);
-    }
-  };
-
-  const loadActivities = async (pid) => {
-    if (!pid) { setActivities([]); return; }
-    try {
-      const response = await projectManagerService.getScheduleActivities({ projectId: pid });
-      if (response.success) setActivities(Array.isArray(response.data) ? response.data : []);
-      else setActivities([]);
-    } catch {
-      setActivities([]);
-    }
-  };
-
-  const loadRequests = async (pid) => {
-    if (!pid) { setRequests([]); return; }
-    try {
-      const response = await projectManagerService.listWorkforceResourceRequests(pid, { type: "WORKFORCE" });
-      if (response.success) setRequests(response.data || []);
-      else setRequests([]);
-    } catch {
-      setRequests([]);
-    }
-  };
-
-  const loadAttendance = async (pid) => {
-    if (!pid) { setAttendance([]); return; }
-    try {
-      const response = await projectManagerService.getWorkforceAttendance(pid);
-      if (response.success) setAttendance(response.data || []);
-      else setAttendance([]);
-    } catch {
-      setAttendance([]);
-    }
-  };
-
   useEffect(() => {
     let active = true;
     (async () => {
-      const resolvedPid = await loadOverview();
-      if (!active) return;
-      const pid = selectedProjectId || resolvedPid;
-      await Promise.all([
-        loadPlanItems(pid),
-        loadAssignments(pid),
-        loadActivities(pid),
-        loadRequests(pid),
-        loadAttendance(pid),
-      ]);
+      setLoading(true);
+      setError("");
+      try {
+        const isAll = selectedProjectId === "ALL" || !selectedProjectId;
+        const params = !isAll ? { projectId: selectedProjectId } : {};
+        const response = await projectManagerService.getWorkforceOverview(params);
+        if (!active) return;
+        if (!response.success) {
+          setError(response.error || "Failed to load workforce data.");
+          setLoading(false);
+          setRefreshing(false);
+          return;
+        }
+        const ov = response.data || {};
+        setOverview(ov);
+        const targetIds = isAll
+          ? (ov.projects || []).map((p) => p.id)
+          : [selectedProjectId];
+        if (targetIds.length === 0) {
+          setPlanItems([]);
+          setAssignments([]);
+          setActivities([]);
+          setRequests([]);
+          setAttendance([]);
+          setLoading(false);
+          setRefreshing(false);
+          return;
+        }
+        const [planRes, assignRes, actRes, reqRes, attRes] = await Promise.all([
+          Promise.all(targetIds.map((pid) => projectManagerService.getWorkforcePlanItems(pid))),
+          Promise.all(targetIds.map((pid) => projectManagerService.listWorkforceAssignments(pid))),
+          Promise.all(targetIds.map((pid) => projectManagerService.getScheduleActivities({ projectId: pid }))),
+          Promise.all(targetIds.map((pid) => projectManagerService.listWorkforceResourceRequests(pid, { type: "WORKFORCE" }))),
+          Promise.all(targetIds.map((pid) => projectManagerService.getWorkforceAttendance(pid))),
+        ]);
+        if (!active) return;
+        setPlanItems(planRes.flatMap((r) => (r.success ? r.data || [] : [])));
+        setAssignments(assignRes.flatMap((r) => (r.success ? r.data || [] : [])));
+        setActivities(actRes.flatMap((r) => (r.success && Array.isArray(r.data) ? r.data : [])));
+        setRequests(reqRes.flatMap((r) => (r.success ? r.data || [] : [])));
+        setAttendance(attRes.flatMap((r) => (r.success ? r.data || [] : [])));
+      } catch {
+        if (active) setError("Failed to load workforce data.");
+      } finally {
+        if (active) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
     })();
     return () => { active = false; };
   }, [selectedProjectId, refreshKey]);
 
-  const activeProject = overview?.project || null;
+  const isAllProjects = selectedProjectId === "ALL" || !selectedProjectId;
+  const isAllActivities = selectedActivityId === "ALL" || !selectedActivityId;
+  const activeProject = overview?.project || overview?.projects?.[0] || null;
   const summary = overview?.summary || {};
-  const pendingRequests = requests.filter((r) => r.status === "PENDING");
+  const filteredAssignments = isAllActivities
+    ? assignments
+    : assignments.filter((a) => a.activityId === selectedActivityId);
+  const filteredRequests = isAllActivities
+    ? requests
+    : requests.filter((r) => r.activityId === selectedActivityId);
+  const filteredAttendance = isAllActivities
+    ? attendance
+    : attendance.filter((a) => a.activityId === selectedActivityId);
+  const pendingRequests = filteredRequests.filter((r) => r.status === "PENDING");
 
   const openAddPlan = () => {
     setPlanModal({ mode: "add", line: null });
@@ -307,26 +281,6 @@ export default function ManageWorkforcePage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {(overview?.projects?.length || 0) > 0 && (
-            <select
-              value={selectedProjectId || activeProject?.id || ""}
-              onChange={(event) => {
-                setLoading(true);
-                setRefreshing(true);
-                setSelectedProjectId(event.target.value);
-                setTab("plan");
-              }}
-              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
-                isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"
-              }`}
-            >
-              {overview.projects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.projectName}
-                </option>
-              ))}
-            </select>
-          )}
           <button
             onClick={() => {
               setRefreshing(true);
@@ -367,12 +321,66 @@ export default function ManageWorkforcePage() {
             />
             <KpiCard
               label="Assignments"
-              value={assignments.length}
+              value={filteredAssignments.length}
               hint="Workers on site"
               icon={ClipboardList}
               tone="slate"
             />
           </KpiGrid>
+
+          {(overview?.projects?.length || 0) > 0 && (
+            <div
+              className={`rounded-2xl border p-3.5 flex flex-wrap items-center gap-3 ${
+                isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Project</span>
+                <select
+                  value={selectedProjectId || "ALL"}
+                  onChange={(event) => {
+                    setLoading(true);
+                    setRefreshing(true);
+                    setSelectedProjectId(event.target.value);
+                    setSelectedActivityId("ALL");
+                    setTab("plan");
+                  }}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
+                    isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-slate-50 border-slate-200 text-slate-800"
+                  }`}
+                  aria-label="Project filter"
+                >
+                  <option value="ALL">All projects</option>
+                  {overview.projects.map((project) => (
+                    <option key={project.id} value={project.id}>
+                      {project.projectName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Activity</span>
+                <select
+                  value={selectedActivityId}
+                  onChange={(event) => setSelectedActivityId(event.target.value)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
+                    isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-slate-50 border-slate-200 text-slate-800"
+                  }`}
+                  aria-label="Activity filter"
+                >
+                  <option value="ALL">All activities</option>
+                  {activities.map((activity) => (
+                    <option key={activity.id} value={activity.id}>
+                      {activity.title || activity.name || activity.id}
+                      {isAllProjects && activity.project?.projectName
+                        ? ` · ${activity.project.projectName}`
+                        : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
 
           <div className={`rounded-xl border px-4 py-2.5 flex items-center gap-2 ${isDark ? "bg-slate-900/60 border-slate-800" : "bg-slate-50 border-slate-200"}`}>
             <ShieldCheck className="w-4 h-4 text-slate-400 shrink-0" />
@@ -448,7 +456,7 @@ export default function ManageWorkforcePage() {
           {tab === "assignments" && (
             <WorkforceAssignmentsTab
               isDark={isDark}
-              assignments={assignments}
+              assignments={filteredAssignments}
               activities={activities}
               employees={overview?.employees || []}
               onAdd={openAddAssignment}
@@ -461,7 +469,7 @@ export default function ManageWorkforcePage() {
           {tab === "requests" && (
             <WorkforceRequestsTab
               isDark={isDark}
-              requests={requests}
+              requests={filteredRequests}
               onDecision={openRequestDecision}
               onRequestFromHr={openHrRequest}
             />
@@ -470,7 +478,7 @@ export default function ManageWorkforcePage() {
           {tab === "attendance" && (
             <WorkforceAttendanceTab
               isDark={isDark}
-              attendance={attendance}
+              attendance={filteredAttendance}
             />
           )}
             </>

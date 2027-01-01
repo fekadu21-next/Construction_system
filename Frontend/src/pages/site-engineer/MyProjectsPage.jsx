@@ -464,7 +464,7 @@ export default function MyProjectsPage() {
                     <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
                       <span>Timeline</span>
                       <span className="font-semibold text-slate-900 dark:text-white whitespace-nowrap">
-                        {formatDate(project.startDate)} Ã¢â€ â€™ {formatDate(project.endDate)}
+                        {formatDate(project.startDate)} Ã¢â€ â€™ {formatDate(project.endDate)}
                       </span>
                     </div>
                   </div>
@@ -556,7 +556,7 @@ export default function MyProjectsPage() {
                         </p>
                       </td>
                       <td className="py-3 px-2 text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                        {formatDate(project.startDate)} Ã¢â€ â€™ {formatDate(project.endDate)}
+                        {formatDate(project.startDate)} Ã¢â€ â€™ {formatDate(project.endDate)}
                       </td>
                       <td className="py-3 px-2">
                         <ProgressBar value={projectProgress(project)} tone="emerald" />

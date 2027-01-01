@@ -396,7 +396,7 @@ export default function MaterialRequestsPage() {
               <Package className="w-10 h-10 text-slate-400 mx-auto mb-2" />
               <p className="text-sm font-bold text-slate-700 dark:text-slate-300">No material requests here</p>
               <p className="text-xs text-slate-500 mt-1">
-                Open an activity in <Link to="/site-engineer/activities" className="text-teal-600 underline">My Activities</Link> ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢
+                Open an activity in <Link to="/site-engineer/activities" className="text-teal-600 underline">My Activities</Link> ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢
                 Materials to request more material.
               </p>
             </div>

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { siteEngineerService } from "../../services/siteEngineerService.js";
+import { invalidateQueryCache } from "../../lib/queryCache.js";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 
@@ -1330,11 +1331,32 @@ export default function SEMaterialManagementPage() {
           isDark={isDark}
           onClose={() => setModal(null)}
           onSubmit={async (targetActivityId, payload) => {
+            const usedQty = Number(payload?.quantity || 0);
+            if (usedQty > 0 && targetActivityId === selectedActivityId) {
+              setActivityData((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      materials: (prev.materials || []).map((m) =>
+                        m.materialId === payload.materialId
+                          ? {
+                              ...m,
+                              usedQuantity: Number(m.usedQuantity || 0) + usedQty,
+                              availableQuantity: Math.max(0, Number(m.availableQuantity || 0) - usedQty),
+                            }
+                          : m
+                      ),
+                    }
+                  : prev
+              );
+            }
             const result = await siteEngineerService.recordActivityMaterialUsage(targetActivityId, payload);
             if (result.success) {
+              invalidateQueryCache("se:dashboard");
               if (targetActivityId) setSelectedActivityId(targetActivityId);
-              const refreshed = await siteEngineerService.getActivityMaterials(targetActivityId || selectedActivityId);
-              if (refreshed.success) setActivityData(refreshed.data);
+              siteEngineerService.getActivityMaterials(targetActivityId || selectedActivityId).then((refreshed) => {
+                if (refreshed.success) setActivityData(refreshed.data);
+              });
               setNotice("Material usage recorded.");
               window.setTimeout(() => setNotice(""), 3500);
             }

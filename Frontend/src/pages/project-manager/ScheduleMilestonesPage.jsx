@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
+import { invalidateQueryCache } from "../../lib/queryCache.js";
 import {
   EmptyState,
   MILESTONE_STATUS_STYLES,
@@ -116,6 +117,7 @@ export default function ScheduleMilestonesPage() {
         return [...next].sort((a, b) => String(a.dueDate || "").localeCompare(String(b.dueDate || "")));
       });
       setDetailMilestone((prev) => (prev?.id === savedMilestone.id ? { ...prev, ...savedMilestone } : prev));
+      invalidateQueryCache("pm:dashboard");
     },
     [load]
   );
@@ -168,6 +170,7 @@ export default function ScheduleMilestonesPage() {
       setMilestones((prev) => prev.filter((m) => m.id !== deletedId));
       setDeleteTarget(null);
       if (detailMilestone?.id === deletedId) setDetailMilestone(null);
+      invalidateQueryCache("pm:dashboard");
     } else {
       setDeleteError(response.error || "Unable to delete the milestone.");
     }

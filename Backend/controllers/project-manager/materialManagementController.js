@@ -14,6 +14,8 @@ export const pmMaterialManagementController = {
       const data = await service.getOverview(req.userId, {
         projectId: req.query.projectId,
         activityId: req.query.activityId,
+        tab: req.query.tab,
+        historyLimit: req.query.historyLimit,
       });
       res.json({ success: true, data });
     } catch (error) {

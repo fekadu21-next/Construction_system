@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { projectManagerService } from "../../services/projectManagerService.js";
+import { useAsyncData } from "../../hooks/useAsyncData.js";
+import { queryKey } from "../../lib/queryCache.js";
 import { KpiCard, KpiGrid } from "../../components/WorkspaceKpiCard.jsx";
 import Pagination, { usePagination } from "../../components/common/Pagination.jsx";
 
@@ -389,10 +391,19 @@ function ReviewFormModal({ isDark, request, busy, error, onClose, onSave }) {
 export default function ResourceRequestsPage() {
   const { isDark } = useTheme();
 
-  const [requests, setRequests] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState("");
+  const {
+    data: rawRequests,
+    loading,
+    isFetching: refreshing,
+    error,
+    reload: loadAll,
+    mutate: mutateRequests,
+  } = useAsyncData(
+    () => projectManagerService.getAllResourceRequests(),
+    "Unable to load resource requests.",
+    { cacheKey: queryKey("pm:resource-requests"), staleTime: 60_000 }
+  );
+  const requests = useMemo(() => rawRequests || [], [rawRequests]);
   const [toast, setToast] = useState(null);
 
   const [reviewingId, setReviewingId] = useState(null);
@@ -406,22 +417,6 @@ export default function ResourceRequestsPage() {
   const notify = (tone, message) => {
     setToast({ tone, message });
   };
-
-  const loadAll = useCallback(async () => {
-    setError("");
-    const response = await projectManagerService.getAllResourceRequests();
-    if (response.success) {
-      setRequests(response.data || []);
-    } else {
-      setError(response.error || "Unable to load resource requests.");
-    }
-    setLoading(false);
-    setRefreshing(false);
-  }, []);
-
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -495,9 +490,9 @@ export default function ResourceRequestsPage() {
           : `${request.requestNumber} rejected. Site Engineer notified.`
       );
       if (updated) {
-        setRequests((current) => current.map((row) => (row.id === request.id ? updated : row)));
+        mutateRequests((current) => (current || []).map((row) => (row.id === request.id ? updated : row)));
       } else {
-        await loadAll();
+        loadAll();
       }
       closeReview();
     } else {
@@ -536,10 +531,7 @@ export default function ResourceRequestsPage() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => {
-              setRefreshing(true);
-              loadAll();
-            }}
+            onClick={loadAll}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border ${
               isDark ? "border-slate-700 text-slate-200 hover:bg-slate-800" : "border-slate-200 text-slate-600 hover:bg-slate-50"
             }`}

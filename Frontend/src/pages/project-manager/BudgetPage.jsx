@@ -61,7 +61,7 @@ function MessageCard({ title, description, action, isDark }) {
   );
 }
 
-function WarningBanner({ summary, categories, currency, isDark }) {
+function WarningBanner({ summary, categories, isDark }) {
   const warnings = Array.isArray(summary?.warnings) ? [...summary.warnings] : [];
   const categoryWarnings = (categories || [])
     .filter(
@@ -381,7 +381,6 @@ export default function BudgetPage() {
     const hasBudget = Boolean(summary.hasBudget ?? budget.meta?.hasBudget);
     const expenses = budget.expenseLedger?.expenses || [];
     const history = budget.budgetHistory || [];
-    const activities = budget.activities || [];
 
     return (
       <div className="space-y-6">

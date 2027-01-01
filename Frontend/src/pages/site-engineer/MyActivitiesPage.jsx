@@ -386,7 +386,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
             <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
               <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Schedule</p>
               <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
-                {formatDate(activity.plannedStartDate)} Ã¢â€ â€™ {formatDate(activity.plannedEndDate)}
+                {formatDate(activity.plannedStartDate)} Ã¢â€ â€™ {formatDate(activity.plannedEndDate)}
               </p>
             </div>
             <div className={`px-3 py-2 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80"}`}>
@@ -467,7 +467,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                       <CalendarDays className="w-3 h-3" /> Planned dates
                     </p>
                     <p className={`text-xs font-black mt-1.5 ${activity.isOverdue ? "text-rose-600" : "text-slate-800 dark:text-slate-100"}`}>
-                      {formatDate(activity.plannedStartDate)} Ã¢â€ â€™ {formatDate(activity.plannedEndDate)}
+                      {formatDate(activity.plannedStartDate)} Ã¢â€ â€™ {formatDate(activity.plannedEndDate)}
                     </p>
                   </div>
                   <div className={`rounded-xl border p-3.5 ${softCard}`}>
@@ -641,7 +641,7 @@ function ActivityDrawer({ activityId, initialActivity = null, onClose, onChanged
                     <p className="font-black uppercase tracking-wider text-[10px] text-slate-400 flex items-center gap-1.5">
                       <MessageSquare className="w-3.5 h-3.5 text-teal-500" /> Clarifications ({(activity.clarifications || []).length})
                     </p>
-                    <span className="text-[10px] font-semibold text-slate-400">Open Ã¢â€ â€™ Answered Ã¢â€ â€™ Resolved</span>
+                    <span className="text-[10px] font-semibold text-slate-400">Open Ã¢â€ â€™ Answered Ã¢â€ â€™ Resolved</span>
                   </div>
                   {(activity.clarifications || []).length === 0 ? (
                     <p className="text-slate-500">No clarification requests submitted for this activity.</p>

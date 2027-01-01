@@ -45,7 +45,20 @@ export const pmAiInsightsRepository = {
 
     // Fetch operational data for all target projects in one parallel batch
     // instead of sequential per-project queries.
-    const [allTasks, allActivities, allReports, allExpenses, pendingReqGroups] = await Promise.all([
+    const [allPmActivities, allTasks, allActivities, allReports, allExpenses, pendingReqGroups] = await Promise.all([
+      prisma.activity.findMany({
+        where: { projectId: { in: targetProjectIds } },
+        select: {
+          id: true,
+          projectId: true,
+          title: true,
+          status: true,
+          priority: true,
+          progressPercent: true,
+          plannedEndDate: true,
+          blockerReason: true,
+        },
+      }),
       prisma.task.findMany({
         where: { projectId: { in: targetProjectIds } },
         select: {
@@ -107,7 +120,24 @@ export const pmAiInsightsRepository = {
       return map;
     };
 
-    const tasksByProj = groupByProject(allTasks);
+    const pmActivitiesByProj = groupByProject(
+      allPmActivities.map((a) => ({
+        id: a.id,
+        projectId: a.projectId,
+        taskName: a.title,
+        status: a.status,
+        priority: a.priority,
+        progressPercent: a.progressPercent,
+        dueDate: a.plannedEndDate,
+        issues: a.blockerReason,
+      }))
+    );
+    const legacyTasksByProj = groupByProject(allTasks);
+    const tasksByProj = new Map();
+    for (const pid of targetProjectIds) {
+      const actList = pmActivitiesByProj.get(pid) || [];
+      tasksByProj.set(pid, actList.length > 0 ? actList : legacyTasksByProj.get(pid) || []);
+    }
     const activitiesByProj = groupByProject(allActivities, 10);
     const reportsByProj = groupByProject(allReports, 5);
     const expensesByProj = groupByProject(allExpenses);

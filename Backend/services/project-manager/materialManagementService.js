@@ -53,7 +53,7 @@ const mapRequest = (request) => ({
 });
 
 export const pmMaterialManagementService = {
-  async loadProjectSnapshot(project) {
+  async loadProjectSnapshot(project, { tab = "", historyLimit = 80 } = {}) {
     const projectMeta = {
       projectId: project.id,
       projectName: project.projectName || "Project",
@@ -61,12 +61,19 @@ export const pmMaterialManagementService = {
       currency: project.currency || "ETB",
     };
 
+    const activeTab = String(tab || "").trim().toLowerCase();
+    const safeHistoryLimit = Math.min(Math.max(Number(historyLimit) || 80, 10), 200);
+    const needAllocations = !activeTab || activeTab === "planning" || activeTab === "allocate";
+    const needHistory = !activeTab || activeTab === "stock";
+    const needDeliveries = !activeTab || activeTab === "stock" || activeTab === "requests";
+
     const [planRows, allocationRows, stock, history, requests, deliveryRows] = await Promise.all([
       repo.findPlanItems(project.id),
-      repo.findAllocations(project.id),
+      needAllocations ? repo.findAllocations(project.id) : Promise.resolve([]),
       materialStockService.getProjectStock(project.id),
-      materialStockService.getProjectHistory(project.id, { limit: 80 }),
+      needHistory ? materialStockService.getProjectHistory(project.id, { limit: safeHistoryLimit }) : Promise.resolve([]),
       repo.findPendingProjectRequests(project.id),
+      !needDeliveries ? Promise.resolve([]) :
       prisma.$queryRaw`
         SELECT d.id,
                d."deliveryNumber",
@@ -197,7 +204,7 @@ export const pmMaterialManagementService = {
    * Stock is read-only for the Project Manager.
    * Omitting projectId (or passing ALL) aggregates every managed project.
    */
-  async getOverview(managerId, { projectId, activityId } = {}) {
+  async getOverview(managerId, { projectId, activityId, tab, historyLimit } = {}) {
     if (!managerId) fail(401, "Project Manager ID is required");
 
     const projects = await repo.findManagedProjects(managerId);
@@ -240,7 +247,9 @@ export const pmMaterialManagementService = {
       };
     }
 
-    const snapshots = await Promise.all(targetProjects.map((item) => this.loadProjectSnapshot(item)));
+    const snapshots = await Promise.all(
+      targetProjects.map((item) => this.loadProjectSnapshot(item, { tab, historyLimit }))
+    );
     const aggregate = !requestedProjectId;
 
     let planning = snapshots.flatMap((snap) => snap.planning);

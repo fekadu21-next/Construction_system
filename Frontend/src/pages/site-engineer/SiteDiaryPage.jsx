@@ -829,7 +829,7 @@ function ReportFormModal({
             />
             {preview && (
               <p className="text-[10px] text-slate-500 mt-1">
-                Period: {formatDate(preview.periodStart)} Ã¢â€ â€™ {formatDate(preview.periodEnd)}
+                Period: {formatDate(preview.periodStart)} Ã¢â€ â€™ {formatDate(preview.periodEnd)}
               </p>
             )}
           </div>
@@ -962,7 +962,7 @@ function ReportDetailModal({ report, isDark, busy, onClose, onEdit, onDelete, on
       title={`View ${typeLabel} Report`}
       subtitle={`${report.project?.projectCode ? `${report.project.projectCode} Ã‚Â· ` : ""}${
         report.project?.projectName || "Project"
-      } Ã‚Â· ${formatDate(report.periodStart)} Ã¢â€ â€™ ${formatDate(report.periodEnd)}`}
+      } Ã‚Â· ${formatDate(report.periodStart)} Ã¢â€ â€™ ${formatDate(report.periodEnd)}`}
       onClose={onClose}
       maxWidth="max-w-2xl"
       footer={
@@ -1024,7 +1024,7 @@ function ReportDetailModal({ report, isDark, busy, onClose, onEdit, onDelete, on
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge className={statusBadgeClass(status)}>{reportStatusLabel(status)}</Badge>
           <Badge className="bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
-            {formatDate(report.periodStart)} Ã¢â€ â€™ {formatDate(report.periodEnd)}
+            {formatDate(report.periodStart)} Ã¢â€ â€™ {formatDate(report.periodEnd)}
           </Badge>
           <Badge className="bg-teal-100 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900">
             {report.progressPercent ?? 0}% progress
@@ -1472,7 +1472,7 @@ export default function SiteDiaryPage() {
           className={`${fieldClass(isDark)} !w-auto !py-1.5 text-xs`}
           aria-label="From date"
         />
-        <span className="text-xs text-slate-400">Ã¢â€ â€™</span>
+        <span className="text-xs text-slate-400">Ã¢â€ â€™</span>
         <input
           type="date"
           value={to}
@@ -1999,7 +1999,7 @@ export default function SiteDiaryPage() {
                         >
                           <td className="py-2.5 px-3 whitespace-nowrap">
                             <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                              {formatDate(report.periodStart)} Ã¢â€ â€™ {formatDate(report.periodEnd)}
+                              {formatDate(report.periodStart)} Ã¢â€ â€™ {formatDate(report.periodEnd)}
                             </p>
                             <p className="text-[10px] text-slate-400">
                               {(report.logCount ?? (report.entries || []).length) || 0} approved logs
@@ -2066,7 +2066,7 @@ export default function SiteDiaryPage() {
                               `${tab === "WEEKLY" ? "Weekly" : "Monthly"} Report`}
                           </p>
                           <p className="text-[10px] text-slate-400 truncate">
-                            {report.project?.projectName} Ã‚Â· {formatDate(report.periodStart)} Ã¢â€ â€™{" "}
+                            {report.project?.projectName} Ã‚Â· {formatDate(report.periodStart)} Ã¢â€ â€™{" "}
                             {formatDate(report.periodEnd)}
                           </p>
                         </div>
@@ -2189,7 +2189,7 @@ export default function SiteDiaryPage() {
           title="Delete draft report"
           message={`${deletingReport.project?.projectName || "Project"} Ã‚Â· ${formatDate(
             deletingReport.periodStart
-          )} Ã¢â€ â€™ ${formatDate(deletingReport.periodEnd)}`}
+          )} Ã¢â€ â€™ ${formatDate(deletingReport.periodEnd)}`}
           isDark={isDark}
           busy={deleteBusy}
           error={deleteError}

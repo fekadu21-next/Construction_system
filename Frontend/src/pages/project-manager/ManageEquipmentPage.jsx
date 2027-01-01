@@ -62,8 +62,6 @@ const CONDITION_OPTIONS = [
   { value: "DAMAGED", label: "Damaged" },
 ];
 
-const PRIORITY_OPTIONS = ["LOW", "NORMAL", "HIGH", "EMERGENCY", "CRITICAL"];
-
 const todayInput = () => new Date().toISOString().slice(0, 10);
 const plusDaysInput = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 
@@ -218,6 +216,7 @@ export default function ManageEquipmentPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [selectedProjectId, setSelectedProjectId] = useState(searchParams.get("projectId") || "");
+  const [selectedActivityId, setSelectedActivityId] = useState(searchParams.get("activityId") || "ALL");
   const [tab, setTab] = useState(TABS.some((item) => item.key === initialTab) ? initialTab : "plan");
   const [notice, setNotice] = useState(null);
   const [modal, setModal] = useState(null);
@@ -273,6 +272,7 @@ export default function ManageEquipmentPage() {
 
   const handleProjectChange = (nextProjectId) => {
     setSelectedProjectId(nextProjectId);
+    setSelectedActivityId("ALL");
     setRefreshing(true);
     setTab("plan");
     setModal(null);
@@ -280,13 +280,31 @@ export default function ManageEquipmentPage() {
   };
 
   const project = workspace?.project || null;
-  const planItems = workspace?.planItems || [];
+  const activities = workspace?.activities || [];
+  const rawPlanItems = workspace?.planItems || [];
   const equipment = workspace?.equipment || [];
   const allocations = workspace?.allocations || [];
-  const activities = workspace?.activities || [];
+  const isAllActivities = selectedActivityId === "ALL";
+  const planItems = useMemo(
+    () => (isAllActivities ? rawPlanItems : rawPlanItems.filter((p) => p.activityId === selectedActivityId)),
+    [rawPlanItems, isAllActivities, selectedActivityId]
+  );
 
-  const activeAllocations = useMemo(() => allocations.filter((a) => a.status === "ACTIVE"), [allocations]);
+  const activeAllocations = useMemo(
+    () =>
+      allocations.filter(
+        (a) => a.status === "ACTIVE" && (isAllActivities || a.activityId === selectedActivityId)
+      ),
+    [allocations, isAllActivities, selectedActivityId]
+  );
   const availableEquipment = useMemo(() => equipment.filter((e) => Number(e.availableQuantity || 0) > 0), [equipment]);
+  const filteredRequests = useMemo(
+    () =>
+      isAllActivities
+        ? requests
+        : requests.filter((r) => (r.relatedActivityId || r.activityId) === selectedActivityId),
+    [requests, isAllActivities, selectedActivityId]
+  );
   const {
     page: requestsPage,
     setPage: setRequestsPage,
@@ -294,12 +312,12 @@ export default function ManageEquipmentPage() {
     setPageSize: setRequestsPageSize,
     totalPages: requestsTotalPages,
     paginatedItems: pagedRequests,
-  } = usePagination(requests, {
+  } = usePagination(filteredRequests, {
     initialPageSize: 5,
-    resetKey: `${selectedProjectId}|${requests.length}|${requests[0]?.id || ""}`,
+    resetKey: `${selectedProjectId}|${selectedActivityId}|${filteredRequests.length}|${filteredRequests[0]?.id || ""}`,
   });
 
-  const pendingRequests = useMemo(() => requests.filter((r) => (r.workflowStatus || "Requested") === "Requested"), [requests]);
+  const pendingRequests = useMemo(() => filteredRequests.filter((r) => (r.workflowStatus || "Requested") === "Requested"), [filteredRequests]);
 
   const planMatchesAllocation = (plan, allocation) => {
     if (!plan || !allocation) return false;
@@ -652,21 +670,6 @@ export default function ManageEquipmentPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {(workspace?.projects?.length || 0) > 0 && (
-            <select
-              value={selectedProjectId || project?.id || ""}
-              onChange={(event) => handleProjectChange(event.target.value)}
-              className={`rounded-lg border px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
-                isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-white border-slate-300 text-slate-800"
-              }`}
-            >
-              {workspace.projects.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.projectName}
-                </option>
-              ))}
-            </select>
-          )}
           <button
             type="button"
             onClick={refresh}
@@ -709,6 +712,50 @@ export default function ManageEquipmentPage() {
           tone={(costs?.kpis?.remainingBudget || 0) < 0 ? "rose" : "emerald"}
         />
       </KpiGrid>
+
+      {(workspace?.projects?.length || 0) > 0 && (
+        <div
+          className={`rounded-2xl border p-3.5 flex flex-wrap items-center gap-3 ${
+            isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Project</span>
+            <select
+              value={selectedProjectId || project?.id || ""}
+              onChange={(event) => handleProjectChange(event.target.value)}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
+                isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-slate-50 border-slate-200 text-slate-800"
+              }`}
+              aria-label="Project filter"
+            >
+              {workspace.projects.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.projectName}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-black uppercase tracking-wide text-slate-400">Activity</span>
+            <select
+              value={selectedActivityId}
+              onChange={(event) => setSelectedActivityId(event.target.value)}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500/30 ${
+                isDark ? "bg-[#0b172d] border-slate-700 text-slate-100" : "bg-slate-50 border-slate-200 text-slate-800"
+              }`}
+              aria-label="Activity filter"
+            >
+              <option value="ALL">All activities</option>
+              {activities.map((activity) => (
+                <option key={activity.id} value={activity.id}>
+                  {activity.title || activity.name || activity.id}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
 
       {notice && (
         <div
@@ -1047,7 +1094,7 @@ export default function ManageEquipmentPage() {
                               <p className="font-black">{allocated?.name || req.equipmentName}</p>
                               <p className="text-[10px] font-semibold text-slate-500">
                                 {req.requestNumber} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {ownershipLabel(req.ownershipPreference)}
-                                {allocated?.ownership && allocated.ownership !== req.ownershipPreference ? ` ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ ${ownershipLabel(allocated.ownership)}` : ""}
+                                {allocated?.ownership && allocated.ownership !== req.ownershipPreference ? ` ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ ${ownershipLabel(allocated.ownership)}` : ""}
                               </p>
                             </td>
                             <td className={tdClass}>

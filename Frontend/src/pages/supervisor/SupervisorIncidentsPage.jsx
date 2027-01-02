@@ -193,7 +193,7 @@ export default function SupervisorIncidentsPage() {
                       ? "bg-orange-500 text-white"
                       : inc.severity === "MEDIUM"
                       ? "bg-amber-500/20 text-amber-500 border border-amber-500/30"
-                      : "bg-blue-500/10 text-blue-400"
+                      : "bg-teal-500/10 text-teal-400"
                   }`}>
                     {inc.severity} Severity
                   </span>

@@ -129,7 +129,7 @@ export function PlannedVsActualChart({ items, isDark }) {
           <>
             <span className="font-black truncate text-slate-900 dark:text-white">{hoveredItem.projectName}</span>
             <div className="flex items-center gap-2.5 shrink-0 tabular-nums font-bold">
-              <span className="text-[#2563eb]">{fmtCompactETB(hoveredItem.plannedBudget)}</span>
+              <span className="text-teal-600">{fmtCompactETB(hoveredItem.plannedBudget)}</span>
               <span className="text-slate-400">/</span>
               <span className={hoveredItem.utilizationPct >= 85 ? "text-[#ff5c00]" : "text-[#2daebf]"}>
                 {fmtCompactETB(hoveredItem.actualSpent)} ({hoveredItem.utilizationPct}%)
@@ -175,7 +175,7 @@ export function PlannedVsActualChart({ items, isDark }) {
               >
                 <div className="w-full flex-1 flex items-end justify-center gap-1.5 pb-0.5">
                   <div
-                    className="w-3 sm:w-4 rounded-t-md bg-[#2563eb] transition-all duration-300 group-hover:brightness-110"
+                    className="w-3 sm:w-4 rounded-t-md bg-teal-600 transition-all duration-300 group-hover:brightness-110"
                     style={{ height: `${plannedH}%` }}
                   />
                   <div
@@ -216,7 +216,7 @@ export function MonthlyBurnTrendChart({ months, isDark, secondaryKey = "labor", 
       >
         <span className="font-black text-slate-900 dark:text-white">{active.monthName}</span>
         <div className="flex items-center gap-4 tabular-nums font-bold">
-          <span className="text-[#2563eb]">Total Expenses: {fmtCompactETB(active.total)}</span>
+          <span className="text-teal-600">Total Expenses: {fmtCompactETB(active.total)}</span>
           <span className="text-[#16a34a]">
             {secondaryLabel}: {fmtCompactETB(active[secondaryKey] || 0)}
           </span>
@@ -241,7 +241,7 @@ export function MonthlyBurnTrendChart({ months, isDark, secondaryKey = "labor", 
             >
               <div className="w-full flex-1 flex items-end justify-center gap-1">
                 <div
-                  className="w-3 sm:w-5 rounded-t-lg bg-[#2563eb]/85 transition-all duration-300"
+                  className="w-3 sm:w-5 rounded-t-lg bg-teal-600/85 transition-all duration-300"
                   style={{ height: `${totalH}%` }}
                 />
                 <div

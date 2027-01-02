@@ -226,7 +226,7 @@ export default function AccountantMaterialCostsPage() {
       <div className={`p-5 rounded-2xl border space-y-4 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3.5">
           <div className="flex items-center gap-2">
-            <Package className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+            <Package className="h-5 w-5 text-teal-600 dark:text-teal-400" />
             <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Material Costs & Requisitions</h2>
           </div>
 
@@ -261,7 +261,7 @@ export default function AccountantMaterialCostsPage() {
             <button
               type="button"
               onClick={() => setRecordOpen(true)}
-              className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="h-4 w-4" /> Record Material Cost
             </button>
@@ -291,7 +291,7 @@ export default function AccountantMaterialCostsPage() {
               ) : (
                 rows.map((r) => (
                   <tr key={r.id} className="whitespace-nowrap hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                    <td className="py-2.5 px-3 font-mono text-xs font-bold text-blue-600 dark:text-cyan-400">{r.reference}</td>
+                    <td className="py-2.5 px-3 font-mono text-xs font-bold text-teal-600 dark:text-cyan-400">{r.reference}</td>
                     <td className="py-2.5 px-3 text-xs font-semibold text-slate-500">{r.source}</td>
                     <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100">{r.projectName}</td>
                     <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300">{r.supplier}</td>
@@ -384,7 +384,7 @@ export default function AccountantMaterialCostsPage() {
             </div>
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={() => setRecordOpen(false)} className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" disabled={submitting} className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold disabled:opacity-50 cursor-pointer">
+              <button type="submit" disabled={submitting} className="px-4 py-2 rounded-xl bg-teal-600 text-white text-sm font-bold disabled:opacity-50 cursor-pointer">
                 {submitting ? "Saving..." : "Save Material Cost"}
               </button>
             </div>

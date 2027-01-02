@@ -7,8 +7,7 @@ import { getActiveCalendarType, formatSiteDate } from "../../utils/ethiopianCale
 
 /* ─────────────────────────── small helpers ─────────────────────────── */
 const card = (isDark) =>
-  `rounded-2xl border ${
-    isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-sm"
+  `rounded-2xl border ${isDark ? "bg-[#0b172d]/90 border-slate-800" : "bg-white border-slate-200 shadow-sm"
   }`;
 
 const StatusDot = ({ color }) => (
@@ -20,7 +19,7 @@ const attendanceStatusMeta = (status) => {
     case "APPROVED":
       return { label: "Approved by HR", color: "text-emerald-500", dot: "bg-emerald-500", ring: "border-emerald-500/30 bg-emerald-500/8" };
     case "SUBMITTED":
-      return { label: "Submitted to HR", color: "text-blue-500", dot: "bg-blue-500", ring: "border-blue-500/30 bg-blue-500/8" };
+      return { label: "Submitted to HR", color: "text-teal-500", dot: "bg-teal-500", ring: "border-teal-500/30 bg-teal-500/8" };
     case "IN_PROGRESS":
       return { label: "Draft — In Progress", color: "text-amber-500", dot: "bg-amber-500", ring: "border-amber-500/30 bg-amber-500/8" };
     default:
@@ -80,26 +79,26 @@ export default function SupervisorDashboardPage() {
   };
 
   /* ── derived values ── */
-  const project       = metrics?.assignedProjects?.[0];
-  const wf            = metrics?.workforce || {};
-  const total         = wf.totalWorkers ?? 0;
-  const present       = wf.presentCount ?? 0;
-  const late          = wf.lateCount ?? 0;
-  const absent        = wf.absentCount ?? 0;
-  const permanent     = wf.permanentWorkers ?? 0;
-  const temporary     = wf.temporaryWorkers ?? 0;
-  const pendingTmp    = wf.pendingTemporaryRegistrationsCount ?? 0;
-  const approvedTmp   = wf.approvedTemporaryCount ?? 0;
-  const returnedTmp   = wf.returnedTemporaryCount ?? 0;
-  const attStatus     = attendanceStatusMeta(wf.attendanceCompletionStatus || "NOT_RECORDED");
-  const activity      = metrics?.recentWorkforceActivity || [];
+  const project = metrics?.assignedProjects?.[0];
+  const wf = metrics?.workforce || {};
+  const total = wf.totalWorkers ?? 0;
+  const present = wf.presentCount ?? 0;
+  const late = wf.lateCount ?? 0;
+  const absent = wf.absentCount ?? 0;
+  const permanent = wf.permanentWorkers ?? 0;
+  const temporary = wf.temporaryWorkers ?? 0;
+  const pendingTmp = wf.pendingTemporaryRegistrationsCount ?? 0;
+  const approvedTmp = wf.approvedTemporaryCount ?? 0;
+  const returnedTmp = wf.returnedTemporaryCount ?? 0;
+  const attStatus = attendanceStatusMeta(wf.attendanceCompletionStatus || "NOT_RECORDED");
+  const activity = metrics?.recentWorkforceActivity || [];
   const todayFormatted = formatSiteDate(new Date(), calendarType, language);
 
   /* ── loading ── */
   if (loading) return (
     <div className="flex items-center justify-center min-h-[400px]">
       <div className="flex flex-col items-center gap-3">
-        <div className="w-9 h-9 border-[3px] border-blue-500 border-t-transparent rounded-full animate-spin" />
+        <div className="w-9 h-9 border-[3px] border-teal-500 border-t-transparent rounded-full animate-spin" />
         <span className="text-xs font-semibold uppercase tracking-widest text-slate-400">Loading overview…</span>
       </div>
     </div>
@@ -113,7 +112,7 @@ export default function SupervisorDashboardPage() {
         <div>
           <h1 className={`text-2xl font-bold tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>
             Welcome back,{" "}
-            <span className="text-blue-500">{user?.fullName || "Supervisor"}</span>
+            <span className="text-teal-500">{user?.fullName || "Supervisor"}</span>
           </h1>
         </div>
       </div>
@@ -127,63 +126,63 @@ export default function SupervisorDashboardPage() {
       )}
 
       {/* ══════════════════ 4 KPI CARDS ══════════════════ */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
 
         {/* Assigned workers */}
-        <div className={`${card(isDark)} p-5`}>
-          <div className="flex items-start justify-between mb-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-500/10 flex items-center justify-center">
-              <svg className="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div className={`rounded-2xl border bg-gradient-to-br from-teal-500/15 to-teal-500/5 border-teal-200/70 dark:border-teal-900/60 p-4 shadow-xs ${isDark ? "bg-[#0d1c33]" : "bg-white"}`}>
+          <div className="flex min-h-8 items-center justify-between gap-2">
+            <span className="text-[10px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">Assigned workers</span>
+            <div className="w-8 h-8 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-300 flex items-center justify-center shrink-0">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                   d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
               </svg>
             </div>
           </div>
-          <div className={`text-3xl font-black ${isDark ? "text-white" : "text-slate-900"}`}>{total}</div>
-          <div className="text-xs font-semibold text-slate-400 mt-1">Assigned workers</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Workers at your site</div>
+          <div className={`mt-2 text-2xl font-black leading-tight tabular-nums ${isDark ? "text-white" : "text-slate-900"}`}>{total}</div>
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1">Workers at your site</div>
         </div>
 
         {/* Present */}
-        <div className={`${card(isDark)} p-5`}>
-          <div className="flex items-start justify-between mb-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 flex items-center justify-center">
-              <svg className="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div className={`rounded-2xl border bg-gradient-to-br from-emerald-500/15 to-emerald-500/5 border-emerald-200/70 dark:border-emerald-900/60 p-4 shadow-xs ${isDark ? "bg-[#0d1c33]" : "bg-white"}`}>
+          <div className="flex min-h-8 items-center justify-between gap-2">
+            <span className="text-[10px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">Present today</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
             </div>
           </div>
-          <div className="text-3xl font-black text-emerald-500">{present}</div>
-          <div className="text-xs font-semibold text-slate-400 mt-1">Present today</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Attendance recorded</div>
+          <div className={`mt-2 text-2xl font-black leading-tight tabular-nums ${isDark ? "text-white" : "text-slate-900"}`}>{present}</div>
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1">Attendance recorded</div>
         </div>
 
         {/* Absent */}
-        <div className={`${card(isDark)} p-5`}>
-          <div className="flex items-start justify-between mb-3">
-            <div className="w-9 h-9 rounded-xl bg-rose-500/10 flex items-center justify-center">
-              <svg className="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div className={`rounded-2xl border bg-gradient-to-br from-rose-500/15 to-rose-500/5 border-rose-200/70 dark:border-rose-900/60 p-4 shadow-xs ${isDark ? "bg-[#0d1c33]" : "bg-white"}`}>
+          <div className="flex min-h-8 items-center justify-between gap-2">
+            <span className="text-[10px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">Absent today</span>
+            <div className="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
             </div>
           </div>
-          <div className="text-3xl font-black text-rose-500">{absent}</div>
-          <div className="text-xs font-semibold text-slate-400 mt-1">Absent today</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Workers absent</div>
+          <div className={`mt-2 text-2xl font-black leading-tight tabular-nums ${isDark ? "text-white" : "text-slate-900"}`}>{absent}</div>
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1">Workers absent</div>
         </div>
 
         {/* Late */}
-        <div className={`${card(isDark)} p-5`}>
-          <div className="flex items-start justify-between mb-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/10 flex items-center justify-center">
-              <svg className="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div className={`rounded-2xl border bg-gradient-to-br from-amber-500/15 to-amber-500/5 border-amber-200/70 dark:border-amber-900/60 p-4 shadow-xs ${isDark ? "bg-[#0d1c33]" : "bg-white"}`}>
+          <div className="flex min-h-8 items-center justify-between gap-2">
+            <span className="text-[10px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">Late today</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
             </div>
           </div>
-          <div className="text-3xl font-black text-amber-500">{late}</div>
-          <div className="text-xs font-semibold text-slate-400 mt-1">Late today</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Late arrivals</div>
+          <div className={`mt-2 text-2xl font-black leading-tight tabular-nums ${isDark ? "text-white" : "text-slate-900"}`}>{late}</div>
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1">Late arrivals</div>
         </div>
 
       </div>
@@ -214,7 +213,7 @@ export default function SupervisorDashboardPage() {
                     <td className={`py-3 text-sm font-semibold ${isDark ? "text-white" : "text-slate-800"}`}>
                       {project.projectName}
                       {project.projectCode && (
-                        <span className="ml-2 text-[11px] font-mono px-2 py-0.5 rounded bg-blue-500/10 text-blue-500 border border-blue-500/20">
+                        <span className="ml-2 text-[11px] font-mono px-2 py-0.5 rounded bg-teal-500/10 text-teal-500 border border-teal-500/20">
                           {project.projectCode}
                         </span>
                       )}
@@ -342,7 +341,7 @@ export default function SupervisorDashboardPage() {
                 <tr>
                   <td className={`py-3 pr-6 text-sm ${isDark ? "text-slate-300" : "text-slate-700"}`}>
                     <span className="inline-flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-blue-500" />
+                      <span className="w-2 h-2 rounded-full bg-teal-500" />
                       Permanent workers
                     </span>
                   </td>
@@ -424,8 +423,8 @@ export default function SupervisorDashboardPage() {
               <h2 className={`text-sm font-bold uppercase tracking-widest ${isDark ? "text-slate-200" : "text-slate-700"}`}>
                 Recent Site Workforce Activity
               </h2>
-              <div className={`w-6 h-6 rounded-lg flex items-center justify-center ${isDark ? "bg-blue-500/10" : "bg-blue-50"}`}>
-                <svg className="w-3 h-3 text-blue-500" fill="currentColor" viewBox="0 0 20 20">
+              <div className={`w-6 h-6 rounded-lg flex items-center justify-center ${isDark ? "bg-teal-500/10" : "bg-teal-50"}`}>
+                <svg className="w-3 h-3 text-teal-500" fill="currentColor" viewBox="0 0 20 20">
                   <path fillRule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clipRule="evenodd" />
                 </svg>
               </div>
@@ -438,7 +437,7 @@ export default function SupervisorDashboardPage() {
                   return (
                     <li key={act.id || i} className="relative">
                       {/* timeline dot */}
-                      <span className="absolute -left-[21px] top-1 w-3 h-3 rounded-full bg-white dark:bg-[#0b172d] border-2 border-blue-400" />
+                      <span className="absolute -left-[21px] top-1 w-3 h-3 rounded-full bg-white dark:bg-[#0b172d] border-2 border-teal-400" />
 
                       <div className={`ml-1 p-3 rounded-xl border transition-colors ${isDark ? "bg-slate-800/30 border-slate-700/50 hover:bg-slate-800/60" : "bg-slate-50 border-slate-200 hover:bg-white"}`}>
                         <div className="flex items-center justify-between gap-2 mb-1">

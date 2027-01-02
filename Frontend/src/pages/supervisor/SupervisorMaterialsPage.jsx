@@ -240,12 +240,12 @@ export default function SupervisorMaterialsPage() {
           <div className="text-[11px] text-emerald-400/80 mt-1">Ready for site dispatch</div>
         </div>
 
-        <div className="p-4 rounded-2xl border bg-[#0c182e] border-blue-900/40 shadow-md">
-          <div className="flex items-center justify-between text-blue-400 text-xs mb-1">
+        <div className="p-4 rounded-2xl border bg-[#0c182e] border-teal-900/40 shadow-md">
+          <div className="flex items-center justify-between text-teal-400 text-xs mb-1">
             <span className="font-semibold uppercase tracking-wider">Store Catalog Items</span>
             <span className="text-base">🏷️</span>
           </div>
-          <div className="text-2xl font-black text-blue-400">{catalogCount}</div>
+          <div className="text-2xl font-black text-teal-400">{catalogCount}</div>
           <div className="text-[11px] text-slate-400 mt-1">Available standard components</div>
         </div>
       </div>
@@ -259,10 +259,10 @@ export default function SupervisorMaterialsPage() {
               Assigned Site Project
             </label>
             {projects.length === 1 ? (
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#0e1b36] border border-blue-500/30 text-xs font-bold text-blue-300">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#0e1b36] border border-teal-500/30 text-xs font-bold text-teal-300">
                 <span>🔒</span>
                 <span>{projects[0].projectName}</span>
-                <span className="px-1.5 py-0.5 rounded-md bg-blue-500/20 text-blue-300 font-mono text-[10px]">
+                <span className="px-1.5 py-0.5 rounded-md bg-teal-500/20 text-teal-300 font-mono text-[10px]">
                   {projects[0].projectCode}
                 </span>
               </div>
@@ -430,7 +430,7 @@ export default function SupervisorMaterialsPage() {
                           className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
                             r.urgency === "CRITICAL" || r.urgency === "HIGH"
                               ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
-                              : "bg-blue-500/20 text-blue-300 border border-blue-500/40"
+                              : "bg-teal-500/20 text-teal-300 border border-teal-500/40"
                           }`}
                         >
                           {r.urgency}
@@ -450,7 +450,7 @@ export default function SupervisorMaterialsPage() {
                               : r.status === "PENDING"
                               ? "bg-[#261706] text-amber-300 border border-amber-500/40"
                               : r.status === "FULFILLED"
-                              ? "bg-[#0e1d3d] text-blue-300 border border-blue-500/40"
+                              ? "bg-[#0e1d3d] text-teal-300 border border-teal-500/40"
                               : "bg-[#250d15] text-rose-300 border border-rose-500/40"
                           }`}
                         >
@@ -460,7 +460,7 @@ export default function SupervisorMaterialsPage() {
                                 ? "bg-emerald-400"
                                 : r.status === "PENDING"
                                 ? "bg-amber-400"
-                                : "bg-blue-400"
+                                : "bg-teal-400"
                             }`}
                           />
                           {r.status === "PENDING"

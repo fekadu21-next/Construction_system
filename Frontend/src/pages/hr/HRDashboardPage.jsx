@@ -143,11 +143,10 @@ export default function HRDashboardPage() {
     <div className="space-y-6 max-w-7xl mx-auto pb-10">
       {/* Top Bar with Live Date Pill & Action */}
       <div
-        className={`p-4 rounded-2xl border transition-all flex flex-wrap items-center justify-between gap-3 ${
-          isDark
+        className={`p-4 rounded-2xl border transition-all flex flex-wrap items-center justify-between gap-3 ${isDark
             ? "bg-[#0b172d] border-slate-800"
             : "bg-white border-slate-200 shadow-xs"
-        }`}
+          }`}
       >
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -169,11 +168,10 @@ export default function HRDashboardPage() {
           <button
             onClick={() => fetchOverview(true)}
             disabled={refreshing || loading}
-            className={`p-2 rounded-xl border text-xs font-medium transition-all ${
-              isDark
+            className={`p-2 rounded-xl border text-xs font-medium transition-all ${isDark
                 ? "bg-slate-800/80 border-slate-700 text-slate-200 hover:bg-slate-700"
                 : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-xs"
-            }`}
+              }`}
             title={isAmharic ? "አድስ" : "Refresh"}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-slate-400" : ""}`} />
@@ -208,12 +206,12 @@ export default function HRDashboardPage() {
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
-            <Users className="w-4 h-4 text-blue-500" />
+            <Users className="w-4 h-4 text-teal-500" />
             <span>{isAmharic ? "የሰው ኃይል ማጠቃለያ" : "Workforce summary"}</span>
           </h2>
           <Link
             to="/hr/workers"
-            className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
+            className="text-xs font-bold text-teal-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
           >
             <span>{isAmharic ? "ሙሉ ዝርዝር እይ" : "View all roster"}</span>
             <ChevronRight className="w-3.5 h-3.5" />
@@ -223,88 +221,84 @@ export default function HRDashboardPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Card 1: Total Registered Workers */}
           <div
-            className={`p-5 rounded-2xl border transition-all ${
-              isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
-            }`}
+            className={`p-4 rounded-2xl border bg-gradient-to-br from-teal-500/15 to-teal-500/5 border-teal-200/70 dark:border-teal-900/60 shadow-xs transition-all ${isDark ? "bg-[#0d1c33]" : "bg-white"
+              }`}
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <div className="flex min-h-8 items-center justify-between gap-2">
+              <span className="text-[10px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 {isAmharic ? "የተመዘገቡ ሠራተኞች ድምር" : "Total Registered Workers"}
               </span>
-              <div className="p-2 rounded-xl bg-blue-500/10 text-blue-500">
+              <div className="h-8 w-8 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-300 flex items-center justify-center shrink-0">
                 <Users className="w-4 h-4" />
               </div>
             </div>
-            <div className="text-3xl font-black text-slate-900 dark:text-white mt-3">
+            <div className="text-2xl font-black text-slate-900 dark:text-white mt-2 tabular-nums">
               {loading ? "—" : wfSummary.totalRegisteredWorkers}
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-semibold">
               {isAmharic ? "ሁሉም የተመዘገቡ ሠራተኞች" : "All registered workers"}
             </p>
           </div>
 
           {/* Card 2: Active Workers */}
           <div
-            className={`p-5 rounded-2xl border transition-all ${
-              isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
-            }`}
+            className={`p-4 rounded-2xl border bg-gradient-to-br from-emerald-500/15 to-emerald-500/5 border-emerald-200/70 dark:border-emerald-900/60 shadow-xs transition-all ${isDark ? "bg-[#0d1c33]" : "bg-white"
+              }`}
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <div className="flex min-h-8 items-center justify-between gap-2">
+              <span className="text-[10px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 {isAmharic ? "ንቁ ሠራተኞች" : "Active Workers"}
               </span>
-              <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500">
+              <div className="h-8 w-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
                 <UserCheck className="w-4 h-4" />
               </div>
             </div>
-            <div className="text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-3">
+            <div className="text-2xl font-black text-slate-900 dark:text-white mt-2 tabular-nums">
               {loading ? "—" : wfSummary.activeWorkers}
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-semibold">
               {isAmharic ? "በአሁኑ ወቅት ንቁ" : "Currently active"}
             </p>
           </div>
 
           {/* Card 3: Permanent Workers */}
           <div
-            className={`p-5 rounded-2xl border transition-all ${
-              isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
-            }`}
+            className={`p-4 rounded-2xl border bg-gradient-to-br from-cyan-500/15 to-cyan-500/5 border-cyan-200/70 dark:border-cyan-900/60 shadow-xs transition-all ${isDark ? "bg-[#0d1c33]" : "bg-white"
+              }`}
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <div className="flex min-h-8 items-center justify-between gap-2">
+              <span className="text-[10px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 {isAmharic ? "ቋሚ ሠራተኞች" : "Permanent Workers"}
               </span>
-              <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-500">
+              <div className="h-8 w-8 rounded-xl bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 flex items-center justify-center shrink-0">
                 <Briefcase className="w-4 h-4" />
               </div>
             </div>
-            <div className="text-3xl font-black text-indigo-600 dark:text-indigo-400 mt-3">
+            <div className="text-2xl font-black text-slate-900 dark:text-white mt-2 tabular-nums">
               {loading ? "—" : wfSummary.permanentWorkers}
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-semibold">
               {isAmharic ? "ቋሚ ሠራተኞች" : "Permanent employees"}
             </p>
           </div>
 
           {/* Card 4: Temporary Workers */}
           <div
-            className={`p-5 rounded-2xl border transition-all ${
-              isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200/90 shadow-xs"
-            }`}
+            className={`p-4 rounded-2xl border bg-gradient-to-br from-amber-500/15 to-amber-500/5 border-amber-200/70 dark:border-amber-900/60 shadow-xs transition-all ${isDark ? "bg-[#0d1c33]" : "bg-white"
+              }`}
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <div className="flex min-h-8 items-center justify-between gap-2">
+              <span className="text-[10px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 {isAmharic ? "ጊዜያዊ ሠራተኞች" : "Temporary Workers"}
               </span>
-              <div className="p-2 rounded-xl bg-amber-500/10 text-amber-500">
+              <div className="h-8 w-8 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
                 <Clock className="w-4 h-4" />
               </div>
             </div>
-            <div className="text-3xl font-black text-amber-600 dark:text-amber-400 mt-3">
+            <div className="text-2xl font-black text-slate-900 dark:text-white mt-2 tabular-nums">
               {loading ? "—" : wfSummary.temporaryWorkers}
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-semibold">
               {isAmharic ? "ጊዜያዊ ሠራተኞች" : "Temporary employees"}
             </p>
           </div>
@@ -315,19 +309,18 @@ export default function HRDashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Worker Allocation (5 cols) */}
         <div
-          className={`lg:col-span-5 p-6 rounded-2xl border flex flex-col justify-between ${
-            isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-          }`}
+          className={`lg:col-span-5 p-6 rounded-2xl border flex flex-col justify-between ${isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
+            }`}
         >
           <div>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
-                <Layers className="w-4 h-4 text-blue-500" />
+                <Layers className="w-4 h-4 text-teal-500" />
                 <span>{isAmharic ? "የሠራተኛ ምደባ" : "Worker allocation"}</span>
               </h3>
               <Link
                 to="/hr/assignments"
-                className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline"
+                className="text-xs font-bold text-teal-600 dark:text-cyan-400 hover:underline"
               >
                 {isAmharic ? "አስተዳድር" : "Manage"} →
               </Link>
@@ -335,25 +328,23 @@ export default function HRDashboardPage() {
 
             <div className="grid grid-cols-2 gap-4">
               <div
-                className={`p-4 rounded-xl border ${
-                  isDark ? "bg-slate-800/40 border-slate-700/60" : "bg-blue-50/50 border-blue-100"
-                }`}
+                className={`p-4 rounded-xl border ${isDark ? "bg-slate-800/40 border-slate-700/60" : "bg-teal-50/50 border-teal-100"
+                  }`}
               >
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400 block">
                   {isAmharic ? "የተመደቡ ሠራተኞች" : "Assigned Workers"}
                 </span>
-                <span className="text-3xl font-black text-blue-600 dark:text-blue-400 mt-2 block">
+                <span className="text-3xl font-black text-teal-600 dark:text-teal-400 mt-2 block">
                   {loading ? "—" : allocation.assignedWorkers}
                 </span>
-                <span className="text-[11px] text-blue-600/80 dark:text-blue-400/80 font-medium mt-1 block">
+                <span className="text-[11px] text-teal-600/80 dark:text-teal-400/80 font-medium mt-1 block">
                   {assignedPercent}% {isAmharic ? "በሳይት የተመደቡ" : "of active force"}
                 </span>
               </div>
 
               <div
-                className={`p-4 rounded-xl border ${
-                  isDark ? "bg-slate-800/40 border-slate-700/60" : "bg-purple-50/50 border-purple-100"
-                }`}
+                className={`p-4 rounded-xl border ${isDark ? "bg-slate-800/40 border-slate-700/60" : "bg-purple-50/50 border-purple-100"
+                  }`}
               >
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400 block">
                   {isAmharic ? "ዝግጁ ሠራተኞች" : "Available Workers"}
@@ -379,7 +370,7 @@ export default function HRDashboardPage() {
             <div className="w-full bg-slate-100 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden flex">
               <div
                 style={{ width: `${assignedPercent}%` }}
-                className="bg-blue-600 h-full transition-all duration-500"
+                className="bg-teal-600 h-full transition-all duration-500"
                 title={`Assigned: ${assignedPercent}%`}
               />
               <div
@@ -393,9 +384,8 @@ export default function HRDashboardPage() {
 
         {/* Today's Attendance Overview (7 cols) */}
         <div
-          className={`lg:col-span-7 p-6 rounded-2xl border flex flex-col justify-between ${
-            isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-          }`}
+          className={`lg:col-span-7 p-6 rounded-2xl border flex flex-col justify-between ${isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
+            }`}
         >
           <div>
             <div className="flex items-center justify-between mb-4">
@@ -405,7 +395,7 @@ export default function HRDashboardPage() {
               </h3>
               <Link
                 to="/hr/attendance"
-                className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline"
+                className="text-xs font-bold text-teal-600 dark:text-cyan-400 hover:underline"
               >
                 {isAmharic ? "ዝርዝር አቴንዳንስ" : "Attendance Hub"} →
               </Link>
@@ -413,9 +403,8 @@ export default function HRDashboardPage() {
 
             {/* Attendance records received fraction */}
             <div
-              className={`p-4 rounded-xl border mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                isDark ? "bg-slate-800/40 border-slate-700/60" : "bg-slate-50/70 border-slate-200/80"
-              }`}
+              className={`p-4 rounded-xl border mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isDark ? "bg-slate-800/40 border-slate-700/60" : "bg-slate-50/70 border-slate-200/80"
+                }`}
             >
               <div>
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400 block">
@@ -428,7 +417,7 @@ export default function HRDashboardPage() {
                   <span className="text-lg font-bold text-slate-400">
                     / {todayAtt.totalEligible}
                   </span>
-                  <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-cyan-400 ml-1">
+                  <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-teal-500/10 text-teal-600 dark:text-cyan-400 ml-1">
                     {attPercent}% {isAmharic ? "ተመዝግቧል" : "recorded"}
                   </span>
                 </div>
@@ -482,9 +471,8 @@ export default function HRDashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Workforce distribution by project (7 cols) */}
         <div
-          className={`lg:col-span-7 p-6 rounded-2xl border ${
-            isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-          }`}
+          className={`lg:col-span-7 p-6 rounded-2xl border ${isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
+            }`}
         >
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
@@ -493,7 +481,7 @@ export default function HRDashboardPage() {
             </h3>
             <Link
               to="/hr/assignments"
-              className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline"
+              className="text-xs font-bold text-teal-600 dark:text-cyan-400 hover:underline"
             >
               {isAmharic ? "ምደባዎች" : "Assignments"} →
             </Link>
@@ -562,9 +550,8 @@ export default function HRDashboardPage() {
         <div className="lg:col-span-5 space-y-6">
           {/* Temporary worker registration overview */}
           <div
-            className={`p-6 rounded-2xl border ${
-              isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-            }`}
+            className={`p-6 rounded-2xl border ${isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
+              }`}
           >
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
@@ -573,7 +560,7 @@ export default function HRDashboardPage() {
               </h3>
               <Link
                 to="/hr/approvals"
-                className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline"
+                className="text-xs font-bold text-teal-600 dark:text-cyan-400 hover:underline"
               >
                 {isAmharic ? "ይገምግሙ" : "Review"} →
               </Link>
@@ -582,13 +569,12 @@ export default function HRDashboardPage() {
             <div className="grid grid-cols-3 gap-3">
               <Link
                 to="/hr/approvals"
-                className={`p-3.5 rounded-xl border text-center transition-transform hover:scale-[1.02] ${
-                  tempOverview.pendingApproval > 0
+                className={`p-3.5 rounded-xl border text-center transition-transform hover:scale-[1.02] ${tempOverview.pendingApproval > 0
                     ? "bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400"
                     : isDark
-                    ? "bg-slate-800/40 border-slate-700/60 text-slate-400"
-                    : "bg-slate-50 border-slate-200 text-slate-600"
-                }`}
+                      ? "bg-slate-800/40 border-slate-700/60 text-slate-400"
+                      : "bg-slate-50 border-slate-200 text-slate-600"
+                  }`}
               >
                 <span className="text-[11px] font-bold block truncate">
                   {isAmharic ? "ማጽደቅ የሚጠብቁ" : "Pending approval"}
@@ -620,13 +606,12 @@ export default function HRDashboardPage() {
 
           {/* Worker contract overview */}
           <div
-            className={`p-6 rounded-2xl border ${
-              isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-            }`}
+            className={`p-6 rounded-2xl border ${isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
+              }`}
           >
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
-                <Briefcase className="w-4 h-4 text-blue-500" />
+                <Briefcase className="w-4 h-4 text-teal-500" />
                 <span>{isAmharic ? "የሠራተኛ ውል አጠቃላይ እይታ" : "Worker contract overview"}</span>
               </h3>
             </div>
@@ -662,13 +647,12 @@ export default function HRDashboardPage() {
 
       {/* 5. Row 4: Recent Workforce Activities */}
       <div
-        className={`p-6 rounded-2xl border ${
-          isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
-        }`}
+        className={`p-6 rounded-2xl border ${isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"
+          }`}
       >
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
-            <Activity className="w-4 h-4 text-blue-500" />
+            <Activity className="w-4 h-4 text-teal-500" />
             <span>{isAmharic ? "የቅርብ ጊዜ የሰው ኃይል እንቅስቃሴዎች" : "Recent workforce activities"}</span>
           </h3>
           <span className="text-xs font-semibold text-slate-400">
@@ -678,14 +662,13 @@ export default function HRDashboardPage() {
 
         {/* Dynamic Activity Bullets as requested */}
         <div
-          className={`p-4 rounded-xl border mb-5 ${
-            isDark ? "bg-slate-800/40 border-slate-700/60" : "bg-slate-50/70 border-slate-200/80"
-          }`}
+          className={`p-4 rounded-xl border mb-5 ${isDark ? "bg-slate-800/40 border-slate-700/60" : "bg-slate-50/70 border-slate-200/80"
+            }`}
         >
           <ul className="space-y-2 text-xs font-medium text-slate-700 dark:text-slate-300">
             {recentActivities.summaryBullets?.map((bullet, idx) => (
               <li key={idx} className="flex items-center gap-2.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" />
+                <span className="w-1.5 h-1.5 rounded-full bg-teal-500 shrink-0" />
                 <span>{bullet}</span>
               </li>
             ))}
@@ -698,12 +681,11 @@ export default function HRDashboardPage() {
             {recentActivities.items.map((item) => (
               <div
                 key={item.id}
-                className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
-                  isDark ? "bg-slate-800/20 border-slate-800/80" : "bg-white border-slate-100"
-                }`}
+                className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${isDark ? "bg-slate-800/20 border-slate-800/80" : "bg-white border-slate-100"
+                  }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="p-2 rounded-lg bg-blue-500/10 text-blue-500 shrink-0">
+                  <div className="p-2 rounded-lg bg-teal-500/10 text-teal-500 shrink-0">
                     <ShieldCheck className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">

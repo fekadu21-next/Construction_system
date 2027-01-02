@@ -9,16 +9,20 @@ export const SYSTEM_USER_ROLES = [
 ];
 
 export const WORKER_TRADES = [
+  { value: "GENERAL_LABORER", label: "General Laborer" },
   { value: "FOREMAN", label: "Foreman" },
   { value: "SURVEYOR", label: "Surveyor" },
   { value: "SAFETY_OFFICER", label: "Safety Officer" },
+  { value: "CIVIL_ENGINEER", label: "Civil Engineer" },
   { value: "CARPENTER", label: "Carpenter" },
   { value: "MASON", label: "Mason" },
   { value: "ELECTRICIAN", label: "Electrician" },
   { value: "PLUMBER", label: "Plumber" },
   { value: "WELDER", label: "Welder" },
   { value: "HEAVY_EQUIPMENT_OPERATOR", label: "Heavy Equipment Operator" },
+  { value: "CRANE_OPERATOR", label: "Crane Operator" },
   { value: "SITE_LABORER", label: "Site Laborer" },
+  { value: "SITE_HELPER", label: "Site Helper" },
   { value: "STEEL_FIXER", label: "Steel Fixer" },
   { value: "PAINTER", label: "Painter" },
   { value: "SCAFFOLDER", label: "Scaffolder" },
@@ -26,6 +30,9 @@ export const WORKER_TRADES = [
   { value: "TILER", label: "Tiler" },
   { value: "GLAZIER", label: "Glazier" },
   { value: "ROOFER", label: "Roofer" },
+  { value: "HVAC_TECHNICIAN", label: "HVAC Technician" },
+  { value: "WATERPROOFER", label: "Waterproofer" },
+  { value: "CONCRETE_FINISHER", label: "Concrete Finisher" },
   { value: "DRIVER", label: "Driver" },
 ];
 

@@ -19,7 +19,7 @@ const ATTENDANCE_STATUSES = [
   { value: "PRESENT",    label: "Present",           badgeCls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20", dot: "bg-emerald-500" },
   { value: "ABSENT",     label: "Absent",            badgeCls: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20",             dot: "bg-rose-500" },
   { value: "LATE",       label: "Late",              badgeCls: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",          dot: "bg-amber-500" },
-  { value: "HALF_DAY",   label: "Half-day",          badgeCls: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20",             dot: "bg-blue-500" },
+  { value: "HALF_DAY",   label: "Half-day",          badgeCls: "bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/20",             dot: "bg-teal-500" },
   { value: "ON_LEAVE",   label: "On approved leave", badgeCls: "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20",       dot: "bg-purple-500" },
   { value: "UNRECORDED", label: "Not recorded",      badgeCls: "bg-slate-500/10 text-slate-400 border-slate-500/20",                              dot: "bg-slate-400" },
 ];
@@ -70,7 +70,7 @@ const Avatar = ({ name, size = "md" }) => {
   const initials = (name || "?").split(" ").slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   const sz = size === "lg" ? "w-11 h-11 text-base" : "w-8 h-8 text-xs";
   return (
-    <div className={`${sz} rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center font-bold text-white shrink-0`}>
+    <div className={`${sz} rounded-xl bg-gradient-to-br from-teal-500 to-indigo-600 flex items-center justify-center font-bold text-white shrink-0`}>
       {initials}
     </div>
   );
@@ -82,7 +82,7 @@ const card = (isDark) =>
 const InfoRow = ({ label, value, isDark, highlight = false }) => (
   <div className={`flex items-start justify-between py-2 border-b last:border-0 ${isDark ? "border-slate-800" : "border-slate-100"}`}>
     <span className="text-xs font-semibold text-slate-400 uppercase tracking-wide w-40 shrink-0">{label}</span>
-    <span className={`text-xs text-right ${highlight ? "font-bold text-blue-500" : isDark ? "text-slate-200" : "text-slate-700"}`}>
+    <span className={`text-xs text-right ${highlight ? "font-bold text-teal-500" : isDark ? "text-slate-200" : "text-slate-700"}`}>
       {value || "—"}
     </span>
   </div>
@@ -709,7 +709,7 @@ export default function SupervisorAttendancePage() {
             <span>☀️</span>
             <span>Today's Attendance</span>
             <span className={`text-[11px] font-bold px-1.5 py-0.2 rounded-full ${
-              activeTab === "daily" ? "bg-blue-500 text-white" : isDark ? "bg-slate-700 text-slate-400" : "bg-slate-200 text-slate-500"
+              activeTab === "daily" ? "bg-teal-500 text-white" : isDark ? "bg-slate-700 text-slate-400" : "bg-slate-200 text-slate-500"
             }`}>
               {stats.total}
             </span>
@@ -757,8 +757,8 @@ export default function SupervisorAttendancePage() {
                       onClick={handleToday}
                       className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors ${
                         selectedDate === new Date().toISOString().split("T")[0]
-                          ? "bg-blue-600 text-white"
-                          : "text-blue-600 dark:text-cyan-400 hover:bg-blue-500/10"
+                          ? "bg-teal-600 text-white"
+                          : "text-teal-600 dark:text-cyan-400 hover:bg-teal-500/10"
                       }`}
                     >
                       {language === "am" ? "ዛሬ" : "Today"}
@@ -831,8 +831,8 @@ export default function SupervisorAttendancePage() {
                       onClick={handleToday}
                       className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors ${
                         selectedDate === new Date().toISOString().split("T")[0]
-                          ? "bg-blue-600 text-white"
-                          : "text-blue-600 dark:text-cyan-400 hover:bg-blue-500/10"
+                          ? "bg-teal-600 text-white"
+                          : "text-teal-600 dark:text-cyan-400 hover:bg-teal-500/10"
                       }`}
                     >
                       Today
@@ -874,7 +874,7 @@ export default function SupervisorAttendancePage() {
               <button
                 onClick={handleSubmitAttendance}
                 disabled={saving || submitting}
-                className="px-5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-md shadow-blue-600/20 transition-all hover:scale-[1.02] cursor-pointer disabled:opacity-50"
+                className="px-5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all hover:scale-[1.02] cursor-pointer disabled:opacity-50"
               >
                 {submitting ? "Submitting..." : "Submit Daily Attendance"}
               </button>
@@ -894,7 +894,7 @@ export default function SupervisorAttendancePage() {
 
             {loadingDaily ? (
               <div className="py-16 flex items-center justify-center">
-                <div className="w-8 h-8 border-[3px] border-blue-500 border-t-transparent rounded-full animate-spin" />
+                <div className="w-8 h-8 border-[3px] border-teal-500 border-t-transparent rounded-full animate-spin" />
               </div>
             ) : filteredRoster.length > 0 ? (
               <div className={`divide-y ${isDark ? "divide-slate-800" : "divide-slate-100"}`}>
@@ -931,7 +931,7 @@ export default function SupervisorAttendancePage() {
                               : currentStatus === "LATE"
                               ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
                               : currentStatus === "HALF_DAY"
-                              ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30"
+                              ? "bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/30"
                               : currentStatus === "ON_LEAVE"
                               ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30"
                               : isDark
@@ -1041,7 +1041,7 @@ export default function SupervisorAttendancePage() {
                   onClick={() => handleDatePreset(p.key)}
                   className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
                     historyFilters.datePreset === p.key
-                      ? "bg-blue-600 text-white font-bold"
+                      ? "bg-teal-600 text-white font-bold"
                       : isDark
                       ? "bg-slate-800 text-slate-300 hover:bg-slate-700"
                       : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -1064,7 +1064,7 @@ export default function SupervisorAttendancePage() {
                   placeholder="Search worker name or code..."
                   value={historyFilters.search}
                   onChange={(e) => setHistoryFilters({ ...historyFilters, search: e.target.value })}
-                  className={`w-full pl-9 pr-3 py-2 rounded-xl text-xs border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                  className={`w-full pl-9 pr-3 py-2 rounded-xl text-xs border focus:outline-none focus:ring-2 focus:ring-teal-500 ${
                     isDark ? "bg-slate-800 border-slate-700 text-white placeholder-slate-500" : "bg-white border-slate-200 text-slate-800"
                   }`}
                 />
@@ -1153,7 +1153,7 @@ export default function SupervisorAttendancePage() {
                     </select>
                   </div>
                   {(historyFilters.startDate || historyFilters.endDate) && (
-                    <div className="flex items-center justify-between text-[10px] text-blue-500 dark:text-cyan-400 font-semibold">
+                    <div className="flex items-center justify-between text-[10px] text-teal-500 dark:text-cyan-400 font-semibold">
                       <span>
                         {historyFilters.startDate ? formatSiteShortDate(historyFilters.startDate, "ethiopian", language) : "—"} → {historyFilters.endDate ? formatSiteShortDate(historyFilters.endDate, "ethiopian", language) : "—"}
                       </span>
@@ -1206,7 +1206,7 @@ export default function SupervisorAttendancePage() {
 
             {loadingHistory ? (
               <div className="py-16 flex items-center justify-center">
-                <div className="w-8 h-8 border-[3px] border-blue-500 border-t-transparent rounded-full animate-spin" />
+                <div className="w-8 h-8 border-[3px] border-teal-500 border-t-transparent rounded-full animate-spin" />
               </div>
             ) : historyRecords.length > 0 ? (
               <div className={`divide-y ${isDark ? "divide-slate-800" : "divide-slate-100"}`}>

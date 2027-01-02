@@ -80,7 +80,7 @@ export default function SupervisorSettingsPage() {
         </h1>
 
         {/* Live Date Preview Pill */}
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-cyan-300 text-xs font-semibold shrink-0">
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-teal-500/30 bg-teal-500/10 text-teal-600 dark:text-cyan-300 text-xs font-semibold shrink-0">
           <span>📅</span>
           <span>{todayFormatted}</span>
         </div>
@@ -124,7 +124,7 @@ export default function SupervisorSettingsPage() {
                   type="button"
                   onClick={() => handleThemeChange("light")}
                   className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-bold transition-all border ${theme === "light"
-                      ? "bg-white text-blue-600 border-blue-500 shadow-xs ring-1 ring-blue-500"
+                      ? "bg-white text-teal-600 border-teal-500 shadow-xs ring-1 ring-teal-500"
                       : "bg-white/40 dark:bg-slate-900/40 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-white/80"
                     }`}
                 >
@@ -134,7 +134,7 @@ export default function SupervisorSettingsPage() {
                   type="button"
                   onClick={() => handleThemeChange("dark")}
                   className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-bold transition-all border ${theme === "dark"
-                      ? "bg-blue-600 text-white border-blue-500 shadow-xs ring-1 ring-blue-500"
+                      ? "bg-teal-600 text-white border-teal-500 shadow-xs ring-1 ring-teal-500"
                       : "bg-white/40 dark:bg-slate-900/40 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-slate-800"
                     }`}
                 >
@@ -153,7 +153,7 @@ export default function SupervisorSettingsPage() {
                   type="button"
                   onClick={() => handleLanguageChange("en")}
                   className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all border ${language === "en"
-                      ? "bg-blue-600 text-white border-blue-500 shadow-xs ring-1 ring-blue-500"
+                      ? "bg-teal-600 text-white border-teal-500 shadow-xs ring-1 ring-teal-500"
                       : "bg-white/40 dark:bg-slate-900/40 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-white/80 dark:hover:bg-slate-800"
                     }`}
                 >
@@ -163,7 +163,7 @@ export default function SupervisorSettingsPage() {
                   type="button"
                   onClick={() => handleLanguageChange("am")}
                   className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all border ${language === "am"
-                      ? "bg-blue-600 text-white border-blue-500 shadow-xs ring-1 ring-blue-500"
+                      ? "bg-teal-600 text-white border-teal-500 shadow-xs ring-1 ring-teal-500"
                       : "bg-white/40 dark:bg-slate-900/40 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-white/80 dark:hover:bg-slate-800"
                     }`}
                 >
@@ -182,7 +182,7 @@ export default function SupervisorSettingsPage() {
                   type="button"
                   onClick={() => handleCalendarChange("gregorian")}
                   className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all border ${calendarType === "gregorian"
-                      ? "bg-blue-600 text-white border-blue-500 shadow-xs ring-1 ring-blue-500"
+                      ? "bg-teal-600 text-white border-teal-500 shadow-xs ring-1 ring-teal-500"
                       : "bg-white/40 dark:bg-slate-900/40 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-white/80 dark:hover:bg-slate-800"
                     }`}
                 >
@@ -192,7 +192,7 @@ export default function SupervisorSettingsPage() {
                   type="button"
                   onClick={() => handleCalendarChange("ethiopian")}
                   className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all border ${calendarType === "ethiopian"
-                      ? "bg-blue-600 text-white border-blue-500 shadow-xs ring-1 ring-blue-500"
+                      ? "bg-teal-600 text-white border-teal-500 shadow-xs ring-1 ring-teal-500"
                       : "bg-white/40 dark:bg-slate-900/40 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-white/80 dark:hover:bg-slate-800"
                     }`}
                 >
@@ -231,7 +231,7 @@ export default function SupervisorSettingsPage() {
                 type="time"
                 value={timings.shiftStartTime}
                 onChange={(e) => handleTimingChange("shiftStartTime", e.target.value)}
-                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-teal-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                   }`}
               />
             </div>
@@ -244,7 +244,7 @@ export default function SupervisorSettingsPage() {
                 type="time"
                 value={timings.shiftEndTime}
                 onChange={(e) => handleTimingChange("shiftEndTime", e.target.value)}
-                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-teal-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                   }`}
               />
             </div>
@@ -257,7 +257,7 @@ export default function SupervisorSettingsPage() {
                 type="time"
                 value={timings.dailyAttendanceCutoff}
                 onChange={(e) => handleTimingChange("dailyAttendanceCutoff", e.target.value)}
-                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-teal-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                   }`}
               />
             </div>
@@ -269,7 +269,7 @@ export default function SupervisorSettingsPage() {
                 type="checkbox"
                 checked={timings.autoFillHours}
                 onChange={(e) => handleTimingChange("autoFillHours", e.target.checked)}
-                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                className="w-4 h-4 rounded text-teal-600 focus:ring-teal-500"
               />
               <div>
                 <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
@@ -312,7 +312,7 @@ export default function SupervisorSettingsPage() {
                 type="checkbox"
                 checked={timings.notifyOnApproval}
                 onChange={(e) => handleTimingChange("notifyOnApproval", e.target.checked)}
-                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                className="w-4 h-4 rounded text-teal-600 focus:ring-teal-500"
               />
               <div>
                 <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
@@ -328,7 +328,7 @@ export default function SupervisorSettingsPage() {
                 type="checkbox"
                 checked={timings.attendanceReminder}
                 onChange={(e) => handleTimingChange("attendanceReminder", e.target.checked)}
-                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                className="w-4 h-4 rounded text-teal-600 focus:ring-teal-500"
               />
               <div>
                 <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
@@ -345,7 +345,7 @@ export default function SupervisorSettingsPage() {
         <div className="flex justify-end pt-2">
           <button
             type="submit"
-            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-600 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all flex items-center gap-2"
+            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-teal-600 to-teal-500 hover:from-teal-500 hover:to-teal-600 text-white text-xs font-bold shadow-md shadow-teal-500/20 transition-all flex items-center gap-2"
           >
             <span>💾</span>
             <span>{language === "am" ? "ምርጫዎችን አስቀምጥ" : "Save All Preferences"}</span>

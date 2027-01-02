@@ -36,7 +36,7 @@ function Panel({ children, isDark, className = "" }) {
 
 function SectionHeading({ icon: Icon, title, subtitle, color = "blue", isDark }) {
   const colors = {
-    blue: "bg-blue-500/10 text-blue-500",
+    blue: "bg-teal-500/10 text-teal-500",
     green: "bg-emerald-500/10 text-emerald-500",
     purple: "bg-purple-500/10 text-purple-500",
   };
@@ -93,8 +93,8 @@ function Notice({ message, type, onClose, isDark }) {
       ? "bg-rose-500/10 border-rose-500/25 text-rose-300"
       : "bg-rose-50 border-rose-200 text-rose-800",
     info: isDark
-      ? "bg-blue-500/10 border-blue-500/25 text-blue-300"
-      : "bg-blue-50 border-blue-200 text-blue-800",
+      ? "bg-teal-500/10 border-teal-500/25 text-teal-300"
+      : "bg-teal-50 border-teal-200 text-teal-800",
   };
 
   const Icon = type === "success"
@@ -442,7 +442,7 @@ export default function HRProfilePage() {
   ];
 
   const privilegeColors = {
-    blue: "text-blue-600 dark:text-blue-300",
+    blue: "text-teal-600 dark:text-teal-300",
     amber: "text-amber-600 dark:text-amber-300",
     purple: "text-purple-600 dark:text-purple-300",
   };
@@ -455,7 +455,7 @@ export default function HRProfilePage() {
       {/* Profile overview */}
 
       <Panel isDark={isDark} className="overflow-hidden !p-0">
-        <div className="h-2 bg-gradient-to-r from-emerald-600 via-green-500 to-blue-500" />
+        <div className="h-2 bg-gradient-to-r from-emerald-600 via-green-500 to-teal-500" />
 
         <div className="p-5 sm:p-7">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6">
@@ -468,7 +468,7 @@ export default function HRProfilePage() {
                     className="h-24 w-24 rounded-2xl object-cover ring-4 ring-emerald-500/15"
                   />
                 ) : (
-                  <div className="h-24 w-24 rounded-2xl bg-gradient-to-br from-emerald-600 to-blue-600 text-white text-3xl font-bold flex items-center justify-center">
+                  <div className="h-24 w-24 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white text-3xl font-bold flex items-center justify-center">
                     {(profileData.fullName || user?.fullName || "H")
                       .charAt(0)
                       .toUpperCase()}
@@ -542,7 +542,7 @@ export default function HRProfilePage() {
                   <button
                     type="button"
                     onClick={() => setShowUrlInput((prev) => !prev)}
-                    className={`rounded-xl px-3 py-2 text-xs font-bold transition hover:bg-blue-500/10 ${isDark ? "text-blue-300" : "text-blue-600"
+                    className={`rounded-xl px-3 py-2 text-xs font-bold transition hover:bg-teal-500/10 ${isDark ? "text-teal-300" : "text-teal-600"
                       }`}
                   >
                     {showUrlInput ? "Hide photo link" : "Use photo URL"}
@@ -728,11 +728,11 @@ export default function HRProfilePage() {
           />
 
           <div className={`mb-5 rounded-xl border p-4 ${isDark
-              ? "border-blue-500/20 bg-blue-500/5"
-              : "border-blue-100 bg-blue-50/70"
+              ? "border-teal-500/20 bg-teal-500/5"
+              : "border-teal-100 bg-teal-50/70"
             }`}>
             <div className="flex items-start gap-3">
-              <Lock className="mt-0.5 h-5 w-5 shrink-0 text-blue-500" />
+              <Lock className="mt-0.5 h-5 w-5 shrink-0 text-teal-500" />
 
               <div>
                 <p className={`text-sm font-bold ${headingColor}`}>

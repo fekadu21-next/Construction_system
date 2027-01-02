@@ -104,7 +104,7 @@ export default function AccountantAnalysisPage() {
       {/* Filters */}
       <div className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"}`}>
         <div className="flex items-center gap-2">
-          <BarChart3 className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+          <BarChart3 className="h-5 w-5 text-teal-600 dark:text-teal-400" />
           <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Financial Analysis</h2>
         </div>
 
@@ -127,7 +127,7 @@ export default function AccountantAnalysisPage() {
           <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={`px-2.5 py-1.5 rounded-xl border text-sm ${isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"}`} />
 
           <button type="button" onClick={fetchAnalysis} className={`px-3 py-1.5 rounded-xl border text-sm font-semibold flex items-center gap-1.5 cursor-pointer ${isDark ? "border-slate-700 bg-slate-800 text-slate-200" : "border-slate-200 bg-white text-slate-700"}`}>
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin text-blue-500" : "text-slate-400"}`} />
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin text-teal-500" : "text-slate-400"}`} />
             <span>Refresh</span>
           </button>
         </div>
@@ -178,7 +178,7 @@ export default function AccountantAnalysisPage() {
               <p className="text-xs text-slate-400">Project budget vs. approved expenditure</p>
             </div>
             <div className="flex items-center gap-3 text-xs font-bold">
-              <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2.5 h-2.5 rounded-full bg-[#2563eb]" />Planned</span>
+              <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2.5 h-2.5 rounded-full bg-teal-600" />Planned</span>
               <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2.5 h-2.5 rounded-full bg-[#2daebf]" />Actual</span>
             </div>
           </div>
@@ -198,7 +198,7 @@ export default function AccountantAnalysisPage() {
             <p className="text-xs text-slate-400">Monthly approved expenditure vs. labor outflow</p>
           </div>
           <div className="flex items-center gap-3 text-xs font-bold">
-            <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2.5 h-2.5 rounded-full bg-[#2563eb]" />Total</span>
+            <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2.5 h-2.5 rounded-full bg-teal-600" />Total</span>
             <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2.5 h-2.5 rounded-full bg-[#16a34a]" />Labor</span>
           </div>
         </div>

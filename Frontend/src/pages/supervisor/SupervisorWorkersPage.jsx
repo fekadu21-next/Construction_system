@@ -72,7 +72,7 @@ const statusMeta = (status) => {
     case "ACTIVE":
       return { label: "Active & Authorized", cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20", dot: "bg-emerald-500" };
     case "ON_LEAVE":
-      return { label: "On Approved Leave", cls: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20", dot: "bg-blue-500" };
+      return { label: "On Approved Leave", cls: "bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/20", dot: "bg-teal-500" };
     case "PENDING_APPROVAL":
     case "PENDING":
       return { label: "Pending HR Approval", cls: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20", dot: "bg-amber-500" };
@@ -105,7 +105,7 @@ const formatFeeBadge = (worker) => {
       type: "Permanent",
       sub: "Monthly Wage",
       text: amt > 0 ? `${amt.toLocaleString()} ETB / mo` : "Standard Monthly",
-      badgeCls: "bg-blue-500/10 text-blue-500 border-blue-500/20",
+      badgeCls: "bg-teal-500/10 text-teal-500 border-teal-500/20",
     };
   }
   if (type === "CONTRACT") {
@@ -131,7 +131,7 @@ const Avatar = ({ name, size = "md" }) => {
   const initials = (name || "?").split(" ").slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   const sz = size === "lg" ? "w-12 h-12 text-base" : "w-8 h-8 text-xs";
   return (
-    <div className={`${sz} rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center font-bold text-white shrink-0`}>
+    <div className={`${sz} rounded-xl bg-gradient-to-br from-teal-500 to-indigo-600 flex items-center justify-center font-bold text-white shrink-0`}>
       {initials}
     </div>
   );
@@ -243,7 +243,7 @@ function AttendanceHistoryModal({ worker, records, loading, isDark, onClose }) {
     <ModalShell title="Attendance History" subtitle={`${worker.fullName} · Last 10 records on this site`} onClose={onClose} isDark={isDark} wide>
       {loading ? (
         <div className="flex items-center justify-center py-12">
-          <div className="w-7 h-7 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+          <div className="w-7 h-7 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
         </div>
       ) : records.length > 0 ? (
         <div className="overflow-x-auto">
@@ -282,7 +282,7 @@ function RegisterWorkerModal({ editing, formData, setFormData, projects, selecte
   const project = projects.find((p) => p.id === selectedProjectId) || projects[0];
 
   const inp = (isDark) =>
-    `w-full px-3.5 py-2.5 rounded-xl text-sm border focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors ${isDark ? "bg-slate-800 border-slate-700 text-white placeholder-slate-500" : "bg-slate-50 border-slate-200 text-slate-800"
+    `w-full px-3.5 py-2.5 rounded-xl text-sm border focus:outline-none focus:ring-2 focus:ring-teal-500 transition-colors ${isDark ? "bg-slate-800 border-slate-700 text-white placeholder-slate-500" : "bg-slate-50 border-slate-200 text-slate-800"
     }`;
 
   return (
@@ -304,8 +304,8 @@ function RegisterWorkerModal({ editing, formData, setFormData, projects, selecte
         )}
 
         {/* 1. Category Dropdown: Permanent vs Temporary vs Contract */}
-        <div className={`p-4 rounded-xl border ${isDark ? "bg-slate-800/40 border-slate-700" : "bg-blue-50/50 border-blue-100"}`}>
-          <label className="block text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-cyan-400 mb-1.5">
+        <div className={`p-4 rounded-xl border ${isDark ? "bg-slate-800/40 border-slate-700" : "bg-teal-50/50 border-teal-100"}`}>
+          <label className="block text-xs font-bold uppercase tracking-wider text-teal-600 dark:text-cyan-400 mb-1.5">
             1. Worker Category &amp; Engagement Model <span className="text-rose-500">*</span>
           </label>
           <select
@@ -646,7 +646,7 @@ function RegisterWorkerModal({ editing, formData, setFormData, projects, selecte
               disabled={submitting}
               className={`flex items-center justify-center gap-2 px-5 py-2 rounded-xl text-xs font-semibold text-white transition-all shadow-md ${isEdit
                   ? "bg-orange-600 hover:bg-orange-500 shadow-orange-600/20"
-                  : "bg-blue-600 hover:bg-blue-500 shadow-blue-600/20"
+                  : "bg-teal-600 hover:bg-teal-500 shadow-teal-600/20"
                 }`}
             >
               {submitting ? (
@@ -937,7 +937,7 @@ export default function SupervisorWorkersPage() {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-9 h-9 border-[3px] border-blue-500 border-t-transparent rounded-full animate-spin" />
+          <div className="w-9 h-9 border-[3px] border-teal-500 border-t-transparent rounded-full animate-spin" />
           <span className="text-xs font-semibold uppercase tracking-widest text-slate-400">Loading site workers…</span>
         </div>
       </div>
@@ -1017,7 +1017,7 @@ export default function SupervisorWorkersPage() {
           {/* Register Worker Button */}
           <button
             onClick={() => openRegister()}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow-md shadow-blue-600/20 transition-all hover:scale-[1.02] shrink-0 whitespace-nowrap"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-md shadow-teal-600/20 transition-all hover:scale-[1.02] shrink-0 whitespace-nowrap"
           >
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -1031,7 +1031,7 @@ export default function SupervisorWorkersPage() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
             <input
-              className={`pl-8 pr-2.5 py-2 rounded-xl text-xs border focus:outline-none focus:ring-2 focus:ring-blue-500 w-36 ${isDark ? "bg-slate-800 border-slate-700 text-white placeholder-slate-500" : "bg-white border-slate-200 text-slate-800"
+              className={`pl-8 pr-2.5 py-2 rounded-xl text-xs border focus:outline-none focus:ring-2 focus:ring-teal-500 w-36 ${isDark ? "bg-slate-800 border-slate-700 text-white placeholder-slate-500" : "bg-white border-slate-200 text-slate-800"
                 }`}
               placeholder="Search worker..."
               value={searchQuery}
@@ -1041,7 +1041,7 @@ export default function SupervisorWorkersPage() {
 
           {/* Compact Trade Filter */}
           <select
-            className={`px-2.5 py-2 rounded-xl text-xs border focus:outline-none focus:ring-2 focus:ring-blue-500 w-32 ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
+            className={`px-2.5 py-2 rounded-xl text-xs border focus:outline-none focus:ring-2 focus:ring-teal-500 w-32 ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-800"
               }`}
             value={tradeFilter}
             onChange={(e) => setTradeFilter(e.target.value)}
@@ -1190,7 +1190,7 @@ export default function SupervisorWorkersPage() {
                         <button
                           onClick={() => handleQuickSubmitDraft(w)}
                           title="Submit this draft to HR for review"
-                          className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold shadow-xs transition-colors"
+                          className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-[11px] font-bold shadow-xs transition-colors"
                         >
                           Submit to HR
                         </button>
@@ -1235,7 +1235,7 @@ export default function SupervisorWorkersPage() {
               </p>
               <button
                 onClick={() => openRegister()}
-                className="mt-3.5 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow-md transition-colors"
+                className="mt-3.5 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-md transition-colors"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />

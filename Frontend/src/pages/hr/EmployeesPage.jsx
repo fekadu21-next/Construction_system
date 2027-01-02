@@ -33,7 +33,7 @@ export const SIX_SYSTEM_ROLES = [
     label: "Project Manager",
     description: "Manages assigned construction projects, timelines, tasks, and site deliverables",
     icon: "🏗️",
-    badge: "bg-blue-500/10 text-blue-400 border-blue-500/30",
+    badge: "bg-teal-500/10 text-teal-400 border-teal-500/30",
   },
   {
     role: "SITE_ENGINEER",
@@ -521,7 +521,7 @@ export default function EmployeesPage() {
           <button
             type="button"
             onClick={openAddUserModal}
-            className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-xs flex items-center gap-2 transition-colors cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold shadow-xs flex items-center gap-2 transition-colors cursor-pointer"
           >
             <span>👤➕</span> Add User
           </button>
@@ -733,7 +733,7 @@ export default function EmployeesPage() {
                           <button
                             onClick={() => openEditModal(emp)}
                             title="Edit"
-                            className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 text-slate-400 hover:text-teal-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
                           >
                             ✏️
                           </button>
@@ -1306,7 +1306,7 @@ export default function EmployeesPage() {
                   setViewingEmployee(null);
                   openEditModal(emp);
                 }}
-                className="flex-1 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer text-center"
+                className="flex-1 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold cursor-pointer text-center"
               >
                 Edit Profile
               </button>
@@ -1377,9 +1377,9 @@ export default function EmployeesPage() {
             isDark ? "bg-[#0c1830] border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-900"
           }`}>
             {/* Modal Header */}
-            <div className="p-6 border-b border-slate-100 dark:border-slate-800/80 bg-gradient-to-r from-blue-600/10 via-indigo-600/5 to-transparent flex items-center justify-between">
+            <div className="p-6 border-b border-slate-100 dark:border-slate-800/80 bg-gradient-to-r from-teal-600/10 via-indigo-600/5 to-transparent flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-600/15 border border-blue-500/30 text-blue-500 flex items-center justify-center text-xl shrink-0 font-bold shadow-xs">
+                <div className="w-10 h-10 rounded-xl bg-teal-600/15 border border-teal-500/30 text-teal-500 flex items-center justify-center text-xl shrink-0 font-bold shadow-xs">
                   👤
                 </div>
                 <div>
@@ -1419,7 +1419,7 @@ export default function EmployeesPage() {
                   placeholder="e.g. Abebe Bikila"
                   value={userFormData.fullName}
                   onChange={(e) => setUserFormData({ ...userFormData, fullName: e.target.value })}
-                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-hidden transition-all focus:ring-2 focus:ring-blue-500 ${
+                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-hidden transition-all focus:ring-2 focus:ring-teal-500 ${
                     isDark
                       ? "bg-slate-800/60 border-slate-700 text-white placeholder-slate-500 focus:bg-slate-800"
                       : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white"
@@ -1438,7 +1438,7 @@ export default function EmployeesPage() {
                   placeholder="e.g. abebe.b@company.com"
                   value={userFormData.email}
                   onChange={(e) => setUserFormData({ ...userFormData, email: e.target.value })}
-                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-hidden transition-all focus:ring-2 focus:ring-blue-500 ${
+                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-hidden transition-all focus:ring-2 focus:ring-teal-500 ${
                     isDark
                       ? "bg-slate-800/60 border-slate-700 text-white placeholder-slate-500 focus:bg-slate-800"
                       : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white"
@@ -1459,7 +1459,7 @@ export default function EmployeesPage() {
                   placeholder="+251 911 000000"
                   value={userFormData.phone}
                   onChange={(e) => setUserFormData({ ...userFormData, phone: e.target.value })}
-                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-hidden transition-all focus:ring-2 focus:ring-blue-500 ${
+                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-hidden transition-all focus:ring-2 focus:ring-teal-500 ${
                     isDark
                       ? "bg-slate-800/60 border-slate-700 text-white placeholder-slate-500 focus:bg-slate-800"
                       : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white"
@@ -1473,7 +1473,7 @@ export default function EmployeesPage() {
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                     Administrative System Role <span className="text-rose-500">*</span>
                   </label>
-                  <span className="text-[11px] font-semibold text-blue-500 dark:text-blue-400">
+                  <span className="text-[11px] font-semibold text-teal-500 dark:text-teal-400">
                     6 Roles Available
                   </span>
                 </div>
@@ -1481,7 +1481,7 @@ export default function EmployeesPage() {
                   required
                   value={userFormData.role}
                   onChange={(e) => setUserFormData({ ...userFormData, role: e.target.value })}
-                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-hidden font-semibold transition-all focus:ring-2 focus:ring-blue-500 cursor-pointer ${
+                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-hidden font-semibold transition-all focus:ring-2 focus:ring-teal-500 cursor-pointer ${
                     isDark
                       ? "bg-slate-800 border-slate-700 text-white focus:bg-slate-800"
                       : "bg-slate-50 border-slate-200 text-slate-900 focus:bg-white"
@@ -1498,7 +1498,7 @@ export default function EmployeesPage() {
                 {(() => {
                   const currentRoleConfig = SIX_SYSTEM_ROLES.find((r) => r.role === userFormData.role) || SIX_SYSTEM_ROLES[0];
                   return (
-                    <div className="mt-2.5 p-3 rounded-xl border border-blue-500/20 bg-blue-500/5 flex items-start gap-3">
+                    <div className="mt-2.5 p-3 rounded-xl border border-teal-500/20 bg-teal-500/5 flex items-start gap-3">
                       <span className="text-xl shrink-0 mt-0.5">{currentRoleConfig.icon}</span>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
@@ -1526,7 +1526,7 @@ export default function EmployeesPage() {
                 <select
                   value={userFormData.assignedProjectId}
                   onChange={(e) => setUserFormData({ ...userFormData, assignedProjectId: e.target.value })}
-                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-hidden transition-all focus:ring-2 focus:ring-blue-500 cursor-pointer ${
+                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-hidden transition-all focus:ring-2 focus:ring-teal-500 cursor-pointer ${
                     isDark
                       ? "bg-slate-800 border-slate-700 text-white focus:bg-slate-800"
                       : "bg-slate-50 border-slate-200 text-slate-900 focus:bg-white"
@@ -1554,14 +1554,14 @@ export default function EmployeesPage() {
                   placeholder="Defaults to Welcome@123456 if left blank"
                   value={userFormData.password}
                   onChange={(e) => setUserFormData({ ...userFormData, password: e.target.value })}
-                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-hidden transition-all focus:ring-2 focus:ring-blue-500 ${
+                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-hidden transition-all focus:ring-2 focus:ring-teal-500 ${
                     isDark
                       ? "bg-slate-800/60 border-slate-700 text-white placeholder-slate-500 focus:bg-slate-800"
                       : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white"
                   }`}
                 />
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">
-                  Leave blank to set the standard default temporary password (<code className="font-mono text-blue-400">Welcome@123456</code>).
+                  Leave blank to set the standard default temporary password (<code className="font-mono text-teal-400">Welcome@123456</code>).
                 </span>
               </div>
 
@@ -1574,7 +1574,7 @@ export default function EmployeesPage() {
                     type="checkbox"
                     checked={userFormData.isActive}
                     onChange={(e) => setUserFormData({ ...userFormData, isActive: e.target.checked })}
-                    className="w-4 h-4 text-blue-600 rounded-md border-slate-300 focus:ring-blue-500"
+                    className="w-4 h-4 text-teal-600 rounded-md border-slate-300 focus:ring-teal-500"
                   />
                   <div>
                     <span className="text-xs font-bold text-slate-900 dark:text-white">
@@ -1593,7 +1593,7 @@ export default function EmployeesPage() {
                     type="checkbox"
                     checked={userFormData.mustChangePassword}
                     onChange={(e) => setUserFormData({ ...userFormData, mustChangePassword: e.target.checked })}
-                    className="w-4 h-4 text-blue-600 rounded-md border-slate-300 focus:ring-blue-500"
+                    className="w-4 h-4 text-teal-600 rounded-md border-slate-300 focus:ring-teal-500"
                   />
                   <div>
                     <span className="text-xs font-bold text-slate-900 dark:text-white">
@@ -1618,7 +1618,7 @@ export default function EmployeesPage() {
                 <button
                   type="submit"
                   disabled={userFormSubmitting}
-                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-600/30 flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-md shadow-teal-600/30 flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
                 >
                   {userFormSubmitting ? (
                     <>

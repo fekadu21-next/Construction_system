@@ -47,8 +47,8 @@ const ROLE_STYLE_MAP = {
     icon: "🦺",
   },
   ACCOUNTANT: {
-    bg: "bg-blue-500/10 text-blue-400 border-blue-500/20",
-    badge: "bg-blue-600 text-white",
+    bg: "bg-teal-500/10 text-teal-400 border-teal-500/20",
+    badge: "bg-teal-600 text-white",
     label: "Accountant",
     icon: "💳",
   },
@@ -529,7 +529,7 @@ export default function WorkforceAvailabilityPage() {
             onClick={() => setActiveSection("workers")}
             className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
               activeSection === "workers"
-                ? "bg-[#2563eb] text-white shadow-md shadow-blue-600/25"
+                ? "bg-teal-600 text-white shadow-md shadow-teal-600/25"
                 : isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"
             }`}
           >
@@ -771,7 +771,7 @@ export default function WorkforceAvailabilityPage() {
                       type: "workers",
                       items: allWorkersList.filter((w) => w.employmentType === "PERMANENT"),
                     })}
-                    className="px-3 py-1.5 rounded-xl border border-blue-500/40 bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs hover:scale-[1.02]"
+                    className="px-3 py-1.5 rounded-xl border border-teal-500/40 bg-teal-500/15 hover:bg-teal-500/25 text-teal-400 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs hover:scale-[1.02]"
                   >
                     <span>🎖️ Permanent:</span>
                     <strong className="underline">{byEmpTypeStats.permanent}</strong>
@@ -818,7 +818,7 @@ export default function WorkforceAvailabilityPage() {
                     <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">
                       Projects
                     </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-blue-500/15 text-blue-400 border border-blue-500/30">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-teal-500/15 text-teal-400 border border-teal-500/30">
                       {workerShiftItems.length}
                     </span>
                   </div>
@@ -831,7 +831,7 @@ export default function WorkforceAvailabilityPage() {
                         placeholder="Search project..."
                         value={projectShiftSearch}
                         onChange={(e) => setProjectShiftSearch(e.target.value)}
-                        className={`w-full pl-8 pr-2.5 py-1 rounded-xl border text-[11px] focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                        className={`w-full pl-8 pr-2.5 py-1 rounded-xl border text-[11px] focus:outline-none focus:ring-1 focus:ring-teal-500 ${
                           isDark ? "bg-slate-900 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
                         }`}
                       />
@@ -840,7 +840,7 @@ export default function WorkforceAvailabilityPage() {
                     <button
                       type="button"
                       onClick={handleWorkerShiftPrev}
-                      className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-[#2563eb] hover:text-white transition-all cursor-pointer"
+                      className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-teal-600 hover:text-white transition-all cursor-pointer"
                       title="Shift to Previous Project"
                     >
                       <ChevronLeft className="w-4 h-4" />
@@ -848,7 +848,7 @@ export default function WorkforceAvailabilityPage() {
                     <button
                       type="button"
                       onClick={handleWorkerShiftNext}
-                      className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-[#2563eb] hover:text-white transition-all cursor-pointer"
+                      className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-teal-600 hover:text-white transition-all cursor-pointer"
                       title="Shift to Next Project"
                     >
                       <ChevronRight className="w-4 h-4" />
@@ -870,10 +870,10 @@ export default function WorkforceAvailabilityPage() {
                         }}
                         className={`px-3.5 py-2.5 rounded-2xl border text-left shrink-0 transition-all cursor-pointer flex items-center gap-3 ${
                           isSelected
-                            ? "bg-[#2563eb] text-white border-blue-500 shadow-md shadow-blue-600/30 scale-[1.02]"
+                            ? "bg-teal-600 text-white border-teal-500 shadow-md shadow-teal-600/30 scale-[1.02]"
                             : isDark
-                            ? "bg-[#0b172d] border-slate-800 text-slate-300 hover:border-blue-500/40 hover:bg-slate-800/60"
-                            : "bg-white border-slate-200 text-slate-700 hover:border-blue-300 shadow-2xs"
+                            ? "bg-[#0b172d] border-slate-800 text-slate-300 hover:border-teal-500/40 hover:bg-slate-800/60"
+                            : "bg-white border-slate-200 text-slate-700 hover:border-teal-300 shadow-2xs"
                         }`}
                       >
                         <div className={`p-1.5 rounded-lg text-xs ${
@@ -909,7 +909,7 @@ export default function WorkforceAvailabilityPage() {
                   {/* Project Hero Banner */}
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
                     <div className="flex items-start gap-3.5">
-                      <div className="p-3.5 rounded-2xl bg-gradient-to-br from-indigo-500/20 to-blue-500/20 text-indigo-400 border border-indigo-500/30 shadow-xs">
+                      <div className="p-3.5 rounded-2xl bg-gradient-to-br from-indigo-500/20 to-teal-500/20 text-indigo-400 border border-indigo-500/30 shadow-xs">
                         {currentWorkerProject.isPool ? (
                           <span className="text-2xl">🌐</span>
                         ) : (
@@ -1441,7 +1441,7 @@ export default function WorkforceAvailabilityPage() {
                             <tr key={worker.id} className={`transition-colors ${isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50/80"}`}>
                               <td className="py-3 px-4">
                                 <div className="flex items-center gap-3">
-                                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
+                                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-teal-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
                                     {worker.fullName?.charAt(0) || "W"}
                                   </div>
                                   <div className="min-w-0">
@@ -1502,7 +1502,7 @@ export default function WorkforceAvailabilityPage() {
                                 {worker.assignedProject ? (
                                   <div>
                                     <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200">
-                                      <Building2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                                      <Building2 className="w-3.5 h-3.5 text-teal-500 shrink-0" />
                                       <span className="truncate max-w-[150px]">{worker.assignedProject.projectName}</span>
                                     </div>
                                     <span className="text-[10px] text-slate-400 font-mono block">
@@ -1990,7 +1990,7 @@ export default function WorkforceAvailabilityPage() {
                                     className="w-9 h-9 rounded-xl object-cover ring-1 ring-indigo-500/20 shrink-0"
                                   />
                                 ) : (
-                                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white font-black text-xs flex items-center justify-center shrink-0">
+                                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-teal-600 text-white font-black text-xs flex items-center justify-center shrink-0">
                                     {s.fullName?.charAt(0) || "U"}
                                   </div>
                                 )}
@@ -2172,7 +2172,7 @@ export default function WorkforceAvailabilityPage() {
                                       className="w-9 h-9 rounded-xl object-cover ring-2 ring-indigo-500/20 shrink-0"
                                     />
                                   ) : (
-                                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
+                                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-teal-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
                                       {u.fullName?.charAt(0) || "U"}
                                     </div>
                                   )}
@@ -2234,9 +2234,9 @@ export default function WorkforceAvailabilityPage() {
                                           isDark ? "bg-slate-800 border-slate-700 text-slate-200" : "bg-slate-100 border-slate-200 text-slate-800"
                                         }`}
                                       >
-                                        <Building2 className="w-3 h-3 text-blue-500 shrink-0" />
+                                        <Building2 className="w-3 h-3 text-teal-500 shrink-0" />
                                         <span className="truncate max-w-[120px]">{p.projectName}</span>
-                                        <span className="text-[9px] text-blue-400">({p.roleInProject})</span>
+                                        <span className="text-[9px] text-teal-400">({p.roleInProject})</span>
                                       </span>
                                     ))}
                                   </div>
@@ -2317,7 +2317,7 @@ export default function WorkforceAvailabilityPage() {
                       ? "bg-amber-500/10 text-amber-500 border border-amber-500/20"
                       : drillDownModal.badgeColor === "violet"
                       ? "bg-violet-500/10 text-violet-400 border border-violet-500/20"
-                      : "bg-blue-500/10 text-blue-400 border border-blue-500/20"
+                      : "bg-teal-500/10 text-teal-400 border border-teal-500/20"
                   }`}>
                     {drillDownModal.badgeText}
                   </span>
@@ -2391,7 +2391,7 @@ export default function WorkforceAvailabilityPage() {
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
+                          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-teal-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
                             {item.fullName?.charAt(0) || "W"}
                           </div>
                           <div className="min-w-0">
@@ -2452,7 +2452,7 @@ export default function WorkforceAvailabilityPage() {
                             className="w-9 h-9 rounded-xl object-cover ring-1 ring-indigo-500/20 shrink-0"
                           />
                         ) : (
-                          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white font-black text-xs flex items-center justify-center shrink-0">
+                          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-teal-600 text-white font-black text-xs flex items-center justify-center shrink-0">
                             {item.fullName?.charAt(0) || "U"}
                           </div>
                         )}
@@ -2603,7 +2603,7 @@ export default function WorkforceAvailabilityPage() {
                     className="w-10 h-10 rounded-2xl object-cover ring-2 ring-indigo-500/20"
                   />
                 ) : (
-                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 to-blue-600 text-white font-black text-sm flex items-center justify-center shadow-md">
+                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 to-teal-600 text-white font-black text-sm flex items-center justify-center shadow-md">
                     {inspectUser.fullName?.charAt(0) || "U"}
                   </div>
                 )}

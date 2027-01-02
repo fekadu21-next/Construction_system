@@ -26,7 +26,7 @@ import AccountantKpiCard from "../../components/accountant/AccountantKpiCard.jsx
 const CATEGORY_BADGES = {
   MATERIAL: {
     label: "Material",
-    cls: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-400 dark:border-blue-500/30",
+    cls: "bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-500/15 dark:text-teal-400 dark:border-teal-500/30",
   },
   EQUIPMENT: {
     label: "Equipment",
@@ -298,7 +298,7 @@ export default function AccountantExpensesPage() {
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3.5">
           <div className="flex items-center gap-2">
-            <CreditCard className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+            <CreditCard className="h-5 w-5 text-teal-600 dark:text-teal-400" />
             <div>
               <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Expenses History</h2>
               <p className="text-xs text-slate-400">
@@ -322,7 +322,7 @@ export default function AccountantExpensesPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search description or reference..."
-              className={`w-full pl-9 pr-3 py-1.5 rounded-xl border text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+              className={`w-full pl-9 pr-3 py-1.5 rounded-xl border text-sm focus:outline-none focus:ring-1 focus:ring-teal-500 ${
                 isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-slate-50 border-slate-200 text-slate-800"
               }`}
             />
@@ -474,7 +474,7 @@ export default function AccountantExpensesPage() {
                           <button
                             type="button"
                             onClick={() => setDetailItem(rec)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 cursor-pointer"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-slate-800 cursor-pointer"
                             title="View Full Details"
                           >
                             <Eye className="h-4 w-4" />
@@ -515,7 +515,7 @@ export default function AccountantExpensesPage() {
                                   notes: "",
                                 });
                               }}
-                              className="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer"
+                              className="px-2 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold cursor-pointer"
                             >
                               Confirm Pay
                             </button>
@@ -623,7 +623,7 @@ export default function AccountantExpensesPage() {
               )}
               <div>
                 <span className="text-slate-400 block">Total Amount</span>
-                <span className="font-mono font-extrabold text-sm text-blue-600 dark:text-cyan-400">
+                <span className="font-mono font-extrabold text-sm text-teal-600 dark:text-cyan-400">
                   {detailItem.totalAmount !== null ? fmtETB(detailItem.totalAmount) : "Price Missing"}
                 </span>
               </div>
@@ -680,7 +680,7 @@ export default function AccountantExpensesPage() {
                       href={typeof url === "string" ? url : url?.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-cyan-400 font-semibold hover:underline"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-teal-200 dark:border-teal-800 text-teal-600 dark:text-cyan-400 font-semibold hover:underline"
                     >
                       <FileText className="h-3.5 w-3.5" />
                       Document {idx + 1}
@@ -694,7 +694,7 @@ export default function AccountantExpensesPage() {
             <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
               <button
                 onClick={() => setDetailItem(null)}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold cursor-pointer"
               >
                 Close
               </button>
@@ -726,7 +726,7 @@ export default function AccountantExpensesPage() {
               <div>
                 <span className="text-slate-400 block">Expense</span>
                 <span className="font-bold text-sm">{payModal.description}</span>
-                <span className="block font-mono text-blue-600 dark:text-cyan-400 mt-0.5">{fmtETB(payModal.totalAmount)}</span>
+                <span className="block font-mono text-teal-600 dark:text-cyan-400 mt-0.5">{fmtETB(payModal.totalAmount)}</span>
               </div>
               <div>
                 <label className="text-slate-400 font-bold block mb-1">Payment Date *</label>
@@ -790,7 +790,7 @@ export default function AccountantExpensesPage() {
               <button
                 type="submit"
                 disabled={savingPay}
-                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-teal-600 text-white text-sm font-bold disabled:opacity-50 cursor-pointer"
               >
                 {savingPay ? "Confirming..." : "Confirm Payment"}
               </button>

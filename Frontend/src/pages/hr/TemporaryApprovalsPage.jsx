@@ -328,19 +328,19 @@ export default function TemporaryApprovalsPage() {
           onClick={() => setStatusFilter(statusFilter === "RETURNED" ? "ALL" : "RETURNED")}
           className={`p-4 rounded-2xl border cursor-pointer transition-all ${
             statusFilter === "RETURNED"
-              ? "ring-2 ring-blue-500 border-blue-500 bg-blue-500/15 shadow-md shadow-blue-500/10"
+              ? "ring-2 ring-teal-500 border-teal-500 bg-teal-500/15 shadow-md shadow-teal-500/10"
               : isDark
               ? "bg-[#0b172d] border-slate-800 hover:border-slate-700"
-              : "bg-white border-slate-200 shadow-xs hover:border-blue-300"
+              : "bg-white border-slate-200 shadow-xs hover:border-teal-300"
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-500 flex items-center gap-1.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-teal-500 flex items-center gap-1.5">
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Returned</span>
             </span>
           </div>
-          <p className="text-2xl font-black text-blue-500 mt-2">{counts.returned}</p>
+          <p className="text-2xl font-black text-teal-500 mt-2">{counts.returned}</p>
           <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1">
             <span>Needs Supervisor Fix</span>
             <span>{totalAll > 0 ? `${Math.round((counts.returned / totalAll) * 100)}%` : "0%"}</span>
@@ -542,7 +542,7 @@ export default function TemporaryApprovalsPage() {
                               : isApproved
                               ? "bg-emerald-600 text-white"
                               : isReturned
-                              ? "bg-blue-600 text-white"
+                              ? "bg-teal-600 text-white"
                               : "bg-slate-700 text-white"
                           }`}>
                             {r.fullName ? r.fullName.charAt(0).toUpperCase() : "W"}
@@ -566,7 +566,7 @@ export default function TemporaryApprovalsPage() {
                       {/* 3. Target Construction Site */}
                       <td className="py-3 px-4 align-middle whitespace-nowrap">
                         <div className="flex items-center gap-1.5 min-w-0" title={`${r.projectName}${r.projectLocation ? ` (${r.projectLocation})` : ""}`}>
-                          <Building2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                          <Building2 className="w-3.5 h-3.5 text-teal-500 shrink-0" />
                           <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[160px]">
                             {r.projectName}
                           </span>
@@ -602,12 +602,12 @@ export default function TemporaryApprovalsPage() {
                               : isApproved
                               ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/30"
                               : isReturned
-                              ? "bg-blue-500/15 text-blue-400 border border-blue-500/30"
+                              ? "bg-teal-500/15 text-teal-400 border border-teal-500/30"
                               : "bg-rose-500/15 text-rose-400 border border-rose-500/30"
                           }`}
                         >
                           <span className={`w-1.5 h-1.5 rounded-full ${
-                            isPending ? "bg-amber-500" : isApproved ? "bg-emerald-500" : isReturned ? "bg-blue-400" : "bg-rose-400"
+                            isPending ? "bg-amber-500" : isApproved ? "bg-emerald-500" : isReturned ? "bg-teal-400" : "bg-rose-400"
                           }`} />
                           {isPending ? "Pending Review" : r.status?.replace(/_/g, " ")}
                         </span>
@@ -635,7 +635,7 @@ export default function TemporaryApprovalsPage() {
                                   setActionReason("");
                                 }}
                                 disabled={processing}
-                                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/30 font-semibold text-xs transition-colors cursor-pointer"
+                                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-500/10 hover:bg-teal-500/20 text-teal-600 dark:text-teal-400 border border-teal-500/30 font-semibold text-xs transition-colors cursor-pointer"
                                 title="Return to Supervisor with Revision Note"
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
@@ -719,7 +719,7 @@ export default function TemporaryApprovalsPage() {
                 {actionModal.type === "REJECT" ? (
                   <XCircle className="w-5 h-5 text-rose-500" />
                 ) : (
-                  <RotateCcw className="w-5 h-5 text-blue-500" />
+                  <RotateCcw className="w-5 h-5 text-teal-500" />
                 )}
                 <h3 className="text-base font-black">
                   {actionModal.type === "REJECT"
@@ -792,7 +792,7 @@ export default function TemporaryApprovalsPage() {
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-md text-white ${
                   actionModal.type === "REJECT"
                     ? "bg-rose-600 hover:bg-rose-500"
-                    : "bg-blue-600 hover:bg-blue-500"
+                    : "bg-teal-600 hover:bg-teal-500"
                 } disabled:opacity-50`}
               >
                 {processing ? "Recording..." : actionModal.type === "REJECT" ? "Confirm Rejection" : "Return to Supervisor"}

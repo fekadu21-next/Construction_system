@@ -118,7 +118,7 @@ export default function SupervisorLayout() {
         {/* Top Branding Header */}
         <div className="px-5 py-4 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-blue-600 via-cyan-500 to-indigo-500 flex items-center justify-center shadow-md shadow-blue-500/25 shrink-0">
+            <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-teal-600 via-cyan-500 to-teal-600 flex items-center justify-center shadow-md shadow-teal-500/25 shrink-0">
               <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
               </svg>
@@ -126,7 +126,7 @@ export default function SupervisorLayout() {
             <div className="min-w-0">
               <h1 className="text-base font-black tracking-tight text-white flex items-center gap-1.5 leading-tight">
                 BuildManage
-                <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.2 rounded-full bg-blue-500/20 text-cyan-300 border border-blue-400/30">
+                <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.2 rounded-full bg-teal-600/20 text-cyan-300 border border-teal-600/30">
                   SUPERVISOR
                 </span>
               </h1>
@@ -151,8 +151,8 @@ export default function SupervisorLayout() {
                 onClick={() => setSidebarOpen(false)}
                 className={`flex items-center gap-4 px-4 py-3.5 rounded-xl text-[15.5px] font-semibold transition-all duration-150 group ${
                   isActive
-                    ? "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-sm shadow-blue-600/30 font-bold"
-                    : "text-blue-100/80 hover:bg-white/10 hover:text-white"
+                    ? "bg-gradient-to-r from-teal-600 to-teal-500 text-white shadow-sm shadow-teal-600/30 font-bold"
+                    : "text-white hover:bg-white/10"
                 }`}
               >
                 <Icon className="w-[22px] h-[22px] shrink-0 group-hover:scale-110 transition-transform" />

@@ -163,7 +163,7 @@ export default function ReceivedFinancialReportsSection({
       <div className={`rounded-2xl border p-5 space-y-5 ${cardSurface}`}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 dark:border-slate-800 pb-4">
           <div className="flex items-center gap-2.5">
-            <div className="p-2.5 rounded-xl bg-blue-600/10 text-blue-600 dark:text-blue-400">
+            <div className="p-2.5 rounded-xl bg-teal-600/10 text-teal-600 dark:text-teal-400">
               <FileText className="w-5 h-5" />
             </div>
             <div>
@@ -189,7 +189,7 @@ export default function ReceivedFinancialReportsSection({
           <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0a1628] border-slate-800" : "bg-slate-50/70 border-slate-200"}`}>
             <div className="flex items-center justify-between text-xs font-bold uppercase text-slate-400">
               <span>Total Reports</span>
-              <FileText className="w-4 h-4 text-blue-500" />
+              <FileText className="w-4 h-4 text-teal-500" />
             </div>
             <p className="text-2xl font-black mt-1.5 tabular-nums">{kpis.total}</p>
           </div>
@@ -226,7 +226,7 @@ export default function ReceivedFinancialReportsSection({
                 onClick={() => setCategoryFilter(tab.id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                   categoryFilter === tab.id
-                    ? "bg-blue-600 text-white"
+                    ? "bg-teal-600 text-white"
                     : isDark
                     ? "bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800"
                     : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -284,7 +284,7 @@ export default function ReceivedFinancialReportsSection({
                   const isViewed = Boolean(r.myRecipientStatus?.viewedStatus);
                   return (
                     <tr key={r.id} className="whitespace-nowrap hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      <td className="py-2.5 px-3 font-mono font-bold text-blue-600 dark:text-cyan-400">{r.reportNumber}</td>
+                      <td className="py-2.5 px-3 font-mono font-bold text-teal-600 dark:text-cyan-400">{r.reportNumber}</td>
                       <td className="py-2.5 px-3 font-semibold max-w-[200px] truncate">{r.title}</td>
                       <td className="py-2.5 px-3 text-xs">{CATEGORY_LABELS[r.reportType] || r.reportType.replace(/_/g, " ")}</td>
                       <td className="py-2.5 px-3 font-medium">{r.project?.projectName || "—"}</td>
@@ -305,7 +305,7 @@ export default function ReceivedFinancialReportsSection({
                           <button
                             type="button"
                             onClick={() => openReport(r)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" /> View Report
                           </button>
@@ -341,7 +341,7 @@ export default function ReceivedFinancialReportsSection({
           >
             <div className="px-6 py-4 border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between">
               <div>
-                <span className="text-[11px] font-bold uppercase text-blue-600 dark:text-cyan-400">
+                <span className="text-[11px] font-bold uppercase text-teal-600 dark:text-cyan-400">
                   {selectedReport.reportNumber} · {CATEGORY_LABELS[selectedReport.reportType] || selectedReport.reportType}
                 </span>
                 <h3 className="text-lg font-extrabold">{selectedReport.title}</h3>
@@ -389,7 +389,7 @@ export default function ReceivedFinancialReportsSection({
               <button
                 type="button"
                 onClick={() => (selectedReport.fileFormat === "EXCEL" ? downloadReportAsExcel(selectedReport) : downloadReportAsPDF(selectedReport))}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-4 h-4" /> Download {selectedReport.fileFormat || "PDF"}
               </button>

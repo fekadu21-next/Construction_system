@@ -254,7 +254,7 @@ export default function AccountantEquipmentOtherCostsPage() {
         } flex flex-col lg:flex-row lg:items-center justify-between gap-4`}
       >
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-blue-600/10 text-blue-600 dark:text-blue-400">
+          <div className="p-2.5 rounded-xl bg-teal-600/10 text-teal-600 dark:text-teal-400">
             <Calculator className="h-5 w-5" />
           </div>
           <div>
@@ -339,7 +339,7 @@ export default function AccountantEquipmentOtherCostsPage() {
         >
           <div className="flex flex-col gap-3 border-b border-slate-100 dark:border-slate-800 pb-3.5">
             <div className="flex items-center gap-2">
-              <Wrench className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+              <Wrench className="h-5 w-5 text-teal-600 dark:text-teal-400" />
               <div>
                 <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Equipment Cost Management</h2>
                 <p className="text-xs text-slate-400">
@@ -364,7 +364,7 @@ export default function AccountantEquipmentOtherCostsPage() {
                     onClick={() => setEqTab(t.id)}
                     className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                       active
-                        ? "bg-[#2563eb] text-white shadow-sm"
+                        ? "bg-teal-600 text-white shadow-sm"
                         : isDark
                         ? "text-slate-400 hover:text-white"
                         : "text-slate-600 hover:text-slate-900"
@@ -373,7 +373,7 @@ export default function AccountantEquipmentOtherCostsPage() {
                     <span>{t.label}</span>
                     <span
                       className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-                        active ? "bg-blue-700/80 text-white" : isDark ? "bg-slate-800 text-slate-300" : "bg-white text-slate-600"
+                        active ? "bg-teal-700/80 text-white" : isDark ? "bg-slate-800 text-slate-300" : "bg-white text-slate-600"
                       }`}
                     >
                       {t.count}
@@ -393,7 +393,7 @@ export default function AccountantEquipmentOtherCostsPage() {
                 value={eqSearch}
                 onChange={(e) => setEqSearch(e.target.value)}
                 placeholder="Search code, equipment, supplier..."
-                className={`w-full pl-9 pr-3 py-1.5 rounded-xl border text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                className={`w-full pl-9 pr-3 py-1.5 rounded-xl border text-sm focus:outline-none focus:ring-1 focus:ring-teal-500 ${
                   isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-slate-50 border-slate-200 text-slate-800"
                 }`}
               />
@@ -490,7 +490,7 @@ export default function AccountantEquipmentOtherCostsPage() {
 
                     return (
                       <tr key={eq.id} className="whitespace-nowrap hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                        <td className="py-2.5 px-3 font-mono font-bold text-blue-600 dark:text-cyan-400">{eq.code}</td>
+                        <td className="py-2.5 px-3 font-mono font-bold text-teal-600 dark:text-cyan-400">{eq.code}</td>
                         <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white max-w-[180px]">
                           <span className="block truncate" title={`${eq.name}${eq.model ? ` (${eq.model})` : ""}`}>
                             {eq.name}{eq.model ? ` · ${eq.model}` : ""}
@@ -501,7 +501,7 @@ export default function AccountantEquipmentOtherCostsPage() {
                             className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                               eq.ownership === "RENTED"
                                 ? "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-400"
-                                : "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-400"
+                                : "bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-500/15 dark:text-teal-400"
                             }`}
                           >
                             {eq.ownership === "RENTED" ? "Rented" : "Owned"}
@@ -544,7 +544,7 @@ export default function AccountantEquipmentOtherCostsPage() {
                               setEquipDrawer(eq);
                               setEquipDrawerTab("specs");
                             }}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 cursor-pointer"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-slate-800 cursor-pointer"
                             title="View Equipment Financial Details"
                           >
                             <Eye className="h-4 w-4" />
@@ -642,7 +642,7 @@ export default function AccountantEquipmentOtherCostsPage() {
                 value={otherSearch}
                 onChange={(e) => setOtherSearch(e.target.value)}
                 placeholder="Search reference, description, vendor..."
-                className={`w-full pl-9 pr-3 py-1.5 rounded-xl border text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                className={`w-full pl-9 pr-3 py-1.5 rounded-xl border text-sm focus:outline-none focus:ring-1 focus:ring-teal-500 ${
                   isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-slate-50 border-slate-200 text-slate-800"
                 }`}
               />
@@ -726,7 +726,7 @@ export default function AccountantEquipmentOtherCostsPage() {
                 ) : (
                   paginatedOther.map((r) => (
                     <tr key={r.id} className="whitespace-nowrap hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      <td className="py-2.5 px-3 font-mono font-bold text-blue-600 dark:text-cyan-400">{r.referenceNumber}</td>
+                      <td className="py-2.5 px-3 font-mono font-bold text-teal-600 dark:text-cyan-400">{r.referenceNumber}</td>
                       <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white max-w-[200px]">
                         <span className="block truncate" title={r.description}>{r.description}</span>
                       </td>
@@ -765,7 +765,7 @@ export default function AccountantEquipmentOtherCostsPage() {
                         <button
                           type="button"
                           onClick={() => setOtherDrawer(r)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 cursor-pointer"
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-slate-800 cursor-pointer"
                           title="View Expense Details"
                         >
                           <Eye className="h-4 w-4" />
@@ -854,7 +854,7 @@ export default function AccountantEquipmentOtherCostsPage() {
                   onClick={() => setEquipDrawerTab(t.id)}
                   className={`pb-2.5 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
                     equipDrawerTab === t.id
-                      ? "border-blue-600 text-blue-600 dark:text-cyan-400"
+                      ? "border-teal-600 text-teal-600 dark:text-cyan-400"
                       : "border-transparent text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
                   }`}
                 >
@@ -899,7 +899,7 @@ export default function AccountantEquipmentOtherCostsPage() {
                     </div>
                     <div className={`p-3 rounded-xl border ${isDark ? "bg-[#0a1628] border-slate-800" : "bg-slate-50 border-slate-200"}`}>
                       <span className="text-slate-400 block">Recognized Cost</span>
-                      <span className="font-mono font-extrabold text-blue-600 dark:text-cyan-400">
+                      <span className="font-mono font-extrabold text-teal-600 dark:text-cyan-400">
                         {fmtETB(equipDrawer.totalCost)}
                       </span>
                     </div>
@@ -1001,7 +1001,7 @@ export default function AccountantEquipmentOtherCostsPage() {
             <div className="flex justify-end px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 shrink-0">
               <button
                 onClick={() => setEquipDrawer(null)}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold cursor-pointer"
               >
                 Close
               </button>
@@ -1057,7 +1057,7 @@ export default function AccountantEquipmentOtherCostsPage() {
                 </div>
                 <div>
                   <span className="text-slate-400 block">Amount</span>
-                  <span className="font-mono font-extrabold text-sm text-blue-600 dark:text-cyan-400">
+                  <span className="font-mono font-extrabold text-sm text-teal-600 dark:text-cyan-400">
                     {fmtETB(otherDrawer.totalAmount)}
                   </span>
                 </div>
@@ -1096,7 +1096,7 @@ export default function AccountantEquipmentOtherCostsPage() {
                     href={otherDrawer.receiptUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-cyan-400 font-semibold hover:underline"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-teal-200 dark:border-teal-800 text-teal-600 dark:text-cyan-400 font-semibold hover:underline"
                   >
                     <FileText className="h-3.5 w-3.5" />
                     View Receipt / Voucher
@@ -1109,7 +1109,7 @@ export default function AccountantEquipmentOtherCostsPage() {
             <div className="flex justify-end px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 shrink-0">
               <button
                 onClick={() => setOtherDrawer(null)}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold cursor-pointer"
               >
                 Close
               </button>

@@ -240,7 +240,7 @@ export default function AccountantBudgetsPage() {
     return {
       label: "Within Budget",
       cls: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30",
-      barCls: "bg-blue-600",
+      barCls: "bg-teal-600",
     };
   };
 
@@ -252,7 +252,7 @@ export default function AccountantBudgetsPage() {
     if (s === "ON_HOLD") {
       return "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30";
     }
-    return "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30";
+    return "bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/30";
   };
 
   const buildCategoryRows = (proj) => [
@@ -262,8 +262,8 @@ export default function AccountantBudgetsPage() {
       icon: Package,
       allocated: Number(proj.procurementBudget || 0),
       spent: Number(proj.procurementSpent || 0),
-      tone: "text-blue-600 dark:text-blue-400",
-      bar: "bg-blue-600",
+      tone: "text-teal-600 dark:text-teal-400",
+      bar: "bg-teal-600",
     },
     {
       key: "worker",
@@ -352,7 +352,7 @@ export default function AccountantBudgetsPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search project, code, manager..."
-                className={`w-full pl-9 pr-3 py-1.5 rounded-xl border text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                className={`w-full pl-9 pr-3 py-1.5 rounded-xl border text-sm focus:outline-none focus:ring-1 focus:ring-teal-500 ${
                   isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-slate-50 border-slate-200 text-slate-800"
                 }`}
               />
@@ -677,7 +677,7 @@ export default function AccountantBudgetsPage() {
                           <button
                             type="button"
                             onClick={() => handleOpenDetail(p)}
-                            className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                            className="px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                           >
                             <Eye className="h-3.5 w-3.5" />
                             View Full Budget Details
@@ -792,7 +792,7 @@ export default function AccountantBudgetsPage() {
                     <td className="py-2.5 px-3 text-right font-mono text-xs tabular-nums whitespace-nowrap">
                       {fmtETB(adj.currentBudget)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-xs tabular-nums font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-right font-mono text-xs tabular-nums font-bold text-teal-600 dark:text-teal-400 whitespace-nowrap">
                       {fmtETB(adj.proposedBudget)}
                     </td>
                     <td className="py-2.5 px-3 text-xs text-slate-500 max-w-[220px] truncate" title={adj.reason || ""}>
@@ -806,7 +806,7 @@ export default function AccountantBudgetsPage() {
                             : adj.status === "REJECTED"
                             ? "bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400"
                             : adj.status === "PLAN_UPDATED"
-                            ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400"
+                            ? "bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-400"
                             : "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400"
                         }`}
                       >
@@ -908,7 +908,7 @@ export default function AccountantBudgetsPage() {
               {/* Budget Utilization Analysis */}
               <div className={`p-4 rounded-xl border space-y-3 ${isDark ? "bg-[#0a1628] border-slate-800" : "bg-slate-50/70 border-slate-200"}`}>
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-                  <TrendingUp className="h-4 w-4 text-blue-500" />
+                  <TrendingUp className="h-4 w-4 text-teal-500" />
                   Budget Utilization Analysis
                 </div>
                 <div className="w-full h-3 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
@@ -1028,7 +1028,7 @@ export default function AccountantBudgetsPage() {
                       ) : (
                         detailExpenses.map((ex) => (
                           <tr key={ex.id} className="whitespace-nowrap">
-                            <td className="py-2 px-3 font-mono text-blue-600 dark:text-cyan-400">
+                            <td className="py-2 px-3 font-mono text-teal-600 dark:text-cyan-400">
                               {ex.referenceNumber || "—"}
                             </td>
                             <td className="py-2 px-3">{ex.category}</td>
@@ -1077,7 +1077,7 @@ export default function AccountantBudgetsPage() {
                           <tr key={adj.id}>
                             <td className="py-2 px-3 font-mono font-bold whitespace-nowrap">{adj.requestNumber}</td>
                             <td className="py-2 px-3 text-right font-mono whitespace-nowrap">{fmtETB(adj.currentBudget)}</td>
-                            <td className="py-2 px-3 text-right font-mono font-bold text-blue-600 dark:text-cyan-400 whitespace-nowrap">
+                            <td className="py-2 px-3 text-right font-mono font-bold text-teal-600 dark:text-cyan-400 whitespace-nowrap">
                               {fmtETB(adj.proposedBudget)}
                             </td>
                             <td className="py-2 px-3 max-w-[200px] truncate" title={adj.reason || ""}>
@@ -1097,7 +1097,7 @@ export default function AccountantBudgetsPage() {
             <div className="flex justify-end px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 shrink-0">
               <button
                 onClick={() => setDetailProject(null)}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold cursor-pointer"
               >
                 Close
               </button>
@@ -1169,7 +1169,7 @@ export default function AccountantBudgetsPage() {
               <button
                 type="submit"
                 disabled={saving}
-                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-teal-600 text-white text-sm font-bold disabled:opacity-50 cursor-pointer"
               >
                 {saving ? "Saving..." : "Save Budget"}
               </button>

@@ -20,17 +20,32 @@ import {
 ══════════════════════════════════════════════ */
 
 const TRADES = [
-  { value: "GENERAL_LABORER",  label: "General Laborer" },
-  { value: "CARPENTER",        label: "Carpenter" },
-  { value: "MASON",            label: "Mason" },
-  { value: "STEEL_FIXER",      label: "Steel Fixer" },
-  { value: "ELECTRICIAN",      label: "Electrician" },
-  { value: "PLUMBER",          label: "Plumber" },
-  { value: "PAINTER",          label: "Painter" },
-  { value: "WELDER",           label: "Welder" },
-  { value: "SCAFFOLDER",       label: "Scaffolder" },
-  { value: "HEAVY_OPERATOR",   label: "Heavy Equipment Operator" },
-  { value: "SITE_HELPER",      label: "Site Helper" },
+  { value: "GENERAL_LABORER",          label: "General Laborer" },
+  { value: "SITE_LABORER",             label: "Site Laborer" },
+  { value: "SITE_HELPER",              label: "Site Helper" },
+  { value: "CARPENTER",                label: "Carpenter" },
+  { value: "MASON",                    label: "Mason" },
+  { value: "STEEL_FIXER",              label: "Steel Fixer" },
+  { value: "ELECTRICIAN",              label: "Electrician" },
+  { value: "PLUMBER",                  label: "Plumber" },
+  { value: "PAINTER",                  label: "Painter" },
+  { value: "WELDER",                   label: "Welder" },
+  { value: "SCAFFOLDER",               label: "Scaffolder" },
+  { value: "PLASTERER",                label: "Plasterer" },
+  { value: "TILER",                    label: "Tiler" },
+  { value: "GLAZIER",                  label: "Glazier" },
+  { value: "ROOFER",                   label: "Roofer" },
+  { value: "HVAC_TECHNICIAN",          label: "HVAC Technician" },
+  { value: "WATERPROOFER",             label: "Waterproofer" },
+  { value: "CONCRETE_FINISHER",        label: "Concrete Finisher" },
+  { value: "HEAVY_OPERATOR",           label: "Heavy Equipment Operator" },
+  { value: "HEAVY_EQUIPMENT_OPERATOR", label: "Heavy Machinery Operator" },
+  { value: "CRANE_OPERATOR",           label: "Crane Operator" },
+  { value: "DRIVER",                   label: "Driver" },
+  { value: "FOREMAN",                  label: "Foreman" },
+  { value: "SURVEYOR",                 label: "Surveyor" },
+  { value: "SAFETY_OFFICER",           label: "Safety Officer" },
+  { value: "CIVIL_ENGINEER",           label: "Civil Engineer" },
 ];
 
 const TRADE_LABELS = Object.fromEntries(TRADES.map((t) => [t.value, t.label]));
@@ -40,9 +55,9 @@ const HR_CREATABLE_ROLES = [
   {
     role: "PROJECT_MANAGER",
     label: "Project Manager",
-    color: "text-blue-500",
-    bg: "bg-blue-500/10",
-    border: "border-blue-500/30",
+    color: "text-teal-500",
+    bg: "bg-teal-500/10",
+    border: "border-teal-500/30",
     desc: "Oversees assigned project execution, schedules & milestone deliverables",
     multi: false,
     policyText: "Single project assignment (one project per Project Manager)",
@@ -160,14 +175,14 @@ const BLANK_USER_FORM = {
 ══════════════════════════════════════════════ */
 
 const Spinner = ({ size = 4 }) => (
-  <div className={`w-${size} h-${size} border-2 border-blue-500 border-t-transparent rounded-full animate-spin`} />
+  <div className={`w-${size} h-${size} border-2 border-teal-500 border-t-transparent rounded-full animate-spin`} />
 );
 
 const WorkerStatusBadge = ({ status }) => {
   const map = {
     ACTIVE:   { label: "Active",    cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20", dot: "bg-emerald-500" },
     INACTIVE: { label: "Inactive",  cls: "bg-slate-500/10 text-slate-500 border-slate-500/20", dot: "bg-slate-400" },
-    ON_LEAVE: { label: "On Leave",  cls: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20", dot: "bg-blue-500" },
+    ON_LEAVE: { label: "On Leave",  cls: "bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/20", dot: "bg-teal-500" },
   };
   const m = map[(status || "").toUpperCase()] || map.ACTIVE;
   return (
@@ -182,7 +197,7 @@ const CategoryBadge = ({ type }) => {
   const norm = (type || "").toUpperCase();
   if (norm === "PERMANENT" || norm === "FULL_TIME") {
     return (
-      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md border bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20">
+      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md border bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/20">
         Permanent
       </span>
     );
@@ -228,7 +243,7 @@ const Field = ({ label, required, children, note }) => (
 const Input = ({ isDark, ...props }) => (
   <input
     {...props}
-    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
+    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all ${
       isDark
         ? "bg-slate-800/80 border-slate-700 text-white placeholder-slate-500"
         : "bg-white border-slate-200 text-slate-900 placeholder-slate-400"
@@ -239,7 +254,7 @@ const Input = ({ isDark, ...props }) => (
 const Select = ({ isDark, children, ...props }) => (
   <select
     {...props}
-    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
+    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all ${
       isDark
         ? "bg-slate-800/80 border-slate-700 text-white"
         : "bg-white border-slate-200 text-slate-900"
@@ -726,7 +741,7 @@ export default function HRWorkersPage() {
             onClick={() => setActiveTab("workers")}
             className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
               activeTab === "workers"
-                ? "bg-[#2563eb] text-white shadow-md shadow-blue-600/25"
+                ? "bg-teal-600 text-white shadow-md shadow-teal-600/25"
                 : isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"
             }`}
           >
@@ -796,8 +811,8 @@ export default function HRWorkersPage() {
               <p className="text-[10px] text-slate-500 mt-0.5">All system workforce</p>
             </div>
             <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-blue-500">Permanent Employees</p>
-              <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1">{permCount}</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-teal-500">Permanent Employees</p>
+              <p className="text-2xl font-black text-teal-600 dark:text-teal-400 mt-1">{permCount}</p>
               <p className="text-[10px] text-slate-500 mt-0.5">Monthly salaried staff</p>
             </div>
             <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
@@ -825,7 +840,7 @@ export default function HRWorkersPage() {
                   value={wSearch}
                   onChange={(e) => { setWSearch(e.target.value); setWPage(1); }}
                   placeholder="Search by worker name, phone or code..."
-                  className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                  className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${
                     isDark ? "bg-slate-800/80 border-slate-700 text-white placeholder-slate-500" : "bg-slate-50 border-slate-200 text-slate-900"
                   }`}
                 />
@@ -835,7 +850,7 @@ export default function HRWorkersPage() {
               <select
                 value={wType}
                 onChange={(e) => { setWType(e.target.value); setWPage(1); }}
-                className={`px-3 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                className={`px-3 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${
                   isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-900"
                 }`}
               >
@@ -850,7 +865,7 @@ export default function HRWorkersPage() {
               <select
                 value={wTrade}
                 onChange={(e) => { setWTrade(e.target.value); setWPage(1); }}
-                className={`px-3 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                className={`px-3 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${
                   isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-900"
                 }`}
               >
@@ -869,7 +884,7 @@ export default function HRWorkersPage() {
                 }`}
                 title="Refresh worker list"
               >
-                <RefreshCw className={`w-4 h-4 ${wLoading ? "animate-spin text-blue-500" : ""}`} />
+                <RefreshCw className={`w-4 h-4 ${wLoading ? "animate-spin text-teal-500" : ""}`} />
               </button>
 
               <button
@@ -929,7 +944,7 @@ export default function HRWorkersPage() {
                         <tr key={w.id} className={`transition-colors ${isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50/80"}`}>
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-3">
-                              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">
+                              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-500 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">
                                 {w.fullName?.charAt(0) || "W"}
                               </div>
                               <div className="min-w-0">
@@ -955,7 +970,7 @@ export default function HRWorkersPage() {
                               <div>
                                 <span className={`text-xs font-bold ${
                                   isPerm
-                                    ? "text-blue-600 dark:text-blue-400"
+                                    ? "text-teal-600 dark:text-teal-400"
                                     : isDaily
                                     ? "text-amber-600 dark:text-amber-400"
                                     : "text-purple-600 dark:text-purple-400"
@@ -1235,7 +1250,7 @@ export default function HRWorkersPage() {
                                   }`}
                                   title={assigned.map((p) => `${p.projectName}${p.projectCode ? ` (${p.projectCode})` : ""}`).join(", ")}
                                 >
-                                  <Building2 className="w-3 h-3 text-blue-500 shrink-0" />
+                                  <Building2 className="w-3 h-3 text-teal-500 shrink-0" />
                                   <span className="truncate">{assigned[0].projectName}</span>
                                 </span>
                               ) : (
@@ -1386,7 +1401,7 @@ export default function HRWorkersPage() {
                                   isDark ? "bg-slate-800 border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
                                 }`}
                               >
-                                <Building2 className="w-3 h-3 text-blue-500" />
+                                <Building2 className="w-3 h-3 text-teal-500" />
                                 <span className="truncate max-w-[130px]">{p.projectName}</span>
                               </span>
                             ))}
@@ -1481,8 +1496,8 @@ export default function HRWorkersPage() {
               </div>
 
               {/* 1. Worker Category & Engagement Model (Permanent vs Contract) */}
-              <div className={`p-4 rounded-xl border ${isDark ? "bg-slate-800/40 border-slate-700" : "bg-blue-50/50 border-blue-100"}`}>
-                <label className="block text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-cyan-400 mb-1.5">
+              <div className={`p-4 rounded-xl border ${isDark ? "bg-slate-800/40 border-slate-700" : "bg-teal-50/50 border-teal-100"}`}>
+                <label className="block text-xs font-bold uppercase tracking-wider text-teal-600 dark:text-cyan-400 mb-1.5">
                   1. Worker Category &amp; Engagement Model <span className="text-rose-500">*</span>
                 </label>
                 <Select
@@ -1730,7 +1745,7 @@ export default function HRWorkersPage() {
                 <button
                   type="submit"
                   disabled={wSubmitting}
-                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold flex items-center gap-2 disabled:opacity-60 transition-all shadow-md shadow-blue-600/25"
+                  className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold flex items-center gap-2 disabled:opacity-60 transition-all shadow-md shadow-teal-600/25"
                 >
                   {wSubmitting && <Spinner size={4} />}
                   <span>{editingWorker ? "Save Changes" : "Register Worker"}</span>
@@ -2118,7 +2133,7 @@ export default function HRWorkersPage() {
           }`}>
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white font-black text-lg flex items-center justify-center">
+                <div className="w-12 h-12 rounded-2xl bg-teal-600 text-white font-black text-lg flex items-center justify-center">
                   {viewingWorker.fullName?.charAt(0) || "W"}
                 </div>
                 <div>
@@ -2153,7 +2168,7 @@ export default function HRWorkersPage() {
             <div className="flex justify-end">
               <button
                 onClick={() => setViewingWorker(null)}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white"
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 text-white"
               >
                 Close
               </button>
@@ -2221,7 +2236,7 @@ export default function HRWorkersPage() {
               {viewingUser.assignedProjects?.length > 0 ? (
                 <div className="flex flex-wrap gap-1 mt-1">
                   {viewingUser.assignedProjects.map((p) => (
-                    <span key={p.id} className="px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 text-xs font-semibold">
+                    <span key={p.id} className="px-2 py-0.5 rounded bg-teal-500/10 text-teal-400 text-xs font-semibold">
                       {p.projectName}
                     </span>
                   ))}

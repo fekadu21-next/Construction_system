@@ -6511,16 +6511,16 @@ export const accountantService = {
           : `New ${categoryLabel} received for your project ${project.projectName}.`;
       await notificationService
         .createNotification({
-          userId: r.userId,
+          recipientUserId: r.userId,
+          recipientRole: r.role,
           projectId,
           title: `New ${categoryLabel}: ${title.trim()}`,
           message,
           type: "REPORT_SUBMITTED",
           category: "FINANCIAL_REPORT",
           link: targetLink,
-          actorId: userId,
         })
-        .catch(() => {});
+        .catch(() => { });
     }
 
     return created;
@@ -6587,36 +6587,36 @@ export const accountantService = {
         ...r,
         recipientRecords: dbRecips.length > 0
           ? dbRecips.map((rc) => ({
-              userId: rc.recipientUserId,
-              fullName: rc.fullName,
-              role: rc.recipientRole,
-              deliveryStatus: rc.deliveryStatus,
-              viewedStatus: Boolean(rc.viewedStatus),
-              viewedAt: rc.viewedAt,
-              sentAt: rc.sentAt,
-            }))
+            userId: rc.recipientUserId,
+            fullName: rc.fullName,
+            role: rc.recipientRole,
+            deliveryStatus: rc.deliveryStatus,
+            viewedStatus: Boolean(rc.viewedStatus),
+            viewedAt: rc.viewedAt,
+            sentAt: rc.sentAt,
+          }))
           : jsonRecips.map((rc) => ({
-              userId: rc.userId,
-              fullName: rc.fullName,
-              role: rc.role,
-              deliveryStatus: rc.status || "SENT",
-              viewedStatus: rc.status === "VIEWED",
-              viewedAt: rc.viewedAt || null,
-              sentAt: rc.sentAt || null,
-            })),
+            userId: rc.userId,
+            fullName: rc.fullName,
+            role: rc.role,
+            deliveryStatus: rc.status || "SENT",
+            viewedStatus: rc.status === "VIEWED",
+            viewedAt: rc.viewedAt || null,
+            sentAt: rc.sentAt || null,
+          })),
         myRecipientStatus: myDbRecip
           ? {
-              deliveryStatus: myDbRecip.deliveryStatus,
-              viewedStatus: Boolean(myDbRecip.viewedStatus),
-              viewedAt: myDbRecip.viewedAt,
-            }
+            deliveryStatus: myDbRecip.deliveryStatus,
+            viewedStatus: Boolean(myDbRecip.viewedStatus),
+            viewedAt: myDbRecip.viewedAt,
+          }
           : myJsonRecip
-          ? {
+            ? {
               deliveryStatus: myJsonRecip.status || "SENT",
               viewedStatus: myJsonRecip.status === "VIEWED",
               viewedAt: myJsonRecip.viewedAt || null,
             }
-          : null,
+            : null,
       };
     });
 

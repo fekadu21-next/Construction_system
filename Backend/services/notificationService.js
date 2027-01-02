@@ -71,6 +71,7 @@ export const notificationService = {
   async createNotification({
     recipientRole = null,
     recipientUserId = null,
+    userId = null,
     projectId = null,
     title,
     message,
@@ -85,7 +86,7 @@ export const notificationService = {
       checkpoint || deriveCheckpoint({ title, message, category, link });
     const stampedOwnership = ownership ? String(ownership).toUpperCase() : null;
     try {
-      let resolvedRecipientUserId = recipientUserId;
+      let resolvedRecipientUserId = recipientUserId || userId;
       // If targeting ACCOUNTANT role for a specific project without an explicit user, target that project's active Accountant
       if (!resolvedRecipientUserId && recipientRole === "ACCOUNTANT" && projectId) {
         const assignment = await prisma.projectStaffAssignment.findFirst({
@@ -184,13 +185,18 @@ export const notificationService = {
         new Set([...directProjects.map((p) => p.id), ...staffAssignments.map((a) => a.projectId)])
       );
       return {
-        OR: [
-          { recipientRole: null, recipientUserId: null },
-          { recipientUserId: userId },
-          { recipientRole: "SUPERVISOR", recipientUserId: null, projectId: null },
-          ...(assignedProjectIds.length > 0
-            ? [{ recipientRole: "SUPERVISOR", recipientUserId: null, projectId: { in: assignedProjectIds } }]
-            : []),
+        AND: [
+          { category: { not: "FINANCIAL_REPORT" } },
+          {
+            OR: [
+              { recipientRole: null, recipientUserId: null },
+              { recipientUserId: userId },
+              { recipientRole: "SUPERVISOR", recipientUserId: null, projectId: null },
+              ...(assignedProjectIds.length > 0
+                ? [{ recipientRole: "SUPERVISOR", recipientUserId: null, projectId: { in: assignedProjectIds } }]
+                : []),
+            ],
+          },
         ],
       };
     }

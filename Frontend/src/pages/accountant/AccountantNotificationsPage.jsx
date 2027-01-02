@@ -124,9 +124,9 @@ export default function AccountantNotificationsPage() {
       <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-4`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3.5">
           <div className="flex items-center gap-2.5">
-            <Bell className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+            <Bell className="h-5 w-5 text-teal-600 dark:text-teal-400" />
             <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Notifications</h2>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-400">
               {unreadCount} unread
             </span>
           </div>
@@ -135,7 +135,7 @@ export default function AccountantNotificationsPage() {
             type="button"
             disabled={unreadCount === 0}
             onClick={handleMarkAllRead}
-            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer w-fit"
+            className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-bold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer w-fit"
           >
             <CheckCheck className="h-4 w-4" />
             <span>Mark All as Read</span>
@@ -152,7 +152,7 @@ export default function AccountantNotificationsPage() {
                 onClick={() => setCategoryFilter(c.id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
                   categoryFilter === c.id
-                    ? "bg-blue-600 text-white"
+                    ? "bg-teal-600 text-white"
                     : isDark
                     ? "bg-slate-800/70 text-slate-300 hover:bg-slate-800"
                     : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -204,13 +204,13 @@ export default function AccountantNotificationsPage() {
                   ? "text-amber-500"
                   : n.type === "SUCCESS"
                   ? "text-emerald-500"
-                  : "text-blue-500";
+                  : "text-teal-500";
 
               return (
                 <div
                   key={n.id}
                   className={`py-3.5 px-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl transition ${
-                    !n.isRead ? (isDark ? "bg-blue-950/20" : "bg-blue-50/50") : ""
+                    !n.isRead ? (isDark ? "bg-teal-950/20" : "bg-teal-50/50") : ""
                   }`}
                 >
                   <div className="flex items-start gap-3 min-w-0">
@@ -222,7 +222,7 @@ export default function AccountantNotificationsPage() {
                           {n.category || "GENERAL"}
                         </span>
                         {!n.isRead && (
-                          <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-600 text-white">Unread</span>
+                          <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-teal-600 text-white">Unread</span>
                         )}
                       </div>
                       <p className="text-sm text-slate-600 dark:text-slate-300">{n.message}</p>
@@ -235,7 +235,7 @@ export default function AccountantNotificationsPage() {
                       <button
                         type="button"
                         onClick={() => navigate(n.link)}
-                        className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-blue-600 dark:text-cyan-400 hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-teal-600 dark:text-cyan-400 hover:bg-teal-50 dark:hover:bg-slate-800 flex items-center gap-1 cursor-pointer"
                       >
                         <span>Open</span>
                         <ExternalLink className="h-3.5 w-3.5" />

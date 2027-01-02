@@ -162,7 +162,7 @@ export default function PayrollPage() {
 
         <div className={`p-5 rounded-2xl border ${isDark ? "bg-slate-900/80 border-slate-800" : "bg-white border-slate-200 shadow-xs"}`}>
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Overtime Disbursements</span>
-          <div className="text-3xl font-extrabold text-blue-500 mt-2">
+          <div className="text-3xl font-extrabold text-teal-500 mt-2">
             {payrollData?.totalOvertimePayout?.toLocaleString() || "0"} <span className="text-sm font-normal text-slate-400">ETB</span>
           </div>
           <p className="text-xs text-slate-400 mt-1">Extra compensation calculated at 1.5x</p>
@@ -235,7 +235,7 @@ export default function PayrollPage() {
                     <td className="px-5 py-3.5 text-right">
                       {row.basePay.toLocaleString()}
                     </td>
-                    <td className="px-5 py-3.5 text-right text-blue-500">
+                    <td className="px-5 py-3.5 text-right text-teal-500">
                       +{row.overtimePay.toLocaleString()}
                     </td>
                     <td className="px-5 py-3.5 text-right font-bold text-emerald-600 dark:text-emerald-400">

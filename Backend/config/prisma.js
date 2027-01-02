@@ -28,9 +28,9 @@ function getSanitizedDbUrl() {
       url += "&sslmode=no-verify";
     }
     if (/connection_limit=\d+/.test(url)) {
-      url = url.replace(/connection_limit=\d+/, "connection_limit=15");
+      url = url.replace(/connection_limit=\d+/, "connection_limit=5");
     } else {
-      url += "&connection_limit=15";
+      url += "&connection_limit=5";
     }
     if (/pool_timeout=\d+/.test(url)) {
       url = url.replace(/pool_timeout=\d+/, "pool_timeout=30");
@@ -40,13 +40,16 @@ function getSanitizedDbUrl() {
     if (!url.includes("connect_timeout=")) {
       url += "&connect_timeout=30";
     }
+    if (!url.includes("socket_timeout=")) {
+      url += "&socket_timeout=30";
+    }
   }
   return url;
 }
 
 const prismaClientSingleton = () => {
   const url = getSanitizedDbUrl();
-  return new PrismaClient({
+  const instance = new PrismaClient({
     datasources: url
       ? {
           db: {
@@ -58,8 +61,20 @@ const prismaClientSingleton = () => {
       maxWait: 10000,
       timeout: 25000,
     },
-    log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
+    log:
+      process.env.NODE_ENV === "development"
+        ? [{ level: "error", emit: "event" }, "warn"]
+        : [{ level: "error", emit: "event" }],
   });
+
+  instance.$on("error", (event) => {
+    const msg = event?.message || "";
+    // Supabase pooler closes idle TCP sockets (Os code 10054); Prisma reconnects automatically.
+    if (msg.includes("10054") || msg.includes("ConnectionReset")) return;
+    console.error("prisma:error", msg);
+  });
+
+  return instance;
 };
 
 const client = globalThis.prismaGlobal ?? prismaClientSingleton();

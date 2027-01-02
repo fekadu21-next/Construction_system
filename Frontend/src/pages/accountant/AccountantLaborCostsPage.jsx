@@ -1264,8 +1264,8 @@ export default function AccountantLaborCostsPage() {
               value={selectedProject}
               onChange={(e) => setSelectedProject(e.target.value)}
               className={`pl-4 pr-8 py-2 rounded-full border text-sm font-bold outline-none appearance-none transition cursor-pointer ${isDark
-                  ? "bg-[#0d1c33] border-slate-700 text-slate-100 focus:border-blue-500"
-                  : "bg-white border-slate-200 text-slate-800 focus:border-blue-500 shadow-2xs"
+                  ? "bg-[#0d1c33] border-slate-700 text-slate-100 focus:border-teal-500"
+                  : "bg-white border-slate-200 text-slate-800 focus:border-teal-500 shadow-2xs"
                 }`}
             >
               {projects.length === 0 && <option value="">No Assigned Project</option>}
@@ -1289,7 +1289,7 @@ export default function AccountantLaborCostsPage() {
             type="button"
             onClick={() => setEmploymentFilter("all")}
             className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${employmentFilter === "all"
-                ? "ring-2 ring-blue-500 border-blue-500 bg-blue-50/60 dark:bg-blue-950/40"
+                ? "ring-2 ring-teal-500 border-teal-500 bg-teal-50/60 dark:bg-teal-950/40"
                 : isDark
                   ? "bg-[#0b172d] border-slate-800 hover:border-slate-700"
                   : "bg-white border-slate-200/90 hover:border-slate-300 shadow-2xs"
@@ -1299,7 +1299,7 @@ export default function AccountantLaborCostsPage() {
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Total Workers
               </span>
-              <Users className="h-4 w-4 text-blue-500 shrink-0" />
+              <Users className="h-4 w-4 text-teal-500 shrink-0" />
             </div>
             <p className="text-3xl font-black text-slate-900 dark:text-white mt-1 font-mono tracking-tight">
               {workforceBreakdown.totalWorkers}
@@ -1391,12 +1391,12 @@ export default function AccountantLaborCostsPage() {
           {/* Card 6: Total Labor Cost */}
           <div className={`p-3.5 rounded-xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+              <span className="text-xs font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400">
                 Total Labor Cost
               </span>
-              <Calculator className="h-4 w-4 text-blue-500 shrink-0" />
+              <Calculator className="h-4 w-4 text-teal-500 shrink-0" />
             </div>
-            <p className="text-3xl font-black text-blue-600 dark:text-blue-400 mt-1 font-mono tracking-tight truncate">
+            <p className="text-3xl font-black text-teal-600 dark:text-teal-400 mt-1 font-mono tracking-tight truncate">
               {laborCostAccrued.toLocaleString()} <span className="text-sm font-bold text-slate-400">ETB</span>
             </p>
           </div>
@@ -1441,7 +1441,7 @@ export default function AccountantLaborCostsPage() {
         {/* Section Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3.5">
           <div className="flex items-center gap-2.5">
-            <CreditCard className="h-5 w-5 text-blue-600 dark:text-blue-400 shrink-0" />
+            <CreditCard className="h-5 w-5 text-teal-600 dark:text-teal-400 shrink-0" />
             <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
               Worker Payment Management
             </h2>
@@ -1464,7 +1464,7 @@ export default function AccountantLaborCostsPage() {
               disabled={selectedWorkersList.length === 0 || isMonthlyPayoutBlocked}
               onClick={() => handleOpenRecordModal()}
               title={isMonthlyPayoutBlocked ? `Only payable on the last day of the month (${monthEndDateStr})` : undefined}
-              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold shadow-xs disabled:opacity-50 transition-all flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-bold shadow-xs disabled:opacity-50 transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <DollarSign className="h-4 w-4" />
               <span>Record Payment</span>
@@ -1488,7 +1488,7 @@ export default function AccountantLaborCostsPage() {
                   type="button"
                   onClick={() => handleSwitchWorkerType(tab.id)}
                   className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${isSelected
-                      ? "bg-blue-600 text-white shadow-xs"
+                      ? "bg-teal-600 text-white shadow-xs"
                       : isDark
                         ? "bg-slate-800/70 text-slate-300 hover:bg-slate-800"
                         : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -1512,7 +1512,7 @@ export default function AccountantLaborCostsPage() {
                 value={paymentSearch}
                 onChange={(e) => setPaymentSearch(e.target.value)}
                 placeholder="Search worker name, ID, role..."
-                className={`w-full pl-9 pr-3 py-1.5 rounded-xl border text-sm font-medium focus:outline-none focus:ring-1 focus:ring-blue-500 ${isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-slate-50 border-slate-200 text-slate-800"
+                className={`w-full pl-9 pr-3 py-1.5 rounded-xl border text-sm font-medium focus:outline-none focus:ring-1 focus:ring-teal-500 ${isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-slate-50 border-slate-200 text-slate-800"
                   }`}
               />
             </div>
@@ -1521,7 +1521,7 @@ export default function AccountantLaborCostsPage() {
               <select
                 value={paymentPeriod}
                 onChange={(e) => setPaymentPeriod(e.target.value)}
-                className={`px-3 py-1.5 rounded-xl border text-sm font-bold focus:outline-none focus:ring-1 focus:ring-blue-500 ${isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
+                className={`px-3 py-1.5 rounded-xl border text-sm font-bold focus:outline-none focus:ring-1 focus:ring-teal-500 ${isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
                   }`}
                 title="Weekly payment period"
               >
@@ -1535,7 +1535,7 @@ export default function AccountantLaborCostsPage() {
                 value={paymentPeriod}
                 onChange={(e) => setPaymentPeriod(e.target.value)}
                 placeholder="YYYY-MM"
-                className={`px-2.5 py-1.5 rounded-xl border text-sm font-bold focus:outline-none focus:ring-1 focus:ring-blue-500 ${isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
+                className={`px-2.5 py-1.5 rounded-xl border text-sm font-bold focus:outline-none focus:ring-1 focus:ring-teal-500 ${isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
                   }`}
                 title="Payment period"
               />
@@ -1544,7 +1544,7 @@ export default function AccountantLaborCostsPage() {
             <select
               value={staffFilter}
               onChange={(e) => setStaffFilter(e.target.value)}
-              className={`px-3 py-1.5 rounded-xl border text-sm font-bold focus:outline-none focus:ring-1 focus:ring-blue-500 ${isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
+              className={`px-3 py-1.5 rounded-xl border text-sm font-bold focus:outline-none focus:ring-1 focus:ring-teal-500 ${isDark ? "bg-[#0a1628] border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
                 }`}
             >
               <option value="all">All Workforce</option>
@@ -1574,7 +1574,7 @@ export default function AccountantLaborCostsPage() {
                       selectedWorkerIds.size === filteredPaymentWorkers.filter((w) => w.paymentStatus !== "PAID" && !w.isLocked).length
                     }
                     onChange={handleToggleSelectAllWorkers}
-                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
                   />
                 </th>
                 <th className="py-2.5 px-3">Worker Name</th>
@@ -1634,7 +1634,7 @@ export default function AccountantLaborCostsPage() {
                   return (
                     <tr
                       key={w.id}
-                      className={`whitespace-nowrap hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${isChecked ? "bg-blue-50/40 dark:bg-blue-950/20" : ""
+                      className={`whitespace-nowrap hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${isChecked ? "bg-teal-50/40 dark:bg-teal-950/20" : ""
                         }`}
                     >
                       <td className="py-2.5 px-3 text-center">
@@ -1643,7 +1643,7 @@ export default function AccountantLaborCostsPage() {
                           disabled={isPaid}
                           checked={isChecked && !isPaid}
                           onChange={() => handleToggleSelectWorker(w.id)}
-                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                          className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                         />
                       </td>
                       <td className="py-2.5 px-3 max-w-[210px]">
@@ -1702,7 +1702,7 @@ export default function AccountantLaborCostsPage() {
                         <button
                           type="button"
                           onClick={() => handleViewWorkerDetail(w)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:text-slate-400 dark:hover:text-blue-400 dark:hover:bg-slate-800 cursor-pointer transition-colors inline-flex items-center justify-center"
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-teal-600 hover:bg-teal-50 dark:text-slate-400 dark:hover:text-teal-400 dark:hover:bg-slate-800 cursor-pointer transition-colors inline-flex items-center justify-center"
                           title="View Details"
                         >
                           <Eye className="h-4 w-4" />
@@ -1719,7 +1719,7 @@ export default function AccountantLaborCostsPage() {
                             disabled={isMonthlyPayoutBlocked}
                             onClick={() => handleOpenRecordModal(w)}
                             title={isMonthlyPayoutBlocked ? `Only payable on the last day of the month (${monthEndDateStr})` : undefined}
-                            className="px-2.5 py-1 rounded-lg text-sm font-bold bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-500/15 dark:text-blue-400 dark:hover:bg-blue-500/25 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                            className="px-2.5 py-1 rounded-lg text-sm font-bold bg-teal-50 text-teal-600 hover:bg-teal-100 dark:bg-teal-500/15 dark:text-teal-400 dark:hover:bg-teal-500/25 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                           >
                             Pay
                           </button>
@@ -1924,7 +1924,7 @@ export default function AccountantLaborCostsPage() {
                       key={p.id}
                       className="whitespace-nowrap hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                     >
-                      <td className="py-2.5 px-3 font-mono font-bold text-blue-600 dark:text-cyan-400">
+                      <td className="py-2.5 px-3 font-mono font-bold text-teal-600 dark:text-cyan-400">
                         {p.paymentNumber || p.id?.slice(0, 12)}
                       </td>
                       <td className="py-2.5 px-3">
@@ -1985,7 +1985,7 @@ export default function AccountantLaborCostsPage() {
                         <button
                           type="button"
                           onClick={() => handleViewPaymentDetail(p.id)}
-                          className="p-1 rounded-lg text-slate-400 hover:text-blue-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+                          className="p-1 rounded-lg text-slate-400 hover:text-teal-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
                           title="View Details"
                         >
                           <Eye className="h-4 w-4" />
@@ -2055,7 +2055,7 @@ export default function AccountantLaborCostsPage() {
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
-                <FileText className="h-5 w-5 text-blue-500" />
+                <FileText className="h-5 w-5 text-teal-500" />
                 <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
                   Prepare Labor Payment Run
                 </h3>
@@ -2174,7 +2174,7 @@ export default function AccountantLaborCostsPage() {
               <button
                 type="button"
                 onClick={() => handleOpenRecordModal()}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-bold flex items-center gap-1.5 shadow-md shadow-teal-500/20 cursor-pointer"
               >
                 <span>Proceed to Record Payment</span>
                 <ArrowRight className="h-4 w-4" />
@@ -2246,7 +2246,7 @@ export default function AccountantLaborCostsPage() {
                   <select
                     value={paymentForm.projectId || (selectedWorkersList[0]?.projectId || projects[0]?.id || "")}
                     onChange={(e) => setPaymentForm({ ...paymentForm, projectId: e.target.value })}
-                    className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500 ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
                       }`}
                   >
                     {projects.map((p) => (
@@ -2268,7 +2268,7 @@ export default function AccountantLaborCostsPage() {
                     type="date"
                     value={paymentForm.paymentDate}
                     onChange={(e) => setPaymentForm({ ...paymentForm, paymentDate: e.target.value })}
-                    className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500 ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
                       }`}
                   />
                 </div>
@@ -2279,7 +2279,7 @@ export default function AccountantLaborCostsPage() {
                   <select
                     value={paymentForm.paymentMethod}
                     onChange={(e) => setPaymentForm({ ...paymentForm, paymentMethod: e.target.value })}
-                    className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500 ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
                       }`}
                   >
                     <option value="CASH">Cash (Site Payroll)</option>
@@ -2301,7 +2301,7 @@ export default function AccountantLaborCostsPage() {
                     placeholder="e.g. PV-DAI-5200"
                     value={paymentForm.referenceNumber}
                     onChange={(e) => setPaymentForm({ ...paymentForm, referenceNumber: e.target.value })}
-                    className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
+                    className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500 ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-white border-slate-200 text-slate-900"
                       }`}
                   />
                 </div>
@@ -2402,7 +2402,7 @@ export default function AccountantLaborCostsPage() {
               </div>
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800">
                 <span className="text-xs text-slate-400 uppercase font-bold block">Payment Status</span>
-                <span className="font-bold text-blue-500 uppercase">
+                <span className="font-bold text-teal-500 uppercase">
                   {selectedPaymentDetail.status}
                 </span>
               </div>
@@ -2447,7 +2447,7 @@ export default function AccountantLaborCostsPage() {
               <button
                 type="button"
                 onClick={() => setSelectedPaymentDetail(null)}
-                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-teal-600 text-white text-sm font-bold cursor-pointer"
               >
                 Close
               </button>
@@ -2789,7 +2789,7 @@ export default function AccountantLaborCostsPage() {
               <button
                 type="button"
                 onClick={() => setSelectedWorkerDetail(null)}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold cursor-pointer transition-colors"
+                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-bold cursor-pointer transition-colors"
               >
                 Close
               </button>

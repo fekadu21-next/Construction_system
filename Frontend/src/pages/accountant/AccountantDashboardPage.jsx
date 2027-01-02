@@ -224,8 +224,8 @@ export default function AccountantDashboardPage() {
               disabled={!isGM && projectsList.length <= 1}
               className={`pl-9 pr-8 py-2 rounded-xl border text-sm font-semibold outline-none appearance-none transition cursor-pointer disabled:opacity-80 disabled:cursor-default ${
                 isDark
-                  ? "bg-[#0d1c33] border-slate-700 text-slate-100 focus:border-blue-500"
-                  : "bg-white border-slate-200 text-slate-800 focus:border-blue-500 shadow-2xs"
+                  ? "bg-[#0d1c33] border-slate-700 text-slate-100 focus:border-teal-500"
+                  : "bg-white border-slate-200 text-slate-800 focus:border-teal-500 shadow-2xs"
               }`}
             >
               {(isGM || projectsList.length > 1) && (
@@ -251,7 +251,7 @@ export default function AccountantDashboardPage() {
                 : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs"
             }`}
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin text-blue-500" : "text-slate-400"}`} />
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin text-teal-500" : "text-slate-400"}`} />
             <span>Refresh</span>
           </button>
         </div>
@@ -291,7 +291,7 @@ export default function AccountantDashboardPage() {
               <h2 className="text-base font-extrabold text-slate-900 dark:text-white">Cost Distribution by Category</h2>
               <p className="text-xs text-slate-400">Spend share from approved project expenses</p>
             </div>
-            <Link to="/accountant/analysis" className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline flex items-center gap-1">
+            <Link to="/accountant/analysis" className="text-xs font-bold text-teal-600 dark:text-cyan-400 hover:underline flex items-center gap-1">
               <span>Analyze</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
@@ -332,7 +332,7 @@ export default function AccountantDashboardPage() {
                 ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
                 : activeSite.status === "ON_HOLD"
                 ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"
-                : "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30";
+                : "bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/30";
 
             return (
               <div className="overflow-x-auto">
@@ -386,14 +386,14 @@ export default function AccountantDashboardPage() {
         <div className={`lg:col-span-2 p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-4`}>
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
             <div className="flex items-center gap-2">
-              <BarChart3 className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+              <BarChart3 className="h-5 w-5 text-teal-600 dark:text-teal-400" />
               <div>
                 <h2 className="text-base font-extrabold text-slate-900 dark:text-white">Monthly Expense Trend</h2>
                 <p className="text-xs text-slate-400">Approved monthly expenses vs. labor outflow</p>
               </div>
             </div>
             <div className="flex items-center gap-3 text-xs font-bold">
-              <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2.5 h-2.5 rounded-full bg-[#2563eb]" />Total</span>
+              <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2.5 h-2.5 rounded-full bg-teal-600" />Total</span>
               <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2.5 h-2.5 rounded-full bg-[#16a34a]" />Labor</span>
             </div>
           </div>
@@ -420,7 +420,7 @@ export default function AccountantDashboardPage() {
               </div>
               <Link
                 to="/accountant/notifications"
-                className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
+                className="text-xs font-bold text-teal-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
               >
                 <span>View All</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -446,7 +446,7 @@ export default function AccountantDashboardPage() {
                         ? "border-rose-200 bg-rose-50/70 dark:border-rose-800/60 dark:bg-rose-950/30"
                         : alert.severity === "WARNING"
                         ? "border-amber-200 bg-amber-50/70 dark:border-amber-800/60 dark:bg-amber-950/30"
-                        : "border-blue-200 bg-blue-50/70 dark:border-blue-800/60 dark:bg-blue-950/30"
+                        : "border-teal-200 bg-teal-50/70 dark:border-teal-800/60 dark:bg-teal-950/30"
                     }`}
                   >
                     <div className="text-xs font-bold text-slate-900 dark:text-white">{alert.title}</div>
@@ -467,14 +467,14 @@ export default function AccountantDashboardPage() {
       >
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-2">
-            <Briefcase className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+            <Briefcase className="h-5 w-5 text-teal-600 dark:text-teal-400" />
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
               Project Budget Overview
             </h2>
           </div>
           <Link
             to="/accountant/budgets"
-            className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
+            className="text-xs font-bold text-teal-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
           >
             <span>View All</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -551,14 +551,14 @@ export default function AccountantDashboardPage() {
       >
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-2">
-            <Clock className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+            <Clock className="h-5 w-5 text-teal-600 dark:text-teal-400" />
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
               Recent Financial Transactions
             </h2>
           </div>
           <Link
             to="/accountant/expenses"
-            className="text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
+            className="text-xs font-bold text-teal-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
           >
             <span>View All</span>
             <ArrowRight className="h-3.5 w-3.5" />

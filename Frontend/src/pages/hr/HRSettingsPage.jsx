@@ -35,10 +35,10 @@ const TABS = [
 
 const ACCENTS = {
   blue: {
-    icon: "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300",
-    active: "bg-blue-600",
-    soft: "bg-blue-50/70 dark:bg-blue-500/[0.05]",
-    text: "text-blue-700 dark:text-blue-300",
+    icon: "bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300",
+    active: "bg-teal-600",
+    soft: "bg-teal-50/70 dark:bg-teal-500/[0.05]",
+    text: "text-teal-700 dark:text-teal-300",
   },
   emerald: {
     icon: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
@@ -169,7 +169,7 @@ function TimeField({ label, hint, value, onChange, isDark, accent = "blue" }) {
         </div>
         <span className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold ${accent === "purple"
             ? "bg-purple-500/10 text-purple-600 dark:text-purple-300"
-            : "bg-blue-500/10 text-blue-600 dark:text-blue-300"
+            : "bg-teal-500/10 text-teal-600 dark:text-teal-300"
           }`}>
           {format24hTo12h(value)}
         </span>
@@ -263,7 +263,7 @@ function NumberField({
 
 function InfoBanner({ icon: Icon, title, children, color = "blue", isDark }) {
   const styles = {
-    blue: "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-500/20 dark:bg-blue-500/[0.07] dark:text-blue-200",
+    blue: "border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-500/20 dark:bg-teal-500/[0.07] dark:text-teal-200",
     green: "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-500/[0.07] dark:text-emerald-200",
     purple: "border-purple-200 bg-purple-50 text-purple-800 dark:border-purple-500/20 dark:bg-purple-500/[0.07] dark:text-purple-200",
   };
@@ -414,7 +414,7 @@ export default function HRSettingsPage() {
             {
               icon: Clock,
               value: `${format24hTo12h(settings.shiftStartTime)} – ${format24hTo12h(settings.shiftEndTime)}`,
-              color: "text-blue-500",
+              color: "text-teal-500",
             },
             {
               icon: Zap,
@@ -741,14 +741,14 @@ export default function HRSettingsPage() {
                             className={`relative rounded-2xl border-2 p-5 text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${selected
                                 ? purple
                                   ? "border-purple-500 bg-purple-50 dark:border-purple-400 dark:bg-purple-500/10"
-                                  : "border-blue-500 bg-blue-50 dark:border-blue-400 dark:bg-blue-500/10"
+                                  : "border-teal-500 bg-teal-50 dark:border-teal-400 dark:bg-teal-500/10"
                                 : isDark
                                   ? "border-slate-700 bg-[#10203a] hover:border-slate-500"
                                   : "border-slate-200 bg-white hover:border-slate-300"
                               }`}
                           >
                             {selected && (
-                              <span className={`absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full text-white ${purple ? "bg-purple-600" : "bg-blue-600"
+                              <span className={`absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full text-white ${purple ? "bg-purple-600" : "bg-teal-600"
                                 }`}>
                                 <Check className="h-3.5 w-3.5" />
                               </span>
@@ -768,7 +768,7 @@ export default function HRSettingsPage() {
                             </span>
                             <span className={`mt-3 block text-xs font-bold ${purple
                                 ? "text-purple-700 dark:text-purple-300"
-                                : "text-blue-700 dark:text-blue-300"
+                                : "text-teal-700 dark:text-teal-300"
                               }`}>
                               Today: {option.date}
                             </span>
@@ -895,7 +895,7 @@ export default function HRSettingsPage() {
 
                     <SettingCard isDark={isDark}>
                       <div className="mb-4 flex items-center gap-3">
-                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
+                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-100 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300">
                           <Languages className="h-5 w-5" />
                         </span>
                         <div>

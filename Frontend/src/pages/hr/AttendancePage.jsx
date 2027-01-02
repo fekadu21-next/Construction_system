@@ -45,10 +45,10 @@ const ATTENDANCE_STATUS_META = {
   },
   ON_LEAVE: {
     label: "On Leave",
-    color: "text-blue-500",
-    bg: "bg-blue-500/10",
-    border: "border-blue-500/20",
-    dot: "bg-blue-500",
+    color: "text-teal-500",
+    bg: "bg-teal-500/10",
+    border: "border-teal-500/20",
+    dot: "bg-teal-500",
   },
   HOLIDAY: {
     label: "Public Holiday",
@@ -463,7 +463,7 @@ export default function AttendancePage() {
             onClick={() => setActiveTab("today")}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
               activeTab === "today"
-                ? "bg-[#2563eb] text-white shadow-md shadow-blue-600/25 font-bold"
+                ? "bg-teal-600 text-white shadow-md shadow-teal-600/25 font-bold"
                 : (isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900")
             }`}
           >
@@ -537,8 +537,8 @@ export default function AttendancePage() {
 
             {/* Total Hours */}
             <div className={`p-4 rounded-2xl border ${isDark ? "bg-[#0b172d] border-slate-800" : "bg-white border-slate-200 shadow-xs"}`}>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-blue-500 block">Total Hours</span>
-              <p className="text-2xl font-black text-blue-500 mt-1">{activeTodaySummary.totalWorkHours} hrs</p>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-teal-500 block">Total Hours</span>
+              <p className="text-2xl font-black text-teal-500 mt-1">{activeTodaySummary.totalWorkHours} hrs</p>
               <span className="text-[10px] text-slate-500 mt-0.5 block">
                 {activeTodaySummary.totalOvertime ? `+${activeTodaySummary.totalOvertime}h Overtime` : "Standard shift"}
               </span>
@@ -549,7 +549,7 @@ export default function AttendancePage() {
           <div className={`p-3.5 rounded-2xl border ${isDark ? "bg-[#0b172d]/80 border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5 px-1">
               <div className="flex items-center gap-2">
-                <div className={`p-1.5 rounded-lg ${isDark ? "bg-blue-500/10 text-blue-400" : "bg-blue-50 text-blue-600"}`}>
+                <div className={`p-1.5 rounded-lg ${isDark ? "bg-teal-500/10 text-teal-400" : "bg-teal-50 text-teal-600"}`}>
                   <UserCheck className="w-4 h-4" />
                 </div>
                 <div>
@@ -566,7 +566,7 @@ export default function AttendancePage() {
                 <button
                   type="button"
                   onClick={() => setTodaySupervisorFilter("all")}
-                  className="text-[11px] font-bold text-blue-500 hover:text-blue-400 flex items-center gap-1 self-start sm:self-auto px-2 py-0.5 rounded-lg bg-blue-500/10 border border-blue-500/20"
+                  className="text-[11px] font-bold text-teal-500 hover:text-teal-400 flex items-center gap-1 self-start sm:self-auto px-2 py-0.5 rounded-lg bg-teal-500/10 border border-teal-500/20"
                 >
                   <X className="w-3 h-3" />
                   <span>Clear Supervisor Filter</span>
@@ -582,7 +582,7 @@ export default function AttendancePage() {
                 onClick={() => setTodaySupervisorFilter("all")}
                 className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition-all ${
                   todaySupervisorFilter === "all"
-                    ? "bg-blue-600 text-white shadow-sm ring-2 ring-blue-500/30"
+                    ? "bg-teal-600 text-white shadow-sm ring-2 ring-teal-500/30"
                     : isDark
                       ? "bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700/80"
                       : "bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200"
@@ -614,25 +614,25 @@ export default function AttendancePage() {
                     onClick={() => setTodaySupervisorFilter(isSelected ? "all" : sup.id)}
                     className={`group flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 transition-all ${
                       isSelected
-                        ? "bg-blue-600 text-white shadow-sm ring-2 ring-blue-500/30"
+                        ? "bg-teal-600 text-white shadow-sm ring-2 ring-teal-500/30"
                         : isDark
-                          ? "bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/80 hover:border-blue-500/50"
-                          : "bg-slate-50 hover:bg-white text-slate-700 border border-slate-200 hover:border-blue-400 shadow-2xs"
+                          ? "bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/80 hover:border-teal-500/50"
+                          : "bg-slate-50 hover:bg-white text-slate-700 border border-slate-200 hover:border-teal-400 shadow-2xs"
                     }`}
                   >
                     <div className={`w-6 h-6 rounded-lg flex items-center justify-center text-[10px] font-black shrink-0 ${
                       isSelected
-                        ? "bg-white text-blue-600 shadow-2xs"
+                        ? "bg-white text-teal-600 shadow-2xs"
                         : isDark
-                          ? "bg-slate-700 text-slate-300 group-hover:bg-blue-600 group-hover:text-white"
-                          : "bg-slate-200 text-slate-700 group-hover:bg-blue-50 group-hover:text-blue-600"
+                          ? "bg-slate-700 text-slate-300 group-hover:bg-teal-600 group-hover:text-white"
+                          : "bg-slate-200 text-slate-700 group-hover:bg-teal-50 group-hover:text-teal-600"
                     }`}>
                       {initials}
                     </div>
 
                     <div className="flex flex-col text-left leading-tight">
                       <span className={`text-[10px] font-medium truncate max-w-[150px] ${
-                        isSelected ? "text-blue-100" : "text-slate-400 dark:text-slate-400"
+                        isSelected ? "text-teal-100" : "text-slate-400 dark:text-slate-400"
                       }`}>
                         📍 {sup.projectName || "Site"}
                       </span>
@@ -669,7 +669,7 @@ export default function AttendancePage() {
                   placeholder="Search worker name, code, trade, supervisor..."
                   value={todaySearch}
                   onChange={(e) => setTodaySearch(e.target.value)}
-                  className={`w-full pl-10 pr-4 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                  className={`w-full pl-10 pr-4 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${
                     isDark ? "bg-slate-800/80 border-slate-700 text-white placeholder-slate-500" : "bg-slate-50 border-slate-200 text-slate-900"
                   }`}
                 />
@@ -679,7 +679,7 @@ export default function AttendancePage() {
               <select
                 value={todayProjectFilter}
                 onChange={(e) => setTodayProjectFilter(e.target.value)}
-                className={`px-3 py-2 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500 ${
                   isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-900"
                 }`}
               >
@@ -695,7 +695,7 @@ export default function AttendancePage() {
               <select
                 value={todayStatusFilter}
                 onChange={(e) => setTodayStatusFilter(e.target.value)}
-                className={`px-3 py-2 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500 ${
                   isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-900"
                 }`}
               >
@@ -715,7 +715,7 @@ export default function AttendancePage() {
                   type="date"
                   value={todayDate}
                   onChange={(e) => setTodayDate(e.target.value)}
-                  className={`px-3 py-2 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                  className={`px-3 py-2 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500 ${
                     isDark ? "bg-slate-800/80 border-slate-700 text-white" : "bg-slate-50 border-slate-200 text-slate-900"
                   }`}
                 />
@@ -739,7 +739,7 @@ export default function AttendancePage() {
                   setTodayStatusFilter("all");
                   setTodaySearch("");
                 }}
-                className="flex items-center gap-1 text-xs text-blue-500 hover:text-blue-400 font-bold px-3 py-2 rounded-xl border border-blue-500/20 bg-blue-500/10 shrink-0 self-start sm:self-auto"
+                className="flex items-center gap-1 text-xs text-teal-500 hover:text-teal-400 font-bold px-3 py-2 rounded-xl border border-teal-500/20 bg-teal-500/10 shrink-0 self-start sm:self-auto"
               >
                 <X className="w-3.5 h-3.5" />
                 <span>Reset Filters</span>
@@ -768,14 +768,14 @@ export default function AttendancePage() {
                   {todayLoading ? (
                     <tr>
                       <td colSpan={7} className="py-16 text-center text-slate-400">
-                        <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+                        <div className="w-6 h-6 border-2 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
                         <span className="text-xs font-semibold">Loading site attendance roster...</span>
                       </td>
                     </tr>
                   ) : filteredTodayRoster.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-16 text-center text-slate-400">
-                        <CalendarCheck className="w-10 h-10 mx-auto mb-2 opacity-30 text-blue-500" />
+                        <CalendarCheck className="w-10 h-10 mx-auto mb-2 opacity-30 text-teal-500" />
                         <p className="text-sm font-bold text-slate-300">No attendance entries recorded for this selection</p>
                         <p className="text-xs text-slate-500 mt-1">Adjust site filters, supervisor selection, or choose another date.</p>
                       </td>
@@ -788,7 +788,7 @@ export default function AttendancePage() {
                           {/* Worker */}
                           <td className="py-3 px-4 align-middle whitespace-nowrap">
                             <div className="flex items-center gap-2.5" title={`${row.fullName} (${row.employeeCode || "—"} • ${row.trade?.replace(/_/g, " ") || ""})`}>
-                              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
+                              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-teal-500 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
                                 {row.fullName?.charAt(0) || "W"}
                               </div>
                               <span className="font-bold text-slate-900 dark:text-slate-100 truncate max-w-[160px]">{row.fullName}</span>
@@ -798,7 +798,7 @@ export default function AttendancePage() {
                           {/* Project Site */}
                           <td className="py-3 px-4 align-middle whitespace-nowrap">
                             <div className="flex items-center gap-1.5 min-w-0" title={`${row.projectCode || "No Code"} · ${row.workTeam || "Main Team"}`}>
-                              <Building2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                              <Building2 className="w-3.5 h-3.5 text-teal-500 shrink-0" />
                               <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[150px]">
                                 {row.projectName || "Unassigned Site"}
                               </span>
@@ -1246,7 +1246,7 @@ export default function AttendancePage() {
                           {/* Project */}
                           <td className="py-3 px-4 align-middle whitespace-nowrap">
                             <div className="flex items-center gap-1.5 min-w-0" title={r.project?.projectCode || "—"}>
-                              <Building2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                              <Building2 className="w-3.5 h-3.5 text-teal-500 shrink-0" />
                               <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[150px]">
                                 {r.project?.projectName || "Unassigned"}
                               </span>
@@ -1356,12 +1356,12 @@ export default function AttendancePage() {
 
             {/* Header */}
             <div className="flex items-center gap-3.5 mb-5 pb-4 border-b border-slate-200 dark:border-slate-800">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-black text-xl flex items-center justify-center shadow-md">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-teal-600 to-indigo-600 text-white font-black text-xl flex items-center justify-center shadow-md">
                 {inspectRecord.fullName?.charAt(0) || "W"}
               </div>
               <div>
                 <h3 className="text-lg font-black">{inspectRecord.fullName}</h3>
-                <p className="text-xs font-mono text-blue-500">
+                <p className="text-xs font-mono text-teal-500">
                   {inspectRecord.employeeCode || "No Code"} · {inspectRecord.trade?.replace(/_/g, " ")}
                 </p>
               </div>

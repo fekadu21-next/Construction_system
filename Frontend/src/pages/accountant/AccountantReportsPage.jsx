@@ -180,7 +180,7 @@ export default function AccountantReportsPage() {
       <div className={`p-5 rounded-2xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/80 shadow-xs"} space-y-4`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3.5">
           <div className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+            <FileText className="h-5 w-5 text-teal-600 dark:text-teal-400" />
             <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Financial Reports</h2>
           </div>
 
@@ -188,12 +188,12 @@ export default function AccountantReportsPage() {
             <button
               type="button"
               onClick={() => setReportModalOpen(true)}
-              className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <FileText className="h-4 w-4" />
               <span>Generate Report</span>
             </button>
-            <button type="button" onClick={handleExportExcel} className="px-3.5 py-2 rounded-xl border border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-400 text-sm font-bold flex items-center gap-1.5 cursor-pointer hover:bg-blue-500/20">
+            <button type="button" onClick={handleExportExcel} className="px-3.5 py-2 rounded-xl border border-teal-500/40 bg-teal-500/10 text-teal-700 dark:text-teal-400 text-sm font-bold flex items-center gap-1.5 cursor-pointer hover:bg-teal-500/20">
               <Download className="h-4 w-4" />
               <span>Export Excel</span>
             </button>
@@ -238,9 +238,9 @@ export default function AccountantReportsPage() {
         <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Total Amount</span>
-            <Calculator className="h-4 w-4 text-blue-500" />
+            <Calculator className="h-4 w-4 text-teal-500" />
           </div>
-          <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1.5 font-mono truncate">{fmtETB(report?.totalExpenditure)}</p>
+          <p className="text-2xl font-black text-teal-600 dark:text-teal-400 mt-1.5 font-mono truncate">{fmtETB(report?.totalExpenditure)}</p>
         </div>
         <div className={`p-4 rounded-xl border ${isDark ? "bg-[#0d1c33] border-slate-800" : "bg-white border-slate-200/90 shadow-2xs"}`}>
           <div className="flex items-center justify-between">
@@ -289,7 +289,7 @@ export default function AccountantReportsPage() {
               ) : (
                 paginated.map((r) => (
                   <tr key={r.id} className="whitespace-nowrap hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                    <td className="py-2.5 px-3 font-mono font-bold text-blue-600 dark:text-cyan-400">{r.referenceNumber || r.id.slice(0, 8)}</td>
+                    <td className="py-2.5 px-3 font-mono font-bold text-teal-600 dark:text-cyan-400">{r.referenceNumber || r.id.slice(0, 8)}</td>
                     <td className="py-2.5 px-3 font-semibold max-w-[180px]"><span className="block truncate">{r.project?.projectName || "—"}</span></td>
                     <td className="py-2.5 px-3">{r.category}</td>
                     <td className="py-2.5 px-3 max-w-[220px]"><span className="block truncate">{r.description || "—"}</span></td>
@@ -371,7 +371,7 @@ export default function AccountantReportsPage() {
                   const status = h.summaryData?.deliveryStatus || "SENT";
                   return (
                     <tr key={h.id} className="whitespace-nowrap hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      <td className="py-2.5 px-3 font-mono font-bold text-blue-600 dark:text-cyan-400">{h.reportNumber}</td>
+                      <td className="py-2.5 px-3 font-mono font-bold text-teal-600 dark:text-cyan-400">{h.reportNumber}</td>
                       <td className="py-2.5 px-3 font-semibold">{h.title}</td>
                       <td className="py-2.5 px-3 text-xs">{h.reportType.replace(/_/g, " ")}</td>
                       <td className="py-2.5 px-3">{h.project?.projectName || "—"}</td>
@@ -385,7 +385,7 @@ export default function AccountantReportsPage() {
                               ? "bg-emerald-500/15 text-emerald-500"
                               : status === "FAILED"
                                 ? "bg-rose-500/15 text-rose-500"
-                                : "bg-blue-500/15 text-blue-500"
+                                : "bg-teal-500/15 text-teal-500"
                             }`}
                         >
                           {status}
@@ -396,7 +396,7 @@ export default function AccountantReportsPage() {
                         <button
                           type="button"
                           onClick={() => (h.fileFormat === "EXCEL" ? downloadReportAsExcel(h) : downloadReportAsPDF(h))}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 cursor-pointer"
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-slate-800 cursor-pointer"
                           title={`Download ${h.fileFormat}`}
                         >
                           <Download className="h-4 w-4" />

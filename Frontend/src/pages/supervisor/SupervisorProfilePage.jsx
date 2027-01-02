@@ -161,10 +161,10 @@ export default function SupervisorProfilePage() {
                 <img
                   src={photoPreview}
                   alt={fullName || "Supervisor"}
-                  className="w-24 h-24 rounded-2xl object-cover ring-4 ring-blue-500/20 shadow-md"
+                  className="w-24 h-24 rounded-2xl object-cover ring-4 ring-teal-500/20 shadow-md"
                 />
               ) : (
-                <div className="w-24 h-24 rounded-2xl bg-gradient-to-tr from-blue-600 via-cyan-600 to-indigo-600 text-white font-black text-3xl flex items-center justify-center shadow-md ring-4 ring-blue-500/20">
+                <div className="w-24 h-24 rounded-2xl bg-gradient-to-tr from-teal-600 via-cyan-600 to-indigo-600 text-white font-black text-3xl flex items-center justify-center shadow-md ring-4 ring-teal-500/20">
                   {fullName?.charAt(0).toUpperCase() || "S"}
                 </div>
               )}
@@ -179,7 +179,7 @@ export default function SupervisorProfilePage() {
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white">
                   {fullName || "Site Supervisor"}
                 </h2>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-600 dark:text-cyan-400 border border-blue-500/20 uppercase">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/10 text-teal-600 dark:text-cyan-400 border border-teal-500/20 uppercase">
                   Supervisor
                 </span>
               </div>
@@ -197,7 +197,7 @@ export default function SupervisorProfilePage() {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-xs transition-colors flex items-center gap-1.5"
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-500 text-white shadow-xs transition-colors flex items-center gap-1.5"
                 >
                   <span>📷</span>
                   <span>{language === "am" ? "ፎቶ ጫን" : "Upload Photo"}</span>
@@ -267,7 +267,7 @@ export default function SupervisorProfilePage() {
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-teal-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                   }`}
               />
             </div>
@@ -281,7 +281,7 @@ export default function SupervisorProfilePage() {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+251 911 000 000"
-                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-teal-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                   }`}
               />
             </div>
@@ -303,7 +303,7 @@ export default function SupervisorProfilePage() {
               <button
                 type="submit"
                 disabled={savingProfile}
-                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all flex items-center justify-center gap-2"
+                className="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-xs font-bold shadow-md shadow-teal-500/20 transition-all flex items-center justify-center gap-2"
               >
                 <span>💾</span>
                 <span>{savingProfile ? (language === "am" ? "በማስቀመጥ ላይ..." : "Saving...") : (language === "am" ? "ለውጦችን አስቀምጥ" : "Save Profile Details")}</span>
@@ -350,7 +350,7 @@ export default function SupervisorProfilePage() {
                 required
                 value={passwordData.currentPassword}
                 onChange={(e) => setPasswordData({ ...passwordData, currentPassword: e.target.value })}
-                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-teal-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                   }`}
               />
             </div>
@@ -364,7 +364,7 @@ export default function SupervisorProfilePage() {
                 required
                 value={passwordData.newPassword}
                 onChange={(e) => setPasswordData({ ...passwordData, newPassword: e.target.value })}
-                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-teal-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                   }`}
               />
             </div>
@@ -378,7 +378,7 @@ export default function SupervisorProfilePage() {
                 required
                 value={passwordData.confirmPassword}
                 onChange={(e) => setPasswordData({ ...passwordData, confirmPassword: e.target.value })}
-                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-blue-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold border focus:ring-2 focus:ring-teal-500 focus:outline-none ${isDark ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
                   }`}
               />
             </div>
@@ -389,7 +389,7 @@ export default function SupervisorProfilePage() {
                   type="checkbox"
                   checked={showPasswords}
                   onChange={(e) => setShowPasswords(e.target.checked)}
-                  className="w-3.5 h-3.5 rounded text-blue-600 focus:ring-blue-500"
+                  className="w-3.5 h-3.5 rounded text-teal-600 focus:ring-teal-500"
                 />
                 <span>{language === "am" ? "የይለፍ ቃሎችን አሳይ" : "Show passwords"}</span>
               </label>

@@ -314,7 +314,7 @@ export default function GenerateReportModal({
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-blue-600/10 text-blue-600 dark:text-blue-400">
+            <div className="p-2 rounded-xl bg-teal-600/10 text-teal-600 dark:text-teal-400">
               <FileText className="h-5 w-5" />
             </div>
             <div>
@@ -343,7 +343,7 @@ export default function GenerateReportModal({
             <div className={`p-5 rounded-xl border space-y-4 ${isDark ? "bg-[#0a1628] border-slate-800" : "bg-slate-50 border-slate-200"}`}>
               <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
                 <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-cyan-400">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-teal-600 dark:text-cyan-400">
                     Live Backend Preview
                   </span>
                   <h4 className="text-base font-extrabold">{previewData.title}</h4>
@@ -354,7 +354,7 @@ export default function GenerateReportModal({
                 <button
                   type="button"
                   onClick={() => setPreviewMode(false)}
-                  className="text-xs font-bold text-blue-600 dark:text-cyan-400 underline cursor-pointer"
+                  className="text-xs font-bold text-teal-600 dark:text-cyan-400 underline cursor-pointer"
                 >
                   Back to Edit
                 </button>
@@ -387,7 +387,7 @@ export default function GenerateReportModal({
                     </span>
                   )}
                   {sendToPM && (
-                    <span className="px-2.5 py-1 rounded-lg bg-blue-500/10 text-blue-500 font-bold">
+                    <span className="px-2.5 py-1 rounded-lg bg-teal-500/10 text-teal-500 font-bold">
                       Project Manager: {recipientsInfo.projectManagers.map((p) => p.fullName).join(", ") || "Unassigned"}
                     </span>
                   )}
@@ -514,7 +514,7 @@ export default function GenerateReportModal({
                         type="checkbox"
                         checked={selectedSections.includes(sec.id)}
                         onChange={() => toggleSection(sec.id)}
-                        className="rounded text-blue-600"
+                        className="rounded text-teal-600"
                       />
                       <span>{sec.label}</span>
                     </label>
@@ -538,7 +538,7 @@ export default function GenerateReportModal({
                       type="checkbox"
                       checked={sendToGM}
                       onChange={(e) => setSendToGM(e.target.checked)}
-                      className="mt-0.5 rounded text-blue-600"
+                      className="mt-0.5 rounded text-teal-600"
                     />
                     <div className="min-w-0">
                       <span className="text-xs font-bold block">General Manager</span>
@@ -557,7 +557,7 @@ export default function GenerateReportModal({
                       type="checkbox"
                       checked={sendToPM}
                       onChange={(e) => setSendToPM(e.target.checked)}
-                      className="mt-0.5 rounded text-blue-600"
+                      className="mt-0.5 rounded text-teal-600"
                     />
                     <div className="min-w-0">
                       <span className="text-xs font-bold block">Project Manager (Assigned Project Only)</span>
@@ -582,7 +582,7 @@ export default function GenerateReportModal({
                       key={fmt}
                       className={`px-4 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${
                         fileFormat === fmt
-                          ? "border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300"
+                          ? "border-teal-600 bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300"
                           : isDark
                           ? "border-slate-700 text-slate-300"
                           : "border-slate-200 text-slate-700"
@@ -618,7 +618,7 @@ export default function GenerateReportModal({
               type="button"
               disabled={previewLoading}
               onClick={handlePreview}
-              className="px-4 py-2 rounded-xl border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-cyan-400 text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-4 py-2 rounded-xl border border-teal-200 dark:border-teal-800 text-teal-600 dark:text-cyan-400 text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {previewLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
               {previewMode ? "Edit Report" : "Preview Report"}
@@ -627,7 +627,7 @@ export default function GenerateReportModal({
             <button
               type="submit"
               disabled={submitting}
-              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               {submitting ? "Generating & Sending..." : "Generate & Send Report"}

@@ -59,10 +59,10 @@ const TABS = [
 
 const ACCENTS = {
   blue: {
-    icon: "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300",
-    active: "bg-blue-600",
-    soft: "bg-blue-50/70 dark:bg-blue-500/[0.05]",
-    text: "text-blue-700 dark:text-blue-300",
+    icon: "bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300",
+    active: "bg-teal-600",
+    soft: "bg-teal-50/70 dark:bg-teal-500/[0.05]",
+    text: "text-teal-700 dark:text-teal-300",
   },
   emerald: {
     icon: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
@@ -121,8 +121,8 @@ const panelClass = (isDark) =>
 
 const inputClass = (isDark) =>
   `w-full rounded-xl border px-3 py-2.5 text-sm outline-none
-   transition focus:border-blue-500 focus:ring-4
-   focus:ring-blue-500/10 ${
+   transition focus:border-teal-500 focus:ring-4
+   focus:ring-teal-500/10 ${
      isDark
        ? "border-slate-700 bg-[#0b1730] text-slate-100"
        : "border-slate-200 bg-slate-50 text-slate-900"
@@ -152,7 +152,7 @@ function SettingCard({ children, isDark, className = "" }) {
 }
 
 function Toggle({ checked, onChange, label, description, isDark, accentColor = "emerald" }) {
-  const activeBg = accentColor === "blue" ? "bg-blue-600" : "bg-[#16a34a]";
+  const activeBg = accentColor === "blue" ? "bg-teal-600" : "bg-[#16a34a]";
   return (
     <div className="flex items-start gap-3">
       <button
@@ -163,7 +163,7 @@ function Toggle({ checked, onChange, label, description, isDark, accentColor = "
         onClick={() => onChange(!checked)}
         className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full
           transition-colors focus-visible:outline-none
-          focus-visible:ring-4 focus-visible:ring-blue-500/20 ${
+          focus-visible:ring-4 focus-visible:ring-teal-500/20 ${
             checked ? activeBg : isDark ? "bg-slate-600" : "bg-slate-200"
           }`}
       >
@@ -271,7 +271,7 @@ function NumberField({
 
 function InfoBanner({ icon: Icon, title, children, color = "blue" }) {
   const styles = {
-    blue: "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-500/20 dark:bg-blue-500/[0.07] dark:text-blue-200",
+    blue: "border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-500/20 dark:bg-teal-500/[0.07] dark:text-teal-200",
     emerald: "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-500/[0.07] dark:text-emerald-200",
     purple: "border-purple-200 bg-purple-50 text-purple-800 dark:border-purple-500/20 dark:bg-purple-500/[0.07] dark:text-purple-200",
     amber: "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/[0.07] dark:text-amber-200",
@@ -412,7 +412,7 @@ export default function AccountantSettingsPage() {
       {/* Top Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 px-2 pt-2">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-600 dark:text-blue-400">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-600 dark:text-teal-400">
             {language === "am" ? "የሂሳብ እና በጀት አስተዳደር" : "Financial Administration"}
           </p>
           <h1 className={`mt-1 text-2xl font-extrabold tracking-tight ${heading}`}>
@@ -449,7 +449,7 @@ export default function AccountantSettingsPage() {
             {settings.budgetWarningThreshold}% Alert
           </span>
 
-          <div className="inline-flex items-center gap-2 rounded-xl border border-blue-500/30 bg-blue-500/10 px-3.5 py-2 text-xs font-semibold text-blue-600 dark:text-cyan-300 shadow-xs">
+          <div className="inline-flex items-center gap-2 rounded-xl border border-teal-500/30 bg-teal-500/10 px-3.5 py-2 text-xs font-semibold text-teal-600 dark:text-cyan-300 shadow-xs">
             <Calendar className="h-4 w-4" />
             <span>{todayFormatted}</span>
           </div>
@@ -502,20 +502,20 @@ export default function AccountantSettingsPage() {
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
                     aria-current={selected ? "page" : undefined}
-                    className={`relative flex min-w-0 items-center gap-3 border-b p-3 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 sm:p-4 ${
+                    className={`relative flex min-w-0 items-center gap-3 border-b p-3 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500 sm:p-4 ${
                       isDark ? "border-slate-700/60" : "border-slate-100"
                     } ${
                       selected
                         ? isDark
                           ? "bg-[#142945]"
-                          : "bg-blue-50/70"
+                          : "bg-teal-50/70"
                         : isDark
                         ? "hover:bg-[#132844]"
                         : "hover:bg-slate-50"
                     }`}
                   >
                     {selected && (
-                      <span className="absolute bottom-2 left-0 top-2 w-1 rounded-r-full bg-blue-600" />
+                      <span className="absolute bottom-2 left-0 top-2 w-1 rounded-r-full bg-teal-600" />
                     )}
 
                     <span
@@ -556,7 +556,7 @@ export default function AccountantSettingsPage() {
           <button
             type="button"
             onClick={handleReset}
-            className={`mt-3 flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20 ${
+            className={`mt-3 flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/20 ${
               resetConfirm
                 ? "border-rose-600 bg-rose-600 text-white"
                 : isDark
@@ -587,7 +587,7 @@ export default function AccountantSettingsPage() {
             type="button"
             disabled={saving}
             onClick={handleSaveAll}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white shadow-md shadow-blue-500/20 transition-all hover:bg-blue-500 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-50"
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-3 text-sm font-bold text-white shadow-md shadow-teal-500/20 transition-all hover:bg-teal-500 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-50"
           >
             <Check className="h-4 w-4" />
             {saving
@@ -663,7 +663,7 @@ export default function AccountantSettingsPage() {
                             onClick={() => updateField("currency", curr.code)}
                             className={`flex items-center justify-between rounded-xl border p-4 text-left transition-all ${
                               isSelected
-                                ? "border-blue-500 bg-blue-50/80 shadow-xs ring-2 ring-blue-500/20 dark:border-blue-500 dark:bg-blue-500/10"
+                                ? "border-teal-500 bg-teal-50/80 shadow-xs ring-2 ring-teal-500/20 dark:border-teal-500 dark:bg-teal-500/10"
                                 : isDark
                                 ? "border-slate-700 bg-[#0f1f38] hover:border-slate-600"
                                 : "border-slate-200 bg-white hover:border-slate-300"
@@ -975,7 +975,7 @@ export default function AccountantSettingsPage() {
                             onClick={() => handleThemeChange("light")}
                             className={`flex items-center justify-center gap-2 rounded-xl border p-3 text-xs font-bold transition-all ${
                               theme === "light"
-                                ? "border-blue-500 bg-white text-blue-600 shadow-xs ring-2 ring-blue-500/20"
+                                ? "border-teal-500 bg-white text-teal-600 shadow-xs ring-2 ring-teal-500/20"
                                 : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-400"
                             }`}
                           >
@@ -988,11 +988,11 @@ export default function AccountantSettingsPage() {
                             onClick={() => handleThemeChange("dark")}
                             className={`flex items-center justify-center gap-2 rounded-xl border p-3 text-xs font-bold transition-all ${
                               theme === "dark"
-                                ? "border-blue-500 bg-blue-600 text-white shadow-xs ring-2 ring-blue-500/20"
+                                ? "border-teal-500 bg-teal-600 text-white shadow-xs ring-2 ring-teal-500/20"
                                 : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-400"
                             }`}
                           >
-                            <Moon className="h-4 w-4 text-blue-300" />
+                            <Moon className="h-4 w-4 text-teal-300" />
                             <span>Dark Mode</span>
                           </button>
                         </div>
@@ -1042,7 +1042,7 @@ export default function AccountantSettingsPage() {
                           <p className={`text-xs font-bold ${isDark ? "text-slate-200" : "text-slate-600"}`}>
                             {language === "am" ? "የቀን አቆጣጠር" : "Calendar System"}
                           </p>
-                          <span className="rounded-md bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold text-blue-600 dark:text-blue-300">
+                          <span className="rounded-md bg-teal-500/10 px-2 py-0.5 text-[10px] font-bold text-teal-600 dark:text-teal-300">
                             {calendarType === "ethiopian" ? "የኢትዮጵያ" : "Gregorian"}
                           </span>
                         </div>

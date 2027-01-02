@@ -236,7 +236,7 @@ export default function SupervisorTasksPage() {
                       <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${
                         task.priority === "HIGH" || task.priority === "CRITICAL"
                           ? "bg-rose-500/10 text-rose-500 border border-rose-500/20"
-                          : "bg-blue-500/10 text-blue-500"
+                          : "bg-teal-500/10 text-teal-500"
                       }`}>
                         {task.priority || "NORMAL"} Priority
                       </span>
@@ -323,7 +323,7 @@ export default function SupervisorTasksPage() {
                   <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-400">
                     👷‍♂️ {r.laborCount || 0} Workers On Site
                   </span>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-400">
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-teal-500/10 text-teal-400">
                     🌤️ {r.weatherConditions || "Clear"}
                   </span>
                 </div>

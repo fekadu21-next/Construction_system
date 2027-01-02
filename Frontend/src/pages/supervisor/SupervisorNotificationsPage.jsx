@@ -105,7 +105,7 @@ export default function SupervisorNotificationsPage() {
             onClick={() => setFilter(tab.id)}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
               filter === tab.id
-                ? "bg-blue-600 text-white border-blue-600"
+                ? "bg-teal-600 text-white border-teal-600"
                 : isDark
                 ? "bg-[#0d1c33] border-slate-800 text-slate-300"
                 : "bg-white border-slate-200 text-slate-700"
@@ -132,8 +132,8 @@ export default function SupervisorNotificationsPage() {
               className={`p-4 flex items-start justify-between gap-4 cursor-pointer transition-colors ${
                 !n.isRead
                   ? isDark
-                    ? "bg-blue-950/25 hover:bg-blue-950/35"
-                    : "bg-blue-50/60 hover:bg-blue-50"
+                    ? "bg-teal-950/25 hover:bg-teal-950/35"
+                    : "bg-teal-50/60 hover:bg-teal-50"
                   : isDark
                   ? "hover:bg-slate-800/40"
                   : "hover:bg-slate-50"
@@ -141,7 +141,7 @@ export default function SupervisorNotificationsPage() {
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-2">
-                  {!n.isRead && <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />}
+                  {!n.isRead && <span className="w-2 h-2 rounded-full bg-teal-600 shrink-0" />}
                   <span className="text-sm font-bold text-slate-900 dark:text-white">{n.title}</span>
                   <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">
                     {n.category || "GENERAL"}
@@ -159,7 +159,7 @@ export default function SupervisorNotificationsPage() {
                     markAsRead(n.id);
                   }}
                   title="Mark as read"
-                  className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-100 dark:hover:bg-slate-800 shrink-0 cursor-pointer"
+                  className="p-1.5 rounded-lg text-teal-600 hover:bg-teal-100 dark:hover:bg-slate-800 shrink-0 cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
                 </button>

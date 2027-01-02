@@ -11,8 +11,10 @@ const pool = new Pool({
   },
 
   max: 10,
-  idleTimeoutMillis: 30000,
+  idleTimeoutMillis: 20000,
   connectionTimeoutMillis: 60000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10000,
 });
 
 // Report unexpected connection errors.
